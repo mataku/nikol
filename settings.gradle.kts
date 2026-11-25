@@ -1,0 +1,25 @@
+rootProject.name = "nikol"
+
+pluginManagement {
+  repositories {
+    exclusiveContent {
+      forRepository { gradlePluginPortal() }
+      filter { includeGroupAndSubgroups("org.gradle.toolchains") }
+    }
+    mavenCentral()
+  }
+}
+
+plugins {
+  id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
+dependencyResolutionManagement {
+  repositories {
+    exclusiveContent {
+      forRepository { google() }
+      filter { includeGroupAndSubgroups("androidx") }
+    }
+    mavenCentral()
+  }
+}
