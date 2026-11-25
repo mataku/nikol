@@ -1,0 +1,43 @@
+package io.github.mataku.nikol.terminal
+
+class Theme(
+  val foreground: Int,
+  val background: Int,
+  val cursor: Int,
+  val cursorText: Int,
+  val composing: Int,
+  val ansi: List<Int>,
+) {
+  init {
+    require(ansi.size == 16) { "a theme needs 16 ANSI colors" }
+  }
+
+  fun palette(): IntArray = IntArray(256) { i ->
+    when {
+      i < 16 -> ansi[i]
+
+      i < 232 -> {
+        val n = i - 16
+        (cubeLevel(n / 36) shl 16) or (cubeLevel(n / 6 % 6) shl 8) or cubeLevel(n % 6)
+      }
+
+      else -> (8 + (i - 232) * 10) * 0x010101
+    }
+  }
+
+  private fun cubeLevel(step: Int) = if (step == 0) 0 else 55 + step * 40
+
+  companion object {
+    val DEFAULT = Theme(
+      foreground = 0xECEEF0,
+      background = 0x283137,
+      cursor = 0xEDEEED,
+      cursorText = 0x000000,
+      composing = 0xF8D85E,
+      ansi = listOf(
+        0x596D78, 0xEB5F59, 0x8EEDB3, 0xF8D85E, 0x68C1F9, 0xEB5181, 0x8FF8DB, 0xFEFEFE,
+        0xB2BDC4, 0xEF9084, 0xC5F4CD, 0xFAE58D, 0x94D5FA, 0xEE86AA, 0xBAFAEB, 0xFEFEFE,
+      ),
+    )
+  }
+}
