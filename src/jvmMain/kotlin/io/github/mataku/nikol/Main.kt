@@ -1,0 +1,68 @@
+package io.github.mataku.nikol
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import io.github.mataku.nikol.process.PtyProcess
+import io.github.mataku.nikol.process.loginShell
+import io.github.mataku.nikol.session.SessionHost
+import io.github.mataku.nikol.state.AppStore
+import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminal.shellEnvironment
+import io.github.mataku.nikol.ui.LatencyProbe
+import io.github.mataku.nikol.ui.TerminalView
+import io.github.mataku.nikol.ui.gridFor
+import io.github.mataku.nikol.ui.opaque
+import io.github.mataku.nikol.ui.rememberGlyphs
+import io.github.mataku.nikol.ui.terminalInset
+import javax.swing.SwingUtilities
+
+fun main() {
+  val theme = Theme.DEFAULT
+  val command = System.getenv("NIKOL_COMMAND")
+  val host = SessionHost(theme) { newShell(command) }
+  val store = AppStore(host) { SwingUtilities.invokeLater(it) }
+  val probe = LatencyProbe.fromEnvironment()
+
+  application {
+    val state by store.state.collectAsState()
+    if (state.quitting) LaunchedEffect(Unit) { exitApplication() }
+    Window(
+      onCloseRequest = { store.run(Command.Quit) },
+      title = state.active?.let { state.terminals[it]?.title }?.ifEmpty { null } ?: "nikol",
+      state = rememberWindowState(size = DpSize(1050.dp, 716.dp)),
+      alwaysOnTop = probe != null || command != null,
+    ) {
+      val glyphs = rememberGlyphs()
+      val inset = terminalInset()
+      val session = state.active?.let(host::session)
+      if (probe != null) LaunchedEffect(Unit) { probe.run(window) { store.run(Command.Quit) } }
+      Box(
+        Modifier
+          .fillMaxSize()
+          .background(Color(opaque(theme.background)))
+          .onSizeChanged { if (store.state.value.terminals.isEmpty()) store.run(Command.CreateTerminal(glyphs.gridFor(it, inset))) },
+      ) {
+        if (session != null) TerminalView(session, glyphs, theme, probe, Modifier.fillMaxSize())
+      }
+    }
+  }
+}
+
+private fun newShell(command: String?): PtyProcess {
+  val shell = loginShell()
+  val argv = if (command != null) listOf("/bin/zsh", "-f", "-c", command) else listOf(shell, "-l")
+  return PtyProcess(argv, shellEnvironment(System.getenv(), shell), System.getProperty("user.home"))
+}

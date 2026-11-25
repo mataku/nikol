@@ -1,0 +1,137 @@
+package io.github.mataku.nikol.ui
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import io.github.mataku.nikol.process.PtyProcess
+import io.github.mataku.nikol.session.TerminalSession
+import io.github.mataku.nikol.state.TerminalEvent
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminal.shellEnvironment
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Image
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+class TerminalViewTest {
+  private val theme = Theme.DEFAULT
+  private val events = CopyOnWriteArrayList<TerminalEvent>()
+  private val sessions = ArrayList<TerminalSession>()
+  private var shown by mutableStateOf(true)
+  private var density by mutableStateOf(Density(1f))
+  private lateinit var scene: ImageComposeScene
+  private var time = 0L
+
+  private fun start(script: String): TerminalSession =
+    TerminalSession(PtyProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh")), GridSize(40, 10), theme) { events += it }
+      .also {
+        sessions += it
+        it.start()
+      }
+
+  private fun show(session: TerminalSession) {
+    scene = ImageComposeScene(800, 400, Density(1f)) {
+      CompositionLocalProvider(LocalDensity provides density) {
+        if (shown) TerminalView(session, rememberGlyphs(), theme, null, Modifier.fillMaxSize())
+      }
+    }
+  }
+
+  private fun render(): Image {
+    time += 16_000_000
+    return scene.render(time)
+  }
+
+  private fun textRowHeight(image: Image): Int {
+    val bitmap = Bitmap.makeFromImage(image)
+    val rows = (0 until bitmap.height).filter { y ->
+      (0 until bitmap.width / 2).any { x -> bitmap.getColor(x, y) and 0xFFFFFF == theme.ansi[1] }
+    }
+    return if (rows.isEmpty()) 0 else rows.last() - rows.first() + 1
+  }
+
+  private fun renderUntil(what: String, condition: (Image) -> Boolean): Image {
+    val deadline = System.nanoTime() + 10_000_000_000
+    while (System.nanoTime() < deadline) {
+      val image = render()
+      if (condition(image)) return image
+      Thread.sleep(5)
+    }
+    fail("timed out waiting for $what")
+  }
+
+  @AfterTest
+  fun close() {
+    if (::scene.isInitialized) scene.close()
+    sessions.forEach { it.close() }
+  }
+
+  @Test
+  fun aDensityChangeRedrawsLargerAndKeepsTheShell() {
+    val session = start("printf '\\033[41mred\\033[0m'; sleep 20")
+    show(session)
+    val small = textRowHeight(renderUntil("the red cells") { textRowHeight(it) > 0 })
+    density = Density(2f)
+    renderUntil("larger red cells") { textRowHeight(it) > small * 3 / 2 }
+    assertFalse(events.any { it is TerminalEvent.Exited })
+    assertFalse(session.isReleased)
+  }
+
+  @Test
+  fun aViewAttachedLateShowsWhatWasPrintedBefore() {
+    val session = start("printf '\\033[41mred\\033[0m'; sleep 20")
+    Thread.sleep(300)
+    show(session)
+    renderUntil("the red cells") { textRowHeight(it) > 0 }
+  }
+
+  @Test
+  fun detachingAndAttachingAgainShowsOutputFromInBetween() {
+    val session = start("sleep 0.6; printf '\\033[41mred\\033[0m'; sleep 20")
+    show(session)
+    render()
+    shown = false
+    render()
+    Thread.sleep(900)
+    assertEquals(0, textRowHeight(render()))
+    shown = true
+    renderUntil("the red cells") { textRowHeight(it) > 0 }
+    assertTrue(events.none { it is TerminalEvent.Exited })
+  }
+
+  @Test
+  fun aMarginInTheBackgroundColorSurroundsTheText() {
+    val session = start("printf '\\033[41m%400s\\033[0m'; sleep 20")
+    show(session)
+    val image = renderUntil("the red cells") { textRowHeight(it) > 0 }
+    val bitmap = Bitmap.makeFromImage(image)
+    assertEquals(theme.background, bitmap.getColor(4, 4) and 0xFFFFFF)
+    assertEquals(theme.background, bitmap.getColor(4, 12) and 0xFFFFFF)
+    assertEquals(theme.background, bitmap.getColor(796, 12) and 0xFFFFFF)
+    assertEquals(theme.ansi[1], bitmap.getColor(12, 12) and 0xFFFFFF)
+  }
+
+  @Test
+  fun theShellFollowsTheSizeOfTheView() {
+    val session = start("trap 'stty size > /dev/null; printf \"\\033[41m \\033[0m\"' WINCH; while :; do sleep 0.05; done")
+    Thread.sleep(200)
+    show(session)
+    renderUntil("the resize") { textRowHeight(it) > 0 }
+    val expected = Glyphs(14f).gridFor(IntSize(800, 400), inset = 8f)
+    val frame = session.readFrame(false) { _, _ -> }
+    assertEquals(expected, GridSize(frame.cols, frame.rows))
+  }
+}
