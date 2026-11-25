@@ -1,0 +1,143 @@
+package io.github.mataku.nikol.process
+
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.shellEnvironment
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PtyProcessTest {
+  private val started = ArrayList<PtyProcess>()
+
+  private class Recorder : TerminalProcess.Listener {
+    private val output = ByteArrayOutputStream()
+    private val exited = CountDownLatch(1)
+    @Volatile var code: Int? = null
+    @Volatile var exits = 0
+
+    val text: String get() = synchronized(output) { output.toString(Charsets.UTF_8) }
+
+    override fun onOutput(buffer: ByteArray, length: Int) {
+      synchronized(output) { output.write(buffer, 0, length) }
+    }
+
+    override fun onExit(code: Int) {
+      this.code = code
+      exits++
+      exited.countDown()
+    }
+
+    fun awaitExit(seconds: Long = 5) = exited.await(seconds, TimeUnit.SECONDS)
+
+    fun awaitText(expected: String) {
+      val deadline = System.nanoTime() + 5_000_000_000
+      while (expected !in text && System.nanoTime() < deadline) Thread.sleep(5)
+      assertContains(text, expected)
+    }
+  }
+
+  private fun run(script: String, size: GridSize = GridSize(80, 24)): Pair<PtyProcess, Recorder> {
+    val process = PtyProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"))
+    started += process
+    val recorder = Recorder()
+    process.start(size, recorder)
+    return process to recorder
+  }
+
+  @AfterTest
+  fun closeAll() = started.forEach { it.close() }
+
+  @Test
+  fun deliversOutputAndExitCode() {
+    val (_, recorder) = run("printf hello; exit 3")
+    assertTrue(recorder.awaitExit())
+    assertEquals("hello", recorder.text)
+    assertEquals(3, recorder.code)
+    assertEquals(1, recorder.exits)
+  }
+
+  @Test
+  fun reportsDeathBySignalLikeAShell() {
+    val (_, recorder) = run("kill -9 $$")
+    assertTrue(recorder.awaitExit())
+    assertEquals(137, recorder.code)
+  }
+
+  @Test
+  fun hasAControllingTerminalAndTheGivenSize() {
+    val (_, recorder) = run("stty size < /dev/tty", GridSize(101, 33))
+    assertTrue(recorder.awaitExit())
+    assertContains(recorder.text, "33 101")
+  }
+
+  @Test
+  fun ctrlCInterruptsTheForegroundProgram() {
+    val (process, recorder) = run("trap 'echo got-int; exit 5' INT; echo ready; while :; do sleep 0.05; done")
+    recorder.awaitText("ready")
+    process.write(byteArrayOf(3))
+    assertTrue(recorder.awaitExit())
+    assertContains(recorder.text, "got-int")
+    assertEquals(5, recorder.code)
+  }
+
+  @Test
+  fun resizeReachesTheProgram() {
+    val (process, recorder) = run("trap 'stty size; exit' WINCH; echo ready; while :; do sleep 0.05; done")
+    recorder.awaitText("ready")
+    process.resize(GridSize(90, 20))
+    assertTrue(recorder.awaitExit())
+    assertContains(recorder.text, "20 90")
+  }
+
+  @Test
+  fun inputReachesTheProgram() {
+    val (process, recorder) = run("read line; echo \"got:\$line\"")
+    process.write("日本語\n".toByteArray())
+    assertTrue(recorder.awaitExit())
+    assertContains(recorder.text, "got:日本語")
+  }
+
+  @Test
+  fun exitIsReportedWhileABackgroundChildHoldsTheTerminal() {
+    val (_, recorder) = run("trap '' HUP; sleep 8 & exit 0")
+    assertTrue(recorder.awaitExit(3))
+  }
+
+  @Test
+  fun closeEndsAProgramThatIgnoresHangup() {
+    val (process, recorder) = run("trap '' HUP; echo ready; while :; do sleep 0.1; done")
+    recorder.awaitText("ready")
+    process.close()
+    assertTrue(recorder.awaitExit(6))
+    assertEquals(1, recorder.exits)
+  }
+
+  @Test
+  fun writeDoesNotBlockWhenTheProgramDoesNotReadAndCloseStillWorks() {
+    val (process, recorder) = run("stty raw -echo; echo ready; exec sleep 30")
+    recorder.awaitText("ready")
+    val before = System.nanoTime()
+    process.write(ByteArray(4_000_000) { 'x'.code.toByte() })
+    assertTrue(System.nanoTime() - before < 500_000_000)
+    Thread.sleep(200)
+    assertFalse(recorder.awaitExit(0))
+    process.close()
+    assertTrue(recorder.awaitExit(6))
+  }
+
+  @Test
+  fun startFailureIsReported() {
+    val process = PtyProcess(listOf("/nonexistent/program"), emptyMap())
+    val recorder = Recorder()
+    process.start(GridSize.DEFAULT, recorder)
+    assertTrue(recorder.awaitExit())
+    assertEquals(127, recorder.code)
+  }
+}
