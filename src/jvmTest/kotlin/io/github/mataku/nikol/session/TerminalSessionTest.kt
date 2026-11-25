@@ -1,0 +1,141 @@
+package io.github.mataku.nikol.session
+
+import io.github.mataku.nikol.process.PtyProcess
+import io.github.mataku.nikol.state.TerminalEvent
+import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminal.shellEnvironment
+import io.github.mataku.nikol.vt.RowData
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+class TerminalSessionTest {
+  private val events = CopyOnWriteArrayList<TerminalEvent>()
+  private val sessions = ArrayList<TerminalSession>()
+
+  private fun session(process: TerminalProcess, size: GridSize = GridSize(80, 24)) =
+    TerminalSession(process, size, Theme.DEFAULT) { events += it }.also {
+      sessions += it
+      it.start()
+    }
+
+  private fun shell(script: String) =
+    session(PtyProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh")))
+
+  private fun await(what: String, seconds: Int = 10, condition: () -> Boolean) {
+    val deadline = System.nanoTime() + seconds * 1_000_000_000L
+    while (System.nanoTime() < deadline) {
+      if (condition()) return
+      Thread.sleep(5)
+    }
+    fail("timed out waiting for $what")
+  }
+
+  private val exited get() = events.any { it is TerminalEvent.Exited }
+
+  private fun screen(session: TerminalSession): List<String> = buildList {
+    session.readFrame(true) { _, row -> add(line(row)) }
+  }
+
+  private fun line(row: RowData) =
+    row.codepoints.joinToString("") { if (it == 0) " " else String(Character.toChars(it)) }.trimEnd()
+
+  @AfterTest
+  fun closeAll() = sessions.forEach { it.close() }
+
+  @Test
+  fun readsAllOutputWithoutAViewAndShowsTheWholeScreenLater() {
+    val session = shell("head -c 10485760 /dev/zero | tr '\\0' 'x'; printf '\\r\\nthe end'")
+    await("exit") { exited }
+    val rows = screen(session)
+    assertEquals(24, rows.size)
+    assertEquals("the end", rows.last())
+    assertEquals("x".repeat(80), rows.first())
+  }
+
+  @Test
+  fun repliesDoNotStopTheReaderWhenTheProgramDoesNotReadThem() {
+    val session = shell("stty raw -echo; awk 'BEGIN{for(i=0;i<50000;i++) printf \"\\033[6n\"}'; printf 'the end'; sleep 0.3")
+    await("the end") { screen(session).any { "the end" in it } }
+  }
+
+  @Test
+  fun inputReachesTheProgramAndTheEchoReachesTheScreen() {
+    val session = shell("read line; echo \"got:\$line\"; sleep 5")
+    session.input("日本語\r".toByteArray())
+    await("echo") { screen(session).any { it.startsWith("got:") } }
+  }
+
+  @Test
+  fun resizeReachesBothTheProgramAndTheScreen() {
+    val session = shell("trap 'stty size; sleep 5' WINCH; echo ready; while :; do sleep 0.05; done")
+    await("ready") { screen(session).any { it == "ready" } }
+    session.resize(GridSize(100, 30), 10, 20)
+    await("size") { screen(session).any { it == "30 100" } }
+    assertEquals(30, screen(session).size)
+  }
+
+  @Test
+  fun signalsChangesForAView() {
+    val session = shell("sleep 0.2; printf changed; sleep 5")
+    await("change") { session.changed.tryReceive().isSuccess && screen(session).any { it == "changed" } }
+  }
+
+  @Test
+  fun deliversStatusAndTitleEvents() {
+    shell("printf '\\033]2;hello\\007\\033]7501;state=working:app=x\\033\\\\'; sleep 0.2")
+    await("exit") { exited }
+    assertContains(events, TerminalEvent.TitleChanged("hello"))
+    assertEquals("x", events.filterIsInstance<TerminalEvent.StatusReported>().single().status.app)
+    assertEquals(1, events.count { it is TerminalEvent.Exited })
+  }
+
+  @Test
+  fun closeEndsTheProgramAndReleasesTheEngine() {
+    val session = shell("trap '' HUP; echo ready; while :; do sleep 0.1; done")
+    await("ready") { screen(session).any { it == "ready" } }
+    session.close()
+    await("release") { session.isReleased }
+    assertTrue(exited)
+    assertTrue(screen(session).isEmpty())
+  }
+
+  @Test
+  fun theLastScreenStaysUntilAnExitedSessionIsClosed() {
+    val session = shell("printf bye")
+    await("exit") { exited }
+    assertEquals("bye", screen(session).first())
+    assertFalse(session.isReleased)
+    session.close()
+    assertTrue(session.isReleased)
+  }
+
+  @Test
+  fun manySessionsCanBeOpenedAndClosed() {
+    repeat(30) {
+      val session = shell("printf x")
+      session.close()
+      await("release $it") { session.isReleased }
+    }
+  }
+
+  @Test
+  fun theHostKeepsOneSessionPerTerminal() {
+    val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
+    val id = TerminalId(1)
+    host.create(id, GridSize.DEFAULT) { events += it }
+    val session = host.session(id)
+    assertSame(session, host.session(id))
+    host.close(id)
+    await("release") { session!!.isReleased }
+  }
+}
