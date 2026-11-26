@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
@@ -12,19 +11,26 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jetbrains.JBR
+import com.jetbrains.WindowDecorations.CustomTitleBar
 import io.github.mataku.nikol.terminal.Theme
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 
 val TITLE_BAR_HEIGHT = 32.dp
 
-fun installTitleBar(window: ComposeWindow): Dp {
-  if (!JBR.isWindowDecorationsSupported()) return 0.dp
+private val FALLBACK_TRAFFIC_LIGHTS_WIDTH = 78.dp
+
+class InstalledTitleBar(val height: Dp, private val bar: CustomTitleBar?) {
+  // JBR knows the width only once the window is on screen, so it is read on demand rather than at install time.
+  fun trafficLightsWidth(): Dp = bar?.leftInset?.takeIf { it > 0f }?.dp ?: FALLBACK_TRAFFIC_LIGHTS_WIDTH
+}
+
+fun installTitleBar(window: ComposeWindow): InstalledTitleBar {
+  if (!JBR.isWindowDecorationsSupported()) return InstalledTitleBar(0.dp, null)
   val decorations = JBR.getWindowDecorations()
   val titleBar = decorations.createCustomTitleBar()
   titleBar.height = TITLE_BAR_HEIGHT.value
@@ -42,19 +48,16 @@ fun installTitleBar(window: ComposeWindow): Dp {
   }
   window.addMouseListener(asTitleBar)
   window.addMouseMotionListener(asTitleBar)
-  return TITLE_BAR_HEIGHT
+  return InstalledTitleBar(TITLE_BAR_HEIGHT, titleBar)
 }
 
 @Composable
-fun TitleText(title: String, height: Dp, theme: Theme, modifier: Modifier = Modifier) {
+fun AppName(height: Dp, leadingInset: Dp, theme: Theme, modifier: Modifier = Modifier) {
   if (height == 0.dp) return
-  Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+  Box(modifier.height(height).padding(start = leadingInset + 4.dp), contentAlignment = Alignment.CenterStart) {
     BasicText(
-      title,
-      style = TextStyle(color = Color(opaque(theme.foreground)).copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium),
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(horizontal = 16.dp),
+      "Nikol",
+      style = TextStyle(color = Color(opaque(theme.foreground)).copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
     )
   }
 }

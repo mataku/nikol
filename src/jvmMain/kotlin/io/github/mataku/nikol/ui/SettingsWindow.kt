@@ -41,7 +41,7 @@ fun SettingsWindow(
     title = "Settings",
     state = rememberWindowState(size = DpSize(640.dp, 460.dp)),
   ) {
-    val inset = remember { installTitleBar(window) }
+    val inset = remember { installTitleBar(window).height }
     LaunchedEffect(frontRequests) { window.toFront() }
     val families by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { monospaceFamilies() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
