@@ -6,6 +6,13 @@ fun workingDirectory(reported: String): String {
   return percentDecoded(path)
 }
 
+fun directoryHost(reported: String): String {
+  if (!reported.startsWith("file://")) return ""
+  return reported.removePrefix("file://").substringBefore('/')
+}
+
+data class ReportedDirectory(val host: String, val path: String)
+
 fun directoryName(path: String): String {
   val trimmed = path.trimEnd('/')
   if (trimmed.isEmpty()) return if (path.startsWith("/")) "/" else ""
