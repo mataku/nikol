@@ -7,6 +7,7 @@ class Theme(
   val cursorText: Int,
   val composing: Int,
   val ansi: List<Int>,
+  val agentMarks: AgentMarkColors,
 ) {
   init {
     require(ansi.size == 16) { "a theme needs 16 ANSI colors" }
@@ -33,11 +34,14 @@ class Theme(
       background = 0x283137,
       cursor = 0xEDEEED,
       cursorText = 0x000000,
-      composing = 0xF8D85E,
+      composing = 0xECEEF0,
       ansi = listOf(
         0x596D78, 0xEB5F59, 0x8EEDB3, 0xF8D85E, 0x68C1F9, 0xEB5181, 0x8FF8DB, 0xFEFEFE,
         0xB2BDC4, 0xEF9084, 0xC5F4CD, 0xFAE58D, 0x94D5FA, 0xEE86AA, 0xBAFAEB, 0xFEFEFE,
       ),
+      agentMarks = AgentMarkColors(blocked = 0xEB5F59, error = 0xA98BF5, unread = 0x68C1F9, working = 0xF8D85E, idle = 0x8A979F),
     )
   }
 }
+
+class AgentMarkColors(val blocked: Int, val error: Int, val unread: Int, val working: Int, val idle: Int)

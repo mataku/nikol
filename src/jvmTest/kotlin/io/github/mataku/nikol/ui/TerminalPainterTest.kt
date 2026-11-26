@@ -26,6 +26,10 @@ class TerminalPainterTest {
       override fun onStatus(status: ProgramStatus) = Unit
 
       override fun onTitle(title: String) = Unit
+
+      override fun onDirectory(reported: String) = Unit
+
+      override fun onPromptStarted() = Unit
     },
   )
   private val screen = ScreenRows(glyphs)

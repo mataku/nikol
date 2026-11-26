@@ -36,6 +36,10 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     fun onStatus(status: ProgramStatus)
 
     fun onTitle(title: String)
+
+    fun onDirectory(reported: String)
+
+    fun onPromptStarted()
   }
 
   private val arena = Arena.ofShared()
@@ -125,6 +129,8 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     setColors(Vt.OPT_PALETTE, *theme.palette())
     set(Vt.OPT_WRITE_PTY, upcall("onWritePty", ADDRESS, ADDRESS, ADDRESS, JAVA_LONG))
     set(Vt.OPT_TITLE_CHANGED, upcall("onTitleChanged", ADDRESS, ADDRESS))
+    set(Vt.OPT_PWD_CHANGED, upcall("onPwdChanged", ADDRESS, ADDRESS))
+    set(Vt.OPT_SEMANTIC_PROMPT, upcall("onSemanticPrompt", ADDRESS, ADDRESS, ADDRESS))
     // Without this callback libghostty-vt does not answer OSC 7501 queries, and programs treat it as unsupported.
     set(Vt.OPT_PROGRAM_STATUS, upcall("onProgramStatus", ADDRESS, ADDRESS, ADDRESS))
     checkOk(Vt.stateNew.invoke(MemorySegment.NULL, out) as Int, "render_state_new")
@@ -411,6 +417,18 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   }
 
   @Suppress("unused", "UNUSED_PARAMETER")
+  fun onPwdChanged(terminal: MemorySegment, userdata: MemorySegment) {
+    checkOk(Vt.terminalGet.invoke(this.terminal, Vt.DATA_PWD, titleOut) as Int, "pwd")
+    val reported = string(titleOut, 0)
+    queued += { events.onDirectory(reported) }
+  }
+
+  @Suppress("unused", "UNUSED_PARAMETER")
+  fun onSemanticPrompt(terminal: MemorySegment, userdata: MemorySegment, event: MemorySegment) {
+    if (event.reinterpret(SEMANTIC_PROMPT_SIZE).get(JAVA_INT, 0) == Vt.SEMANTIC_PROMPT_START) queued += { events.onPromptStarted() }
+  }
+
+  @Suppress("unused", "UNUSED_PARAMETER")
   fun onProgramStatus(terminal: MemorySegment, userdata: MemorySegment, pointer: MemorySegment) {
     val report = pointer.reinterpret(STATUS_SIZE)
     val status = ProgramStatus(
@@ -631,6 +649,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     const val COLORS_SIZE = 792L
     const val CURSOR_SIZE = 24L
     const val STATUS_SIZE = 80L
+    const val SEMANTIC_PROMPT_SIZE = 48L
     const val GRID_REF_SIZE = 16L
     const val PASTE_SIZE = 56L
     const val MOUSE_SIZE = 40L

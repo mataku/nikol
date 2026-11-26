@@ -101,10 +101,14 @@ internal object Vt {
   const val OPT_SCROLLBACK_MAX_BYTES = 28
   const val OPT_MODE_DEFAULT = 34
   const val OPT_PROGRAM_STATUS = 47
+  const val OPT_PWD_CHANGED = 26
+  const val OPT_SEMANTIC_PROMPT = 43
+  const val SEMANTIC_PROMPT_START = 1
   const val OPT_SELECTION = 22
   const val DATA_ACTIVE_SCREEN = 6
   const val DATA_MOUSE_TRACKING = 11
   const val DATA_TITLE = 12
+  const val DATA_PWD = 13
   const val DATA_MODE = 37
   const val SCREEN_ALTERNATE = 1
   const val MODE_ALTERNATE_SCROLL = 1007

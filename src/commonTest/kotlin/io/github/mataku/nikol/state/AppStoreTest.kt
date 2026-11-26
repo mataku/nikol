@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -67,6 +68,9 @@ class AppStoreTest {
     store.run(Command.CreateWorkspace(size))
     return state.active!!
   }
+
+  private fun report(state: ProgramStatus.State) =
+    TerminalEvent.StatusReported(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""))
 
   private fun workspaceOf(terminal: TerminalId) = state.workspaces.single { it.terminal == terminal }.id
 
@@ -246,11 +250,102 @@ class AppStoreTest {
   }
 
   @Test
-  fun statusReportsAreKept() {
+  fun statusReportsAreKeptAsRecords() {
     val id = create()
-    val status = ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "")
-    send(id, TerminalEvent.StatusReported(status))
-    assertEquals(status, state.terminals.getValue(id).lastStatus)
+    send(id, report(ProgramStatus.State.WORKING))
+    assertEquals(AgentMark.WORKING, state.terminals.getValue(id).agent.agents.single().mark)
+  }
+
+  @Test
+  fun aDoneInAHiddenWorkspaceStaysUnreadUntilItIsSelected() {
+    val first = create()
+    create()
+    send(first, report(ProgramStatus.State.DONE))
+    assertTrue(state.terminals.getValue(first).agent.hasUnread)
+    store.run(Command.SelectWorkspace(workspaceOf(first)))
+    assertFalse(state.terminals.getValue(first).agent.hasUnread)
+  }
+
+  @Test
+  fun aDoneInTheWorkspaceOnScreenIsSeenAtOnce() {
+    val id = create()
+    send(id, report(ProgramStatus.State.DONE))
+    assertFalse(state.terminals.getValue(id).agent.hasUnread)
+  }
+
+  @Test
+  fun aDoneWhileTheWindowIsUnfocusedIsSeenWhenTheFocusReturns() {
+    val id = create()
+    store.run(Command.WindowFocus(false))
+    send(id, report(ProgramStatus.State.DONE))
+    assertTrue(state.terminals.getValue(id).agent.hasUnread)
+    store.run(Command.WindowFocus(true))
+    assertFalse(state.terminals.getValue(id).agent.hasUnread)
+  }
+
+  @Test
+  fun closingTheActiveWorkspaceMarksTheNewlyActiveOneSeen() {
+    val first = create()
+    val second = create()
+    send(first, report(ProgramStatus.State.DONE))
+    store.run(Command.CloseWorkspace(workspaceOf(second)))
+    assertFalse(state.terminals.getValue(first).agent.hasUnread)
+  }
+
+  @Test
+  fun aDoneSeenOnScreenIsGoneAfterThePrompt() {
+    val id = create()
+    send(id, report(ProgramStatus.State.DONE))
+    send(id, TerminalEvent.PromptStarted)
+    assertTrue(state.terminals.getValue(id).agent.isEmpty)
+  }
+
+  @Test
+  fun aPromptRemovesWorkingRecords() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.PromptStarted)
+    assertTrue(state.terminals.getValue(id).agent.isEmpty)
+  }
+
+  @Test
+  fun theDirectoryNamesTheWorkspaceBeforeTheTitle() {
+    val id = create()
+    val workspace = state.workspaces.single()
+    assertEquals("Workspace 1", state.workspaceName(workspace))
+    send(id, TerminalEvent.TitleChanged("vim"))
+    assertEquals("vim", state.workspaceName(workspace))
+    send(id, TerminalEvent.DirectoryChanged("file://host/Users/me/src/nikol"))
+    assertEquals("nikol", state.workspaceName(workspace))
+  }
+
+  @Test
+  fun anAgentIsNamedAfterItsTerminalTitle() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.TitleChanged("✳ Fix the login bug"))
+    assertEquals("Fix the login bug", state.agentGroups.single().agents.single().name)
+  }
+
+  @Test
+  fun anAgentNameLeavesOutTheWorkspaceDirectory() {
+    val id = create()
+    send(id, TerminalEvent.DirectoryChanged("file://h/Users/me/codex-run"))
+    send(id, report(ProgramStatus.State.DONE))
+    send(id, TerminalEvent.TitleChanged("Create hello.txt with hi | codex-run"))
+    assertEquals("Create hello.txt with hi", state.agentGroups.single().agents.single().name)
+  }
+
+  @Test
+  fun agentGroupsListOnlyWorkspacesWithRecordsMostUrgentFirst() {
+    val first = create()
+    create()
+    val third = create()
+    val fourth = create()
+    send(first, report(ProgramStatus.State.WORKING))
+    send(third, report(ProgramStatus.State.BLOCKED))
+    send(fourth, report(ProgramStatus.State.WORKING))
+    assertEquals(listOf(third, first, fourth).map(::workspaceOf), state.agentGroups.map { it.workspace })
   }
 
   @Test
@@ -279,12 +374,12 @@ class AppStoreTest {
     assertEquals(
       listOf(
         "workspace.create", "workspace.select", "workspace.selectAt", "workspace.next", "workspace.previous", "workspace.close",
-        "terminal.close", "app.quit", "app.shortcuts.toggle", "app.shortcuts.hide",
+        "terminal.close", "app.quit", "app.shortcuts.toggle", "app.shortcuts.hide", "app.window.focus",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
         Command.PreviousWorkspace, Command.CloseWorkspace(WorkspaceId(1)), Command.CloseTerminal(TerminalId(1)), Command.Quit,
-        Command.ToggleShortcuts, Command.HideShortcuts,
+        Command.ToggleShortcuts, Command.HideShortcuts, Command.WindowFocus(true),
       ).map { it.name },
     )
   }

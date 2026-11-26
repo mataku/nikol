@@ -37,4 +37,10 @@ sealed class Command(val name: String) {
   internal data class TerminalStatus(val id: TerminalId, val status: ProgramStatus) : Command("terminal.status")
 
   internal data class TerminalTitle(val id: TerminalId, val title: String) : Command("terminal.title")
+
+  internal data class TerminalDirectory(val id: TerminalId, val reported: String) : Command("terminal.directory")
+
+  internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
+
+  internal data class WindowFocus(val focused: Boolean) : Command("app.window.focus")
 }

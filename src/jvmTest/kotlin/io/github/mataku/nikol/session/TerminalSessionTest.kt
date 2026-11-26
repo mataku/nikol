@@ -218,6 +218,14 @@ class TerminalSessionTest {
   }
 
   @Test
+  fun deliversDirectoryAndPromptEvents() {
+    shell("printf '\\033]7;file://h/tmp\\007\\033]133;A\\007'; sleep 0.2")
+    await("exit") { exited }
+    assertContains(events, TerminalEvent.DirectoryChanged("file://h/tmp"))
+    assertContains(events, TerminalEvent.PromptStarted)
+  }
+
+  @Test
   fun closeEndsTheProgramAndKeepsTheEngineUntilReleased() {
     val session = shell("trap '' HUP; echo ready; while :; do sleep 0.1; done")
     await("ready") { screen(session).any { it == "ready" } }
