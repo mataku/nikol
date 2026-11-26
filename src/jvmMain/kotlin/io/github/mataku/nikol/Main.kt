@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,10 +51,10 @@ import io.github.mataku.nikol.ui.SettingsWindow
 import io.github.mataku.nikol.ui.ShortcutList
 import io.github.mataku.nikol.ui.Sidebar
 import io.github.mataku.nikol.ui.TerminalView
-import io.github.mataku.nikol.ui.TitleText
 import io.github.mataku.nikol.ui.cells
 import io.github.mataku.nikol.ui.opaque
 import io.github.mataku.nikol.ui.rememberGlyphs
+import io.github.mataku.nikol.ui.AppName
 import io.github.mataku.nikol.ui.installTitleBar
 import io.github.mataku.nikol.ui.terminalInset
 import java.awt.Desktop
@@ -84,14 +87,20 @@ fun main() {
         exitApplication()
       }
     }
-    val title = state.active?.let { state.terminals[it]?.title }?.let(::visibleText)?.ifBlank { null } ?: "nikol"
+    val title = state.active?.let { state.terminals[it]?.title }?.let(::visibleText)?.ifBlank { null } ?: "Nikol"
     Window(
       onCloseRequest = { run(Command.Quit) },
       title = title,
       state = rememberWindowState(size = DpSize(1050.dp + SIDEBAR_WIDTH, 720.dp)),
       alwaysOnTop = probe != null || command != null,
     ) {
-      val titleBar = remember { installTitleBar(window) }
+      val installed = remember { installTitleBar(window) }
+      val titleBar = installed.height
+      var trafficLightsWidth by remember { mutableStateOf(0.dp) }
+      LaunchedEffect(installed) {
+        withFrameNanos {}
+        trafficLightsWidth = installed.trafficLightsWidth()
+      }
       val glyphs = rememberGlyphs(state.settings)
       val inset = terminalInset()
       var started by remember { mutableStateOf(false) }
@@ -109,7 +118,7 @@ fun main() {
         Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
           Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
           Column(Modifier.weight(1f).fillMaxHeight()) {
-            TitleText(title, titleBar, theme)
+            Spacer(Modifier.height(titleBar))
             Box(
               Modifier
                 .fillMaxWidth()
@@ -131,6 +140,7 @@ fun main() {
             }
           }
         }
+        AppName(titleBar, trafficLightsWidth, theme)
         if (state.showingShortcuts) ShortcutList(theme, run)
       }
       state.pendingPaste?.let { PasteConfirmation(it, theme, run) }
