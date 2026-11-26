@@ -38,4 +38,4 @@ jobs:
         with:
           path: native/vt
           key: ${{ steps.vt-cache.outputs.cache-primary-key }}
-      - run: ./gradlew jvmTest createDistributable
+      - run: ./gradlew jvmTest macosArm64Test createDistributable
