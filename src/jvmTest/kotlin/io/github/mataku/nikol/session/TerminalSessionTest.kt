@@ -5,6 +5,7 @@ import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
+import io.github.mataku.nikol.terminal.ReportedDirectory
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
@@ -162,6 +163,10 @@ class TerminalSessionTest {
     override fun resize(size: GridSize) = Unit
 
     override fun close() = listener.onExit(0)
+
+    @Volatile var foreground: String? = null
+
+    override fun foregroundProcess(): String? = foreground
   }
 
   private val point = GridPoint(2, 1, 25.0, 25.0)
@@ -206,6 +211,58 @@ class TerminalSessionTest {
     assertTrue(session.isMouseTracking)
     assertTrue(session.mouse(MouseAction.PRESS, MouseButton.LEFT, 0, point))
     assertEquals("\u001b[<0;3;2M", process.written.toString())
+  }
+
+  @Test
+  fun aChangeOfTheForegroundProcessIsReportedOnce() {
+    val (process, session) = fake()
+    session.checkForeground()
+    process.foreground = "zsh"
+    session.checkForeground()
+    session.checkForeground()
+    process.foreground = null
+    session.checkForeground()
+    process.foreground = "vim"
+    session.checkForeground()
+    assertEquals(
+      listOf(TerminalEvent.ForegroundChanged("zsh"), TerminalEvent.ForegroundChanged("vim")),
+      events.filterIsInstance<TerminalEvent.ForegroundChanged>(),
+    )
+  }
+
+  @Test
+  fun theHostChecksTheForegroundOfEveryTerminal() {
+    val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "exec sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
+    host.create(TerminalId(1), GridSize.DEFAULT, null) { events += it }
+    await("sleep in front") {
+      host.checkForegrounds()
+      TerminalEvent.ForegroundChanged("sleep") in events
+    }
+    host.release(TerminalId(1))
+  }
+
+  @Test
+  fun aTerminalStartsInTheDirectoryOnlyWhenItIsOnThisMachine() {
+    val asked = CopyOnWriteArrayList<String?>()
+    val host = SessionHost(Theme.DEFAULT, hostName = "mamac.local") { directory ->
+      asked += directory
+      PtyProcess(listOf("/bin/sh", "-c", "sleep 5"), shellEnvironment(System.getenv(), "/bin/sh"))
+    }
+    val tmp = java.io.File(System.getProperty("java.io.tmpdir")).canonicalPath
+    val reports = listOf(
+      ReportedDirectory("", tmp),
+      ReportedDirectory("localhost", tmp),
+      ReportedDirectory("MAMAC.local", tmp),
+      ReportedDirectory("mamac", tmp),
+      ReportedDirectory("elsewhere", tmp),
+      ReportedDirectory("", "/nonexistent/place"),
+      ReportedDirectory("", "relative/path"),
+      ReportedDirectory("", "/etc/hosts"),
+    )
+    reports.forEachIndexed { i, reported -> host.create(TerminalId(i + 1), GridSize.DEFAULT, reported) { events += it } }
+    host.create(TerminalId(99), GridSize.DEFAULT, null) { events += it }
+    assertEquals(listOf(tmp, tmp, tmp, tmp, null, null, null, null, null), asked)
+    (reports.indices.map { it + 1 } + 99).forEach { host.release(TerminalId(it)) }
   }
 
   @Test
@@ -272,7 +329,7 @@ class TerminalSessionTest {
   fun theHostKeepsOneSessionPerTerminalUntilItIsReleased() {
     val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
     val id = TerminalId(1)
-    host.create(id, GridSize.DEFAULT) { events += it }
+    host.create(id, GridSize.DEFAULT, null) { events += it }
     val session = host.session(id)!!
     assertSame(session, host.session(id))
     host.close(id)
@@ -285,12 +342,12 @@ class TerminalSessionTest {
   @Test
   fun aTerminalCreatedWithoutASizeStartsAtTheSizeTheViewLastSet() {
     val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
-    host.create(TerminalId(1), null) { events += it }
+    host.create(TerminalId(1), null, null) { events += it }
     assertEquals(GridSize.DEFAULT, host.session(TerminalId(1))!!.size)
     host.session(TerminalId(1))!!.resize(GridSize(90, 20), 8, 17)
-    host.create(TerminalId(2), null) { events += it }
+    host.create(TerminalId(2), null, null) { events += it }
     assertEquals(GridSize(90, 20), host.session(TerminalId(2))!!.size)
-    host.create(TerminalId(3), GridSize(50, 10)) { events += it }
+    host.create(TerminalId(3), GridSize(50, 10), null) { events += it }
     assertEquals(GridSize(50, 10), host.session(TerminalId(3))!!.size)
     (1..3).forEach { host.release(TerminalId(it)) }
   }

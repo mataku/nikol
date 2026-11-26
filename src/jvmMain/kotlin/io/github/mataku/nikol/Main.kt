@@ -4,12 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,6 +44,10 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AwtClipboard
+import io.github.mataku.nikol.ui.CloseConfirmation
+import io.github.mataku.nikol.ui.LocalTitleBarRegions
+import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
+import io.github.mataku.nikol.ui.TabBar
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.PasteConfirmation
 import io.github.mataku.nikol.ui.SIDEBAR_WIDTH
@@ -63,10 +67,13 @@ import java.awt.event.WindowEvent
 import java.io.IOException
 import javax.swing.SwingUtilities
 
+private const val FOREGROUND_WATCH_MILLIS = 1000L
+
 fun main() {
   val theme = Theme.DEFAULT
   val command = System.getenv("NIKOL_COMMAND")
-  val host = SessionHost(theme) { newShell(command) }
+  val host = SessionHost(theme) { directory -> newShell(command, directory) }
+  host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
   val settingsFile = SettingsFile(defaultSettingsPath())
   val settings = loadSettings(settingsFile)
   val saver = SettingsSaver(settingsFile, settings.load)
@@ -114,36 +121,43 @@ fun main() {
         window.addWindowFocusListener(focus)
         onDispose { window.removeWindowFocusListener(focus) }
       }
-      Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-          Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
-          Column(Modifier.weight(1f).fillMaxHeight()) {
-            Spacer(Modifier.height(titleBar))
-            Box(
-              Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .onSizeChanged {
-                  if (!started) {
-                    started = true
-                    run(Command.CreateWorkspace(glyphs.cells(inset).gridFor(it.width, it.height)))
+      CompositionLocalProvider(LocalTitleBarRegions provides installed.regions) {
+        Box(Modifier.fillMaxSize()) {
+          Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
+            Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+              TabBar(state, theme, run, Modifier.fillMaxWidth().height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT))
+              Box(
+                Modifier
+                  .fillMaxWidth()
+                  .weight(1f)
+                  .onSizeChanged {
+                    if (!started) {
+                      started = true
+                      run(Command.CreateWorkspace(glyphs.cells(inset).gridFor(it.width, it.height)))
+                    }
+                  },
+              ) {
+                val active = state.active
+                val session = active?.let(host::session)
+                if (session != null) {
+                  key(active) {
+                    TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts)
                   }
-                },
-            ) {
-              val active = state.active
-              val session = active?.let(host::session)
-              if (session != null) {
-                key(active) {
-                  TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts)
                 }
               }
             }
           }
+          AppName(titleBar, trafficLightsWidth, theme)
+          if (state.showingShortcuts) ShortcutList(theme, run)
         }
-        AppName(titleBar, trafficLightsWidth, theme)
-        if (state.showingShortcuts) ShortcutList(theme, run)
       }
       state.pendingPaste?.let { PasteConfirmation(it, theme, run) }
+      state.pendingClose?.let { pending ->
+        val workspace = state.workspaceOf(pending.tab)
+        val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
+        if (workspace != null && tab != null) CloseConfirmation(state.tabName(workspace, tab), theme, run)
+      }
     }
     if (state.showingSettings) {
       SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run)
@@ -174,8 +188,8 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
   }
 }
 
-private fun newShell(command: String?): PtyProcess {
+private fun newShell(command: String?, directory: String?): PtyProcess {
   val shell = loginShell()
   val argv = if (command != null) listOf("/bin/zsh", "-f", "-c", command) else listOf(shell, "-l")
-  return PtyProcess(argv, shellEnvironment(System.getenv(), shell), System.getProperty("user.home"))
+  return PtyProcess(argv, shellEnvironment(System.getenv(), shell), directory ?: System.getProperty("user.home"))
 }

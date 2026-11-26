@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PtyProcessTest {
@@ -132,6 +133,32 @@ class PtyProcessTest {
     assertFalse(recorder.awaitExit(0))
     process.close()
     assertTrue(recorder.awaitExit(6))
+  }
+
+  @Test
+  fun foregroundProcessFollowsTheProgramTheShellStarts() {
+    val process = PtyProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
+    started += process
+    val recorder = Recorder()
+    process.start(GridSize.DEFAULT, recorder)
+    awaitForeground(process, "zsh")
+    process.write("sleep 30\n".toByteArray())
+    awaitForeground(process, "sleep")
+    process.write(byteArrayOf(3))
+    awaitForeground(process, "zsh")
+  }
+
+  @Test
+  fun foregroundProcessIsNullOnceTheProgramHasEnded() {
+    val (process, recorder) = run("exit 0")
+    assertTrue(recorder.awaitExit())
+    assertNull(process.foregroundProcess())
+  }
+
+  private fun awaitForeground(process: PtyProcess, expected: String) {
+    val deadline = System.nanoTime() + 5_000_000_000
+    while (process.foregroundProcess() != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    assertEquals(expected, process.foregroundProcess())
   }
 
   @Test

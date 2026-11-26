@@ -44,6 +44,7 @@ import io.github.mataku.nikol.agent.AgentRow
 import io.github.mataku.nikol.state.AgentGroup
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
@@ -69,7 +70,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
   val foreground = Color(opaque(theme.foreground))
   val text = TextStyle(color = foreground, fontSize = 13.sp)
   val heading = text.copy(color = foreground.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-  Column(modifier.background(Color(opaque(theme.background))).background(foreground.copy(alpha = 0.05f)).padding(top = topInset)) {
+  Column(modifier.background(Color(opaque(theme.chrome))).padding(top = topInset)) {
     Column(Modifier.weight(1f).fillMaxWidth()) {
       Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
@@ -91,7 +92,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp)
                 .background(if (workspace.id == state.activeWorkspace) foreground.copy(alpha = 0.14f) else Color.Transparent, ROW_SHAPE)
-                .selects(workspace.id, onCommand)
+                .runs(Command.SelectWorkspace(workspace.id), onCommand)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {
               BasicText(state.workspaceName(workspace), style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -102,7 +103,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
     }
     val groups = state.agentGroups
     val spin = remember { mutableIntStateOf(0) }
-    if (groups.any { group -> group.agents.any(AgentRow::isWorking) }) {
+    if (groups.any { group -> group.agents.any { it.row.isWorking } }) {
       LaunchedEffect(Unit) {
         while (true) {
           delay(SPIN_STEP_MS)
@@ -121,27 +122,31 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
 }
 
 private sealed interface AgentLine {
-  val workspace: WorkspaceId
+  val select: Command
 
-  data class Group(override val workspace: WorkspaceId, val name: String) : AgentLine
+  data class Group(val workspace: WorkspaceId, val name: String) : AgentLine {
+    override val select: Command get() = Command.SelectWorkspace(workspace)
+  }
 
-  data class Agent(override val workspace: WorkspaceId, val row: AgentRow, val depth: Int) : AgentLine
+  data class Agent(val tab: TabId, val row: AgentRow, val depth: Int) : AgentLine {
+    override val select: Command get() = Command.SelectTab(tab)
+  }
 }
 
 private fun agentLines(groups: List<AgentGroup>): List<AgentLine> = buildList {
-  fun add(workspace: WorkspaceId, row: AgentRow, depth: Int) {
-    add(AgentLine.Agent(workspace, row, depth))
-    row.children.forEach { add(workspace, it, depth + 1) }
+  fun add(tab: TabId, row: AgentRow, depth: Int) {
+    add(AgentLine.Agent(tab, row, depth))
+    row.children.forEach { add(tab, it, depth + 1) }
   }
   for (group in groups) {
     add(AgentLine.Group(group.workspace, group.name))
-    group.agents.forEach { add(group.workspace, it, 0) }
+    group.agents.forEach { add(it.tab, it.row, 0) }
   }
 }
 
 @Composable
 private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, heading: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
-  val row = Modifier.fillMaxWidth().padding(horizontal = 6.dp).selects(line.workspace, onCommand)
+  val row = Modifier.fillMaxWidth().padding(horizontal = 6.dp).runs(line.select, onCommand)
   when (line) {
     is AgentLine.Group -> BasicText(
       line.name,
@@ -245,5 +250,5 @@ private fun markColor(mark: AgentMark, theme: Theme): Int = when (mark) {
   AgentMark.IDLE -> theme.agentMarks.idle
 }
 
-private fun Modifier.selects(workspace: WorkspaceId, onCommand: (Command) -> Unit): Modifier =
-  pointerInput(workspace) { detectTapGestures { onCommand(Command.SelectWorkspace(workspace)) } }
+private fun Modifier.runs(command: Command, onCommand: (Command) -> Unit): Modifier =
+  pointerInput(command) { detectTapGestures { onCommand(command) } }

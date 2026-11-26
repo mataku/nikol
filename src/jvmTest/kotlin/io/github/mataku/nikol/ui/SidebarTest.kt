@@ -14,6 +14,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.Tab
+import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.state.TerminalId
@@ -43,7 +45,7 @@ class SidebarTest {
 
   private fun workspaces(count: Int) = AppState(
     terminals = (1..count).associate { TerminalId(it) to TerminalInfo(if (it == 1) "~/src" else "") },
-    workspaces = (1..count).map { Workspace(WorkspaceId(it), TerminalId(it)) },
+    workspaces = (1..count).map { Workspace(WorkspaceId(it), listOf(Tab(TabId(it), TerminalId(it))), TabId(it)) },
     activeWorkspace = WorkspaceId(1),
   )
 
@@ -122,11 +124,11 @@ class SidebarTest {
   }
 
   @Test
-  fun aClickOnAnAgentSelectsItsWorkspace() {
+  fun aClickOnAnAgentShowsItsTab() {
     state = withAgentIn(2, ProgramStatus.State.WORKING)
     render()
     click(agentRow, PointerButton.Primary)
-    assertEquals(listOf<Command>(Command.SelectWorkspace(WorkspaceId(2))), commands)
+    assertEquals(listOf<Command>(Command.SelectTab(TabId(2))), commands)
   }
 
   @Test
@@ -154,7 +156,7 @@ class SidebarTest {
       terminals = agents.indices.associate {
         TerminalId(it + 1) to TerminalInfo(title = titles[it], directory = "/Users/me/src/project${it + 1}", agent = agents[it])
       },
-      workspaces = agents.indices.map { Workspace(WorkspaceId(it + 1), TerminalId(it + 1)) },
+      workspaces = agents.indices.map { Workspace(WorkspaceId(it + 1), listOf(Tab(TabId(it + 1), TerminalId(it + 1))), TabId(it + 1)) },
       activeWorkspace = WorkspaceId(1),
     )
     val shot = ImageComposeScene(400, 1200, Density(2f)) { Sidebar(review, Theme.DEFAULT, {}, Modifier.fillMaxSize()) }

@@ -21,6 +21,9 @@ interface TerminalProcess {
 
   fun close()
 
+  /** May be called from any thread. */
+  fun foregroundProcess(): String?
+
   interface Listener {
     /** [buffer] is only valid during the call. */
     fun onOutput(buffer: ByteArray, length: Int)

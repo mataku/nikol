@@ -38,7 +38,7 @@ class KeyRouterTest {
 
   @Test
   fun otherCommandKeysAreLeftToTheSystem() {
-    assertFalse(router.key(event(KeyEvent.KEY_PRESSED, KeyEvent.VK_W, 'w', InputEvent.META_DOWN_MASK)))
+    assertFalse(router.key(event(KeyEvent.KEY_PRESSED, KeyEvent.VK_E, 'e', InputEvent.META_DOWN_MASK)))
     assertTrue(sent.isEmpty() && commands.isEmpty())
   }
 }

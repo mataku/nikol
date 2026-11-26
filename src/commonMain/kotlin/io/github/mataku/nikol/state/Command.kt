@@ -16,6 +16,20 @@ sealed class Command(val name: String) {
 
   data class CloseWorkspace(val id: WorkspaceId) : Command("workspace.close")
 
+  data object CreateTab : Command("tab.create")
+
+  data class SelectTab(val id: TabId) : Command("tab.select")
+
+  data object NextTab : Command("tab.next")
+
+  data object PreviousTab : Command("tab.previous")
+
+  data class CloseTab(val id: TabId? = null) : Command("tab.close")
+
+  data object ConfirmCloseTab : Command("tab.close.confirm")
+
+  data object CancelCloseTab : Command("tab.close.cancel")
+
   data class CloseTerminal(val id: TerminalId) : Command("terminal.close")
 
   data object Quit : Command("app.quit")
@@ -54,6 +68,8 @@ sealed class Command(val name: String) {
   internal data class TerminalDirectory(val id: TerminalId, val reported: String) : Command("terminal.directory")
 
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
+
+  internal data class TerminalForeground(val id: TerminalId, val process: String) : Command("terminal.foreground")
 
   internal data class WindowFocus(val focused: Boolean) : Command("app.window.focus")
 }

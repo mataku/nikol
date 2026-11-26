@@ -29,6 +29,11 @@ internal object Libc {
   @JvmField val actionsAddDup2 = libc.function("posix_spawn_file_actions_adddup2", JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT)
   @JvmField val actionsAddChdir = libc.function("posix_spawn_file_actions_addchdir_np", JAVA_INT, ADDRESS, ADDRESS)
 
+  @JvmField val tcgetpgrp = libc.function("tcgetpgrp", JAVA_INT, JAVA_INT)
+  @JvmField val procName = libc.function("proc_name", JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT)
+
+  @JvmField val gethostname = libc.function("gethostname", JAVA_INT, ADDRESS, JAVA_LONG)
+
   @JvmField val getuid = libc.function("getuid", JAVA_INT)
   @JvmField val getpwuid = libc.function("getpwuid", ADDRESS, JAVA_INT)
 

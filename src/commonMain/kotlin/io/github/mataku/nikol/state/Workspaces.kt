@@ -1,14 +1,26 @@
 package io.github.mataku.nikol.state
 
-fun stepped(workspaces: List<Workspace>, active: WorkspaceId?, by: Int): WorkspaceId? {
-  if (workspaces.isEmpty()) return null
-  val at = workspaces.indexOfFirst { it.id == active }
-  return workspaces[(at + by).mod(workspaces.size)].id
+fun <T> stepped(ids: List<T>, active: T?, by: Int): T? {
+  if (ids.isEmpty()) return null
+  val at = ids.indexOf(active)
+  return ids[(at + by).mod(ids.size)]
 }
 
-fun activeAfterRemoving(workspaces: List<Workspace>, active: WorkspaceId?, removed: Workspace): WorkspaceId? {
-  if (active != removed.id) return active
-  val at = workspaces.indexOf(removed)
-  val rest = workspaces - removed
-  return rest.getOrNull(at.coerceAtMost(rest.size - 1))?.id
+fun <T> activeAfterRemoving(ids: List<T>, active: T?, removed: T): T? {
+  if (active != removed) return active
+  val at = ids.indexOf(removed)
+  val rest = ids - removed
+  return rest.getOrNull(at.coerceAtMost(rest.size - 1))
+}
+
+fun Workspace.withTab(tab: Tab): Workspace {
+  val at = tabs.indexOfFirst { it.id == activeTab } + 1
+  return copy(tabs = tabs.take(at) + tab + tabs.drop(at), activeTab = tab.id)
+}
+
+fun Workspace.withoutTab(tab: TabId): Workspace? {
+  if (tabs.none { it.id == tab }) return this
+  val ids = tabs.map { it.id }
+  val active = activeAfterRemoving(ids, activeTab, tab) ?: return null
+  return copy(tabs = tabs.filter { it.id != tab }, activeTab = active)
 }
