@@ -1,0 +1,138 @@
+package io.github.mataku.nikol.agent
+
+import io.github.mataku.nikol.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.ProgramStatus.State
+
+// Declaration order is the sort order of the sidebar, most urgent first.
+enum class AgentMark { BLOCKED, ERROR_UNREAD, IDLE_UNREAD, WORKING, IDLE }
+
+data class StatusRecord(
+  val id: String,
+  val state: State,
+  val kind: ProgramStatus.Kind,
+  val progress: Int?,
+  val app: String,
+  val title: String,
+  val message: String,
+  val created: Long,
+  val updated: Long,
+  val seen: Boolean = false,
+  val ended: Boolean = false,
+) {
+  val mark: AgentMark
+    get() = when (state) {
+      State.BLOCKED -> AgentMark.BLOCKED
+      State.ERROR -> if (seen) AgentMark.IDLE else AgentMark.ERROR_UNREAD
+      State.DONE -> if (seen) AgentMark.IDLE else AgentMark.IDLE_UNREAD
+      State.WORKING -> AgentMark.WORKING
+      State.IDLE, State.CLEAR -> AgentMark.IDLE
+    }
+
+  val isUnread: Boolean get() = mark == AgentMark.ERROR_UNREAD || mark == AgentMark.IDLE_UNREAD
+}
+
+data class AgentRow(
+  val id: String,
+  val name: String,
+  val app: String,
+  val mark: AgentMark,
+  val message: String,
+  val progress: Int?,
+  val children: List<AgentRow>,
+) {
+  val urgency: AgentMark = (children.map { it.urgency } + mark).min()
+}
+
+data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
+  val isEmpty: Boolean get() = records.isEmpty()
+
+  val hasUnread: Boolean get() = records.values.any { it.isUnread }
+
+  /** [order] must grow with every report; it decides which record is the oldest. */
+  fun report(status: ProgramStatus, order: Long): AgentRecords {
+    if (status.state == State.CLEAR) return clear(status.id)
+    val record = StatusRecord(
+      id = status.id,
+      state = status.state,
+      kind = status.kind,
+      progress = status.progress,
+      app = status.app,
+      title = visible(status.title),
+      message = visible(status.message),
+      created = records[status.id]?.created ?: order,
+      updated = order,
+    )
+    var next = records + (status.id to record)
+    if (next.size > LIMIT) next = next - next.values.minBy { it.updated }.id
+    return AgentRecords(next)
+  }
+
+  fun promptStarted(): AgentRecords = AgentRecords(records.filterValues { it.isUnread }.mapValues { (_, record) -> record.copy(ended = true) })
+
+  fun seen(): AgentRecords {
+    if (!hasUnread) return this
+    return AgentRecords(records.filterValues { !(it.ended && it.isUnread) }.mapValues { (_, record) -> if (record.isUnread) record.copy(seen = true) else record })
+  }
+
+  val agents: List<AgentRow> get() = agents("")
+
+  fun agents(terminalTitle: String): List<AgentRow> {
+    val root = records[""]
+    val tops = records.values.filter { it.id.isNotEmpty() && parentOf(it.id) == null }
+    if (root == null) return sorted(tops.map { row(it, "") })
+    val topic = sessionTopic(terminalTitle)
+    return listOf(row(if (root.title.isEmpty() && topic.isNotEmpty()) root.copy(title = topic) else root, ""))
+  }
+
+  private fun clear(id: String): AgentRecords =
+    if (id.isEmpty()) AgentRecords() else AgentRecords(records.filterKeys { it != id && !it.startsWith("$id/") })
+
+  private fun parentOf(id: String): String? {
+    var at = id.lastIndexOf('/')
+    while (at > 0) {
+      val candidate = id.substring(0, at)
+      if (candidate in records) return candidate
+      at = candidate.lastIndexOf('/')
+    }
+    return null
+  }
+
+  private fun row(record: StatusRecord, inheritedApp: String): AgentRow {
+    val app = record.app.ifEmpty { inheritedApp }
+    val children = records.values.filter { it.id.isNotEmpty() && it.id != record.id && (parentOf(it.id) ?: "") == record.id }
+    return AgentRow(
+      id = record.id,
+      name = nameOf(record, app),
+      app = app,
+      mark = record.mark,
+      message = if (record.state == State.BLOCKED) record.message else "",
+      progress = record.progress,
+      children = sorted(children.map { row(it, app) }),
+    )
+  }
+
+  private fun sorted(rows: List<AgentRow>): List<AgentRow> =
+    rows.sortedWith(compareBy<AgentRow> { it.urgency }.thenBy { records.getValue(it.id).created })
+
+  companion object {
+    const val LIMIT = 256
+
+    private val appNames = mapOf("claude-code" to "Claude Code", "codex" to "Codex")
+
+    private fun nameOf(record: StatusRecord, app: String): String = when {
+      record.title.isNotEmpty() -> record.title
+      record.id.isNotEmpty() -> record.id.substringAfterLast('/')
+      app.isNotEmpty() -> appNames[app] ?: app
+      else -> "Program"
+    }
+
+    private fun isInvisibleFormatting(c: Char): Boolean =
+      c in '​'..'‏' || c in '‪'..'‮' || c in '⁠'..'⁩' || c == '﻿' || c == '؜'
+
+    private fun visible(text: String): String = text.filterNot(::isInvisibleFormatting)
+
+    // Not used as is: Claude Code puts a spinner glyph before the topic, so the name would change with every frame.
+    private fun sessionTopic(terminalTitle: String): String =
+      visible(terminalTitle).trimStart { it.isWhitespace() || it.category == CharCategory.OTHER_SYMBOL || it.category == CharCategory.MATH_SYMBOL }.trimEnd()
+  }
+}
