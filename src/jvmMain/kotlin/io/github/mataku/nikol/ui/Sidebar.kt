@@ -59,8 +59,6 @@ private const val CLAUDE_CODE_COLOR = 0xD97757
 private const val CLAUDE_CODE = "claude-code"
 private const val CODEX = "codex"
 private const val CODEX_COLOR = 0xECEEF0
-private const val CAT_EYE_COLOR = 0x283137
-private val CAT_NOSE_COLOR = Color(0xFFF0A0B4)
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
@@ -193,41 +191,47 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, headin
   }
 }
 
-// A cat of our own rather than the services' logos or mascots: their brand guidelines allow no use without approval.
+// Generic shapes rather than the services' logos: their brand guidelines allow no use without approval, altered copies included.
+// The asterisk is the glyph Claude Code itself puts in the terminal title, and the prompt stands for a command line tool.
 @Composable
 private fun AgentIcon(app: String, modifier: Modifier) {
-  val fur = when (app) {
-    CLAUDE_CODE -> CLAUDE_CODE_COLOR
-    CODEX -> CODEX_COLOR
+  val (pixels, color) = when (app) {
+    CLAUDE_CODE -> SPARK to CLAUDE_CODE_COLOR
+    CODEX -> PROMPT to CODEX_COLOR
     else -> return
   }
-  Canvas(modifier.size(AGENT_ICON_WIDTH, AGENT_ICON_HEIGHT)) { drawCat(Color(opaque(fur)), Color(opaque(CAT_EYE_COLOR))) }
+  Canvas(modifier.size(AGENT_ICON_WIDTH, AGENT_ICON_HEIGHT)) { drawPixels(pixels, Color(opaque(color))) }
 }
 
-private val CAT = listOf(
-  "#.......#",
-  "##.....##",
-  "#########",
-  "##o###o##",
-  "####p####",
-  "#########",
-  ".#######.",
+private val SPARK = listOf(
+  "#..#..#",
+  ".#.#.#.",
+  "..###..",
+  "#######",
+  "..###..",
+  ".#.#.#.",
+  "#..#..#",
 )
 
-private fun DrawScope.drawCat(fur: Color, eye: Color) {
+private val PROMPT = listOf(
+  "##.......",
+  ".##......",
+  "..##.....",
+  ".##......",
+  "##.......",
+  ".........",
+  "....#####",
+)
+
+private fun DrawScope.drawPixels(pixels: List<String>, color: Color) {
+  val columns = pixels.maxOf { it.length }
   // Whole pixels: fractional cells leave anti-aliased seams between the dots.
-  val cell = floor(minOf(size.width / CAT.first().length, size.height / CAT.size)).coerceAtLeast(1f)
-  val left = floor((size.width - cell * CAT.first().length) / 2)
-  val top = floor((size.height - cell * CAT.size) / 2)
-  CAT.forEachIndexed { y, row ->
+  val cell = floor(minOf(size.width / columns, size.height / pixels.size)).coerceAtLeast(1f)
+  val left = floor((size.width - cell * columns) / 2)
+  val top = floor((size.height - cell * pixels.size) / 2)
+  pixels.forEachIndexed { y, row ->
     row.forEachIndexed { x, pixel ->
-      val color = when (pixel) {
-        '#' -> fur
-        'o' -> eye
-        'p' -> CAT_NOSE_COLOR
-        else -> return@forEachIndexed
-      }
-      drawRect(color, Offset(left + x * cell, top + y * cell), Size(cell, cell))
+      if (pixel == '#') drawRect(color, Offset(left + x * cell, top + y * cell), Size(cell, cell))
     }
   }
 }
