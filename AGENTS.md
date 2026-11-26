@@ -30,3 +30,13 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 - **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, and exit, so it can move from inside the app to a separate process that outlives the window.
 - **App state is independent of UI.** Every change goes through a named command such as `space.create`. Sidebars and other chrome only subscribe to state and run commands. Mods will use the same two paths.
 - **The UI layer keeps only what needs the UI toolkit.** Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
+
+### State holders
+
+A composable that needs more than toolkit state gets a plain state holder: a class without Compose types, kept with `remember`, which the composable reads and forwards events to. Create one when the composable keeps state across events and decides with it, and at least one of these is also true:
+
+- It wires several non-UI parts together, so that without a holder the composable would have to know their types. For example, `TerminalView` builds a `KeyRouter`, a `PointerRouter`, the IME composition, and the probe hooks around a `TerminalSession`.
+- It applies a rule worth a unit test. For example, the first frame after a view attaches must read every row, because reading consumes libghostty-vt's change flags.
+- Its lifetime differs from the composable's, for example when a view is detached and attached again as spaces switch.
+
+A holder only assembles and decides for its view. Terminal rules stay in the session and input rules in the routers; the holder calls them. Drawing caches that hold Skia objects, such as `ScreenRows`, stay with the view, so that the holder can be tested without a renderer. State that only changes how something looks, such as whether the view has focus, stays in the composable.
