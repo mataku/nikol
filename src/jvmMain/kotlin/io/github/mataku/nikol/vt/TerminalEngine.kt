@@ -3,6 +3,7 @@ package io.github.mataku.nikol.vt
 import io.github.mataku.nikol.ffi.checkOk
 import io.github.mataku.nikol.ffi.linker
 import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
 import java.lang.foreign.Arena
@@ -12,6 +13,8 @@ import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BOOLEAN
 import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.lang.foreign.ValueLayout.JAVA_DOUBLE
+import java.lang.foreign.ValueLayout.JAVA_FLOAT
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.foreign.ValueLayout.JAVA_SHORT
@@ -25,7 +28,7 @@ private const val SCROLLBACK_BYTES = 10_000_000L
 private const val KEY_BUFFER = 256L
 private const val GRAPHEME_BUFFER = 1024L
 
-class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) : AutoCloseable {
+class TerminalEngine(private var size: GridSize, theme: Theme, private val events: Events) : AutoCloseable {
   /** Called on the thread that called [feed], after the terminal lock is released. */
   interface Events {
     fun onReply(bytes: ByteArray)
@@ -54,6 +57,31 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
   private val keyBytes = arena.allocate(KEY_BUFFER)
   private val keyLength = arena.allocate(JAVA_LONG)
   private val titleOut = arena.allocate(Vt.string)
+  private val scrollOut = arena.allocate(Vt.scrollViewport)
+  private val pointOut = arena.allocate(Vt.point)
+  private val refOut = arena.allocate(GRID_REF_SIZE, 8)
+  private val selectionOut = arena.allocate(SELECTION_SIZE, 8)
+  private val rowSelectionOut = arena.allocate(16, 8)
+  private val positionOut = arena.allocate(16, 8)
+  private val geometryOut = arena.allocate(16, 4)
+  private val coordinateOut = arena.allocate(8, 4)
+  private val valueOut = arena.allocate(8, 8)
+  private val bufferOut = arena.allocate(ADDRESS)
+  private val pastedOut = arena.allocate(JAVA_BOOLEAN)
+  private val modeOut = arena.allocate(4, 2)
+  private val mouseSizeOut = arena.allocate(MOUSE_SIZE, 8)
+  private val mimeReader: MemorySegment = linker.upcallStub(
+    MethodHandles.lookup().bind(
+      this,
+      "onReadMime",
+      MethodType.methodType(Boolean::class.javaPrimitiveType, MemorySegment::class.java, MemorySegment::class.java, MemorySegment::class.java),
+    ),
+    FunctionDescriptor.of(JAVA_BOOLEAN, ADDRESS, Vt.string, Vt.writer),
+    arena,
+  )
+
+  // Set only for the duration of a ghostty_terminal_paste call, which reads it through onReadMime.
+  private var pasteText: ByteArray? = null
 
   private val terminal: MemorySegment
   private val state: MemorySegment
@@ -61,6 +89,16 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
   private val cells: MemorySegment
   private val encoder: MemorySegment
   private val keyEvent: MemorySegment
+  private val gesture: MemorySegment
+  private val mouseEncoder: MemorySegment
+  private val mouseEvent: MemorySegment
+  private val pressEvent: MemorySegment
+  private val releaseEvent: MemorySegment
+  private val dragEvent: MemorySegment
+  private val autoscrollEvent: MemorySegment
+  private var selectionChanged = false
+  private var cellWidth = 1
+  private var cellHeight = 1
   private val iteratorRef = arena.allocate(ADDRESS)
   private val cellsRef = arena.allocate(ADDRESS)
 
@@ -73,6 +111,7 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
 
   init {
     CellLayout.verify()
+    Layouts.verify()
     checkOk(Vt.terminalNew.invoke(MemorySegment.NULL, out, size.cols.toShort(), size.rows.toShort()) as Int, "terminal_new")
     terminal = out.get(ADDRESS, 0)
     set(Vt.OPT_SCROLLBACK_MAX_BYTES, arena.allocateFrom(JAVA_LONG, SCROLLBACK_BYTES))
@@ -98,6 +137,20 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
     encoder = out.get(ADDRESS, 0)
     checkOk(Vt.eventNew.invoke(MemorySegment.NULL, out) as Int, "key_event_new")
     keyEvent = out.get(ADDRESS, 0)
+    checkOk(Vt.mouseEncoderNew.invoke(MemorySegment.NULL, out) as Int, "mouse_encoder_new")
+    mouseEncoder = out.get(ADDRESS, 0)
+    checkOk(Vt.mouseEventNew.invoke(MemorySegment.NULL, out) as Int, "mouse_event_new")
+    mouseEvent = out.get(ADDRESS, 0)
+    valueOut.set(JAVA_BOOLEAN, 0, true)
+    checkOk(Vt.mouseEncoderSet.invoke(mouseEncoder, Vt.MOUSE_ENCODER_OPT_TRACK_LAST_CELL, valueOut) as Int, "mouse_track_last_cell")
+    checkOk(Vt.gestureNew.invoke(MemorySegment.NULL, out) as Int, "gesture_new")
+    gesture = out.get(ADDRESS, 0)
+    pressEvent = gestureEvent(Vt.GESTURE_PRESS)
+    valueOut.set(JAVA_LONG, 0, REPEAT_INTERVAL_NANOS)
+    checkOk(Vt.gestureEventSet.invoke(pressEvent, Vt.GESTURE_OPT_REPEAT_INTERVAL_NS, valueOut) as Int, "gesture_interval")
+    releaseEvent = gestureEvent(Vt.GESTURE_RELEASE)
+    dragEvent = gestureEvent(Vt.GESTURE_DRAG)
+    autoscrollEvent = gestureEvent(Vt.GESTURE_AUTOSCROLL_TICK)
     iteratorRef.set(ADDRESS, 0, rowIterator)
     cellsRef.set(ADDRESS, 0, cells)
   }
@@ -113,10 +166,157 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
   }
 
   fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) = locked {
+    this.size = size
+    this.cellWidth = cellWidth.coerceAtLeast(1)
+    this.cellHeight = cellHeight.coerceAtLeast(1)
     checkOk(
       Vt.terminalResize.invoke(terminal, size.cols.toShort(), size.rows.toShort(), cellWidth, cellHeight) as Int,
       "terminal_resize",
     )
+  }
+
+  /** Negative [rows] scroll up into the scrollback. */
+  fun scroll(rows: Int) = locked { scrollViewport(Vt.SCROLL_DELTA, rows.toLong()) }
+
+  fun scrollToBottom() = locked { if (!viewportAtBottom()) scrollViewport(Vt.SCROLL_BOTTOM, 0) }
+
+  val isAtBottom: Boolean get() = lock.withLock { closed || viewportAtBottom() }
+
+  fun paste(text: String, allowUnsafe: Boolean): PasteResult = locked(PasteResult.NOTHING) {
+    if (text.isEmpty()) return@locked PasteResult.NOTHING
+    Arena.ofConfined().use { scope ->
+      val mimeBytes = MIME_TEXT.toByteArray()
+      val mime = scope.allocate(Vt.string)
+      mime.set(ADDRESS, 0, scope.allocateFrom(JAVA_BYTE, *mimeBytes))
+      mime.set(JAVA_LONG, 8, mimeBytes.size.toLong())
+      val request = scope.allocate(PASTE_SIZE, 8)
+      request.set(JAVA_LONG, 0, PASTE_SIZE)
+      request.set(JAVA_INT, 8, CLIPBOARD_STANDARD)
+      request.set(JAVA_INT, 12, PASTE_SOURCE_CLIPBOARD)
+      request.set(ADDRESS, 16, mime)
+      request.set(JAVA_LONG, 24, 1L)
+      request.set(ADDRESS, 32, mimeReader)
+      request.set(ADDRESS, 40, MemorySegment.NULL)
+      request.set(JAVA_BOOLEAN, 48, allowUnsafe)
+      pasteText = text.toByteArray()
+      val result = try {
+        Vt.terminalPaste.invoke(terminal, request, pastedOut) as Int
+      } finally {
+        pasteText = null
+      }
+      when (result) {
+        0 -> if (pastedOut.get(JAVA_BOOLEAN, 0)) PasteResult.PASTED else PasteResult.NOTHING
+        Vt.RESULT_REJECTED -> PasteResult.REJECTED
+        else -> error("paste failed: $result")
+      }
+    }
+  }
+
+  val isMouseTracking: Boolean get() = lock.withLock {
+    if (closed) return false
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_MOUSE_TRACKING, valueOut) as Int, "mouse_tracking")
+    valueOut.get(JAVA_BOOLEAN, 0)
+  }
+
+  val isAlternateScroll: Boolean get() = lock.withLock {
+    if (closed) return false
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_ACTIVE_SCREEN, valueOut) as Int, "active_screen")
+    if (valueOut.get(JAVA_INT, 0) != Vt.SCREEN_ALTERNATE) return false
+    modeOut.set(JAVA_SHORT, 0, Vt.MODE_ALTERNATE_SCROLL.toShort())
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_MODE, modeOut) as Int, "mode")
+    modeOut.get(JAVA_BOOLEAN, 2)
+  }
+
+  /** Empty when the program has not asked for this kind of report. A null [button] is motion with no button held. */
+  fun encodeMouse(action: MouseAction, button: MouseButton?, mods: Int, at: GridPoint, anyButtonPressed: Boolean): ByteArray = lock.withLock {
+    if (closed) return ByteArray(0)
+    checkOk(Vt.mouseEncoderSetFromTerminal.invoke(mouseEncoder, terminal) as Int, "mouse_set_from_terminal")
+    mouseSizeOut.set(JAVA_LONG, 0, MOUSE_SIZE)
+    mouseSizeOut.set(JAVA_INT, 8, size.cols * cellWidth)
+    mouseSizeOut.set(JAVA_INT, 12, size.rows * cellHeight)
+    mouseSizeOut.set(JAVA_INT, 16, cellWidth)
+    mouseSizeOut.set(JAVA_INT, 20, cellHeight)
+    for (offset in 24L..36L step 4) mouseSizeOut.set(JAVA_INT, offset, 0)
+    checkOk(Vt.mouseEncoderSet.invoke(mouseEncoder, Vt.MOUSE_ENCODER_OPT_SIZE, mouseSizeOut) as Int, "mouse_size")
+    valueOut.set(JAVA_BOOLEAN, 0, anyButtonPressed)
+    checkOk(Vt.mouseEncoderSet.invoke(mouseEncoder, Vt.MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED, valueOut) as Int, "mouse_any_button")
+    checkOk(Vt.mouseEventSetAction.invoke(mouseEvent, action.ordinal) as Int, "mouse_action")
+    if (button == null) {
+      checkOk(Vt.mouseEventClearButton.invoke(mouseEvent) as Int, "mouse_clear_button")
+    } else {
+      checkOk(Vt.mouseEventSetButton.invoke(mouseEvent, button.code) as Int, "mouse_button")
+    }
+    checkOk(Vt.mouseEventSetMods.invoke(mouseEvent, mods.toShort()) as Int, "mouse_mods")
+    positionOut.set(JAVA_FLOAT, 0, at.x.toFloat())
+    positionOut.set(JAVA_FLOAT, 4, at.y.toFloat())
+    checkOk(Vt.mouseEventSetPosition.invoke(mouseEvent, positionOut.asSlice(0, 8)) as Int, "mouse_position")
+    checkOk(Vt.mouseEncoderEncode.invoke(mouseEncoder, mouseEvent, keyBytes, KEY_BUFFER, keyLength) as Int, "mouse_encode")
+    keyBytes.asSlice(0, keyLength.get(JAVA_LONG, 0)).toArray(JAVA_BYTE)
+  }
+
+  /** [timeNanos] is monotonic; presses close together in time and place become double and triple clicks. */
+  fun selectPress(at: GridPoint, timeNanos: Long) = selecting {
+    setRef(pressEvent, at)
+    setPosition(pressEvent, at)
+    valueOut.set(JAVA_LONG, 0, timeNanos)
+    checkOk(Vt.gestureEventSet.invoke(pressEvent, Vt.GESTURE_OPT_TIME_NS, valueOut) as Int, "gesture_time")
+    applyGesture(pressEvent, clearWithoutResult = true)
+  }
+
+  fun selectDrag(at: GridPoint) = selecting {
+    setRef(dragEvent, at)
+    setPosition(dragEvent, at)
+    setGeometry(dragEvent)
+    applyGesture(dragEvent, clearWithoutResult = false)
+  }
+
+  fun selectRelease(at: GridPoint) = selecting {
+    setRef(releaseEvent, at)
+    applyGesture(releaseEvent, clearWithoutResult = false)
+  }
+
+  fun selectAutoscroll(at: GridPoint) = selecting {
+    coordinateOut.set(JAVA_SHORT, 0, at.col.coerceIn(0, size.cols - 1).toShort())
+    coordinateOut.set(JAVA_INT, 4, at.row.coerceIn(0, size.rows - 1))
+    checkOk(Vt.gestureEventSet.invoke(autoscrollEvent, Vt.GESTURE_OPT_VIEWPORT, coordinateOut) as Int, "gesture_viewport")
+    setPosition(autoscrollEvent, at)
+    setGeometry(autoscrollEvent)
+    applyGesture(autoscrollEvent, clearWithoutResult = false)
+  }
+
+  val autoscroll: Autoscroll get() = lock.withLock {
+    if (closed) return Autoscroll.NONE
+    checkOk(Vt.gestureGet.invoke(gesture, terminal, Vt.GESTURE_DATA_AUTOSCROLL, valueOut) as Int, "gesture_autoscroll")
+    Autoscroll.entries.getOrElse(valueOut.get(JAVA_INT, 0)) { Autoscroll.NONE }
+  }
+
+  fun clearSelection(): Boolean = lock.withLock {
+    if (closed) return false
+    Vt.gestureReset.invoke(gesture, terminal)
+    hasSelection().also { if (it) setSelection(MemorySegment.NULL) }
+  }
+
+  fun selectedText(): String? = lock.withLock {
+    if (closed || !hasSelection()) return null
+    checkOk(Vt.formatterNew.invoke(MemorySegment.NULL, out, terminal) as Int, "formatter_new")
+    val formatter = out.get(ADDRESS, 0)
+    try {
+      valueOut.set(JAVA_INT, 0, Vt.FORMAT_PLAIN)
+      checkOk(Vt.formatterSet.invoke(formatter, Vt.FORMATTER_OPT_EMIT, valueOut) as Int, "formatter_emit")
+      valueOut.set(JAVA_BOOLEAN, 0, true)
+      checkOk(Vt.formatterSet.invoke(formatter, Vt.FORMATTER_OPT_UNWRAP, valueOut) as Int, "formatter_unwrap")
+      checkOk(Vt.formatterSet.invoke(formatter, Vt.FORMATTER_OPT_TRIM, valueOut) as Int, "formatter_trim")
+      checkOk(Vt.formatterSet.invoke(formatter, Vt.FORMATTER_OPT_SELECTION, selectionOut) as Int, "formatter_selection")
+      checkOk(Vt.formatterFormatAlloc.invoke(formatter, MemorySegment.NULL, bufferOut, out) as Int, "format")
+      val length = out.get(JAVA_LONG, 0)
+      val buffer = bufferOut.get(ADDRESS, 0)
+      if (length == 0L) return@withLock ""
+      String(buffer.reinterpret(length).toArray(JAVA_BYTE), Charsets.UTF_8).also {
+        Vt.free.invoke(MemorySegment.NULL, buffer, length)
+      }
+    } finally {
+      Vt.formatterFree.invoke(formatter)
+    }
   }
 
   fun encode(input: KeyInput): ByteArray = lock.withLock {
@@ -143,8 +343,12 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
 
   /** Reading consumes the change flags, so a view that did not see every earlier frame must pass [all]. */
   fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame = frameLock.withLock {
+    var readAll = all
     val begun = lock.withLock {
       if (!closed) checkOk(Vt.beginUpdate.invoke(state, terminal) as Int, "begin_update")
+      // libghostty-vt does not mark rows dirty when only the selection changes.
+      readAll = readAll || selectionChanged
+      selectionChanged = false
       !closed
     }
     if (!begun) return Frame(0, 0, 0, 0, false, 0, 0)
@@ -152,8 +356,8 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
     readColors()
     checkOk(Vt.stateGet.invoke(state, Vt.STATE_ROW_ITERATOR, iteratorRef) as Int, "row_iterator")
     var next = 0
-    while (if (all) Vt.rowNext.invoke(rowIterator) as Boolean else Vt.rowNextDirty.invoke(rowIterator, out) as Boolean) {
-      val y = if (all) next++ else out.get(JAVA_SHORT, 0).toInt() and 0xFFFF
+    while (if (readAll) Vt.rowNext.invoke(rowIterator) as Boolean else Vt.rowNextDirty.invoke(rowIterator, out) as Boolean) {
+      val y = if (readAll) next++ else out.get(JAVA_SHORT, 0).toInt() and 0xFFFF
       onRow(y, readRow())
     }
     checkOk(Vt.stateClean.invoke(state) as Int, "clean")
@@ -164,6 +368,13 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
     lock.withLock {
       if (closed) return
       closed = true
+      Vt.mouseEventFree.invoke(mouseEvent)
+      Vt.mouseEncoderFree.invoke(mouseEncoder)
+      Vt.gestureEventFree.invoke(autoscrollEvent)
+      Vt.gestureEventFree.invoke(dragEvent)
+      Vt.gestureEventFree.invoke(releaseEvent)
+      Vt.gestureEventFree.invoke(pressEvent)
+      Vt.gestureFree.invoke(gesture, terminal)
       Vt.eventFree.invoke(keyEvent)
       Vt.encoderFree.invoke(encoder)
       Vt.cellsFree.invoke(cells)
@@ -178,6 +389,18 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
   fun onWritePty(terminal: MemorySegment, userdata: MemorySegment, data: MemorySegment, length: Long) {
     val bytes = data.reinterpret(length).toArray(JAVA_BYTE)
     queued += { events.onReply(bytes) }
+  }
+
+  @Suppress("unused", "UNUSED_PARAMETER")
+  fun onReadMime(userdata: MemorySegment, mime: MemorySegment, writer: MemorySegment): Boolean {
+    val bytes = pasteText ?: return false
+    // An exception thrown out of an upcall ends the JVM, so failures become a false return.
+    return runCatching {
+      Arena.ofConfined().use { scope ->
+        val data = scope.allocateFrom(JAVA_BYTE, *bytes)
+        Vt.callWriter.invoke(writer.get(ADDRESS, 0), writer.get(ADDRESS, 8), data, bytes.size.toLong()) as Boolean
+      }
+    }.getOrDefault(false)
   }
 
   @Suppress("unused", "UNUSED_PARAMETER")
@@ -202,14 +425,82 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
     queued += { events.onStatus(status) }
   }
 
-  private fun locked(action: () -> Unit) {
+  private fun locked(action: () -> Unit) = locked(Unit, action)
+
+  private fun <T> locked(ifClosed: T, action: () -> T): T {
+    var result = ifClosed
     val delivery = lock.withLock {
-      if (closed) return
-      action()
-      if (queued.isEmpty()) return
+      if (closed) return ifClosed
+      result = action()
+      if (queued.isEmpty()) return result
       queued.also { queued = ArrayList() }
     }
     delivery.forEach { it() }
+    return result
+  }
+
+  private fun selecting(action: () -> Unit) = lock.withLock {
+    if (!closed) action()
+  }
+
+  private fun gestureEvent(type: Int): MemorySegment {
+    checkOk(Vt.gestureEventNew.invoke(MemorySegment.NULL, out, type) as Int, "gesture_event_new")
+    return out.get(ADDRESS, 0)
+  }
+
+  private fun setRef(event: MemorySegment, at: GridPoint) {
+    pointOut.set(JAVA_INT, 0, Vt.POINT_VIEWPORT)
+    pointOut.set(JAVA_SHORT, 8, at.col.coerceIn(0, size.cols - 1).toShort())
+    pointOut.set(JAVA_INT, 12, at.row.coerceIn(0, size.rows - 1))
+    checkOk(Vt.terminalGridRef.invoke(terminal, pointOut, refOut) as Int, "grid_ref")
+    checkOk(Vt.gestureEventSet.invoke(event, Vt.GESTURE_OPT_REF, refOut) as Int, "gesture_ref")
+  }
+
+  private fun setPosition(event: MemorySegment, at: GridPoint) {
+    positionOut.set(JAVA_DOUBLE, 0, at.x)
+    positionOut.set(JAVA_DOUBLE, 8, at.y)
+    checkOk(Vt.gestureEventSet.invoke(event, Vt.GESTURE_OPT_POSITION, positionOut) as Int, "gesture_position")
+  }
+
+  private fun setGeometry(event: MemorySegment) {
+    geometryOut.set(JAVA_INT, 0, size.cols)
+    geometryOut.set(JAVA_INT, 4, cellWidth)
+    geometryOut.set(JAVA_INT, 8, 0)
+    geometryOut.set(JAVA_INT, 12, size.rows * cellHeight)
+    checkOk(Vt.gestureEventSet.invoke(event, Vt.GESTURE_OPT_GEOMETRY, geometryOut) as Int, "gesture_geometry")
+  }
+
+  private fun applyGesture(event: MemorySegment, clearWithoutResult: Boolean) {
+    val result = Vt.gestureEvent.invoke(gesture, terminal, event, selectionOut) as Int
+    when {
+      result == 0 -> setSelection(selectionOut)
+      result == Vt.RESULT_NO_VALUE -> if (clearWithoutResult) setSelection(MemorySegment.NULL)
+      else -> checkOk(result, "gesture_event")
+    }
+  }
+
+  /** Leaves the current selection in [selectionOut]. */
+  private fun hasSelection(): Boolean {
+    val result = Vt.terminalGet.invoke(terminal, Vt.DATA_SELECTION, selectionOut) as Int
+    if (result == Vt.RESULT_NO_VALUE) return false
+    checkOk(result, "selection")
+    return true
+  }
+
+  private fun setSelection(selection: MemorySegment) {
+    set(Vt.OPT_SELECTION, selection)
+    selectionChanged = true
+  }
+
+  private fun scrollViewport(tag: Int, value: Long) {
+    scrollOut.set(JAVA_INT, 0, tag)
+    scrollOut.set(JAVA_LONG, 8, value)
+    checkOk(Vt.terminalScrollViewport.invoke(terminal, scrollOut) as Int, "scroll_viewport")
+  }
+
+  private fun viewportAtBottom(): Boolean {
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_VIEWPORT_ACTIVE, out) as Int, "viewport_active")
+    return out.get(JAVA_BOOLEAN, 0)
   }
 
   private fun set(option: Int, value: MemorySegment) =
@@ -237,6 +528,11 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
     val length = viewOut.get(JAVA_LONG, 8)
     val raw = viewOut.get(ADDRESS, 0).reinterpret(length * 8)
     val row = RowData(length.toInt())
+    rowSelectionOut.set(JAVA_LONG, 0, 16L)
+    if (Vt.rowGet.invoke(rowIterator, Vt.ROW_SELECTION, rowSelectionOut) as Int == 0) {
+      row.selectionStart = rowSelectionOut.get(JAVA_SHORT, 8).toInt() and 0xFFFF
+      row.selectionEnd = rowSelectionOut.get(JAVA_SHORT, 10).toInt() and 0xFFFF
+    }
     var lastStyle = 0
     var fg = RowData.NO_COLOR
     var bg = RowData.NO_COLOR
@@ -335,5 +631,13 @@ class TerminalEngine(size: GridSize, theme: Theme, private val events: Events) :
     const val COLORS_SIZE = 792L
     const val CURSOR_SIZE = 24L
     const val STATUS_SIZE = 80L
+    const val GRID_REF_SIZE = 16L
+    const val PASTE_SIZE = 56L
+    const val MOUSE_SIZE = 40L
+    const val CLIPBOARD_STANDARD = 0
+    const val PASTE_SOURCE_CLIPBOARD = 0
+    const val MIME_TEXT = "text/plain;charset=utf-8"
+    const val REPEAT_INTERVAL_NANOS = 500_000_000L
+    const val SELECTION_SIZE = 40L
   }
 }

@@ -1,13 +1,16 @@
 package io.github.mataku.nikol.vt
 
 import io.github.mataku.nikol.ffi.function
+import io.github.mataku.nikol.ffi.linker
 import io.github.mataku.nikol.ffi.nativeFile
 import java.lang.foreign.Arena
+import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.MemoryLayout
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.SymbolLookup
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BOOLEAN
+import java.lang.foreign.ValueLayout.JAVA_FLOAT
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.foreign.ValueLayout.JAVA_SHORT
@@ -16,12 +19,49 @@ internal object Vt {
   private val library = SymbolLookup.libraryLookup(nativeFile("libghostty-vt.1.dylib").toPath(), Arena.global())
 
   @JvmField val string: MemoryLayout = MemoryLayout.structLayout(ADDRESS, JAVA_LONG)
+  @JvmField val scrollViewport: MemoryLayout = MemoryLayout.structLayout(JAVA_INT, MemoryLayout.paddingLayout(4), JAVA_LONG, JAVA_LONG)
+
+  // Same shape as scrollViewport: a tag and a 16-byte union whose coordinate arm is a u16 x at 8 and a u32 y at 12.
+  @JvmField val point: MemoryLayout = MemoryLayout.structLayout(JAVA_INT, MemoryLayout.paddingLayout(4), JAVA_LONG, JAVA_LONG)
 
   @JvmField val terminalNew = library.function("ghostty_terminal_new", JAVA_INT, ADDRESS, ADDRESS, JAVA_SHORT, JAVA_SHORT)
   @JvmField val terminalFree = library.function("ghostty_terminal_free", null, ADDRESS)
   @JvmField val terminalSet = library.function("ghostty_terminal_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val terminalGet = library.function("ghostty_terminal_get", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val terminalResize = library.function("ghostty_terminal_resize", JAVA_INT, ADDRESS, JAVA_SHORT, JAVA_SHORT, JAVA_INT, JAVA_INT)
+  @JvmField val terminalScrollViewport = library.function("ghostty_terminal_scroll_viewport", JAVA_INT, ADDRESS, scrollViewport)
+  @JvmField val terminalGridRef = library.function("ghostty_terminal_grid_ref", JAVA_INT, ADDRESS, point, ADDRESS)
+  @JvmField val gestureNew = library.function("ghostty_selection_gesture_new", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val gestureFree = library.function("ghostty_selection_gesture_free", null, ADDRESS, ADDRESS)
+  @JvmField val gestureReset = library.function("ghostty_selection_gesture_reset", null, ADDRESS, ADDRESS)
+  @JvmField val gestureGet = library.function("ghostty_selection_gesture_get", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
+  @JvmField val gestureEvent = library.function("ghostty_selection_gesture_event", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
+  @JvmField val gestureEventNew = library.function("ghostty_selection_gesture_event_new", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT)
+  @JvmField val gestureEventFree = library.function("ghostty_selection_gesture_event_free", null, ADDRESS)
+  @JvmField val gestureEventSet = library.function("ghostty_selection_gesture_event_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
+  @JvmField val formatterNew = library.function("ghostty_formatter_terminal_new", JAVA_INT, ADDRESS, ADDRESS, ADDRESS)
+  @JvmField val formatterSet = library.function("ghostty_formatter_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
+  @JvmField val formatterFormatAlloc = library.function("ghostty_formatter_format_alloc", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
+  @JvmField val formatterFree = library.function("ghostty_formatter_free", null, ADDRESS)
+  @JvmField val free = library.function("ghostty_free", null, ADDRESS, ADDRESS, JAVA_LONG)
+  @JvmField val mousePosition: MemoryLayout = MemoryLayout.structLayout(JAVA_FLOAT, JAVA_FLOAT)
+  @JvmField val mouseEncoderNew = library.function("ghostty_mouse_encoder_new", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val mouseEncoderFree = library.function("ghostty_mouse_encoder_free", null, ADDRESS)
+  @JvmField val mouseEncoderSet = library.function("ghostty_mouse_encoder_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
+  @JvmField val mouseEncoderSetFromTerminal = library.function("ghostty_mouse_encoder_set_from_terminal", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val mouseEncoderEncode = library.function("ghostty_mouse_encoder_encode", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS)
+  @JvmField val mouseEventNew = library.function("ghostty_mouse_event_new", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val mouseEventFree = library.function("ghostty_mouse_event_free", null, ADDRESS)
+  @JvmField val mouseEventSetAction = library.function("ghostty_mouse_event_set_action", JAVA_INT, ADDRESS, JAVA_INT)
+  @JvmField val mouseEventSetButton = library.function("ghostty_mouse_event_set_button", JAVA_INT, ADDRESS, JAVA_INT)
+  @JvmField val mouseEventClearButton = library.function("ghostty_mouse_event_clear_button", JAVA_INT, ADDRESS)
+  @JvmField val mouseEventSetMods = library.function("ghostty_mouse_event_set_mods", JAVA_INT, ADDRESS, JAVA_SHORT)
+  @JvmField val mouseEventSetPosition = library.function("ghostty_mouse_event_set_position", JAVA_INT, ADDRESS, mousePosition)
+  @JvmField val writer: MemoryLayout = MemoryLayout.structLayout(ADDRESS, ADDRESS)
+  @JvmField val terminalPaste = library.function("ghostty_terminal_paste", JAVA_INT, ADDRESS, ADDRESS, ADDRESS)
+
+  /** Calls a GhosttyWriterFn through its pointer, which comes first. */
+  @JvmField val callWriter = linker.downcallHandle(FunctionDescriptor.of(JAVA_BOOLEAN, ADDRESS, ADDRESS, JAVA_LONG))
   @JvmField val terminalWrite = library.function("ghostty_terminal_vt_write", null, ADDRESS, ADDRESS, JAVA_LONG)
   @JvmField val stateNew = library.function("ghostty_render_state_new", JAVA_INT, ADDRESS, ADDRESS)
   @JvmField val stateFree = library.function("ghostty_render_state_free", null, ADDRESS)
@@ -61,17 +101,50 @@ internal object Vt {
   const val OPT_SCROLLBACK_MAX_BYTES = 28
   const val OPT_MODE_DEFAULT = 34
   const val OPT_PROGRAM_STATUS = 47
+  const val OPT_SELECTION = 22
+  const val DATA_ACTIVE_SCREEN = 6
+  const val DATA_MOUSE_TRACKING = 11
   const val DATA_TITLE = 12
+  const val DATA_MODE = 37
+  const val SCREEN_ALTERNATE = 1
+  const val MODE_ALTERNATE_SCROLL = 1007
+  const val MOUSE_ENCODER_OPT_SIZE = 3
+  const val MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED = 4
+  const val MOUSE_ENCODER_OPT_TRACK_LAST_CELL = 5
+  const val DATA_SELECTION = 31
+  const val DATA_VIEWPORT_ACTIVE = 32
+  const val SCROLL_BOTTOM = 1
+  const val SCROLL_DELTA = 2
   const val STATE_COLS = 1
   const val STATE_ROWS = 2
   const val STATE_ROW_ITERATOR = 4
   const val STATE_CURSOR = 18
   const val STATE_COLORS = 19
   const val ROW_CELLS = 3
+  const val ROW_SELECTION = 4
   const val ROW_CELLS_RAW = 5
   const val CELL_STYLE = 2
   const val CELL_GRAPHEMES_UTF8 = 9
   const val MODE_GRAPHEME_CLUSTER = 2027
+  const val POINT_VIEWPORT = 1
+  const val GESTURE_PRESS = 0
+  const val GESTURE_RELEASE = 1
+  const val GESTURE_DRAG = 2
+  const val GESTURE_AUTOSCROLL_TICK = 3
+  const val GESTURE_OPT_REF = 1
+  const val GESTURE_OPT_POSITION = 2
+  const val GESTURE_OPT_TIME_NS = 4
+  const val GESTURE_OPT_REPEAT_INTERVAL_NS = 5
+  const val GESTURE_OPT_GEOMETRY = 9
+  const val GESTURE_OPT_VIEWPORT = 10
+  const val GESTURE_DATA_AUTOSCROLL = 3
+  const val FORMATTER_OPT_EMIT = 1
+  const val FORMATTER_OPT_UNWRAP = 2
+  const val FORMATTER_OPT_TRIM = 3
+  const val FORMATTER_OPT_SELECTION = 4
+  const val FORMAT_PLAIN = 0
+  const val RESULT_NO_VALUE = -4
+  const val RESULT_REJECTED = -7
 
   fun typeJson(): String = (typeJson.invoke() as MemorySegment).reinterpret(1 shl 20).getString(0)
 }

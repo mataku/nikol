@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 
 interface TerminalHost {
@@ -8,6 +9,16 @@ interface TerminalHost {
   fun create(id: TerminalId, size: GridSize, events: (TerminalEvent) -> Unit)
 
   fun close(id: TerminalId)
+
+  fun selectedText(id: TerminalId): String?
+
+  fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult
+}
+
+interface Clipboard {
+  fun read(): String?
+
+  fun write(text: String)
 }
 
 sealed interface TerminalEvent {

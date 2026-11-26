@@ -4,9 +4,15 @@ import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
+import io.github.mataku.nikol.vt.GhosttyKey
+import io.github.mataku.nikol.vt.GridPoint
+import io.github.mataku.nikol.vt.KeyInput
+import io.github.mataku.nikol.vt.MouseAction
+import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -88,6 +94,117 @@ class TerminalSessionTest {
   fun signalsChangesForAView() {
     val session = shell("sleep 0.2; printf changed; sleep 5")
     await("change") { session.changed.tryReceive().isSuccess && screen(session).any { it == "changed" } }
+  }
+
+  private fun scrolledShell(): TerminalSession {
+    val session = shell("i=0; while [ \$i -lt 60 ]; do echo line\$i; i=\$((i+1)); done; echo ready; sleep 5")
+    await("ready") { screen(session).any { it == "ready" } }
+    while (session.changed.tryReceive().isSuccess) Unit
+    session.scroll(-10)
+    assertFalse(screen(session).any { it == "ready" })
+    return session
+  }
+
+  @Test
+  fun scrollingSignalsAChange() {
+    val session = scrolledShell()
+    assertTrue(session.changed.tryReceive().isSuccess)
+  }
+
+  @Test
+  fun inputReturnsTheViewportToTheBottom() {
+    val session = scrolledShell()
+    session.input("x".toByteArray())
+    assertTrue(screen(session).any { it == "ready" })
+  }
+
+  @Test
+  fun keysReturnTheViewportToTheBottom() {
+    val session = scrolledShell()
+    session.key(KeyInput(GhosttyKey.A, text = "a", unshifted = 'a'.code))
+    assertTrue(screen(session).any { it == "ready" })
+  }
+
+  @Test
+  fun typingClearsTheSelection() {
+    val session = shell("echo hello; sleep 5")
+    session.resize(GridSize(80, 24), 10, 20)
+    await("hello") { screen(session).any { it == "hello" } }
+    session.selectPress(GridPoint(0, 0, 2.0, 5.0), 1)
+    session.selectDrag(GridPoint(4, 0, 48.0, 5.0))
+    assertEquals("hello", session.selectedText())
+    session.input("x".toByteArray())
+    assertEquals(null, session.selectedText())
+  }
+
+  @Test
+  fun pastedTextReachesTheProgram() {
+    val session = shell("read line; echo \"got:\$line\"; sleep 5")
+    assertEquals(PasteResult.PASTED, session.paste("貼り付け\n", allowUnsafe = true))
+    await("echo") { screen(session).any { it.startsWith("got:貼") } }
+  }
+
+  private class FakeProcess : TerminalProcess {
+    val written = StringBuilder()
+    lateinit var listener: TerminalProcess.Listener
+
+    fun output(text: String) = text.toByteArray().let { listener.onOutput(it, it.size) }
+
+    override fun start(size: GridSize, listener: TerminalProcess.Listener) {
+      this.listener = listener
+    }
+
+    override fun write(bytes: ByteArray) {
+      written.append(String(bytes))
+    }
+
+    override fun resize(size: GridSize) = Unit
+
+    override fun close() = listener.onExit(0)
+  }
+
+  private val point = GridPoint(2, 1, 25.0, 25.0)
+
+  private fun fake(): Pair<FakeProcess, TerminalSession> {
+    val process = FakeProcess()
+    val session = session(process)
+    session.resize(GridSize(80, 24), 10, 20)
+    return process to session
+  }
+
+  @Test
+  fun theWheelScrollsTheScrollbackOnTheNormalScreen() {
+    val (process, session) = fake()
+    process.output((1..60).joinToString("\r\n") { "line$it" })
+    session.wheel(-3, point, 0)
+    assertEquals("line34", screen(session).first())
+    assertEquals("", process.written.toString())
+  }
+
+  @Test
+  fun theWheelIsReportedWhenTheProgramTracksTheMouse() {
+    val (process, session) = fake()
+    process.output("\u001b[?1000h\u001b[?1006h")
+    session.wheel(-2, point, 0)
+    assertEquals("\u001b[<64;3;2M".repeat(2), process.written.toString())
+  }
+
+  @Test
+  fun theWheelSendsArrowKeysOnTheAlternateScreen() {
+    val (process, session) = fake()
+    process.output("\u001b[?1049h")
+    session.wheel(2, point, 0)
+    assertEquals("\u001b[B\u001b[B", process.written.toString())
+  }
+
+  @Test
+  fun mouseReportsReachTheProgramOnlyWhenTracked() {
+    val (process, session) = fake()
+    assertFalse(session.mouse(MouseAction.PRESS, MouseButton.LEFT, 0, point))
+    process.output("\u001b[?1000h\u001b[?1006h")
+    assertTrue(session.isMouseTracking)
+    assertTrue(session.mouse(MouseAction.PRESS, MouseButton.LEFT, 0, point))
+    assertEquals("\u001b[<0;3;2M", process.written.toString())
   }
 
   @Test

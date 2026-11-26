@@ -10,6 +10,14 @@ sealed class Command(val name: String) {
 
   data object Quit : Command("app.quit")
 
+  data object Copy : Command("terminal.copy")
+
+  data object Paste : Command("terminal.paste")
+
+  data object ConfirmPaste : Command("terminal.paste.confirm")
+
+  data object CancelPaste : Command("terminal.paste.cancel")
+
   internal data class TerminalExited(val id: TerminalId, val code: Int) : Command("terminal.exited")
 
   internal data class TerminalStatus(val id: TerminalId, val status: ProgramStatus) : Command("terminal.status")

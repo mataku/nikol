@@ -18,4 +18,7 @@ data class AppState(
   val terminals: Map<TerminalId, TerminalInfo> = emptyMap(),
   val active: TerminalId? = null,
   val quitting: Boolean = false,
+  val pendingPaste: PendingPaste? = null,
 )
+
+data class PendingPaste(val id: TerminalId, val text: String)

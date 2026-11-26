@@ -71,7 +71,7 @@ class ScreenRows(private val glyphs: Glyphs) : AutoCloseable {
       val flags = row.flags[x]
       var fg = if (row.fg[x] == RowData.NO_COLOR) frame.foreground else row.fg[x]
       var bg = row.bg[x]
-      if (flags and StyleFlags.INVERSE != 0) {
+      if ((flags and StyleFlags.INVERSE != 0) != row.isSelected(x)) {
         val swapped = if (bg == RowData.NO_COLOR) frame.background else bg
         bg = fg
         fg = swapped

@@ -2,6 +2,17 @@ package io.github.mataku.nikol.vt
 
 enum class KeyAction { RELEASE, PRESS, REPEAT }
 
+/** In the order of GhosttyMouseAction. */
+enum class MouseAction { PRESS, RELEASE, MOTION }
+
+enum class MouseButton(val code: Int) {
+  LEFT(1),
+  RIGHT(2),
+  MIDDLE(3),
+  WHEEL_UP(4),
+  WHEEL_DOWN(5),
+}
+
 object KeyMods {
   const val SHIFT = 1
   const val CTRL = 2

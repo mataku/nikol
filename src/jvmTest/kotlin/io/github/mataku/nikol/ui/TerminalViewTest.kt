@@ -5,7 +5,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -45,7 +50,7 @@ class TerminalViewTest {
   private fun show(session: TerminalSession) {
     scene = ImageComposeScene(800, 400, Density(1f)) {
       CompositionLocalProvider(LocalDensity provides density) {
-        if (shown) TerminalView(session, rememberGlyphs(), theme, null, Modifier.fillMaxSize())
+        if (shown) TerminalView(session, rememberGlyphs(), theme, null, {}, Modifier.fillMaxSize())
       }
     }
   }
@@ -55,10 +60,10 @@ class TerminalViewTest {
     return scene.render(time)
   }
 
-  private fun textRowHeight(image: Image): Int {
+  private fun textRowHeight(image: Image, color: Int = theme.ansi[1]): Int {
     val bitmap = Bitmap.makeFromImage(image)
     val rows = (0 until bitmap.height).filter { y ->
-      (0 until bitmap.width / 2).any { x -> bitmap.getColor(x, y) and 0xFFFFFF == theme.ansi[1] }
+      (0 until bitmap.width / 2).any { x -> bitmap.getColor(x, y) and 0xFFFFFF == color }
     }
     return if (rows.isEmpty()) 0 else rows.last() - rows.first() + 1
   }
@@ -133,5 +138,32 @@ class TerminalViewTest {
     val expected = Glyphs(14f).gridFor(IntSize(800, 400), inset = 8f)
     val frame = session.readFrame(false) { _, _ -> }
     assertEquals(expected, GridSize(frame.cols, frame.rows))
+  }
+
+  @OptIn(ExperimentalComposeUiApi::class)
+  @Test
+  fun theWheelScrollsBackToEarlierOutput() {
+    val session = start("printf '\\033[41mred\\033[0m\\n'; seq 100; printf '\\033[42mgreen\\033[0m'; sleep 20")
+    show(session)
+    renderUntil("the last output") { textRowHeight(it, theme.ansi[2]) > 0 && textRowHeight(it) == 0 }
+    scene.sendPointerEvent(PointerEventType.Scroll, Offset(100f, 100f), scrollDelta = Offset(0f, -200f))
+    renderUntil("the red cells") { textRowHeight(it) > 0 }
+    assertFalse(session.isReleased)
+  }
+
+  @OptIn(ExperimentalComposeUiApi::class)
+  @Test
+  fun draggingSelectsText() {
+    val session = start("printf '\\033[41mhello\\033[0m world'; sleep 20")
+    show(session)
+    renderUntil("the red cells") { textRowHeight(it) > 0 }
+    render()
+    val glyphs = Glyphs(14f)
+    val y = 8f + glyphs.cellHeight / 2
+    val pressed = PointerButtons(isPrimaryPressed = true)
+    scene.sendPointerEvent(PointerEventType.Press, Offset(9f, y), buttons = pressed, button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Move, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = pressed)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
+    assertEquals("hello", session.selectedText())
   }
 }
