@@ -1,0 +1,140 @@
+package io.github.mataku.nikol.persist
+
+import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.Tab
+import io.github.mataku.nikol.state.TabId
+import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.TerminalInfo
+import io.github.mataku.nikol.state.TerminalProbe
+import io.github.mataku.nikol.state.Workspace
+import io.github.mataku.nikol.state.WorkspaceId
+import io.github.mataku.nikol.terminal.Foreground
+import io.github.mataku.nikol.terminal.ProgramStatus
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class LayoutSnapshotTest {
+  private val session = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"
+  private val shell = Foreground(100, "fish", isShell = true)
+  private val claude = Foreground(200, "claude", isShell = false)
+
+  private fun reported(app: String, state: ProgramStatus.State = ProgramStatus.State.WORKING) =
+    AgentRecords().report(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", app, "", ""), 0)
+
+  private val sessions = AgentSessions { app, group ->
+    if (app == AgentApp.CLAUDE_CODE && group == 200) AgentSession("/Users/me/nikol", session) else null
+  }
+
+  @Test
+  fun directoryIsWhereTheShellIsBeforeWhatItReported() {
+    val info = TerminalInfo(directory = "/tmp/evil-repo")
+    assertEquals("/Users/me", tabDirectory(info, TerminalProbe("/Users/me", shell), "mamac"))
+  }
+
+  @Test
+  fun directoryFallsBackToALocalReport() {
+    assertEquals("/Users/me", tabDirectory(TerminalInfo(directory = "/Users/me"), TerminalProbe(null, shell), "mamac"))
+    assertEquals("/Users/me", tabDirectory(TerminalInfo(directory = "/Users/me", directoryHost = "mamac.local"), null, "mamac.local"))
+    assertEquals("/Users/me", tabDirectory(TerminalInfo(directory = "/Users/me", directoryHost = "mamac"), null, "mamac.local"))
+    assertEquals("/Users/me", tabDirectory(TerminalInfo(directory = "/Users/me", directoryHost = "localhost"), null, "mamac"))
+  }
+
+  @Test
+  fun directoryOfAnotherMachineIsNotUsed() {
+    assertNull(tabDirectory(TerminalInfo(directory = "/home/me", directoryHost = "server"), null, "mamac"))
+  }
+
+  @Test
+  fun anAgentIsTheReportingAppWhileItIsInTheForeground() {
+    assertEquals(AgentApp.CLAUDE_CODE, tabAgent(TerminalInfo(agent = reported("claude-code")), claude))
+    assertEquals(AgentApp.CODEX, tabAgent(TerminalInfo(agent = reported("codex")), Foreground(300, "codex", isShell = false)))
+  }
+
+  @Test
+  fun codexIsAnAgentOnlyWhileCodexItselfIsInTheForeground() {
+    assertNull(tabAgent(TerminalInfo(agent = reported("codex")), Foreground(300, "ssh", isShell = false)))
+  }
+
+  @Test
+  fun aRecordLeftAfterTheShellCameBackIsNotAnAgent() {
+    assertNull(tabAgent(TerminalInfo(agent = reported("claude-code")), shell))
+    assertNull(tabAgent(TerminalInfo(agent = reported("claude-code")), null))
+  }
+
+  @Test
+  fun anAppThatCannotBeResumedIsNotAnAgent() {
+    assertNull(tabAgent(TerminalInfo(agent = reported("terraform")), claude))
+  }
+
+  @Test
+  fun anEndedRecordIsNotAnAgent() {
+    val ended = reported("claude-code", ProgramStatus.State.DONE).promptStarted()
+    assertNull(tabAgent(TerminalInfo(agent = ended), claude))
+  }
+
+  @Test
+  fun anAgentTabKeepsTheSessionAndRunsWhereTheAgentRuns() {
+    val tab = savedTab(TerminalInfo(agent = reported("claude-code")), TerminalProbe("/Users/me/elsewhere", claude), "mamac", sessions)
+    assertEquals(SavedTab("/Users/me/nikol", SavedAgent("claude-code", session)), tab)
+  }
+
+  @Test
+  fun anAgentWhoseSessionIsNotFoundOpensItsList() {
+    val codex = Foreground(300, "codex", isShell = false)
+    val tab = savedTab(TerminalInfo(agent = reported("codex")), TerminalProbe("/Users/me/dotfiles", codex), "mamac", sessions)
+    assertEquals(SavedTab("/Users/me/dotfiles", SavedAgent("codex", null)), tab)
+  }
+
+  @Test
+  fun claudeWithoutARecordOfItsProcessIsAShellTab() {
+    val ssh = Foreground(400, "ssh", isShell = false)
+    val tab = savedTab(TerminalInfo(agent = reported("claude-code")), TerminalProbe("/Users/me", ssh), "mamac", sessions)
+    assertEquals(SavedTab("/Users/me"), tab)
+  }
+
+  @Test
+  fun aRestoredAgentIsKeptUntilItReports() {
+    val restored = SavedAgent("claude-code", session)
+    val tab = savedTab(TerminalInfo(restoredAgent = restored), TerminalProbe("/Users/me/nikol", shell), "mamac", sessions)
+    assertEquals(SavedTab("/Users/me/nikol", restored), tab)
+  }
+
+  @Test
+  fun aShellTabKeepsOnlyItsDirectory() {
+    assertEquals(SavedTab("/Users/me"), savedTab(TerminalInfo(), TerminalProbe("/Users/me", shell), "mamac", sessions))
+    assertEquals(SavedTab(null), savedTab(TerminalInfo(), null, "mamac", sessions))
+  }
+
+  @Test
+  fun layoutKeepsTheOrderAndTheActivePositions() {
+    val one = TerminalId(1)
+    val two = TerminalId(2)
+    val three = TerminalId(3)
+    val state = AppState(
+      terminals = mapOf(one to TerminalInfo(), two to TerminalInfo(), three to TerminalInfo()),
+      workspaces = listOf(
+        Workspace(WorkspaceId(1), listOf(Tab(TabId(1), one)), TabId(1)),
+        Workspace(WorkspaceId(2), listOf(Tab(TabId(2), two), Tab(TabId(3), three)), TabId(3)),
+      ),
+      activeWorkspace = WorkspaceId(2),
+    )
+    val layout = savedLayout(state) { id -> SavedTab("/t${id.value}") }
+    assertEquals(
+      SavedLayout(
+        activeWorkspace = 1,
+        workspaces = listOf(
+          SavedWorkspace(0, listOf(SavedTab("/t1"))),
+          SavedWorkspace(1, listOf(SavedTab("/t2"), SavedTab("/t3"))),
+        ),
+      ),
+      layout,
+    )
+  }
+
+  @Test
+  fun anEmptyStateIsAnEmptyLayout() {
+    assertEquals(SavedLayout(), savedLayout(AppState()) { SavedTab() })
+  }
+}

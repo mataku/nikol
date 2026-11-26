@@ -11,7 +11,10 @@ fun directoryHost(reported: String): String {
   return reported.removePrefix("file://").substringBefore('/')
 }
 
-data class ReportedDirectory(val host: String, val path: String)
+fun isThisMachine(host: String, hostName: String): Boolean {
+  if (host.isEmpty() || host.equals("localhost", ignoreCase = true)) return true
+  return host.equals(hostName, ignoreCase = true) || host.equals(hostName.substringBefore('.'), ignoreCase = true)
+}
 
 fun directoryName(path: String): String {
   val trimmed = path.trimEnd('/')

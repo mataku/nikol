@@ -78,6 +78,11 @@ fun SettingsScreen(
           MacSwitch(settings.copyOnSelect, { onCommand(Command.SetCopyOnSelect(it)) }, Modifier.testTag("copy-on-select"))
         }
       }
+      Section("Startup") {
+        SettingRow("Restore workspaces on launch", "Reopen workspaces and tabs, and resume Claude Code and Codex sessions") {
+          MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
+        }
+      }
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BasicText(
           "Settings are stored in $settingsPath",

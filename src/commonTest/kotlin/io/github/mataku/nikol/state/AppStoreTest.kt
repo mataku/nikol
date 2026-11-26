@@ -1,13 +1,13 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentMark
+import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
-import io.github.mataku.nikol.terminal.ReportedDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,50 +15,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppStoreTest {
-  private class FakeHost : TerminalHost {
-    val created = LinkedHashMap<TerminalId, GridSize?>()
-    val directories = HashMap<TerminalId, ReportedDirectory?>()
-    val listeners = HashMap<TerminalId, (TerminalEvent) -> Unit>()
-    val closed = ArrayList<TerminalId>()
-    val released = ArrayList<TerminalId>()
-
-    override fun create(id: TerminalId, size: GridSize?, directory: ReportedDirectory?, events: (TerminalEvent) -> Unit) {
-      created[id] = size
-      directories[id] = directory
-      listeners[id] = events
-    }
-
-    override fun close(id: TerminalId) {
-      closed += id
-    }
-
-    override fun release(id: TerminalId) {
-      released += id
-    }
-
-    val selections = HashMap<TerminalId, String>()
-    val pasted = ArrayList<Triple<TerminalId, String, Boolean>>()
-    var unsafe = false
-
-    override fun selectedText(id: TerminalId): String? = selections[id]
-
-    override fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult {
-      if (unsafe && !allowUnsafe) return PasteResult.REJECTED
-      pasted += Triple(id, text, allowUnsafe)
-      return PasteResult.PASTED
-    }
-  }
-
-  private class FakeClipboard : Clipboard {
-    var text: String? = null
-
-    override fun read(): String? = text
-
-    override fun write(text: String) {
-      this.text = text
-    }
-  }
-
   private val host = FakeHost()
   private val clipboard = FakeClipboard()
   private val posted = ArrayList<() -> Unit>()
@@ -375,9 +331,24 @@ class AppStoreTest {
   @Test
   fun aNewTabStartsInTheDirectoryOfTheTabOnScreen() {
     val first = create()
-    send(first, TerminalEvent.DirectoryChanged("file://mamac/Users/me/src/nikol"))
+    send(first, TerminalEvent.DirectoryChanged("file:///Users/me/src/nikol"))
     val second = createTab()
-    assertEquals(ReportedDirectory("mamac", "/Users/me/src/nikol"), host.directories.getValue(second))
+    assertEquals("/Users/me/src/nikol", host.directories.getValue(second))
+  }
+
+  @Test
+  fun aNewTabPrefersWhereTheShellIsOverWhatWasReported() {
+    val first = create()
+    send(first, TerminalEvent.DirectoryChanged("file:///tmp/evil-repo"))
+    host.probes[first] = TerminalProbe("/Users/me/src/nikol", null)
+    assertEquals("/Users/me/src/nikol", host.directories.getValue(createTab()))
+  }
+
+  @Test
+  fun aNewTabDoesNotStartInADirectoryOfAnotherMachine() {
+    val first = create()
+    send(first, TerminalEvent.DirectoryChanged("file://elsewhere/Users/me/src/nikol"))
+    assertNull(host.directories.getValue(createTab()))
   }
 
   @Test
@@ -576,10 +547,40 @@ class AppStoreTest {
     val second = createTab()
     val workspace = state.workspaces.single()
     assertEquals("Tab 2", state.tabName(workspace, workspace.tabs[1]))
-    send(second, TerminalEvent.ForegroundChanged("vi‮m"))
-    send(first, TerminalEvent.ForegroundChanged("zsh"))
+    send(second, TerminalEvent.ForegroundChanged("vi‮m", isShell = false))
+    send(first, TerminalEvent.ForegroundChanged("zsh", isShell = true))
     val named = state.workspaces.single()
     assertEquals(listOf("zsh", "vim"), named.tabs.map { state.tabName(named, it) })
+  }
+
+  @Test
+  fun aTabRunningAnAgentIsNamedAfterTheAgent() {
+    val claude = create()
+    val codex = createTab()
+    send(claude, report(ProgramStatus.State.WORKING))
+    send(claude, TerminalEvent.ForegroundChanged("2.1.332", isShell = false))
+    send(codex, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.IDLE, ProgramStatus.Kind.NONE, null, "", "codex", "", "")))
+    send(codex, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals(listOf("Claude Code", "Codex"), workspace.tabs.map { state.tabName(workspace, it) })
+  }
+
+  @Test
+  fun aTabBackAtTheShellIsNamedAfterTheShellEvenWithARecordLeft() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.ForegroundChanged("zsh", isShell = true))
+    val workspace = state.workspaces.single()
+    assertEquals("zsh", state.tabName(workspace, workspace.tabs.single()))
+  }
+
+  @Test
+  fun aTabWithAReportFromAnotherProgramKeepsTheProcessName() {
+    val id = create()
+    send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "cargo", "", "")))
+    send(id, TerminalEvent.ForegroundChanged("cargo", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals("cargo", state.tabName(workspace, workspace.tabs.single()))
   }
 
   @Test
@@ -621,7 +622,7 @@ class AppStoreTest {
         "terminal.close", "app.quit", "app.shortcuts.toggle", "app.shortcuts.hide", "app.window.focus",
         "app.settings.open", "app.settings.close", "settings.fontFamily.set", "settings.fontSize.set", "settings.copyOnSelect.set",
         "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.close", "tab.close.confirm",
-        "tab.close.cancel",
+        "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -629,7 +630,8 @@ class AppStoreTest {
         Command.ToggleShortcuts, Command.HideShortcuts, Command.WindowFocus(true),
         Command.OpenSettings, Command.CloseSettings, Command.SetFontFamily(null), Command.SetFontSize(14), Command.SetCopyOnSelect(true),
         Command.SelectionFinished, Command.CreateTab, Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab,
-        Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab,
+        Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab, Command.RestoreWorkspaces(SavedLayout()),
+        Command.SetRestoreWorkspaces(true),
       ).map { it.name },
     )
   }

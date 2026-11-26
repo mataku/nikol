@@ -11,8 +11,13 @@ class SettingsCodecTest {
 
   @Test
   fun readsEverySetting() {
-    val text = """{"fontFamily": "Cica", "fontSize": 16, "copyOnSelect": true}"""
-    assertEquals(LoadedSettings(Settings("Cica", 16, true), SettingsLoad.OK), SettingsCodec.load(text))
+    val text = """{"fontFamily": "Cica", "fontSize": 16, "copyOnSelect": true, "restoreWorkspaces": false}"""
+    assertEquals(LoadedSettings(Settings("Cica", 16, true, restoreWorkspaces = false), SettingsLoad.OK), SettingsCodec.load(text))
+  }
+
+  @Test
+  fun workspacesAreRestoredUnlessTurnedOff() {
+    assertEquals(true, SettingsCodec.load("""{"fontSize": 12}""").settings.restoreWorkspaces)
   }
 
   @Test

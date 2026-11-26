@@ -3,11 +3,12 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
-import io.github.mataku.nikol.terminal.ReportedDirectory
+import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.terminal.Foreground
 
 interface TerminalHost {
   /** [events] may be called from any thread. */
-  fun create(id: TerminalId, size: GridSize?, directory: ReportedDirectory?, events: (TerminalEvent) -> Unit)
+  fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, events: (TerminalEvent) -> Unit)
 
   fun close(id: TerminalId)
 
@@ -16,6 +17,29 @@ interface TerminalHost {
   fun selectedText(id: TerminalId): String?
 
   fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult
+
+  /** May be called from any thread. */
+  fun probe(id: TerminalId): TerminalProbe?
+}
+
+data class TerminalProbe(val directory: String?, val foreground: Foreground?)
+
+interface LayoutSaver {
+  fun changed()
+
+  fun saveNow(layout: SavedLayout)
+
+  fun discard()
+
+  companion object {
+    val NONE = object : LayoutSaver {
+      override fun changed() = Unit
+
+      override fun saveNow(layout: SavedLayout) = Unit
+
+      override fun discard() = Unit
+    }
+  }
 }
 
 interface Clipboard {
@@ -35,5 +59,5 @@ sealed interface TerminalEvent {
 
   data object PromptStarted : TerminalEvent
 
-  data class ForegroundChanged(val process: String) : TerminalEvent
+  data class ForegroundChanged(val process: String, val isShell: Boolean) : TerminalEvent
 }

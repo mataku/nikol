@@ -11,7 +11,6 @@
     <filter id="halo" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feGaussianBlur stdDeviation="44"/></filter>
     <path id="back" d="M458.7,320.9 Q470,262 530.0,262.0 L700.0,262.0 Q760,262 748.7,320.9 L675.3,703.1 Q664,762 604.0,762.0 L434.0,762.0 Q374,762 385.3,703.1 Z"/>
     <path id="front" d="M348.7,320.9 Q360,262 420.0,262.0 L590.0,262.0 Q650,262 638.7,320.9 L565.3,703.1 Q554,762 494.0,762.0 L324.0,762.0 Q264,762 275.3,703.1 Z"/>
-    <polyline id="chev" points="485,446 551,512 485,578"/>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
   <g clip-path="url(#body)" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -28,10 +27,6 @@
     <use xlink:href="#front" stroke="#FF2BD6" stroke-width="56.16" filter="url(#glow)"/>
     <use xlink:href="#front" stroke="#FF2BD6" stroke-width="35.1" stroke-opacity="0.9"/>
     <use xlink:href="#front" stroke="#FFE8FA" stroke-width="15.795"/>
-    <use xlink:href="#chev" stroke="#DDEBFF" stroke-width="74.8" filter="url(#halo)" opacity="0.5"/>
-    <use xlink:href="#chev" stroke="#DDEBFF" stroke-width="54.4" filter="url(#glow)"/>
-    <use xlink:href="#chev" stroke="#DDEBFF" stroke-width="34" stroke-opacity="0.9"/>
-    <use xlink:href="#chev" stroke="#FFFFFF" stroke-width="12.24"/>
   </g>
   <rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
 </svg>

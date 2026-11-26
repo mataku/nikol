@@ -24,12 +24,12 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs all tests.
 - `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code.
-- `scripts/build-icon.sh` renders `packaging/nikol.svg` and `packaging/nikol-small.svg` (the same icon without the chevron, used at 256 px and less) into `packaging/nikol.icns`, the app icon. Run it after changing either SVG and commit the result with them.
+- `scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size. Run it after changing the SVG and commit the result with it. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
 
 ## Boundaries
 
 - **Terminal state is separate from terminal views.** A terminal keeps reading output while no view shows it.
-- **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, exit, and the name of the program in the foreground (a tab's label), so it can move from inside the app to a separate process that outlives the window.
+- **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, exit, the program in the foreground (its name is a tab's label, its process group finds an agent's session), and the shell's working directory as the system sees it, so it can move from inside the app to a separate process that outlives the window.
 - **App state is independent of UI.** Every change goes through a named command such as `workspace.create`. Sidebars and other chrome only subscribe to state and run commands. Mods will use the same two paths.
 - **The UI layer keeps only what needs the UI toolkit.** Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
 
