@@ -43,7 +43,7 @@ class PointerRouterTest {
   }
 
   private val target = FakeTarget()
-  private val router = PointerRouter(target)
+  private val router = PointerRouter(target) { target.calls += "finished" }
 
   private fun at(col: Int) = GridPoint(col, 0, col * 10.0, 5.0)
 
@@ -52,7 +52,23 @@ class PointerRouterTest {
     router.press(MouseButton.LEFT, at(1), 0, 1)
     router.move(at(3), 0)
     router.release(MouseButton.LEFT, at(3), 0)
+    assertEquals(listOf("selectPress 1", "selectDrag 3", "selectRelease 3", "finished"), target.calls)
+  }
+
+  @Test
+  fun aSelectionCutShortIsNotReportedAsFinished() {
+    router.press(MouseButton.LEFT, at(1), 0, 1)
+    router.move(at(3), 0)
+    router.cancel()
     assertEquals(listOf("selectPress 1", "selectDrag 3", "selectRelease 3"), target.calls)
+  }
+
+  @Test
+  fun aReleaseReportedToTheProgramIsNotASelection() {
+    target.isMouseTracking = true
+    router.press(MouseButton.LEFT, at(1), 0, 1)
+    router.release(MouseButton.LEFT, at(1), 0)
+    assertFalse("finished" in target.calls)
   }
 
   @Test

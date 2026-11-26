@@ -2,15 +2,18 @@ package io.github.mataku.nikol
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,92 +28,139 @@ import androidx.compose.ui.window.rememberWindowState
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
+import io.github.mataku.nikol.settings.LoadedSettings
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SettingsCodec
+import io.github.mataku.nikol.settings.SettingsFile
+import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.settings.SettingsSaver
+import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
+import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.PasteConfirmation
 import io.github.mataku.nikol.ui.SIDEBAR_WIDTH
+import io.github.mataku.nikol.ui.SettingsWindow
 import io.github.mataku.nikol.ui.ShortcutList
 import io.github.mataku.nikol.ui.Sidebar
 import io.github.mataku.nikol.ui.TerminalView
+import io.github.mataku.nikol.ui.TitleText
 import io.github.mataku.nikol.ui.cells
 import io.github.mataku.nikol.ui.opaque
 import io.github.mataku.nikol.ui.rememberGlyphs
+import io.github.mataku.nikol.ui.installTitleBar
 import io.github.mataku.nikol.ui.terminalInset
 import java.awt.Desktop
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
+import java.io.IOException
 import javax.swing.SwingUtilities
 
 fun main() {
   val theme = Theme.DEFAULT
   val command = System.getenv("NIKOL_COMMAND")
   val host = SessionHost(theme) { newShell(command) }
-  val store = AppStore(host, AwtClipboard()) { SwingUtilities.invokeLater(it) }
+  val settingsFile = SettingsFile(defaultSettingsPath())
+  val settings = loadSettings(settingsFile)
+  val saver = SettingsSaver(settingsFile, settings.load)
+  val store = AppStore(host, AwtClipboard(), settings, saver::save) { SwingUtilities.invokeLater(it) }
   val probe = LatencyProbe.fromEnvironment()
-  routeQuitToCommand(store)
+  val settingsFrontRequests = mutableIntStateOf(0)
+  val run: (Command) -> Unit = { command ->
+    if (command == Command.OpenSettings && store.state.value.showingSettings) settingsFrontRequests.intValue++
+    store.run(command)
+  }
+  routeAppMenuToCommands(run)
 
   application {
     val state by store.state.collectAsState()
-    if (state.quitting) LaunchedEffect(Unit) { exitApplication() }
+    if (state.quitting) {
+      LaunchedEffect(Unit) {
+        saver.close()
+        exitApplication()
+      }
+    }
+    val title = state.active?.let { state.terminals[it]?.title }?.let(::visibleText)?.ifBlank { null } ?: "nikol"
     Window(
-      onCloseRequest = { store.run(Command.Quit) },
-      title = state.active?.let { state.terminals[it]?.title }?.ifEmpty { null } ?: "nikol",
-      state = rememberWindowState(size = DpSize(1050.dp + SIDEBAR_WIDTH, 716.dp)),
+      onCloseRequest = { run(Command.Quit) },
+      title = title,
+      state = rememberWindowState(size = DpSize(1050.dp + SIDEBAR_WIDTH, 720.dp)),
       alwaysOnTop = probe != null || command != null,
     ) {
-      val glyphs = rememberGlyphs()
+      val titleBar = remember { installTitleBar(window) }
+      val glyphs = rememberGlyphs(state.settings)
       val inset = terminalInset()
       var started by remember { mutableStateOf(false) }
-      if (probe != null) LaunchedEffect(Unit) { probe.run(window) { store.run(Command.Quit) } }
+      if (probe != null) LaunchedEffect(Unit) { probe.run(window) { run(Command.Quit) } }
       DisposableEffect(window) {
         val focus = object : WindowAdapter() {
-          override fun windowGainedFocus(e: WindowEvent) = store.run(Command.WindowFocus(true))
+          override fun windowGainedFocus(e: WindowEvent) = run(Command.WindowFocus(true))
 
-          override fun windowLostFocus(e: WindowEvent) = store.run(Command.WindowFocus(false))
+          override fun windowLostFocus(e: WindowEvent) = run(Command.WindowFocus(false))
         }
         window.addWindowFocusListener(focus)
         onDispose { window.removeWindowFocusListener(focus) }
       }
       Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-          Sidebar(state, theme, store::run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight())
-          Box(
-            Modifier
-              .weight(1f)
-              .fillMaxHeight()
-              .onSizeChanged {
-                if (!started) {
-                  started = true
-                  store.run(Command.CreateWorkspace(glyphs.cells(inset).gridFor(it.width, it.height)))
+          Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
+          Column(Modifier.weight(1f).fillMaxHeight()) {
+            TitleText(title, titleBar, theme)
+            Box(
+              Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .onSizeChanged {
+                  if (!started) {
+                    started = true
+                    run(Command.CreateWorkspace(glyphs.cells(inset).gridFor(it.width, it.height)))
+                  }
+                },
+            ) {
+              val active = state.active
+              val session = active?.let(host::session)
+              if (session != null) {
+                key(active) {
+                  TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts)
                 }
-              },
-          ) {
-            val active = state.active
-            val session = active?.let(host::session)
-            if (session != null) {
-              key(active) {
-                TerminalView(session, glyphs, theme, probe, store::run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts)
               }
             }
           }
         }
-        if (state.showingShortcuts) ShortcutList(theme, store::run)
+        if (state.showingShortcuts) ShortcutList(theme, run)
       }
-      state.pendingPaste?.let { PasteConfirmation(it, theme, store::run) }
+      state.pendingPaste?.let { PasteConfirmation(it, theme, run) }
+    }
+    if (state.showingSettings) {
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run)
     }
   }
 }
 
-// Without a handler, Cmd+Q and the app menu may end the JVM directly and skip app.quit, which closes the shells first.
-private fun routeQuitToCommand(store: AppStore) {
-  if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.APP_QUIT_HANDLER)) return
-  Desktop.getDesktop().setQuitHandler { _, response ->
-    response.cancelQuit()
-    SwingUtilities.invokeLater { store.run(Command.Quit) }
+// A file that exists but cannot be read counts as unreadable rather than missing, so that it is never overwritten with the defaults.
+private fun loadSettings(file: SettingsFile): LoadedSettings = try {
+  SettingsCodec.load(file.read())
+} catch (e: IOException) {
+  System.err.println("nikol: could not read ${file.path}: $e")
+  LoadedSettings(Settings(), SettingsLoad.UNREADABLE)
+}
+
+// Without a quit handler, Cmd+Q and the app menu may end the JVM directly and skip app.quit, which closes the shells first.
+private fun routeAppMenuToCommands(run: (Command) -> Unit) {
+  if (!Desktop.isDesktopSupported()) return
+  val desktop = Desktop.getDesktop()
+  if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
+    desktop.setQuitHandler { _, response ->
+      response.cancelQuit()
+      SwingUtilities.invokeLater { run(Command.Quit) }
+    }
+  }
+  if (desktop.isSupported(Desktop.Action.APP_PREFERENCES)) {
+    desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings) } }
   }
 }
 

@@ -1,0 +1,78 @@
+package io.github.mataku.nikol.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.rememberWindowState
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.terminal.Theme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.awt.Desktop
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+
+@Composable
+fun SettingsWindow(
+  settings: Settings,
+  load: SettingsLoad,
+  settingsPath: Path,
+  frontRequests: Int,
+  theme: Theme,
+  onCommand: (Command) -> Unit,
+) {
+  Window(
+    onCloseRequest = { onCommand(Command.CloseSettings) },
+    title = "Settings",
+    state = rememberWindowState(size = DpSize(640.dp, 460.dp)),
+  ) {
+    val inset = remember { installTitleBar(window) }
+    LaunchedEffect(frontRequests) { window.toFront() }
+    val families by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { monospaceFamilies() } }
+    val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
+    Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(top = inset)) {
+      SettingsScreen(
+        settings,
+        load,
+        families,
+        usedFamily,
+        displayPath(settingsPath),
+        theme,
+        onCommand,
+        onReveal = { revealInFinder(settingsPath) },
+        modifier = Modifier.fillMaxWidth().weight(1f),
+      )
+    }
+  }
+}
+
+private fun displayPath(path: Path): String {
+  val home = System.getProperty("user.home")
+  val text = path.toString()
+  return if (text.startsWith("$home/")) "~" + text.removePrefix(home) else text
+}
+
+// The folder is opened instead when the file does not exist yet, which is the case until a setting is first changed.
+private fun revealInFinder(path: Path) {
+  val desktop = Desktop.getDesktop()
+  if (path.exists() && desktop.isSupported(Desktop.Action.BROWSE_FILE_DIR)) {
+    desktop.browseFileDirectory(path.toFile())
+  } else {
+    desktop.open(path.toAbsolutePath().parent.createDirectories().toFile())
+  }
+}

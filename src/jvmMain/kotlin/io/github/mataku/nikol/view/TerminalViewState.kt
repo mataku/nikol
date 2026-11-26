@@ -23,7 +23,7 @@ class TerminalViewState(
     onKeySent()
     terminal.key(it)
   }
-  val pointer = PointerRouter(terminal)
+  val pointer = PointerRouter(terminal) { onCommand(Command.SelectionFinished) }
   val composition = Composition(onCompositionChanged) { if (attached) terminal.input(it.toByteArray()) }
 
   val changed: ReceiveChannel<Unit> get() = terminal.changed

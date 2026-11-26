@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.agent.AgentMark
@@ -62,11 +63,11 @@ private const val CODEX_COLOR = 0xECEEF0
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
-fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
+fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp) {
   val foreground = Color(opaque(theme.foreground))
   val text = TextStyle(color = foreground, fontSize = 13.sp)
   val heading = text.copy(color = foreground.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-  Column(modifier.background(Color(opaque(theme.background))).background(foreground.copy(alpha = 0.05f))) {
+  Column(modifier.background(Color(opaque(theme.background))).background(foreground.copy(alpha = 0.05f)).padding(top = topInset)) {
     Column(Modifier.weight(1f).fillMaxWidth()) {
       Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),

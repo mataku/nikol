@@ -24,6 +24,17 @@ sealed class Command(val name: String) {
 
   data object HideShortcuts : Command("app.shortcuts.hide")
 
+  data object OpenSettings : Command("app.settings.open")
+
+  data object CloseSettings : Command("app.settings.close")
+
+  /** A null [family] goes back to the default font. */
+  data class SetFontFamily(val family: String?) : Command("settings.fontFamily.set")
+
+  data class SetFontSize(val size: Int) : Command("settings.fontSize.set")
+
+  data class SetCopyOnSelect(val on: Boolean) : Command("settings.copyOnSelect.set")
+
   data object Copy : Command("terminal.copy")
 
   data object Paste : Command("terminal.paste")
@@ -31,6 +42,8 @@ sealed class Command(val name: String) {
   data object ConfirmPaste : Command("terminal.paste.confirm")
 
   data object CancelPaste : Command("terminal.paste.cancel")
+
+  internal data object SelectionFinished : Command("terminal.selection.finished")
 
   internal data class TerminalExited(val id: TerminalId, val code: Int) : Command("terminal.exited")
 

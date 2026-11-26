@@ -1,0 +1,70 @@
+package io.github.mataku.nikol.settings
+
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.io.path.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+fun defaultSettingsPath(): Path = Path(System.getProperty("user.home"), "Library", "Application Support", "nikol", "settings.json")
+
+class SettingsFile(val path: Path) {
+  fun read(): String? = try {
+    path.readText()
+  } catch (_: NoSuchFileException) {
+    null
+  }
+
+  // Written to a temporary file and moved over, so that a crash mid-write cannot leave half a file behind.
+  fun write(text: String) {
+    val directory = path.toAbsolutePath().parent.createDirectories()
+    val temporary = Files.createTempFile(directory, "settings", ".tmp")
+    try {
+      temporary.writeText(text)
+      Files.move(temporary, path, ATOMIC_MOVE, REPLACE_EXISTING)
+    } finally {
+      Files.deleteIfExists(temporary)
+    }
+  }
+
+  fun backUp() {
+    if (path.exists()) Files.move(path, path.resolveSibling("${path.fileName}.bak"), REPLACE_EXISTING)
+  }
+}
+
+class SettingsSaver(private val file: SettingsFile, load: SettingsLoad) {
+  private val executor = Executors.newSingleThreadExecutor { Thread(it, "nikol-settings").apply { isDaemon = true } }
+  private val pending = AtomicReference<Settings?>()
+  private var needsBackUp = load == SettingsLoad.PARTIAL
+
+  fun save(settings: Settings) {
+    if (pending.getAndSet(settings) == null) executor.execute(::writePending)
+  }
+
+  // The thread is a daemon so that it cannot keep the app alive, which means the last write is lost unless the app waits for it here.
+  fun close() {
+    executor.shutdown()
+    executor.awaitTermination(2, TimeUnit.SECONDS)
+  }
+
+  private fun writePending() {
+    val settings = pending.getAndSet(null) ?: return
+    try {
+      if (needsBackUp) {
+        file.backUp()
+        needsBackUp = false
+      }
+      file.write(SettingsCodec.encode(settings))
+    } catch (e: Exception) {
+      System.err.println("nikol: could not save settings to ${file.path}: $e")
+    }
+  }
+}

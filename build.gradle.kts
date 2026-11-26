@@ -7,6 +7,7 @@ plugins {
   alias(libs.plugins.kotlinMultiplatform)
   alias(libs.plugins.composeMultiplatform)
   alias(libs.plugins.composeCompiler)
+  alias(libs.plugins.kotlinSerialization)
 }
 
 fun JavaToolchainSpec.useJbr() {
@@ -22,6 +23,7 @@ kotlin {
   sourceSets {
     commonMain.dependencies {
       implementation(libs.kotlinx.coroutines.core)
+      implementation(libs.kotlinx.serialization.json)
     }
     commonTest.dependencies {
       implementation(libs.kotlin.test)
@@ -32,6 +34,10 @@ kotlin {
       implementation(libs.compose.ui)
       implementation(compose.desktop.currentOs)
       implementation(libs.kotlinx.coroutines.swing)
+      implementation(libs.jbr.api)
+    }
+    jvmTest.dependencies {
+      implementation(libs.compose.ui.test)
     }
   }
 }

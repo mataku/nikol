@@ -2,6 +2,8 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.directoryName
 import kotlin.jvm.JvmInline
 
@@ -28,6 +30,9 @@ data class AppState(
   val quitting: Boolean = false,
   val pendingPaste: PendingPaste? = null,
   val showingShortcuts: Boolean = false,
+  val settings: Settings = Settings(),
+  val settingsLoad: SettingsLoad = SettingsLoad.OK,
+  val showingSettings: Boolean = false,
   // Not false at the start: a report arriving before the window's first focus event would stay unread in the workspace on screen.
   val windowFocused: Boolean = true,
 ) {
