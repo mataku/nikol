@@ -5,6 +5,7 @@ import io.github.mataku.nikol.terminal.ProgramStatus.Kind
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AgentRecordsTest {
@@ -34,6 +35,14 @@ class AgentRecordsTest {
     val row = records.agents.single()
     assertEquals(AgentMark.WORKING, row.mark)
     assertEquals("", row.message)
+  }
+
+  @Test
+  fun aProgramIsRunningUntilThePromptReturns() {
+    assertFalse(AgentRecords().isRunning)
+    val records = AgentRecords().report(status(State.DONE, app = "claude-code"))
+    assertTrue(records.isRunning)
+    assertFalse(records.promptStarted().isRunning)
   }
 
   @Test

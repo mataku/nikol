@@ -51,6 +51,8 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
 
   val hasUnread: Boolean get() = records.values.any { it.isUnread }
 
+  val isRunning: Boolean get() = records.values.any { !it.ended }
+
   /** [order] must grow with every report; it decides which record is the oldest. */
   fun report(status: ProgramStatus, order: Long): AgentRecords {
     if (status.state == State.CLEAR) return clear(status.id)
