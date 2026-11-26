@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.ui
+package io.github.mataku.nikol.input
 
 import io.github.mataku.nikol.state.Command
 import java.awt.Canvas

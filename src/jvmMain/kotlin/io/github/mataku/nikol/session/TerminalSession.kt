@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.session
 
+import io.github.mataku.nikol.input.PointerTarget
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
@@ -24,7 +25,8 @@ class TerminalSession(
   initialSize: GridSize,
   theme: Theme,
   private val events: (TerminalEvent) -> Unit,
-) : AutoCloseable {
+) : PointerTarget,
+  AutoCloseable {
   private val lock = Any()
   private val changes = Channel<Unit>(Channel.CONFLATED)
   private var size = initialSize
@@ -81,10 +83,10 @@ class TerminalSession(
     return bytes.isNotEmpty()
   }
 
-  val isMouseTracking: Boolean get() = engine.isMouseTracking
+  override val isMouseTracking: Boolean get() = engine.isMouseTracking
 
   /** Positive [rows] scroll down, toward newer output. */
-  fun wheel(rows: Int, at: GridPoint, mods: Int) {
+  override fun wheel(rows: Int, at: GridPoint, mods: Int) {
     if (rows == 0) return
     when {
       engine.isMouseTracking -> {
@@ -98,22 +100,22 @@ class TerminalSession(
     }
   }
 
-  fun mouse(action: MouseAction, button: MouseButton?, mods: Int, at: GridPoint, anyButtonPressed: Boolean = false): Boolean {
+  override fun mouse(action: MouseAction, button: MouseButton?, mods: Int, at: GridPoint, anyButtonPressed: Boolean): Boolean {
     val bytes = engine.encodeMouse(action, button, mods, at, anyButtonPressed)
     if (bytes.isEmpty()) return false
     process.write(bytes)
     return true
   }
 
-  fun selectPress(at: GridPoint, timeNanos: Long) = changed { engine.selectPress(at, timeNanos) }
+  override fun selectPress(at: GridPoint, timeNanos: Long) = changed { engine.selectPress(at, timeNanos) }
 
-  fun selectDrag(at: GridPoint) = changed { engine.selectDrag(at) }
+  override fun selectDrag(at: GridPoint) = changed { engine.selectDrag(at) }
 
-  fun selectRelease(at: GridPoint) = changed { engine.selectRelease(at) }
+  override fun selectRelease(at: GridPoint) = changed { engine.selectRelease(at) }
 
-  fun selectAutoscroll(at: GridPoint) = changed { engine.selectAutoscroll(at) }
+  override fun selectAutoscroll(at: GridPoint) = changed { engine.selectAutoscroll(at) }
 
-  val autoscroll: Autoscroll get() = engine.autoscroll
+  override val autoscroll: Autoscroll get() = engine.autoscroll
 
   fun selectedText(): String? = engine.selectedText()
 

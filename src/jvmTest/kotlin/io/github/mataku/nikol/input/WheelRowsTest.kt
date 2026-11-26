@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.ui
+package io.github.mataku.nikol.input
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

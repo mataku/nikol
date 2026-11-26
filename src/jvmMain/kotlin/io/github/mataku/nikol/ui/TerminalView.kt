@@ -30,20 +30,19 @@ import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
-import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.mataku.nikol.input.KeyRouter
+import io.github.mataku.nikol.input.PointerRouter
 import io.github.mataku.nikol.session.TerminalSession
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.Theme
-import io.github.mataku.nikol.vt.Autoscroll
 import io.github.mataku.nikol.vt.GridPoint
 import io.github.mataku.nikol.vt.KeyMods
-import io.github.mataku.nikol.vt.MouseAction
 import io.github.mataku.nikol.vt.MouseButton
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -103,8 +102,13 @@ fun TerminalView(
   val inset = terminalInset()
   val screen = remember(session, glyphs) { ScreenRows(glyphs) }
   val painter = remember(glyphs, theme, density) { TerminalPainter(glyphs, theme, density) }
-  val keys = remember(session) { KeyTranslator() }
-  val wheel = remember(session) { WheelRows() }
+  val keys = remember(session, onCommand) {
+    KeyRouter(onCommand) {
+      probe?.keyArrived()
+      session.key(it)
+    }
+  }
+  val pointer = remember(session) { PointerRouter(session) }
   val composition = remember(session) { Composition { session.input(it.toByteArray()) } }
   val focusRequester = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }
@@ -138,24 +142,7 @@ fun TerminalView(
         focused = it.isFocused
         if (!it.isFocused) keys.reset()
       }
-      .onKeyEvent { event ->
-        val awt = event.awtEventOrNull ?: return@onKeyEvent false
-        shortcut(awt)?.let {
-          onCommand(it)
-          return@onKeyEvent true
-        }
-        when (val result = keys.translate(awt)) {
-          is KeyTranslator.Result.Send -> {
-            probe?.keyArrived()
-            session.key(result.input)
-            true
-          }
-
-          KeyTranslator.Result.Consumed -> true
-
-          KeyTranslator.Result.Ignored -> false
-        }
-      }
+      .onKeyEvent { event -> event.awtEventOrNull?.let(keys::key) ?: false }
       .terminalIme(composition) {
         val frame = screen.frame
         Rect(
@@ -164,11 +151,8 @@ fun TerminalView(
         )
       }
       .focusable()
-      .pointerInput(session, glyphs, inset) {
+      .pointerInput(pointer, glyphs, inset) {
         coroutineScope {
-          var selecting = false
-          var reporting: MouseButton? = null
-          var last = GridPoint(0, 0, 0.0, 0.0)
           var ticker: Job? = null
           awaitPointerEventScope {
             while (true) {
@@ -177,51 +161,24 @@ fun TerminalView(
               val point = glyphs.pointAt(change.position, inset)
               val mods = event.keyboardModifiers.toKeyMods()
               when (event.type) {
-                PointerEventType.Scroll -> session.wheel(wheel.rows(event.changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat()), point, mods)
+                PointerEventType.Scroll -> pointer.scroll(event.changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat(), point, mods)
 
                 PointerEventType.Press -> {
                   focusRequester.requestFocus()
-                  val button = event.button.toMouseButton()
-                  if (button != null && reporting == null && session.isMouseTracking && mods and KeyMods.SHIFT == 0) {
-                    reporting = button
-                    session.mouse(MouseAction.PRESS, button, mods, point)
-                  } else if (button == MouseButton.LEFT && !selecting && reporting == null) {
-                    selecting = true
-                    session.selectPress(point, System.nanoTime())
-                  }
+                  pointer.press(event.button.toMouseButton(), point, mods, System.nanoTime())
                 }
 
-                PointerEventType.Move, PointerEventType.Enter, PointerEventType.Exit -> {
-                  val held = reporting
-                  when {
-                    held != null -> session.mouse(MouseAction.MOTION, held, mods, point, anyButtonPressed = true)
+                PointerEventType.Move -> pointer.move(point, mods)
 
-                    selecting -> {
-                      last = point
-                      session.selectDrag(point)
-                      if (session.autoscroll != Autoscroll.NONE && ticker?.isActive != true) {
-                        ticker = launch {
-                          while (session.autoscroll != Autoscroll.NONE) {
-                            delay(AUTOSCROLL_INTERVAL_MS)
-                            session.selectAutoscroll(last)
-                          }
-                        }
-                      }
-                    }
+                PointerEventType.Enter, PointerEventType.Exit -> pointer.move(point, mods, crossingEdge = true)
 
-                    event.type == PointerEventType.Move && session.isMouseTracking -> session.mouse(MouseAction.MOTION, null, mods, point)
-                  }
-                }
-
-                PointerEventType.Release -> {
-                  val held = reporting
-                  if (held != null && held == event.button.toMouseButton()) {
-                    reporting = null
-                    session.mouse(MouseAction.RELEASE, held, mods, point)
-                  } else if (selecting && !event.buttons.isPrimaryPressed) {
-                    selecting = false
-                    ticker?.cancel()
-                    session.selectRelease(point)
+                PointerEventType.Release -> pointer.release(event.button.toMouseButton(), point, mods)
+              }
+              if (pointer.needsAutoscroll && ticker?.isActive != true) {
+                ticker = launch {
+                  while (pointer.needsAutoscroll) {
+                    delay(AUTOSCROLL_INTERVAL_MS)
+                    pointer.autoscrollTick()
                   }
                 }
               }
