@@ -2,6 +2,7 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
+import io.github.mataku.nikol.terminal.workingDirectory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,7 @@ class AppStore(
   private val mutableState = MutableStateFlow(AppState())
   private var nextTerminal = 1
   private var nextWorkspace = 1
+  private var nextReport = 0L
 
   val state: StateFlow<AppState> = mutableState.asStateFlow()
 
@@ -24,8 +26,8 @@ class AppStore(
       is Command.CreateWorkspace -> createWorkspace(command.size)
       is Command.SelectWorkspace -> select(command.id)
       is Command.SelectWorkspaceAt -> state.value.workspaces.getOrNull(command.index)?.let { select(it.id) }
-      is Command.NextWorkspace -> step(1)
-      is Command.PreviousWorkspace -> step(-1)
+      is Command.NextWorkspace -> stepped(state.value.workspaces, state.value.activeWorkspace, 1)?.let(::select)
+      is Command.PreviousWorkspace -> stepped(state.value.workspaces, state.value.activeWorkspace, -1)?.let(::select)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
       is Command.CloseTerminal -> if (command.id in state.value.terminals) host.close(command.id)
       is Command.Quit -> quit()
@@ -39,9 +41,19 @@ class AppStore(
       }
       is Command.CancelPaste -> mutableState.update { it.copy(pendingPaste = null) }
       is Command.TerminalExited -> exited(command.id)
-      is Command.TerminalStatus -> change(command.id) { it.copy(lastStatus = command.status) }
+      is Command.TerminalStatus -> change(command.id) { it.copy(agent = it.agent.report(command.status, nextReport++)) }
       is Command.TerminalTitle -> change(command.id) { it.copy(title = command.title) }
+      is Command.TerminalDirectory -> change(command.id) { it.copy(directory = workingDirectory(command.reported)) }
+      is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
+      is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
     }
+    markActiveSeen()
+  }
+
+  private fun markActiveSeen() {
+    val state = state.value
+    val id = state.active ?: return
+    if (state.windowFocused && state.terminals[id]?.agent?.hasUnread == true) change(id) { it.copy(agent = it.agent.seen()) }
   }
 
   private fun createWorkspace(size: GridSize?) {
@@ -57,6 +69,8 @@ class AppStore(
             is TerminalEvent.Exited -> Command.TerminalExited(id, event.code)
             is TerminalEvent.StatusReported -> Command.TerminalStatus(id, event.status)
             is TerminalEvent.TitleChanged -> Command.TerminalTitle(id, event.title)
+            is TerminalEvent.DirectoryChanged -> Command.TerminalDirectory(id, event.reported)
+            is TerminalEvent.PromptStarted -> Command.TerminalPrompt(id)
           },
         )
       }
@@ -67,13 +81,6 @@ class AppStore(
     if (state.value.workspaces.any { it.id == id }) mutableState.update { it.copy(activeWorkspace = id) }
   }
 
-  private fun step(by: Int) {
-    val workspaces = state.value.workspaces
-    if (workspaces.isEmpty()) return
-    val at = workspaces.indexOfFirst { it.id == state.value.activeWorkspace }
-    select(workspaces[(at + by).mod(workspaces.size)].id)
-  }
-
   private fun closeWorkspace(id: WorkspaceId) {
     val workspace = state.value.workspaces.firstOrNull { it.id == id } ?: return
     removeWorkspace(workspace)
@@ -82,10 +89,7 @@ class AppStore(
 
   private fun removeWorkspace(workspace: Workspace) {
     mutableState.update { state ->
-      val at = state.workspaces.indexOf(workspace)
-      val rest = state.workspaces - workspace
-      val active = if (state.activeWorkspace != workspace.id) state.activeWorkspace else rest.getOrNull(at.coerceAtMost(rest.size - 1))?.id
-      state.copy(workspaces = rest, activeWorkspace = active)
+      state.copy(workspaces = state.workspaces - workspace, activeWorkspace = activeAfterRemoving(state.workspaces, state.activeWorkspace, workspace))
     }
     if (state.value.workspaces.isEmpty()) quit()
   }

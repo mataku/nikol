@@ -38,6 +38,7 @@ internal object Layouts {
       field("padding_right", 32, 4),
       field("padding_left", 36, 4),
     ),
+    "GhosttyTerminalSemanticPrompt" to listOf(SIZE + "48", field("kind", 0, 4)),
     "GhosttyTerminalModeConfig" to listOf(SIZE + "4", field("mode", 0, 2), field("value", 2, 1)),
     "GhosttyRenderStateRowSelection" to listOf(SIZE + "16", field("size", 0, 8), field("start_x", 8, 2), field("end_x", 10, 2)),
   )

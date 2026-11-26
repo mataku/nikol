@@ -29,4 +29,8 @@ sealed interface TerminalEvent {
   data class StatusReported(val status: ProgramStatus) : TerminalEvent
 
   data class TitleChanged(val title: String) : TerminalEvent
+
+  data class DirectoryChanged(val reported: String) : TerminalEvent
+
+  data object PromptStarted : TerminalEvent
 }

@@ -17,6 +17,8 @@ class TerminalEngineTest {
     val replies = StringBuilder()
     val statuses = ArrayList<ProgramStatus>()
     val titles = ArrayList<String>()
+    val directories = ArrayList<String>()
+    var prompts = 0
     var lockedDuringEvent = false
     var engine: TerminalEngine? = null
 
@@ -31,6 +33,14 @@ class TerminalEngineTest {
 
     override fun onTitle(title: String) {
       titles += title
+    }
+
+    override fun onDirectory(reported: String) {
+      directories += reported
+    }
+
+    override fun onPromptStarted() {
+      prompts++
     }
   }
 
@@ -346,6 +356,22 @@ class TerminalEngineTest {
       ),
       events.statuses,
     )
+  }
+
+  @Test
+  fun deliversDirectoriesAsReported() {
+    feed("\u001b]7;file://host/Users/me/src\u0007")
+    feed("\u001b]7;\u0007")
+    assertEquals(listOf("file://host/Users/me/src", ""), events.directories)
+  }
+
+  @Test
+  fun deliversOnlyPromptStartsFromShellIntegration() {
+    feed("\u001b]133;A\u0007$ \u001b]133;B\u0007")
+    feed("ls\r\n\u001b]133;C\u0007out\r\n\u001b]133;D;0\u0007")
+    assertEquals(1, events.prompts)
+    feed("\u001b]133;A\u0007")
+    assertEquals(2, events.prompts)
   }
 
   @Test

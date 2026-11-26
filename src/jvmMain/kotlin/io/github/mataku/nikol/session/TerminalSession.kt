@@ -43,6 +43,10 @@ class TerminalSession(
       override fun onStatus(status: ProgramStatus) = events(TerminalEvent.StatusReported(status))
 
       override fun onTitle(title: String) = events(TerminalEvent.TitleChanged(title))
+
+      override fun onDirectory(reported: String) = events(TerminalEvent.DirectoryChanged(reported))
+
+      override fun onPromptStarted() = events(TerminalEvent.PromptStarted)
     },
   )
 
