@@ -20,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -56,7 +57,7 @@ class TerminalSessionTest {
     row.codepoints.joinToString("") { if (it == 0) " " else String(Character.toChars(it)) }.trimEnd()
 
   @AfterTest
-  fun closeAll() = sessions.forEach { it.close() }
+  fun releaseAll() = sessions.forEach { it.release() }
 
   @Test
   fun readsAllOutputWithoutAViewAndShowsTheWholeScreenLater() {
@@ -217,42 +218,72 @@ class TerminalSessionTest {
   }
 
   @Test
-  fun closeEndsTheProgramAndReleasesTheEngine() {
+  fun closeEndsTheProgramAndKeepsTheEngineUntilReleased() {
     val session = shell("trap '' HUP; echo ready; while :; do sleep 0.1; done")
     await("ready") { screen(session).any { it == "ready" } }
     session.close()
-    await("release") { session.isReleased }
-    assertTrue(exited)
+    await("exit") { exited }
+    assertFalse(session.isReleased)
+    session.release()
+    assertTrue(session.isReleased)
     assertTrue(screen(session).isEmpty())
   }
 
   @Test
-  fun theLastScreenStaysUntilAnExitedSessionIsClosed() {
+  fun theLastScreenStaysUntilAnExitedSessionIsReleased() {
     val session = shell("printf bye")
     await("exit") { exited }
     assertEquals("bye", screen(session).first())
-    assertFalse(session.isReleased)
     session.close()
+    assertFalse(session.isReleased)
+    session.release()
     assertTrue(session.isReleased)
   }
 
   @Test
-  fun manySessionsCanBeOpenedAndClosed() {
+  fun releasingARunningSessionAlsoEndsItsProgram() {
+    val session = shell("echo ready; sleep 20")
+    await("ready") { screen(session).any { it == "ready" } }
+    session.release()
+    assertTrue(screen(session).isEmpty())
+    await("exit") { exited }
+  }
+
+  @Test
+  fun manySessionsCanBeOpenedAndReleased() {
     repeat(30) {
+      val before = events.count { it is TerminalEvent.Exited }
       val session = shell("printf x")
       session.close()
-      await("release $it") { session.isReleased }
+      await("exit $it") { events.count { it is TerminalEvent.Exited } > before }
+      session.release()
     }
   }
 
   @Test
-  fun theHostKeepsOneSessionPerTerminal() {
+  fun theHostKeepsOneSessionPerTerminalUntilItIsReleased() {
     val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
     val id = TerminalId(1)
     host.create(id, GridSize.DEFAULT) { events += it }
-    val session = host.session(id)
+    val session = host.session(id)!!
     assertSame(session, host.session(id))
     host.close(id)
-    await("release") { session!!.isReleased }
+    await("exit") { exited }
+    host.release(id)
+    assertTrue(session.isReleased)
+    assertNull(host.session(id))
+  }
+
+  @Test
+  fun aTerminalCreatedWithoutASizeStartsAtTheSizeTheViewLastSet() {
+    val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
+    host.create(TerminalId(1), null) { events += it }
+    assertEquals(GridSize.DEFAULT, host.session(TerminalId(1))!!.size)
+    host.session(TerminalId(1))!!.resize(GridSize(90, 20), 8, 17)
+    host.create(TerminalId(2), null) { events += it }
+    assertEquals(GridSize(90, 20), host.session(TerminalId(2))!!.size)
+    host.create(TerminalId(3), GridSize(50, 10)) { events += it }
+    assertEquals(GridSize(50, 10), host.session(TerminalId(3))!!.size)
+    (1..3).forEach { host.release(TerminalId(it)) }
   }
 }

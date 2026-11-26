@@ -1,6 +1,7 @@
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainSpec
 import org.gradle.jvm.toolchain.JvmVendorSpec
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
 plugins {
   alias(libs.plugins.kotlinMultiplatform)
@@ -16,6 +17,8 @@ fun JavaToolchainSpec.useJbr() {
 kotlin {
   jvmToolchain { useJbr() }
   jvm()
+  // Only compiles commonMain: with a JVM target alone, JVM APIs used in commonMain would still build.
+  macosArm64()
   sourceSets {
     commonMain.dependencies {
       implementation(libs.kotlinx.coroutines.core)
@@ -31,6 +34,11 @@ kotlin {
       implementation(libs.kotlinx.coroutines.swing)
     }
   }
+}
+
+// Adding the Compose runtime to commonMain instead would let Compose state leak into code that must stay toolkit free.
+composeCompiler {
+  targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm))
 }
 
 val nativeArgs = listOf(

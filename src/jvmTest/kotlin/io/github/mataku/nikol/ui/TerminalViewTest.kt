@@ -3,6 +3,7 @@ package io.github.mataku.nikol.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -81,7 +82,7 @@ class TerminalViewTest {
   @AfterTest
   fun close() {
     if (::scene.isInitialized) scene.close()
-    sessions.forEach { it.close() }
+    sessions.forEach { it.release() }
   }
 
   @Test
@@ -135,7 +136,7 @@ class TerminalViewTest {
     Thread.sleep(200)
     show(session)
     renderUntil("the resize") { textRowHeight(it) > 0 }
-    val expected = Glyphs(14f).gridFor(IntSize(800, 400), inset = 8f)
+    val expected = Glyphs(14f).cells(inset = 8f).gridFor(800, 400)
     val frame = session.readFrame(false) { _, _ -> }
     assertEquals(expected, GridSize(frame.cols, frame.rows))
   }
@@ -165,5 +166,23 @@ class TerminalViewTest {
     scene.sendPointerEvent(PointerEventType.Move, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = pressed)
     scene.sendPointerEvent(PointerEventType.Release, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertEquals("hello", session.selectedText())
+  }
+
+  @Test
+  fun switchingToAHiddenTerminalShowsWhatItPrintedWhileHidden() {
+    val visible = start("printf '\\033[42mgreen\\033[0m'; sleep 20")
+    val hidden = start("sleep 0.6; printf '\\033[41mred\\033[0m'; sleep 20")
+    var current by mutableStateOf(visible)
+    scene = ImageComposeScene(800, 400, Density(1f)) {
+      key(current) { TerminalView(current, rememberGlyphs(), theme, null, {}, Modifier.fillMaxSize()) }
+    }
+    renderUntil("the green cells") { textRowHeight(it, theme.ansi[2]) > 0 }
+    Thread.sleep(900)
+    assertEquals(0, textRowHeight(render()))
+    current = hidden
+    renderUntil("the red cells") { textRowHeight(it) > 0 && textRowHeight(it, theme.ansi[2]) == 0 }
+    current = visible
+    renderUntil("the green cells again") { textRowHeight(it, theme.ansi[2]) > 0 }
+    assertTrue(events.none { it is TerminalEvent.Exited })
   }
 }

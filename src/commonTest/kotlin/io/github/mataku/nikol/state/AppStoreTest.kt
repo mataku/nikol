@@ -11,17 +11,22 @@ import kotlin.test.assertTrue
 
 class AppStoreTest {
   private class FakeHost : TerminalHost {
-    val created = LinkedHashMap<TerminalId, GridSize>()
+    val created = LinkedHashMap<TerminalId, GridSize?>()
     val listeners = HashMap<TerminalId, (TerminalEvent) -> Unit>()
     val closed = ArrayList<TerminalId>()
+    val released = ArrayList<TerminalId>()
 
-    override fun create(id: TerminalId, size: GridSize, events: (TerminalEvent) -> Unit) {
+    override fun create(id: TerminalId, size: GridSize?, events: (TerminalEvent) -> Unit) {
       created[id] = size
       listeners[id] = events
     }
 
     override fun close(id: TerminalId) {
       closed += id
+    }
+
+    override fun release(id: TerminalId) {
+      released += id
     }
 
     val selections = HashMap<TerminalId, String>()
@@ -59,22 +64,176 @@ class AppStoreTest {
   }
 
   private fun create(size: GridSize? = null): TerminalId {
-    store.run(Command.CreateTerminal(size))
+    store.run(Command.CreateWorkspace(size))
     return state.active!!
   }
 
+  private fun workspaceOf(terminal: TerminalId) = state.workspaces.single { it.terminal == terminal }.id
+
   @Test
-  fun createStartsATerminalAndMakesItActive() {
+  fun createStartsATerminalInANewActiveWorkspace() {
     val id = create(GridSize(100, 30))
-    assertEquals(mapOf(id to GridSize(100, 30)), host.created.toMap())
-    assertEquals(id, state.active)
-    assertTrue(state.terminals.getValue(id).isRunning)
+    assertEquals(mapOf<TerminalId, GridSize?>(id to GridSize(100, 30)), host.created.toMap())
+    assertEquals(listOf(id), state.workspaces.map { it.terminal })
+    assertEquals(state.workspaces.single().id, state.activeWorkspace)
+    assertTrue(id in state.terminals)
   }
 
   @Test
-  fun createWithoutAHintUsesTheDefaultSize() {
+  fun createWithoutAHintLetsTheHostChooseTheSize() {
     val id = create()
-    assertEquals(GridSize.DEFAULT, host.created.getValue(id))
+    assertNull(host.created.getValue(id))
+  }
+
+  @Test
+  fun newWorkspacesGoLastAndBecomeActive() {
+    val first = create()
+    val second = create()
+    assertEquals(listOf(first, second), state.workspaces.map { it.terminal })
+    assertEquals(second, state.active)
+  }
+
+  @Test
+  fun selectMakesAWorkspaceActiveWithoutClosingTheOthers() {
+    val first = create()
+    create()
+    store.run(Command.SelectWorkspace(workspaceOf(first)))
+    assertEquals(first, state.active)
+    assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun selectingAnUnknownWorkspaceDoesNothing() {
+    val id = create()
+    store.run(Command.SelectWorkspace(WorkspaceId(99)))
+    assertEquals(id, state.active)
+  }
+
+  @Test
+  fun selectAtUsesTheSidebarOrderAndIgnoresPositionsOutsideIt() {
+    val first = create()
+    create()
+    store.run(Command.SelectWorkspaceAt(0))
+    assertEquals(first, state.active)
+    store.run(Command.SelectWorkspaceAt(5))
+    assertEquals(first, state.active)
+  }
+
+  @Test
+  fun nextAndPreviousWrapAroundAtTheEnds() {
+    val first = create()
+    val second = create()
+    val third = create()
+    store.run(Command.NextWorkspace)
+    assertEquals(first, state.active)
+    store.run(Command.PreviousWorkspace)
+    assertEquals(third, state.active)
+    store.run(Command.PreviousWorkspace)
+    assertEquals(second, state.active)
+  }
+
+  @Test
+  fun closingAWorkspaceRemovesItAndClosesItsTerminal() {
+    val first = create()
+    val second = create()
+    store.run(Command.CloseWorkspace(workspaceOf(second)))
+    assertEquals(listOf(first), state.workspaces.map { it.terminal })
+    assertEquals(listOf(second), host.closed)
+    assertFalse(state.quitting)
+  }
+
+  @Test
+  fun closingTheActiveWorkspaceActivatesTheNextOneOrElseThePrevious() {
+    val first = create()
+    val second = create()
+    val third = create()
+    store.run(Command.SelectWorkspace(workspaceOf(second)))
+    store.run(Command.CloseWorkspace(workspaceOf(second)))
+    assertEquals(third, state.active)
+    store.run(Command.CloseWorkspace(workspaceOf(third)))
+    assertEquals(first, state.active)
+  }
+
+  @Test
+  fun closingAHiddenWorkspaceKeepsTheActiveOne() {
+    val first = create()
+    val second = create()
+    store.run(Command.CloseWorkspace(workspaceOf(first)))
+    assertEquals(second, state.active)
+  }
+
+  @Test
+  fun closingTheLastWorkspaceQuitsAtOnce() {
+    val id = create()
+    store.run(Command.CloseWorkspace(workspaceOf(id)))
+    assertTrue(state.quitting)
+    assertTrue(state.workspaces.isEmpty())
+  }
+
+  @Test
+  fun anExitRemovesTheTerminalAndItsWorkspaceAndReleasesIt() {
+    val first = create()
+    val second = create()
+    send(second, TerminalEvent.Exited(3))
+    assertEquals(listOf(first), state.workspaces.map { it.terminal })
+    assertFalse(second in state.terminals)
+    assertEquals(first, state.active)
+    assertEquals(listOf(second), host.released)
+    assertFalse(state.quitting)
+  }
+
+  @Test
+  fun aClosedWorkspaceIsReleasedWhenItsTerminalExits() {
+    create()
+    val second = create()
+    store.run(Command.CloseWorkspace(workspaceOf(second)))
+    assertTrue(second in state.terminals)
+    send(second, TerminalEvent.Exited(0))
+    assertFalse(second in state.terminals)
+    assertEquals(listOf(second), host.released)
+  }
+
+  @Test
+  fun theLastExitQuits() {
+    val id = create()
+    send(id, TerminalEvent.Exited(0))
+    assertTrue(state.quitting)
+  }
+
+  @Test
+  fun aPendingPasteGoesToItsTerminalAfterASwitch() {
+    val first = create()
+    create()
+    store.run(Command.SelectWorkspace(workspaceOf(first)))
+    host.unsafe = true
+    clipboard.text = "x\n"
+    store.run(Command.Paste)
+    store.run(Command.NextWorkspace)
+    store.run(Command.ConfirmPaste)
+    assertEquals(listOf(Triple(first, "x\n", true)), host.pasted)
+  }
+
+  @Test
+  fun aPendingPasteIsDroppedWhenItsTerminalExits() {
+    val first = create()
+    create()
+    store.run(Command.SelectWorkspace(workspaceOf(first)))
+    host.unsafe = true
+    clipboard.text = "x\n"
+    store.run(Command.Paste)
+    send(first, TerminalEvent.Exited(0))
+    assertNull(state.pendingPaste)
+  }
+
+  @Test
+  fun theShortcutListOpensClosesAndHides() {
+    store.run(Command.ToggleShortcuts)
+    assertTrue(state.showingShortcuts)
+    store.run(Command.ToggleShortcuts)
+    assertFalse(state.showingShortcuts)
+    store.run(Command.ToggleShortcuts)
+    store.run(Command.HideShortcuts)
+    assertFalse(state.showingShortcuts)
   }
 
   @Test
@@ -95,39 +254,38 @@ class AppStoreTest {
   }
 
   @Test
-  fun exitRecordsTheCodeAndQuitsWhenNothingRuns() {
-    val first = create()
-    val second = create()
-    send(first, TerminalEvent.Exited(3))
-    assertEquals(3, state.terminals.getValue(first).exitCode)
-    assertFalse(state.quitting)
-    send(second, TerminalEvent.Exited(0))
-    assertTrue(state.quitting)
-  }
-
-  @Test
   fun closeAsksTheHostAndWaitsForTheExit() {
     val id = create()
     store.run(Command.CloseTerminal(id))
     assertEquals(listOf(id), host.closed)
-    assertNull(state.terminals.getValue(id).exitCode)
+    assertTrue(id in state.terminals)
   }
 
   @Test
   fun quitClosesEveryRunningTerminal() {
     val first = create()
     val second = create()
+    val third = create()
     send(first, TerminalEvent.Exited(0))
+    store.run(Command.CloseWorkspace(workspaceOf(third)))
+    send(third, TerminalEvent.Exited(0))
     store.run(Command.Quit)
-    assertEquals(listOf(second), host.closed)
+    assertEquals(listOf(third, second), host.closed)
     assertTrue(state.quitting)
   }
 
   @Test
   fun commandsHaveStableNames() {
     assertEquals(
-      listOf("terminal.create", "terminal.close", "app.quit"),
-      listOf(Command.CreateTerminal(null), Command.CloseTerminal(TerminalId(1)), Command.Quit).map { it.name },
+      listOf(
+        "workspace.create", "workspace.select", "workspace.selectAt", "workspace.next", "workspace.previous", "workspace.close",
+        "terminal.close", "app.quit", "app.shortcuts.toggle", "app.shortcuts.hide",
+      ),
+      listOf(
+        Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
+        Command.PreviousWorkspace, Command.CloseWorkspace(WorkspaceId(1)), Command.CloseTerminal(TerminalId(1)), Command.Quit,
+        Command.ToggleShortcuts, Command.HideShortcuts,
+      ).map { it.name },
     )
   }
 

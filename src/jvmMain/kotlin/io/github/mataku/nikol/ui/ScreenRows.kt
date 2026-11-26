@@ -35,9 +35,9 @@ class ScreenRows(private val glyphs: Glyphs) : AutoCloseable {
   var frame: Frame? = null
     private set
 
-  fun update(read: (all: Boolean, onRow: (Int, RowData) -> Unit) -> Frame, all: Boolean): Int {
+  fun update(read: (onRow: (Int, RowData) -> Unit) -> Frame): Int {
     val changed = ArrayList<Pair<Int, RowData>>()
-    val next = read(all) { y, row -> changed += y to row }
+    val next = read { y, row -> changed += y to row }
     if (next.rows != rows.size) {
       rows.drop(next.rows).forEach { it?.close() }
       rows = rows.copyOf(next.rows)

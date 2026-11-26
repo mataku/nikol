@@ -33,12 +33,12 @@ class PointerRouter(private val target: PointerTarget) {
 
   fun press(button: MouseButton?, at: GridPoint, mods: Int, timeNanos: Long) {
     if (button == null || selecting || reporting != null) return
+    last = at
     if (target.isMouseTracking && mods and KeyMods.SHIFT == 0) {
       reporting = button
       target.mouse(MouseAction.PRESS, button, mods, at)
     } else if (button == MouseButton.LEFT) {
       selecting = true
-      last = at
       target.selectPress(at, timeNanos)
     }
   }
@@ -46,7 +46,10 @@ class PointerRouter(private val target: PointerTarget) {
   fun move(at: GridPoint, mods: Int, crossingEdge: Boolean = false) {
     val held = reporting
     when {
-      held != null -> target.mouse(MouseAction.MOTION, held, mods, at, anyButtonPressed = true)
+      held != null -> {
+        last = at
+        target.mouse(MouseAction.MOTION, held, mods, at, anyButtonPressed = true)
+      }
 
       selecting -> {
         last = at
@@ -66,6 +69,15 @@ class PointerRouter(private val target: PointerTarget) {
     } else if (selecting && button == MouseButton.LEFT) {
       selecting = false
       target.selectRelease(at)
+    }
+  }
+
+  fun cancel() {
+    reporting?.let { target.mouse(MouseAction.RELEASE, it, 0, last) }
+    reporting = null
+    if (selecting) {
+      selecting = false
+      target.selectRelease(last)
     }
   }
 

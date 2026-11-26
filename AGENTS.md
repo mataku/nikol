@@ -7,13 +7,13 @@ A macOS terminal app for running shells and coding agents side by side, written 
 | Concern | Choice |
 |---|---|
 | Platform | macOS on Apple Silicon only |
-| Language and UI | Kotlin Multiplatform with Compose Desktop; the app has a JVM target only |
+| Language and UI | Kotlin Multiplatform with Compose Desktop; the app runs on the JVM target, and a `macosArm64` target only compiles and tests `commonMain` |
 | Terminal emulation | libghostty-vt 1.0.x, called through the JDK Foreign Function & Memory API (FFM) |
 | JDK | JetBrains Runtime (JBR) 25 |
 | Config | JSON or TOML, not decided |
 | Mod language | Not decided |
 
-State and logic live in `commonMain`; code that needs the JVM, such as FFM and AWT, lives in `jvmMain`. The split keeps the state reusable if the app moves to Kotlin/Native.
+State and logic live in `commonMain`; code that needs the JVM, such as FFM and AWT, lives in `jvmMain`. The split keeps the state reusable if the app moves to Kotlin/Native. With the JVM target alone, a JVM API used in `commonMain` would still build, so the `macosArm64` target compiles `commonMain` and fails on it. Logic that does not need the JVM goes to `commonMain` from the start, so that later designs are not pulled toward the JVM by where existing code happens to sit.
 
 libghostty-vt provides parsing, screen state, scrollback, selection, search, key and mouse encoding, and render data. Drawing, fonts, IME, the PTY, and windows are ours to build.
 
@@ -23,20 +23,21 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs all tests.
+- `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code.
 
 ## Boundaries
 
 - **Terminal state is separate from terminal views.** A terminal keeps reading output while no view shows it.
 - **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, and exit, so it can move from inside the app to a separate process that outlives the window.
-- **App state is independent of UI.** Every change goes through a named command such as `space.create`. Sidebars and other chrome only subscribe to state and run commands. Mods will use the same two paths.
+- **App state is independent of UI.** Every change goes through a named command such as `workspace.create`. Sidebars and other chrome only subscribe to state and run commands. Mods will use the same two paths.
 - **The UI layer keeps only what needs the UI toolkit.** Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
 
 ### State holders
 
 A composable that needs more than toolkit state gets a plain state holder: a class without Compose types, kept with `remember`, which the composable reads and forwards events to. Create one when the composable keeps state across events and decides with it, and at least one of these is also true:
 
-- It wires several non-UI parts together, so that without a holder the composable would have to know their types. For example, `TerminalView` builds a `KeyRouter`, a `PointerRouter`, the IME composition, and the probe hooks around a `TerminalSession`.
+- It wires several non-UI parts together, so that without a holder the composable would have to know their types. For example, `view.TerminalViewState` builds a `KeyRouter`, a `PointerRouter`, the IME composition, and the probe hooks around a `TerminalSession`, so that `TerminalView` does not have to.
 - It applies a rule worth a unit test. For example, the first frame after a view attaches must read every row, because reading consumes libghostty-vt's change flags.
-- Its lifetime differs from the composable's, for example when a view is detached and attached again as spaces switch.
+- Its lifetime differs from the composable's, for example when a view is detached and attached again as workspaces switch.
 
 A holder only assembles and decides for its view. Terminal rules stay in the session and input rules in the routers; the holder calls them. Drawing caches that hold Skia objects, such as `ScreenRows`, stay with the view, so that the holder can be tested without a renderer. State that only changes how something looks, such as whether the view has focus, stays in the composable.

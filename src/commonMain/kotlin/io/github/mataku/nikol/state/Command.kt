@@ -4,11 +4,25 @@ import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 
 sealed class Command(val name: String) {
-  data class CreateTerminal(val size: GridSize?) : Command("terminal.create")
+  data class CreateWorkspace(val size: GridSize? = null) : Command("workspace.create")
+
+  data class SelectWorkspace(val id: WorkspaceId) : Command("workspace.select")
+
+  data class SelectWorkspaceAt(val index: Int) : Command("workspace.selectAt")
+
+  data object NextWorkspace : Command("workspace.next")
+
+  data object PreviousWorkspace : Command("workspace.previous")
+
+  data class CloseWorkspace(val id: WorkspaceId) : Command("workspace.close")
 
   data class CloseTerminal(val id: TerminalId) : Command("terminal.close")
 
   data object Quit : Command("app.quit")
+
+  data object ToggleShortcuts : Command("app.shortcuts.toggle")
+
+  data object HideShortcuts : Command("app.shortcuts.hide")
 
   data object Copy : Command("terminal.copy")
 

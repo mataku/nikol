@@ -2,6 +2,9 @@
 
 package io.github.mataku.nikol.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -24,6 +27,7 @@ import androidx.compose.ui.text.input.ImeOptions
 import androidx.compose.ui.text.input.TextEditingScope
 import androidx.compose.ui.text.input.TextEditorState
 import androidx.compose.ui.text.input.TextFieldValue
+import io.github.mataku.nikol.view.Composition
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -47,6 +51,7 @@ private class TerminalImeNode(
   FocusEventModifierNode,
   GlobalPositionAwareModifierNode {
   private var session: Job? = null
+  private var request: TerminalImeRequest? = null
   private var coordinates: LayoutCoordinates? = null
   private var focused = false
 
@@ -75,8 +80,9 @@ private class TerminalImeNode(
   }
 
   private fun startSession() {
+    val started = TerminalImeRequest(composition, ::cursorInRoot).also { request = it }
     session = coroutineScope.launch {
-      establishTextInputSession { startInputMethod(TerminalImeRequest(composition, ::cursorInRoot)) }
+      establishTextInputSession { startInputMethod(started) }
     }
   }
 
@@ -84,6 +90,8 @@ private class TerminalImeNode(
     session?.cancel()
     session = null
     composition.finish()
+    request?.sync()
+    request = null
   }
 
   private fun cursorInRoot(): Rect? =
@@ -94,9 +102,17 @@ private class TerminalImeRequest(
   private val ime: Composition,
   cursorInRoot: () -> Rect?,
 ) : PlatformTextInputMethodRequest {
+  // Compose watches this through snapshotFlow to end the platform composition after a commit, so a plain read of
+  // Composition.text would let the platform commit the same text a second time.
+  private var composing by mutableStateOf(ime.text)
+
+  fun sync() {
+    composing = ime.text
+  }
+
   // Holds only the composing text. The selection must sit at its end, or Compose ends the composition by itself.
   override val state: TextEditorState = object : TextEditorState, CharSequence {
-    override val text: String get() = ime.text
+    override val text: String get() = composing
     override val selection: TextRange get() = TextRange(text.length)
     override val composition: TextRange? get() = if (text.isEmpty()) null else TextRange(0, text.length)
     override val length: Int get() = text.length
@@ -108,7 +124,7 @@ private class TerminalImeRequest(
     override fun toString(): String = text
   }
 
-  override val value: () -> TextFieldValue = { TextFieldValue(ime.text, TextRange(ime.text.length)) }
+  override val value: () -> TextFieldValue = { TextFieldValue(composing, TextRange(composing.length)) }
   override val imeOptions: ImeOptions = ImeOptions.Default
   override val onEditCommand: (List<EditCommand>) -> Unit = {}
   override val onImeAction: ((ImeAction) -> Unit)? = null
@@ -118,7 +134,10 @@ private class TerminalImeRequest(
   override val textClippingRectInRoot: () -> Rect? = { null }
   override val unclippedTextOffsetInRoot: () -> Offset? = { null }
   override val editText: (block: TextEditingScope.() -> Unit) -> Unit = { block ->
-    Snapshot.withMutableSnapshot { TerminalEditingScope(ime).block() }
+    Snapshot.withMutableSnapshot {
+      TerminalEditingScope(ime).block()
+      sync()
+    }
   }
 }
 

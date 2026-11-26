@@ -4,14 +4,34 @@ import io.github.mataku.nikol.state.Command
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 
-private val bindings = mapOf(
-  KeyEvent.VK_C to Command.Copy,
-  KeyEvent.VK_V to Command.Paste,
+class Shortcut(
+  val keys: String,
+  val description: String,
+  val modifiers: Int,
+  val keyCodes: List<Int>,
+  val command: (index: Int) -> Command,
+)
+
+private const val CMD = InputEvent.META_DOWN_MASK
+private const val SHIFT_CMD = InputEvent.META_DOWN_MASK or InputEvent.SHIFT_DOWN_MASK
+
+val shortcuts: List<Shortcut> = listOf(
+  Shortcut("⌘T", "New workspace", CMD, listOf(KeyEvent.VK_T)) { Command.CreateWorkspace() },
+  Shortcut("⌘1 – ⌘9", "Go to workspace 1 – 9", CMD, (KeyEvent.VK_1..KeyEvent.VK_9).toList()) { Command.SelectWorkspaceAt(it) },
+  Shortcut("⇧⌘]", "Next workspace", SHIFT_CMD, listOf(KeyEvent.VK_CLOSE_BRACKET)) { Command.NextWorkspace },
+  Shortcut("⇧⌘[", "Previous workspace", SHIFT_CMD, listOf(KeyEvent.VK_OPEN_BRACKET)) { Command.PreviousWorkspace },
+  Shortcut("⌘C", "Copy", CMD, listOf(KeyEvent.VK_C)) { Command.Copy },
+  Shortcut("⌘V", "Paste", CMD, listOf(KeyEvent.VK_V)) { Command.Paste },
+  Shortcut("⌘/", "Show shortcuts", CMD, listOf(KeyEvent.VK_SLASH)) { Command.ToggleShortcuts },
+  Shortcut("⌘Q", "Quit", CMD, listOf(KeyEvent.VK_Q)) { Command.Quit },
 )
 
 private const val MODIFIERS = InputEvent.META_DOWN_MASK or InputEvent.CTRL_DOWN_MASK or InputEvent.ALT_DOWN_MASK or InputEvent.SHIFT_DOWN_MASK
 
 fun shortcut(event: KeyEvent): Command? {
-  if (event.id != KeyEvent.KEY_PRESSED || event.modifiersEx and MODIFIERS != InputEvent.META_DOWN_MASK) return null
-  return bindings[event.keyCode]
+  if (event.id != KeyEvent.KEY_PRESSED) return null
+  val modifiers = event.modifiersEx and MODIFIERS
+  return shortcuts.firstNotNullOfOrNull { shortcut ->
+    shortcut.keyCodes.indexOf(event.keyCode).takeIf { it >= 0 && modifiers == shortcut.modifiers }?.let(shortcut.command)
+  }
 }

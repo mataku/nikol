@@ -1,0 +1,120 @@
+package io.github.mataku.nikol.view
+
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.vt.Autoscroll
+import io.github.mataku.nikol.vt.Frame
+import io.github.mataku.nikol.vt.GridPoint
+import io.github.mataku.nikol.vt.KeyInput
+import io.github.mataku.nikol.vt.MouseAction
+import io.github.mataku.nikol.vt.MouseButton
+import io.github.mataku.nikol.vt.RowData
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+
+class TerminalViewStateTest {
+  private class FakeTerminal : ViewedTerminal {
+    val reads = ArrayList<Boolean>()
+    val inputs = ArrayList<String>()
+    val calls = ArrayList<String>()
+    val resizes = ArrayList<Triple<GridSize, Int, Int>>()
+    var cursor = 0 to 0
+
+    override val changed: ReceiveChannel<Unit> = Channel(Channel.CONFLATED)
+    override val isMouseTracking = false
+    override var autoscroll = Autoscroll.NONE
+
+    override fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame {
+      reads += all
+      return Frame(10, 5, cursor.first, cursor.second, true, 0, 0)
+    }
+
+    override fun key(input: KeyInput): Boolean = true
+
+    override fun input(bytes: ByteArray) {
+      inputs += bytes.decodeToString()
+    }
+
+    override fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) {
+      resizes += Triple(size, cellWidth, cellHeight)
+    }
+
+    override fun mouse(action: MouseAction, button: MouseButton?, mods: Int, at: GridPoint, anyButtonPressed: Boolean): Boolean = true
+
+    override fun wheel(rows: Int, at: GridPoint, mods: Int) = Unit
+
+    override fun selectPress(at: GridPoint, timeNanos: Long) {
+      calls += "selectPress"
+    }
+
+    override fun selectDrag(at: GridPoint) = Unit
+
+    override fun selectRelease(at: GridPoint) {
+      calls += "selectRelease"
+    }
+
+    override fun selectAutoscroll(at: GridPoint) = Unit
+  }
+
+  private val terminal = FakeTerminal()
+  private val cells = CellMetrics(width = 8.4f, height = 17f, inset = 8f)
+  private val state = TerminalViewState(terminal, cells, onCommand = {})
+
+  @Test
+  fun theFirstFrameReadsEveryRowAndLaterFramesOnlyChangedOnes() {
+    state.readFrame { _, _ -> }
+    state.readFrame { _, _ -> }
+    state.readFrame { _, _ -> }
+    assertEquals(listOf(true, false, false), terminal.reads)
+  }
+
+  @Test
+  fun aNewStateForTheSameTerminalReadsEveryRowAgain() {
+    state.readFrame { _, _ -> }
+    TerminalViewState(terminal, cells, onCommand = {}).readFrame { _, _ -> }
+    assertEquals(listOf(true, true), terminal.reads)
+  }
+
+  @Test
+  fun theViewSizeBecomesTheGridSizeWithWholePixelCells() {
+    state.resize(800, 400)
+    assertEquals(listOf(Triple(GridSize(93, 22), 8, 17)), terminal.resizes)
+  }
+
+  @Test
+  fun theImeRectangleFollowsTheCursorOfTheLastFrame() {
+    terminal.cursor = 3 to 2
+    state.readFrame { _, _ -> }
+    assertEquals(cells.cellRect(3, 2), state.imeCursor())
+  }
+
+  @Test
+  fun detachingCommitsTheComposingTextOnceToItsOwnTerminal() {
+    state.composition.compose("あ")
+    state.detach()
+    state.composition.finish()
+    state.composition.compose("い")
+    state.composition.commit("い")
+    assertEquals(listOf("あ"), terminal.inputs)
+  }
+
+  @Test
+  fun detachingEndsADragInProgress() {
+    terminal.autoscroll = Autoscroll.DOWN
+    state.pointer.press(MouseButton.LEFT, GridPoint(1, 1, 8.0, 17.0), 0, 1)
+    state.detach()
+    assertFalse(state.pointer.needsAutoscroll)
+    assertEquals(listOf("selectPress", "selectRelease"), terminal.calls)
+  }
+
+  @Test
+  fun compositionChangesAreReported() {
+    var changes = 0
+    val watched = TerminalViewState(terminal, cells, onCommand = {}, onCompositionChanged = { changes++ })
+    watched.composition.compose("に")
+    watched.composition.commit("日")
+    assertEquals(2, changes)
+  }
+}
