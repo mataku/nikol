@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
@@ -54,6 +55,7 @@ private val AGENT_INDENT = 14.dp
 private val AGENT_ICON_WIDTH = 14.dp
 private val AGENT_ICON_HEIGHT = 11.dp
 private val MARK_SIZE = 8.dp
+private val ROW_SHAPE = RoundedCornerShape(6.dp)
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 private const val CLAUDE_CODE_COLOR = 0xD97757
@@ -88,7 +90,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
               Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp)
-                .background(if (workspace.id == state.activeWorkspace) foreground.copy(alpha = 0.14f) else Color.Transparent)
+                .background(if (workspace.id == state.activeWorkspace) foreground.copy(alpha = 0.14f) else Color.Transparent, ROW_SHAPE)
                 .selects(workspace.id, onCommand)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {

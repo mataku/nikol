@@ -21,6 +21,7 @@ import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
+import org.jetbrains.skia.Bitmap
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -162,6 +163,14 @@ class SidebarTest {
     } finally {
       shot.close()
     }
+  }
+
+  @Test
+  fun theActiveRowHasRoundedCorners() {
+    val bitmap = Bitmap.makeFromImage(scene.render(16_000_000))
+    val highlight = bitmap.getColor(100, 57)
+    assertNotEquals(highlight, bitmap.getColor(6, 42))
+    assertEquals(highlight, bitmap.getColor(9, 57))
   }
 
   @Test
