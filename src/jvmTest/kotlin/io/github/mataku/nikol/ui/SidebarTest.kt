@@ -148,7 +148,7 @@ class SidebarTest {
       workspaces = agents.indices.map { Workspace(WorkspaceId(it + 1), TerminalId(it + 1)) },
       activeWorkspace = WorkspaceId(1),
     )
-    val shot = ImageComposeScene(400, 1000, Density(2f)) { Sidebar(review, Theme.DEFAULT, {}, Modifier.fillMaxSize()) }
+    val shot = ImageComposeScene(400, 1200, Density(2f)) { Sidebar(review, Theme.DEFAULT, {}, Modifier.fillMaxSize()) }
     try {
       File(directory, "sidebar.png").writeBytes(shot.render().encodeToData()!!.bytes)
     } finally {

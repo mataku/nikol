@@ -240,6 +240,13 @@ class AgentRecordsTest {
   }
 
   @Test
+  fun aRowIsWorkingWhenItOrASubagentIs() {
+    val records = AgentRecords().report(status(State.IDLE, app = "claude-code"), status(State.WORKING, id = "explore"))
+    assertTrue(records.agents.single().isWorking)
+    assertTrue(!AgentRecords().report(status(State.IDLE)).agents.single().isWorking)
+  }
+
+  @Test
   fun blockedRowsCarryTheirMessage() {
     val records = AgentRecords().report(status(State.BLOCKED, app = "claude-code", message = "approve Write: a.kt", kind = Kind.PERMISSION))
     val row = records.agents.single()

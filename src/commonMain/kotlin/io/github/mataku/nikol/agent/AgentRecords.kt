@@ -41,6 +41,8 @@ data class AgentRow(
   val children: List<AgentRow>,
 ) {
   val urgency: AgentMark = (children.map { it.urgency } + mark).min()
+
+  val isWorking: Boolean get() = mark == AgentMark.WORKING || children.any { it.isWorking }
 }
 
 data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {

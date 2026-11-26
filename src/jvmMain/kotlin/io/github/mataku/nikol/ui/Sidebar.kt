@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,11 +18,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -36,6 +44,7 @@ import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.Theme
+import kotlinx.coroutines.delay
 import kotlin.math.floor
 
 val SIDEBAR_WIDTH = 200.dp
@@ -44,6 +53,8 @@ private val AGENT_INDENT = 14.dp
 private val AGENT_ICON_WIDTH = 14.dp
 private val AGENT_ICON_HEIGHT = 11.dp
 private val MARK_SIZE = 8.dp
+private const val SPIN_STEP_MS = 125L
+private const val SPIN_STEP_DEGREES = 45f
 private const val CLAUDE_CODE_COLOR = 0xD97757
 private const val CLAUDE_CODE = "claude-code"
 private const val CODEX = "codex"
@@ -89,12 +100,21 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
       }
     }
     val groups = state.agentGroups
+    val spin = remember { mutableIntStateOf(0) }
+    if (groups.any { group -> group.agents.any(AgentRow::isWorking) }) {
+      LaunchedEffect(Unit) {
+        while (true) {
+          delay(SPIN_STEP_MS)
+          spin.intValue++
+        }
+      }
+    }
     if (groups.isNotEmpty()) {
       Column(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(foreground.copy(alpha = 0.12f)))
         BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
-          items(agentLines(groups)) { line -> AgentLineView(line, theme, text, heading, onCommand) }
+          items(agentLines(groups)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
         }
       }
     }
@@ -121,7 +141,7 @@ private fun agentLines(groups: List<AgentGroup>): List<AgentLine> = buildList {
 }
 
 @Composable
-private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, heading: TextStyle, onCommand: (Command) -> Unit) {
+private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, heading: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
   val row = Modifier.fillMaxWidth().padding(horizontal = 6.dp).selects(line.workspace, onCommand)
   when (line) {
     is AgentLine.Group -> BasicText(
@@ -149,8 +169,26 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, headin
         }
       }
       val mark = Color(opaque(markColor(line.row.mark, theme)))
-      // A circle rather than the ● glyph: the glyph sits on the text baseline and is off center.
-      Canvas(Modifier.padding(start = 6.dp).size(MARK_SIZE)) { drawCircle(mark) }
+      val markModifier = Modifier.padding(start = 6.dp).size(MARK_SIZE)
+      when (line.row.mark) {
+        AgentMark.IDLE -> Spacer(markModifier)
+
+        AgentMark.WORKING -> {
+          val track = Color(opaque(theme.agentMarks.idle)).copy(alpha = 0.5f)
+          // Turned by the layer, which reads spin only while drawing: the ring is not redrawn and the row is not recomposed on each step.
+          Canvas(markModifier.graphicsLayer { rotationZ = spin.intValue * SPIN_STEP_DEGREES }) {
+            val stroke = size.minDimension * 0.22f
+            val ring = Stroke(stroke, cap = StrokeCap.Round)
+            val topLeft = Offset(stroke / 2, stroke / 2)
+            val ringSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(track, 0f, 360f, false, topLeft, ringSize, style = Stroke(stroke))
+            drawArc(mark, -90f, 90f, false, topLeft, ringSize, style = ring)
+          }
+        }
+
+        // A circle rather than the ● glyph: the glyph sits on the text baseline and is off center.
+        else -> Canvas(markModifier) { drawCircle(mark) }
+      }
     }
   }
 }
