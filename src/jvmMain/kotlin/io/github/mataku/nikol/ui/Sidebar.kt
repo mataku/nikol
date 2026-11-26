@@ -107,13 +107,11 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
         }
       }
     }
-    if (groups.isNotEmpty()) {
-      Column(Modifier.weight(1f).fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(foreground.copy(alpha = 0.12f)))
-        BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
-          items(agentLines(groups)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
-        }
+    Column(Modifier.weight(1f).fillMaxWidth()) {
+      Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(foreground.copy(alpha = 0.12f)))
+      BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
+        items(agentLines(groups)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
       }
     }
   }

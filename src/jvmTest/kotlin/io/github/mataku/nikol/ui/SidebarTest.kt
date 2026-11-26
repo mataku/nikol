@@ -87,8 +87,8 @@ class SidebarTest {
   fun theHeaderStaysWhileTheListScrolls() {
     state = workspaces(30)
     render()
-    scene.sendPointerEvent(PointerEventType.Move, Offset(60f, 200f))
-    scene.sendPointerEvent(PointerEventType.Scroll, Offset(60f, 200f), scrollDelta = Offset(0f, 5f))
+    scene.sendPointerEvent(PointerEventType.Move, Offset(60f, 100f))
+    scene.sendPointerEvent(PointerEventType.Scroll, Offset(60f, 100f), scrollDelta = Offset(0f, 5f))
     repeat(30) { render() }
     click(secondRow, PointerButton.Primary)
     click(addButton, PointerButton.Primary)
@@ -109,6 +109,14 @@ class SidebarTest {
   fun withoutAgentsTheBottomIsEmpty() {
     render()
     click(bottomRow, PointerButton.Primary)
+    assertTrue(commands.isEmpty())
+  }
+
+  @Test
+  fun withoutAgentsWorkspacesStillTakeOnlyTheUpperHalf() {
+    state = workspaces(30)
+    render()
+    click(Offset(60f, 200f), PointerButton.Primary)
     assertTrue(commands.isEmpty())
   }
 
