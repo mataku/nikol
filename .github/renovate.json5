@@ -1,0 +1,41 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'github>mataku/renovate-config:default.json5',
+  ],
+  automerge: true,
+  platformAutomerge: true,
+  hostRules: [
+    {
+      // Maven Central rate-limits by source IP and the Mend runners share theirs.
+      // Renovate gives up when Retry-After exceeds 60s, which aborts the whole run.
+      matchHost: 'repo.maven.apache.org',
+      concurrentRequestLimit: 4,
+      maxRequestsPerSecond: 4,
+      maxRetryAfter: 180,
+    },
+  ],
+  packageRules: [
+    {
+      // Renovate's Maven datasource never queries Maven Central for a `*.gradle.plugin` marker.
+      // The build resolves plugins from Maven Central, so the registry Renovate reads from settings.gradle.kts yields no result.
+      matchManagers: ['gradle'],
+      matchDepTypes: ['plugin'],
+      registryUrls: ['https://plugins.gradle.org/m2/'],
+    },
+    {
+      groupName: 'test',
+      matchPackageNames: [
+        '/test/',
+      ],
+    },
+    {
+      // Listed after `test` so kotlin-test and compose ui-test, which share these version.refs, stay in this group.
+      groupName: 'kotlin-compose',
+      matchPackageNames: [
+        'org.jetbrains.kotlin{.,:}**',
+        'org.jetbrains.compose{.,:}**',
+      ],
+    },
+  ],
+}
