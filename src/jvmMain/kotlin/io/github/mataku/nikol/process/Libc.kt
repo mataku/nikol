@@ -31,6 +31,7 @@ internal object Libc {
 
   @JvmField val tcgetpgrp = libc.function("tcgetpgrp", JAVA_INT, JAVA_INT)
   @JvmField val procName = libc.function("proc_name", JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT)
+  @JvmField val procPidInfo = libc.function("proc_pidinfo", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, ADDRESS, JAVA_INT)
 
   @JvmField val gethostname = libc.function("gethostname", JAVA_INT, ADDRESS, JAVA_LONG)
 

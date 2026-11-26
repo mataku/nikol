@@ -1,0 +1,103 @@
+package io.github.mataku.nikol.persist
+
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
+
+enum class AgentApp(val id: String) {
+  CLAUDE_CODE("claude-code"),
+  CODEX("codex"),
+  ;
+
+  companion object {
+    fun of(id: String): AgentApp? = entries.firstOrNull { it.id == id }
+  }
+}
+
+@Serializable
+data class SavedAgent(val app: String, val session: String? = null)
+
+@Serializable
+data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null)
+
+@Serializable
+data class SavedWorkspace(val activeTab: Int = 0, val tabs: List<SavedTab>)
+
+@Serializable
+data class SavedLayout(
+  val version: Int = VERSION,
+  val activeWorkspace: Int = 0,
+  val workspaces: List<SavedWorkspace> = emptyList(),
+) {
+  companion object {
+    const val VERSION = 1
+  }
+}
+
+sealed interface LayoutLoad {
+  data object Missing : LayoutLoad
+
+  data class Loaded(val layout: SavedLayout) : LayoutLoad
+
+  data object Unusable : LayoutLoad
+}
+
+private val SESSION_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+fun isSessionId(text: String): Boolean = SESSION_ID.matches(text)
+
+fun SavedAgent.normalized(): SavedAgent? {
+  if (AgentApp.of(app) == null) return null
+  return copy(session = session?.takeIf(::isSessionId))
+}
+
+fun SavedTab.normalized(): SavedTab = SavedTab(directory = directory?.takeIf { it.startsWith("/") }, agent = agent?.normalized())
+
+fun SavedLayout.normalized(): SavedLayout {
+  val kept = workspaces.withIndex().filter { it.value.tabs.isNotEmpty() }
+  val active = kept.indexOfFirst { it.index == activeWorkspace }.coerceAtLeast(0)
+  return SavedLayout(
+    version = SavedLayout.VERSION,
+    activeWorkspace = active,
+    workspaces = kept.map { (_, workspace) ->
+      SavedWorkspace(activeTab = workspace.activeTab.takeIf { it in workspace.tabs.indices } ?: 0, tabs = workspace.tabs.map { it.normalized() })
+    },
+  )
+}
+
+fun SavedAgent.resumeInput(): String? {
+  val id = session?.takeIf(::isSessionId)
+  return when (AgentApp.of(app)) {
+    AgentApp.CLAUDE_CODE -> if (id == null) "claude --resume\r" else "claude --resume $id\r"
+    AgentApp.CODEX -> if (id == null) "codex resume\r" else "codex resume $id\r"
+    null -> null
+  }
+}
+
+object LayoutCodec {
+  private val json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    explicitNulls = false
+    prettyPrint = true
+  }
+
+  fun load(text: String?): LayoutLoad {
+    if (text == null) return LayoutLoad.Missing
+    return try {
+      val root = json.parseToJsonElement(text) as? JsonObject ?: return LayoutLoad.Unusable
+      val version = root["version"]?.jsonPrimitive?.int ?: return LayoutLoad.Unusable
+      if (version > SavedLayout.VERSION) return LayoutLoad.Unusable
+      LayoutLoad.Loaded(json.decodeFromJsonElement(SavedLayout.serializer(), root).normalized())
+    } catch (_: SerializationException) {
+      LayoutLoad.Unusable
+    } catch (_: IllegalArgumentException) {
+      LayoutLoad.Unusable
+    }
+  }
+
+  fun encode(layout: SavedLayout): String = json.encodeToString(SavedLayout.serializer(), layout) + "\n"
+}
