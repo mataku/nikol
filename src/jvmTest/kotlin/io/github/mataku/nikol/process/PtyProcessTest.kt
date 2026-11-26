@@ -123,9 +123,11 @@ class PtyProcessTest {
   fun writeDoesNotBlockWhenTheProgramDoesNotReadAndCloseStillWorks() {
     val (process, recorder) = run("stty raw -echo; echo ready; exec sleep 30")
     recorder.awaitText("ready")
+    val payload = ByteArray(4_000_000) { 'x'.code.toByte() }
     val before = System.nanoTime()
-    process.write(ByteArray(4_000_000) { 'x'.code.toByte() })
-    assertTrue(System.nanoTime() - before < 500_000_000)
+    process.write(payload)
+    // Not tighter: a CI runner once took over 0.5 s here, while a write that blocks would wait out the 30 s sleep.
+    assertTrue(System.nanoTime() - before < 1_000_000_000)
     Thread.sleep(200)
     assertFalse(recorder.awaitExit(0))
     process.close()
