@@ -78,11 +78,11 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
 
   val agents: List<AgentRow> get() = agents("")
 
-  fun agents(terminalTitle: String): List<AgentRow> {
+  fun agents(terminalTitle: String, directoryName: String = ""): List<AgentRow> {
     val root = records[""]
     val tops = records.values.filter { it.id.isNotEmpty() && parentOf(it.id) == null }
     if (root == null) return sorted(tops.map { row(it, "") })
-    val topic = sessionTopic(terminalTitle)
+    val topic = sessionTopic(terminalTitle, directoryName)
     return listOf(row(if (root.title.isEmpty() && topic.isNotEmpty()) root.copy(title = topic) else root, ""))
   }
 
@@ -134,7 +134,11 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
     private fun visible(text: String): String = text.filterNot(::isInvisibleFormatting)
 
     // Not used as is: Claude Code puts a spinner glyph before the topic, so the name would change with every frame.
-    private fun sessionTopic(terminalTitle: String): String =
-      visible(terminalTitle).trimStart { it.isWhitespace() || it.category == CharCategory.OTHER_SYMBOL || it.category == CharCategory.MATH_SYMBOL }.trimEnd()
+    private fun sessionTopic(terminalTitle: String, directoryName: String): String {
+      val topic = visible(terminalTitle).trimStart { it.isWhitespace() || it.category == CharCategory.OTHER_SYMBOL || it.category == CharCategory.MATH_SYMBOL }.trimEnd()
+      if (directoryName.isEmpty()) return topic
+      // Codex titles end with " | <directory>", which the workspace heading already shows.
+      return if (topic == directoryName) "" else topic.removeSuffix(" | $directoryName").trimEnd()
+    }
   }
 }

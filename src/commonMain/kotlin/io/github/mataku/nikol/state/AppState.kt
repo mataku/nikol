@@ -44,7 +44,7 @@ data class AppState(
     get() = workspaces
       .mapNotNull { workspace ->
         val info = terminals[workspace.terminal]
-        val agents = info?.agent?.agents(info.title).orEmpty()
+        val agents = info?.agent?.agents(info.title, directoryName(info.directory)).orEmpty()
         if (agents.isEmpty()) null else AgentGroup(workspace.id, workspaceName(workspace), agents)
       }
       .sortedBy { group -> group.agents.minOf { it.urgency } }

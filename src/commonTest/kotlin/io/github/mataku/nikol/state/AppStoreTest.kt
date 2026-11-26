@@ -328,6 +328,15 @@ class AppStoreTest {
   }
 
   @Test
+  fun anAgentNameLeavesOutTheWorkspaceDirectory() {
+    val id = create()
+    send(id, TerminalEvent.DirectoryChanged("file://h/Users/me/codex-run"))
+    send(id, report(ProgramStatus.State.DONE))
+    send(id, TerminalEvent.TitleChanged("Create hello.txt with hi | codex-run"))
+    assertEquals("Create hello.txt with hi", state.agentGroups.single().agents.single().name)
+  }
+
+  @Test
   fun agentGroupsListOnlyWorkspacesWithRecordsMostUrgentFirst() {
     val first = create()
     create()

@@ -185,6 +185,19 @@ class AgentRecordsTest {
   }
 
   @Test
+  fun theDirectoryAfterABarIsLeftOutOfTheTerminalTitle() {
+    val records = AgentRecords().report(status(State.DONE, app = "codex"))
+    assertEquals("Create hello.txt with hi", records.agents("Create hello.txt with hi | codex-run", "codex-run").single().name)
+    assertEquals("a | b", records.agents("a | b", "codex-run").single().name)
+  }
+
+  @Test
+  fun aTerminalTitleThatIsOnlyTheDirectoryNamesNothing() {
+    val records = AgentRecords().report(status(State.WORKING, app = "codex"))
+    assertEquals("Codex", records.agents("⠋ codex-run", "codex-run").single().name)
+  }
+
+  @Test
   fun aReportedTitleWinsOverTheTerminalTitle() {
     val records = AgentRecords().report(status(State.WORKING, app = "claude-code", title = "Reported"))
     assertEquals("Reported", records.agents("From the terminal").single().name)
