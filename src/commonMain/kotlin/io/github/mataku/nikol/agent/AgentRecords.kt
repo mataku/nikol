@@ -2,6 +2,7 @@ package io.github.mataku.nikol.agent
 
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.visibleText
 
 // Declaration order is the sort order of the sidebar, most urgent first.
 enum class AgentMark { BLOCKED, ERROR_UNREAD, IDLE_UNREAD, WORKING, IDLE }
@@ -59,8 +60,8 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
       kind = status.kind,
       progress = status.progress,
       app = status.app,
-      title = visible(status.title),
-      message = visible(status.message),
+      title = visibleText(status.title),
+      message = visibleText(status.message),
       created = records[status.id]?.created ?: order,
       updated = order,
     )
@@ -128,14 +129,9 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
       else -> "Program"
     }
 
-    private fun isInvisibleFormatting(c: Char): Boolean =
-      c in '​'..'‏' || c in '‪'..'‮' || c in '⁠'..'⁩' || c == '﻿' || c == '؜'
-
-    private fun visible(text: String): String = text.filterNot(::isInvisibleFormatting)
-
     // Not used as is: Claude Code puts a spinner glyph before the topic, so the name would change with every frame.
     private fun sessionTopic(terminalTitle: String, directoryName: String): String {
-      val topic = visible(terminalTitle).trimStart { it.isWhitespace() || it.category == CharCategory.OTHER_SYMBOL || it.category == CharCategory.MATH_SYMBOL }.trimEnd()
+      val topic = visibleText(terminalTitle).trimStart { it.isWhitespace() || it.category == CharCategory.OTHER_SYMBOL || it.category == CharCategory.MATH_SYMBOL }.trimEnd()
       if (directoryName.isEmpty()) return topic
       // Codex titles end with " | <directory>", which the workspace heading already shows.
       return if (topic == directoryName) "" else topic.removeSuffix(" | $directoryName").trimEnd()
