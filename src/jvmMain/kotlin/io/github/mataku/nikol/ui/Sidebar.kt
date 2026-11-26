@@ -41,11 +41,12 @@ import kotlin.math.floor
 val SIDEBAR_WIDTH = 200.dp
 private val HEADER_BUTTON_SIZE = 22.dp
 private val AGENT_INDENT = 14.dp
-private val AGENT_ICON_SIZE = 16.dp
+private val AGENT_ICON_WIDTH = 14.dp
+private val AGENT_ICON_HEIGHT = 11.dp
+private val MARK_SIZE = 8.dp
 private const val CLAUDE_CODE_COLOR = 0xD97757
 private const val CLAUDE_CODE = "claude-code"
 private const val CODEX = "codex"
-private val ICON_APPS = setOf(CLAUDE_CODE, CODEX)
 private const val CODEX_COLOR = 0xECEEF0
 private const val CAT_EYE_COLOR = 0x283137
 private val CAT_NOSE_COLOR = Color(0xFFF0A0B4)
@@ -131,31 +132,25 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, headin
       modifier = row.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 3.dp),
     )
 
-    is AgentLine.Agent -> Column(row.padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 3.dp, bottom = 3.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        AgentIcon(line.row.app, Modifier.padding(end = 6.dp))
-        BasicText(
-          line.row.name,
-          style = text,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-        )
-        BasicText(
-          "●",
-          style = text.copy(color = Color(opaque(markColor(line.row.mark, theme))), fontSize = 10.sp),
-          modifier = Modifier.padding(start = 6.dp),
-        )
+    is AgentLine.Agent -> Row(
+      row.padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 3.dp, bottom = 3.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      AgentIcon(line.row.app, Modifier.padding(end = 6.dp))
+      Column(Modifier.weight(1f)) {
+        BasicText(line.row.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (line.row.message.isNotEmpty()) {
+          BasicText(
+            line.row.message,
+            style = text.copy(color = text.color.copy(alpha = 0.6f), fontSize = 11.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
       }
-      if (line.row.message.isNotEmpty()) {
-        BasicText(
-          line.row.message,
-          style = text.copy(color = text.color.copy(alpha = 0.6f), fontSize = 11.sp),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.padding(start = if (line.row.app in ICON_APPS) AGENT_ICON_SIZE + 6.dp else 0.dp),
-        )
-      }
+      val mark = Color(opaque(markColor(line.row.mark, theme)))
+      // A circle rather than the ● glyph: the glyph sits on the text baseline and is off center.
+      Canvas(Modifier.padding(start = 6.dp).size(MARK_SIZE)) { drawCircle(mark) }
     }
   }
 }
@@ -168,22 +163,22 @@ private fun AgentIcon(app: String, modifier: Modifier) {
     CODEX -> CODEX_COLOR
     else -> return
   }
-  Canvas(modifier.size(AGENT_ICON_SIZE)) { drawCat(Color(opaque(fur)), Color(opaque(CAT_EYE_COLOR))) }
+  Canvas(modifier.size(AGENT_ICON_WIDTH, AGENT_ICON_HEIGHT)) { drawCat(Color(opaque(fur)), Color(opaque(CAT_EYE_COLOR))) }
 }
 
 private val CAT = listOf(
-  "#.....#",
-  "##...##",
-  "#######",
-  "#o###o#",
-  "###p###",
-  "#######",
-  ".#####.",
+  "#.......#",
+  "##.....##",
+  "#########",
+  "##o###o##",
+  "####p####",
+  "#########",
+  ".#######.",
 )
 
 private fun DrawScope.drawCat(fur: Color, eye: Color) {
   // Whole pixels: fractional cells leave anti-aliased seams between the dots.
-  val cell = floor(size.minDimension / CAT.size).coerceAtLeast(1f)
+  val cell = floor(minOf(size.width / CAT.first().length, size.height / CAT.size)).coerceAtLeast(1f)
   val left = floor((size.width - cell * CAT.first().length) / 2)
   val top = floor((size.height - cell * CAT.size) / 2)
   CAT.forEachIndexed { y, row ->
