@@ -2,6 +2,7 @@ package io.github.mataku.nikol.process
 
 import io.github.mataku.nikol.ffi.checkOk
 import io.github.mataku.nikol.ffi.nativeFile
+import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.TerminalProcess
 import java.lang.foreign.Arena
@@ -24,6 +25,7 @@ class PtyProcess(
   private val argv: List<String>,
   private val environment: Map<String, String>,
   private val directory: String? = null,
+  private val fallbackDirectory: String? = null,
 ) : TerminalProcess {
   private val lock = Any()
   private val pending = LinkedBlockingQueue<ByteArray>()
@@ -33,7 +35,9 @@ class PtyProcess(
   private var closing = false
 
   override fun start(size: GridSize, listener: TerminalProcess.Listener) {
-    val spawned = runCatching { spawn(size) }
+    // The directory was checked before, but it can be removed before the shell starts, and a failed chdir fails the whole spawn.
+    val spawned = runCatching { spawn(size, directory) }
+      .recoverCatching { if (fallbackDirectory != null && directory != fallbackDirectory) spawn(size, fallbackDirectory) else throw it }
     thread(name = "pty-read", isDaemon = true) {
       if (spawned.isFailure) {
         System.err.println("cannot start ${argv.first()}: ${spawned.exceptionOrNull()?.message}")
@@ -74,15 +78,19 @@ class PtyProcess(
     }
   }
 
-  override fun foregroundProcess(): String? = synchronized(lock) {
+  override fun foreground(): Foreground? = synchronized(lock) {
     if (master < 0 || pid < 0) return null
     val group = Libc.tcgetpgrp.invoke(master) as Int
     if (group <= 0) return null
     Arena.ofConfined().use { arena ->
       val name = arena.allocate(PROC_NAME_BUFFER.toLong())
       val length = Libc.procName.invoke(group, name, PROC_NAME_BUFFER) as Int
-      if (length <= 0) null else name.getString(0)
+      if (length <= 0) null else Foreground(group, name.getString(0), isShell = group == pid)
     }
+  }
+
+  override fun directory(): String? = synchronized(lock) {
+    if (pid < 0) null else ProcessInfo.directory(pid)
   }
 
   private fun signal(number: Int) {
@@ -90,7 +98,7 @@ class PtyProcess(
     Libc.kill.invoke(-pid, number) as Int
   }
 
-  private fun spawn(size: GridSize) = Arena.ofConfined().use { arena ->
+  private fun spawn(size: GridSize, directory: String?) = Arena.ofConfined().use { arena ->
     val helper = nativeFile("ctty").absolutePath
     val fds = arena.allocate(8, 4)
     val slaveName = arena.allocate(128)

@@ -29,7 +29,7 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 ## Boundaries
 
 - **Terminal state is separate from terminal views.** A terminal keeps reading output while no view shows it.
-- **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, exit, and the name of the program in the foreground (a tab's label), so it can move from inside the app to a separate process that outlives the window.
+- **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, exit, the program in the foreground (its name is a tab's label, its process group finds an agent's session), and the shell's working directory as the system sees it, so it can move from inside the app to a separate process that outlives the window.
 - **App state is independent of UI.** Every change goes through a named command such as `workspace.create`. Sidebars and other chrome only subscribe to state and run commands. Mods will use the same two paths.
 - **The UI layer keeps only what needs the UI toolkit.** Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
 

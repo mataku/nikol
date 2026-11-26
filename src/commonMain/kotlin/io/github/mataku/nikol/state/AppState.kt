@@ -2,6 +2,7 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.directoryName
@@ -23,6 +24,8 @@ data class TerminalInfo(
   val directoryHost: String = "",
   val process: String = "",
   val agent: AgentRecords = AgentRecords(),
+  // A restored agent has not started yet when the layout is next saved, so without this the saved session would be lost.
+  val restoredAgent: SavedAgent? = null,
 )
 
 data class Tab(val id: TabId, val terminal: TerminalId)

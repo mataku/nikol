@@ -1,0 +1,76 @@
+package io.github.mataku.nikol.state
+
+import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.PasteResult
+
+internal class FakeHost : TerminalHost {
+  val created = LinkedHashMap<TerminalId, GridSize?>()
+  val directories = HashMap<TerminalId, String?>()
+  val inputs = HashMap<TerminalId, String?>()
+  val listeners = HashMap<TerminalId, (TerminalEvent) -> Unit>()
+  val closed = ArrayList<TerminalId>()
+  val released = ArrayList<TerminalId>()
+  val probes = HashMap<TerminalId, TerminalProbe>()
+
+  /** Runs when a terminal is closed, before the store goes on. */
+  var onClose: (TerminalId) -> Unit = {}
+
+  override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, events: (TerminalEvent) -> Unit) {
+    created[id] = size
+    directories[id] = directory
+    inputs[id] = input
+    listeners[id] = events
+  }
+
+  override fun close(id: TerminalId) {
+    closed += id
+    onClose(id)
+  }
+
+  override fun release(id: TerminalId) {
+    released += id
+  }
+
+  override fun probe(id: TerminalId): TerminalProbe? = probes[id]
+
+  val selections = HashMap<TerminalId, String>()
+  val pasted = ArrayList<Triple<TerminalId, String, Boolean>>()
+  var unsafe = false
+
+  override fun selectedText(id: TerminalId): String? = selections[id]
+
+  override fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult {
+    if (unsafe && !allowUnsafe) return PasteResult.REJECTED
+    pasted += Triple(id, text, allowUnsafe)
+    return PasteResult.PASTED
+  }
+}
+
+internal class FakeClipboard : Clipboard {
+  var text: String? = null
+
+  override fun read(): String? = text
+
+  override fun write(text: String) {
+    this.text = text
+  }
+}
+
+internal class FakeLayoutSaver : LayoutSaver {
+  var changes = 0
+  val saved = ArrayList<SavedLayout>()
+  var discarded = 0
+
+  override fun changed() {
+    changes++
+  }
+
+  override fun saveNow(layout: SavedLayout) {
+    saved += layout
+  }
+
+  override fun discard() {
+    discarded++
+  }
+}
