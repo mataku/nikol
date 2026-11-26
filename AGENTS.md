@@ -7,13 +7,13 @@ A macOS terminal app for running shells and coding agents side by side, written 
 | Concern | Choice |
 |---|---|
 | Platform | macOS on Apple Silicon only |
-| Language and UI | Kotlin Multiplatform with Compose Desktop; the app has a JVM target only |
+| Language and UI | Kotlin Multiplatform with Compose Desktop; the app runs on the JVM target, and a `macosArm64` target only compiles and tests `commonMain` |
 | Terminal emulation | libghostty-vt 1.0.x, called through the JDK Foreign Function & Memory API (FFM) |
 | JDK | JetBrains Runtime (JBR) 25 |
 | Config | JSON or TOML, not decided |
 | Mod language | Not decided |
 
-State and logic live in `commonMain`; code that needs the JVM, such as FFM and AWT, lives in `jvmMain`. The split keeps the state reusable if the app moves to Kotlin/Native.
+State and logic live in `commonMain`; code that needs the JVM, such as FFM and AWT, lives in `jvmMain`. The split keeps the state reusable if the app moves to Kotlin/Native. With the JVM target alone, a JVM API used in `commonMain` would still build, so the `macosArm64` target compiles `commonMain` and fails on it. Logic that does not need the JVM goes to `commonMain` from the start, so that later designs are not pulled toward the JVM by where existing code happens to sit.
 
 libghostty-vt provides parsing, screen state, scrollback, selection, search, key and mouse encoding, and render data. Drawing, fonts, IME, the PTY, and windows are ours to build.
 
@@ -23,6 +23,7 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs all tests.
+- `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code.
 
 ## Boundaries
 
