@@ -12,14 +12,21 @@ import java.util.concurrent.ConcurrentHashMap
 class SessionHost(private val theme: Theme, private val newProcess: () -> TerminalProcess) : TerminalHost {
   private val sessions = ConcurrentHashMap<TerminalId, TerminalSession>()
 
-  override fun create(id: TerminalId, size: GridSize, events: (TerminalEvent) -> Unit) {
-    val session = TerminalSession(newProcess(), size, theme, events)
+  @Volatile
+  private var lastSize: GridSize? = null
+
+  override fun create(id: TerminalId, size: GridSize?, events: (TerminalEvent) -> Unit) {
+    val session = TerminalSession(newProcess(), size ?: lastSize ?: GridSize.DEFAULT, theme, onResized = { lastSize = it }, events = events)
     sessions[id] = session
     session.start()
   }
 
   override fun close(id: TerminalId) {
     sessions[id]?.close()
+  }
+
+  override fun release(id: TerminalId) {
+    sessions.remove(id)?.release()
   }
 
   override fun selectedText(id: TerminalId): String? = sessions[id]?.selectedText()

@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.session
 
-import io.github.mataku.nikol.input.PointerTarget
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
@@ -16,6 +15,7 @@ import io.github.mataku.nikol.vt.GridPoint
 import io.github.mataku.nikol.vt.KeyInput
 import io.github.mataku.nikol.vt.RowData
 import io.github.mataku.nikol.vt.TerminalEngine
+import io.github.mataku.nikol.view.ViewedTerminal
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -24,14 +24,15 @@ class TerminalSession(
   private val process: TerminalProcess,
   initialSize: GridSize,
   theme: Theme,
+  private val onResized: (GridSize) -> Unit = {},
   private val events: (TerminalEvent) -> Unit,
-) : PointerTarget,
+) : ViewedTerminal,
   AutoCloseable {
   private val lock = Any()
   private val changes = Channel<Unit>(Channel.CONFLATED)
-  private var size = initialSize
+  var size = initialSize
+    private set
   private var exited = false
-  private var closing = false
 
   private val engine = TerminalEngine(
     initialSize,
@@ -45,8 +46,7 @@ class TerminalSession(
     },
   )
 
-  /** Only one view at a time may receive from it: a second receiver would steal signals. */
-  val changed: ReceiveChannel<Unit> get() = changes
+  override val changed: ReceiveChannel<Unit> get() = changes
 
   @Volatile
   var isReleased = false
@@ -61,22 +61,18 @@ class TerminalSession(
       }
 
       override fun onExit(code: Int) {
-        val release = synchronized(lock) {
-          exited = true
-          closing
-        }
+        synchronized(lock) { exited = true }
         events(TerminalEvent.Exited(code))
-        if (release) release()
       }
     },
   )
 
-  fun input(bytes: ByteArray) {
+  override fun input(bytes: ByteArray) {
     typed()
     process.write(bytes)
   }
 
-  fun key(input: KeyInput): Boolean {
+  override fun key(input: KeyInput): Boolean {
     val bytes = engine.encode(input)
     if (bytes.isNotEmpty()) typed()
     process.write(bytes)
@@ -129,21 +125,24 @@ class TerminalSession(
     changes.trySend(Unit)
   }
 
-  fun resize(newSize: GridSize, cellWidth: Int, cellHeight: Int) {
+  override fun resize(newSize: GridSize, cellWidth: Int, cellHeight: Int) {
     val sizeChanged = synchronized(lock) { (newSize != size).also { size = newSize } }
     engine.resize(newSize, cellWidth, cellHeight)
     if (sizeChanged) process.resize(newSize)
+    onResized(newSize)
     changes.trySend(Unit)
   }
 
-  fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame = engine.readFrame(all, onRow)
+  override fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame = engine.readFrame(all, onRow)
 
   override fun close() {
-    val release = synchronized(lock) {
-      closing = true
-      exited
-    }
-    if (release) release() else process.close()
+    if (synchronized(lock) { !exited }) process.close()
+  }
+
+  fun release() {
+    close()
+    engine.close()
+    isReleased = true
   }
 
   private fun typed() {
@@ -158,10 +157,5 @@ class TerminalSession(
   private fun changed(action: () -> Unit) {
     action()
     changes.trySend(Unit)
-  }
-
-  private fun release() {
-    engine.close()
-    isReleased = true
   }
 }

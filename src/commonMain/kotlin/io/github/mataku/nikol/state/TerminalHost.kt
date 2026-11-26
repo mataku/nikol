@@ -6,9 +6,11 @@ import io.github.mataku.nikol.terminal.ProgramStatus
 
 interface TerminalHost {
   /** [events] may be called from any thread. */
-  fun create(id: TerminalId, size: GridSize, events: (TerminalEvent) -> Unit)
+  fun create(id: TerminalId, size: GridSize?, events: (TerminalEvent) -> Unit)
 
   fun close(id: TerminalId)
+
+  fun release(id: TerminalId)
 
   fun selectedText(id: TerminalId): String?
 

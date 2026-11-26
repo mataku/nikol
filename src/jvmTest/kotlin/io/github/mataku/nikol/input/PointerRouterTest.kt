@@ -122,4 +122,28 @@ class PointerRouterTest {
     router.scroll(-2f, at(0), 0)
     assertEquals(listOf("wheel 1", "wheel -2"), target.calls)
   }
+
+  @Test
+  fun cancellingEndsASelectionWhereTheDragLastWas() {
+    router.press(MouseButton.LEFT, at(1), 0, 1)
+    router.move(at(4), 0)
+    router.cancel()
+    router.release(MouseButton.LEFT, at(6), 0)
+    assertEquals(listOf("selectPress 1", "selectDrag 4", "selectRelease 4"), target.calls)
+  }
+
+  @Test
+  fun cancellingReleasesAReportedButton() {
+    target.isMouseTracking = true
+    router.press(MouseButton.LEFT, at(2), 0, 1)
+    router.cancel()
+    router.release(MouseButton.LEFT, at(2), 0)
+    assertEquals(listOf("mouse PRESS LEFT 2 held=false", "mouse RELEASE LEFT 2 held=false"), target.calls)
+  }
+
+  @Test
+  fun cancellingWithNothingPressedDoesNothing() {
+    router.cancel()
+    assertEquals(emptyList(), target.calls)
+  }
 }

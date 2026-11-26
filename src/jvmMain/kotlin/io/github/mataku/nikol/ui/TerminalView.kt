@@ -35,20 +35,17 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import io.github.mataku.nikol.input.KeyRouter
-import io.github.mataku.nikol.input.PointerRouter
 import io.github.mataku.nikol.session.TerminalSession
 import io.github.mataku.nikol.state.Command
-import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.Theme
-import io.github.mataku.nikol.vt.GridPoint
 import io.github.mataku.nikol.vt.KeyMods
 import io.github.mataku.nikol.vt.MouseButton
+import io.github.mataku.nikol.view.CellMetrics
+import io.github.mataku.nikol.view.TerminalViewState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.floor
 
 private const val FONT_SIZE = 14f
 private const val AUTOSCROLL_INTERVAL_MS = 50L
@@ -63,17 +60,7 @@ fun rememberGlyphs(): Glyphs {
 @Composable
 fun terminalInset(): Float = with(LocalDensity.current) { INSET.toPx() }
 
-fun Glyphs.gridFor(size: IntSize, inset: Float) = GridSize(
-  ((size.width - 2 * inset) / cellWidth).toInt().coerceAtLeast(2),
-  ((size.height - 2 * inset) / cellHeight).toInt().coerceAtLeast(2),
-)
-
-/** The engine measures cells in whole pixels, so positions are scaled to its cell size. */
-fun Glyphs.pointAt(position: Offset, inset: Float): GridPoint {
-  val cols = (position.x - inset) / cellWidth
-  val rows = (position.y - inset) / cellHeight
-  return GridPoint(floor(cols).toInt(), floor(rows).toInt(), cols.toDouble() * cellWidth.toInt(), rows.toDouble() * cellHeight.toInt())
-}
+fun Glyphs.cells(inset: Float) = CellMetrics(cellWidth, cellHeight, inset)
 
 private fun PointerKeyboardModifiers.toKeyMods(): Int =
   (if (isShiftPressed) KeyMods.SHIFT else 0) or
@@ -97,40 +84,35 @@ fun TerminalView(
   probe: LatencyProbe?,
   onCommand: (Command) -> Unit,
   modifier: Modifier = Modifier,
+  takesFocus: Boolean = true,
 ) {
   val density = LocalDensity.current.density
-  val inset = terminalInset()
+  val cells = glyphs.cells(terminalInset())
   val screen = remember(session, glyphs) { ScreenRows(glyphs) }
   val painter = remember(glyphs, theme, density) { TerminalPainter(glyphs, theme, density) }
-  val keys = remember(session, onCommand) {
-    KeyRouter(onCommand) {
-      probe?.keyArrived()
-      session.key(it)
-    }
+  var frames by remember { mutableLongStateOf(0L) }
+  val state = remember(session, cells, onCommand) {
+    TerminalViewState(session, cells, onCommand, onKeySent = { probe?.keyArrived() }, onCompositionChanged = { frames++ })
   }
-  val pointer = remember(session) { PointerRouter(session) }
-  val composition = remember(session) { Composition { session.input(it.toByteArray()) } }
   val focusRequester = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }
-  var frames by remember { mutableLongStateOf(0L) }
   var viewSize by remember { mutableStateOf(IntSize.Zero) }
 
   DisposableEffect(screen) { onDispose { screen.close() } }
-  LaunchedEffect(session) { focusRequester.requestFocus() }
-  LaunchedEffect(session, glyphs, viewSize) {
-    if (viewSize != IntSize.Zero) session.resize(glyphs.gridFor(viewSize, inset), glyphs.cellWidth.toInt(), glyphs.cellHeight.toInt())
+  DisposableEffect(state) { onDispose { state.detach() } }
+  LaunchedEffect(session, takesFocus) { if (takesFocus) focusRequester.requestFocus() }
+  LaunchedEffect(state, viewSize) {
+    if (viewSize != IntSize.Zero) state.resize(viewSize.width, viewSize.height)
   }
-  LaunchedEffect(screen) {
-    var all = true
+  LaunchedEffect(state, screen) {
     while (true) {
       withFrameNanos {
         val start = System.nanoTime()
-        val changed = screen.update(session::readFrame, all)
+        val changed = screen.update(state::readFrame)
         probe?.frameRead(start, changed)
         frames++
       }
-      all = false
-      session.changed.receive()
+      state.changed.receive()
     }
   }
 
@@ -140,25 +122,20 @@ fun TerminalView(
       .focusRequester(focusRequester)
       .onFocusChanged {
         focused = it.isFocused
-        if (!it.isFocused) keys.reset()
+        if (!it.isFocused) state.focusLost()
       }
-      .onKeyEvent { event -> event.awtEventOrNull?.let(keys::key) ?: false }
-      .terminalIme(composition) {
-        val frame = screen.frame
-        Rect(
-          Offset(inset + (frame?.cursorX ?: 0) * glyphs.cellWidth, inset + (frame?.cursorY ?: 0) * glyphs.cellHeight),
-          Size(glyphs.cellWidth, glyphs.cellHeight),
-        )
-      }
+      .onKeyEvent { event -> event.awtEventOrNull?.let(state.keys::key) ?: false }
+      .terminalIme(state.composition) { state.imeCursor().let { Rect(Offset(it.x, it.y), Size(it.width, it.height)) } }
       .focusable()
-      .pointerInput(pointer, glyphs, inset) {
+      .pointerInput(state) {
+        val pointer = state.pointer
         coroutineScope {
           var ticker: Job? = null
           awaitPointerEventScope {
             while (true) {
               val event = awaitPointerEvent()
               val change = event.changes.firstOrNull() ?: continue
-              val point = glyphs.pointAt(change.position, inset)
+              val point = cells.pointAt(change.position.x, change.position.y)
               val mods = event.keyboardModifiers.toKeyMods()
               when (event.type) {
                 PointerEventType.Scroll -> pointer.scroll(event.changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat(), point, mods)
@@ -189,7 +166,7 @@ fun TerminalView(
       },
   ) {
     if (frames < 0) return@Canvas
-    drawIntoCanvas { painter.paint(it.nativeCanvas, size.width, size.height, screen, composition.text, focused, inset) }
+    drawIntoCanvas { painter.paint(it.nativeCanvas, size.width, size.height, screen, state.composition.text, focused, cells.inset) }
     probe?.drawn()
   }
 }

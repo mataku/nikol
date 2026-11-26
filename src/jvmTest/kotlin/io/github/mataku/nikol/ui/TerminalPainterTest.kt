@@ -39,7 +39,7 @@ class TerminalPainterTest {
 
   private fun render(text: String, composing: String = "", focused: Boolean = true): Bitmap {
     text.toByteArray().let { engine.feed(it, it.size) }
-    screen.update(engine::readFrame, all = true)
+    screen.update { engine.readFrame(true, it) }
     val width = (size.cols * glyphs.cellWidth).toInt()
     val height = (size.rows * glyphs.cellHeight).toInt()
     val surface = Surface.makeRasterN32Premul(width, height)
@@ -95,7 +95,7 @@ class TerminalPainterTest {
   fun aSmallerScreenDropsOldRows() {
     render("\u001b[10;1Hlast")
     engine.resize(GridSize(40, 4), 10, 20)
-    screen.update(engine::readFrame, all = false)
+    screen.update { engine.readFrame(false, it) }
     assertEquals(4, screen.rows.size)
   }
 
