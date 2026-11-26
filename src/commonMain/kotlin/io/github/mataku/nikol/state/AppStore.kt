@@ -100,7 +100,7 @@ class AppStore(
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
       }
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
-      is Command.TerminalForeground -> change(command.id) { it.copy(process = command.process) }
+      is Command.TerminalForeground -> change(command.id) { it.copy(process = command.process, foregroundIsShell = command.isShell) }
       is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
     }
   }
@@ -169,7 +169,7 @@ class AppStore(
             is TerminalEvent.TitleChanged -> Command.TerminalTitle(id, event.title)
             is TerminalEvent.DirectoryChanged -> Command.TerminalDirectory(id, event.reported)
             is TerminalEvent.PromptStarted -> Command.TerminalPrompt(id)
-            is TerminalEvent.ForegroundChanged -> Command.TerminalForeground(id, event.process)
+            is TerminalEvent.ForegroundChanged -> Command.TerminalForeground(id, event.process, event.isShell)
           },
         )
       }

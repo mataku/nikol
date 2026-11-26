@@ -7,9 +7,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 
-enum class AgentApp(val id: String) {
-  CLAUDE_CODE("claude-code"),
-  CODEX("codex"),
+enum class AgentApp(val id: String, val label: String) {
+  CLAUDE_CODE("claude-code", "Claude Code"),
+  CODEX("codex", "Codex"),
   ;
 
   companion object {

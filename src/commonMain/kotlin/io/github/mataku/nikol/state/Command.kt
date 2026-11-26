@@ -74,7 +74,7 @@ sealed class Command(val name: String) {
 
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
 
-  internal data class TerminalForeground(val id: TerminalId, val process: String) : Command("terminal.foreground")
+  internal data class TerminalForeground(val id: TerminalId, val process: String, val isShell: Boolean) : Command("terminal.foreground")
 
   internal data class WindowFocus(val focused: Boolean) : Command("app.window.focus")
 }

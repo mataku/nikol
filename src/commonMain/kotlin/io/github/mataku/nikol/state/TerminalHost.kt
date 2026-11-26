@@ -59,5 +59,5 @@ sealed interface TerminalEvent {
 
   data object PromptStarted : TerminalEvent
 
-  data class ForegroundChanged(val process: String) : TerminalEvent
+  data class ForegroundChanged(val process: String, val isShell: Boolean) : TerminalEvent
 }

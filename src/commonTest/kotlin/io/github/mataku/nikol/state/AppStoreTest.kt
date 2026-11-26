@@ -547,10 +547,40 @@ class AppStoreTest {
     val second = createTab()
     val workspace = state.workspaces.single()
     assertEquals("Tab 2", state.tabName(workspace, workspace.tabs[1]))
-    send(second, TerminalEvent.ForegroundChanged("vi‮m"))
-    send(first, TerminalEvent.ForegroundChanged("zsh"))
+    send(second, TerminalEvent.ForegroundChanged("vi‮m", isShell = false))
+    send(first, TerminalEvent.ForegroundChanged("zsh", isShell = true))
     val named = state.workspaces.single()
     assertEquals(listOf("zsh", "vim"), named.tabs.map { state.tabName(named, it) })
+  }
+
+  @Test
+  fun aTabRunningAnAgentIsNamedAfterTheAgent() {
+    val claude = create()
+    val codex = createTab()
+    send(claude, report(ProgramStatus.State.WORKING))
+    send(claude, TerminalEvent.ForegroundChanged("2.1.332", isShell = false))
+    send(codex, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.IDLE, ProgramStatus.Kind.NONE, null, "", "codex", "", "")))
+    send(codex, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals(listOf("Claude Code", "Codex"), workspace.tabs.map { state.tabName(workspace, it) })
+  }
+
+  @Test
+  fun aTabBackAtTheShellIsNamedAfterTheShellEvenWithARecordLeft() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.ForegroundChanged("zsh", isShell = true))
+    val workspace = state.workspaces.single()
+    assertEquals("zsh", state.tabName(workspace, workspace.tabs.single()))
+  }
+
+  @Test
+  fun aTabWithAReportFromAnotherProgramKeepsTheProcessName() {
+    val id = create()
+    send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "cargo", "", "")))
+    send(id, TerminalEvent.ForegroundChanged("cargo", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals("cargo", state.tabName(workspace, workspace.tabs.single()))
   }
 
   @Test

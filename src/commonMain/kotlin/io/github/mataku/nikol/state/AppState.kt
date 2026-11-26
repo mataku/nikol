@@ -2,6 +2,7 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
@@ -23,10 +24,14 @@ data class TerminalInfo(
   val directory: String = "",
   val directoryHost: String = "",
   val process: String = "",
+  val foregroundIsShell: Boolean = true,
   val agent: AgentRecords = AgentRecords(),
   // A restored agent has not started yet when the layout is next saved, so without this the saved session would be lost.
   val restoredAgent: SavedAgent? = null,
 )
+
+val TerminalInfo.runningAgent: AgentApp?
+  get() = if (foregroundIsShell) null else agent.records.values.filterNot { it.ended }.firstNotNullOfOrNull { AgentApp.of(it.app) }
 
 data class Tab(val id: TabId, val terminal: TerminalId)
 
@@ -69,8 +74,11 @@ data class AppState(
       ?: "Workspace ${workspaces.indexOf(workspace) + 1}"
   }
 
-  fun tabName(workspace: Workspace, tab: Tab): String =
-    terminals[tab.terminal]?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${workspace.tabs.indexOf(tab) + 1}"
+  // Claude Code's native build runs as a file named after its version, so its process name reads "2.1.332" and changes with every update.
+  fun tabName(workspace: Workspace, tab: Tab): String {
+    val info = terminals[tab.terminal]
+    return info?.runningAgent?.label ?: info?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${workspace.tabs.indexOf(tab) + 1}"
+  }
 
   val agentGroups: List<AgentGroup>
     get() = workspaces

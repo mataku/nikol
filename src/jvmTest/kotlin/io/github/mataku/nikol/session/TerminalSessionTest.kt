@@ -168,7 +168,9 @@ class TerminalSessionTest {
 
     @Volatile var shellDirectory: String? = null
 
-    override fun foreground(): Foreground? = foreground?.let { Foreground(1, it, isShell = false) }
+    @Volatile var foregroundIsShell = false
+
+    override fun foreground(): Foreground? = foreground?.let { Foreground(1, it, foregroundIsShell) }
 
     override fun directory(): String? = shellDirectory
   }
@@ -228,8 +230,14 @@ class TerminalSessionTest {
     session.checkForeground()
     process.foreground = "vim"
     session.checkForeground()
+    process.foregroundIsShell = true
+    session.checkForeground()
     assertEquals(
-      listOf(TerminalEvent.ForegroundChanged("zsh"), TerminalEvent.ForegroundChanged("vim")),
+      listOf(
+        TerminalEvent.ForegroundChanged("zsh", isShell = false),
+        TerminalEvent.ForegroundChanged("vim", isShell = false),
+        TerminalEvent.ForegroundChanged("vim", isShell = true),
+      ),
       events.filterIsInstance<TerminalEvent.ForegroundChanged>(),
     )
   }
@@ -240,7 +248,7 @@ class TerminalSessionTest {
     host.create(TerminalId(1), GridSize.DEFAULT, null, null) { events += it }
     await("sleep in front") {
       host.checkForegrounds()
-      TerminalEvent.ForegroundChanged("sleep") in events
+      TerminalEvent.ForegroundChanged("sleep", isShell = true) in events
     }
     host.release(TerminalId(1))
   }
