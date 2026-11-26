@@ -3,6 +3,7 @@ package io.github.mataku.nikol.ui
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.vt.GridPoint
 import io.github.mataku.nikol.vt.TerminalEngine
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Surface
@@ -96,5 +97,20 @@ class TerminalPainterTest {
     engine.resize(GridSize(40, 4), 10, 20)
     screen.update(engine::readFrame, all = false)
     assertEquals(4, screen.rows.size)
+  }
+
+  @Test
+  fun selectedCellsSwapTheirColors() {
+    engine.resize(size, 10, 20)
+    "ab\u001b[41mc\u001b[0m\u001b[5;1H".toByteArray().let { engine.feed(it, it.size) }
+    engine.selectPress(GridPoint(1, 0, 12.0, 5.0), 1)
+    engine.selectDrag(GridPoint(2, 0, 28.0, 5.0))
+    val image = render("")
+    fun topOf(x: Int) = image.getColor(((x + 0.5f) * glyphs.cellWidth).toInt(), 1) and 0xFFFFFF
+    assertEquals(theme.background, topOf(0))
+    assertEquals(theme.foreground, topOf(1))
+    assertEquals(theme.foreground, topOf(2))
+    assertTrue(theme.background in image.cell(1, 0))
+    assertTrue(theme.ansi[1] in image.cell(2, 0))
   }
 }

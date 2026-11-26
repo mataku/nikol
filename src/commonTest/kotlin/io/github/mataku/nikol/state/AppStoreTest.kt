@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,11 +23,34 @@ class AppStoreTest {
     override fun close(id: TerminalId) {
       closed += id
     }
+
+    val selections = HashMap<TerminalId, String>()
+    val pasted = ArrayList<Triple<TerminalId, String, Boolean>>()
+    var unsafe = false
+
+    override fun selectedText(id: TerminalId): String? = selections[id]
+
+    override fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult {
+      if (unsafe && !allowUnsafe) return PasteResult.REJECTED
+      pasted += Triple(id, text, allowUnsafe)
+      return PasteResult.PASTED
+    }
+  }
+
+  private class FakeClipboard : Clipboard {
+    var text: String? = null
+
+    override fun read(): String? = text
+
+    override fun write(text: String) {
+      this.text = text
+    }
   }
 
   private val host = FakeHost()
+  private val clipboard = FakeClipboard()
   private val posted = ArrayList<() -> Unit>()
-  private val store = AppStore(host) { posted += it }
+  private val store = AppStore(host, clipboard) { posted += it }
   private val state get() = store.state.value
 
   private fun send(id: TerminalId, event: TerminalEvent) {
@@ -111,5 +135,64 @@ class AppStoreTest {
   fun closingAnUnknownTerminalDoesNothing() {
     store.run(Command.CloseTerminal(TerminalId(99)))
     assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun copyWritesTheSelectionOfTheActiveTerminal() {
+    create()
+    val id = create()
+    host.selections[id] = "picked"
+    store.run(Command.Copy)
+    assertEquals("picked", clipboard.text)
+  }
+
+  @Test
+  fun copyWithoutASelectionKeepsTheClipboard() {
+    create()
+    clipboard.text = "before"
+    store.run(Command.Copy)
+    assertEquals("before", clipboard.text)
+  }
+
+  @Test
+  fun pasteSendsTheClipboardToTheActiveTerminal() {
+    val id = create()
+    clipboard.text = "ls"
+    store.run(Command.Paste)
+    assertEquals(listOf(Triple(id, "ls", false)), host.pasted)
+    assertNull(state.pendingPaste)
+  }
+
+  @Test
+  fun aRejectedPasteWaitsForConfirmation() {
+    val id = create()
+    host.unsafe = true
+    clipboard.text = "rm -rf ~\n"
+    store.run(Command.Paste)
+    assertEquals(PendingPaste(id, "rm -rf ~\n"), state.pendingPaste)
+    assertTrue(host.pasted.isEmpty())
+    store.run(Command.ConfirmPaste)
+    assertEquals(listOf(Triple(id, "rm -rf ~\n", true)), host.pasted)
+    assertNull(state.pendingPaste)
+  }
+
+  @Test
+  fun aCancelledPasteSendsNothing() {
+    create()
+    host.unsafe = true
+    clipboard.text = "x\n"
+    store.run(Command.Paste)
+    store.run(Command.CancelPaste)
+    assertNull(state.pendingPaste)
+    assertTrue(host.pasted.isEmpty())
+  }
+
+  @Test
+  fun anEmptyClipboardPastesNothing() {
+    create()
+    store.run(Command.Paste)
+    clipboard.text = ""
+    store.run(Command.Paste)
+    assertTrue(host.pasted.isEmpty())
   }
 }

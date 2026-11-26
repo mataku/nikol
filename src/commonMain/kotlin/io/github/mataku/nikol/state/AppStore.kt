@@ -1,13 +1,18 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.PasteResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /** [run] must only be called on one thread; [post] moves terminal events onto it. */
-class AppStore(private val host: TerminalHost, private val post: (() -> Unit) -> Unit) {
+class AppStore(
+  private val host: TerminalHost,
+  private val clipboard: Clipboard,
+  private val post: (() -> Unit) -> Unit,
+) {
   private val mutableState = MutableStateFlow(AppState())
   private var nextId = 1
 
@@ -18,6 +23,13 @@ class AppStore(private val host: TerminalHost, private val post: (() -> Unit) ->
       is Command.CreateTerminal -> create(command.size ?: GridSize.DEFAULT)
       is Command.CloseTerminal -> if (state.value.terminals[command.id]?.isRunning == true) host.close(command.id)
       is Command.Quit -> quit()
+      is Command.Copy -> state.value.active?.let(host::selectedText)?.let(clipboard::write)
+      is Command.Paste -> paste()
+      is Command.ConfirmPaste -> state.value.pendingPaste?.let {
+        mutableState.update { it.copy(pendingPaste = null) }
+        host.paste(it.id, it.text, allowUnsafe = true)
+      }
+      is Command.CancelPaste -> mutableState.update { it.copy(pendingPaste = null) }
       is Command.TerminalExited -> exited(command.id, command.code)
       is Command.TerminalStatus -> change(command.id) { it.copy(lastStatus = command.status) }
       is Command.TerminalTitle -> change(command.id) { it.copy(title = command.title) }
@@ -37,6 +49,14 @@ class AppStore(private val host: TerminalHost, private val post: (() -> Unit) ->
           },
         )
       }
+    }
+  }
+
+  private fun paste() {
+    val id = state.value.active ?: return
+    val text = clipboard.read()?.takeIf { it.isNotEmpty() } ?: return
+    if (host.paste(id, text, allowUnsafe = false) == PasteResult.REJECTED) {
+      mutableState.update { it.copy(pendingPaste = PendingPaste(id, text)) }
     }
   }
 

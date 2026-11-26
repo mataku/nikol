@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.vt
 
 import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.AfterTest
@@ -8,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TerminalEngineTest {
@@ -108,6 +110,216 @@ class TerminalEngineTest {
   }
 
   @Test
+  fun structLayoutsMatchTheLoadedLibrary() = Layouts.verify()
+
+  private fun feedLines(count: Int) = feed((1..count).joinToString("\r\n") { "line$it" })
+
+  @Test
+  fun scrollingShowsEarlierLinesUntilScrolledToTheBottom() {
+    feedLines(10)
+    assertEquals("line6", text(rows().getValue(0)))
+    assertTrue(engine.isAtBottom)
+    engine.scroll(-3)
+    assertEquals("line3", text(rows().getValue(0)))
+    assertFalse(engine.isAtBottom)
+    engine.scrollToBottom()
+    assertEquals("line6", text(rows().getValue(0)))
+    assertTrue(engine.isAtBottom)
+  }
+
+  @Test
+  fun scrollingMarksEveryRowChanged() {
+    feedLines(10)
+    rows()
+    engine.scroll(-1)
+    assertEquals(5, rows(all = false).size)
+  }
+
+  @Test
+  fun scrollingToTheBottomFromTheBottomChangesNothing() {
+    feedLines(10)
+    rows()
+    engine.scrollToBottom()
+    assertTrue(rows(all = false).isEmpty())
+  }
+
+  @Test
+  fun outputKeepsAScrolledViewportInPlace() {
+    feedLines(10)
+    engine.scroll(-3)
+    feed("\r\nmore")
+    assertEquals("line3", text(rows().getValue(0)))
+  }
+
+  private fun at(col: Int, row: Int) = GridPoint(col, row, col * 10.0 + 2, row * 20.0 + 5)
+
+  private fun rightOf(col: Int, row: Int) = GridPoint(col, row, col * 10.0 + 8, row * 20.0 + 5)
+
+  private var clock = 1_000_000_000L
+
+  private fun click(col: Int, row: Int, times: Int = 1) = repeat(times) {
+    clock += 100_000_000
+    engine.selectPress(at(col, row), clock)
+    engine.selectRelease(at(col, row))
+  }
+
+  private fun selectionOf(row: RowData) = row.selectionStart..row.selectionEnd
+
+  @Test
+  fun draggingSelectsCellsAndCopiesTheirText() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    feed("hello world")
+    engine.selectPress(at(0, 0), clock)
+    engine.selectDrag(rightOf(4, 0))
+    engine.selectRelease(rightOf(4, 0))
+    assertEquals(0..4, selectionOf(rows().getValue(0)))
+    assertTrue(rows().getValue(1).selectionStart < 0)
+    assertEquals("hello", engine.selectedText())
+  }
+
+  @Test
+  fun doubleClickSelectsAWordAndTripleClickTheLine() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    feed("hello world")
+    click(7, 0, times = 2)
+    assertEquals("world", engine.selectedText())
+    clock += 1_000_000_000
+    click(7, 0, times = 3)
+    assertEquals("hello world", engine.selectedText())
+  }
+
+  @Test
+  fun aSingleClickClearsTheSelection() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    feed("hello world")
+    click(1, 0, times = 2)
+    clock += 1_000_000_000
+    click(1, 0)
+    assertNull(engine.selectedText())
+  }
+
+  @Test
+  fun changingTheSelectionRedrawsItsRows() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    feed("hello world")
+    rows()
+    click(1, 0, times = 2)
+    assertTrue(0 in rows(all = false))
+    engine.clearSelection()
+    assertTrue(0 in rows(all = false))
+    assertNull(engine.selectedText())
+  }
+
+  @Test
+  fun clearingWithoutASelectionRedrawsNothing() {
+    feed("hello")
+    rows()
+    engine.clearSelection()
+    assertTrue(rows(all = false).isEmpty())
+  }
+
+  private fun selectHello() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    feed("hello world")
+    engine.selectPress(at(0, 0), clock)
+    engine.selectDrag(rightOf(4, 0))
+    rows()
+  }
+
+  @Test
+  fun rewritingTheSelectedLineRedrawsItWithTheSelectionThatRemains() {
+    selectHello()
+    feed("\u001b[H\u001b[2Kabc")
+    val row = rows(all = false).getValue(0)
+    assertEquals("abc", engine.selectedText())
+    assertEquals(0..4, selectionOf(row))
+  }
+
+  @Test
+  fun copyingJoinsWrappedLines() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    feed("a".repeat(30) + "\r\nnext")
+    engine.selectPress(at(0, 0), clock)
+    engine.selectDrag(rightOf(9, 1))
+    assertEquals("a".repeat(30), engine.selectedText())
+  }
+
+  @Test
+  fun draggingAboveTheGridAsksForAutoscroll() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    feedLines(10)
+    engine.selectPress(at(3, 2), clock)
+    assertEquals(Autoscroll.NONE, engine.autoscroll)
+    engine.selectDrag(GridPoint(3, 0, 32.0, -10.0))
+    assertEquals(Autoscroll.UP, engine.autoscroll)
+    engine.selectAutoscroll(GridPoint(3, 0, 32.0, -10.0))
+    assertFalse(engine.isAtBottom)
+    engine.selectRelease(at(3, 0))
+    assertEquals(Autoscroll.NONE, engine.autoscroll)
+  }
+
+  @Test
+  fun pasteWritesTheTextOutsideTheLock() {
+    assertEquals(PasteResult.PASTED, engine.paste("ls", allowUnsafe = false))
+    assertEquals("ls", events.replies.toString())
+    assertFalse(events.lockedDuringEvent)
+  }
+
+  @Test
+  fun bracketedPasteFramesLinesAndLetsThemThrough() {
+    feed("\u001b[?2004h")
+    assertEquals(PasteResult.PASTED, engine.paste("a\nb", allowUnsafe = false))
+    assertEquals("\u001b[200~a\nb\u001b[201~", events.replies.toString())
+  }
+
+  @Test
+  fun anUnbracketedLineIsRejectedUnlessAllowed() {
+    assertEquals(PasteResult.REJECTED, engine.paste("a\nb", allowUnsafe = false))
+    assertEquals("", events.replies.toString())
+    assertEquals(PasteResult.PASTED, engine.paste("a\nb", allowUnsafe = true))
+    assertEquals("a\rb", events.replies.toString())
+  }
+
+  @Test
+  fun anEmptyPasteWritesNothing() {
+    assertEquals(PasteResult.NOTHING, engine.paste("", allowUnsafe = false))
+  }
+
+  private fun mouse(action: MouseAction, button: MouseButton?, at: GridPoint, mods: Int = 0) =
+    String(engine.encodeMouse(action, button, mods, at, anyButtonPressed = button != null && action != MouseAction.RELEASE))
+
+  @Test
+  fun mouseReportsFollowTheTrackingModeTheProgramAsksFor() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    assertFalse(engine.isMouseTracking)
+    assertEquals("", mouse(MouseAction.PRESS, MouseButton.LEFT, at(2, 1)))
+    feed("\u001b[?1000h\u001b[?1006h")
+    assertTrue(engine.isMouseTracking)
+    assertEquals("\u001b[<0;3;2M", mouse(MouseAction.PRESS, MouseButton.LEFT, at(2, 1)))
+    assertEquals("\u001b[<0;3;2m", mouse(MouseAction.RELEASE, MouseButton.LEFT, at(2, 1)))
+    assertEquals("\u001b[<64;3;2M", mouse(MouseAction.PRESS, MouseButton.WHEEL_UP, at(2, 1)))
+    assertEquals("\u001b[<4;1;1M", mouse(MouseAction.PRESS, MouseButton.LEFT, at(0, 0), KeyMods.SHIFT))
+  }
+
+  @Test
+  fun motionIsReportedOnlyWhenAskedFor() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    feed("\u001b[?1000h\u001b[?1006h")
+    assertEquals("", mouse(MouseAction.MOTION, null, at(4, 1)))
+    feed("\u001b[?1003h")
+    assertEquals("\u001b[<35;5;2M", mouse(MouseAction.MOTION, null, at(4, 1)))
+  }
+
+  @Test
+  fun theWheelBecomesArrowKeysOnTheAlternateScreen() {
+    assertFalse(engine.isAlternateScroll)
+    feed("\u001b[?1049h")
+    assertTrue(engine.isAlternateScroll)
+    feed("\u001b[?1007l")
+    assertFalse(engine.isAlternateScroll)
+  }
+
+  @Test
   fun resizeChangesTheGrid() {
     engine.resize(GridSize(30, 8), 10, 20)
     val frame = engine.readFrame(true) { _, _ -> }
@@ -150,6 +362,7 @@ class TerminalEngineTest {
     engine.resize(GridSize(10, 10), 1, 1)
     assertTrue(rows().isEmpty())
     assertEquals(0, engine.encode(KeyInput(GhosttyKey.A, text = "a")).size)
+    assertEquals(PasteResult.NOTHING, engine.paste("x", allowUnsafe = true))
   }
 
   private fun encode(input: KeyInput) = String(engine.encode(input))

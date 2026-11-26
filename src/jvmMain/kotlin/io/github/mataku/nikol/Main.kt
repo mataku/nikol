@@ -21,20 +21,24 @@ import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
+import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.LatencyProbe
+import io.github.mataku.nikol.ui.PasteConfirmation
 import io.github.mataku.nikol.ui.TerminalView
 import io.github.mataku.nikol.ui.gridFor
 import io.github.mataku.nikol.ui.opaque
 import io.github.mataku.nikol.ui.rememberGlyphs
 import io.github.mataku.nikol.ui.terminalInset
+import java.awt.Desktop
 import javax.swing.SwingUtilities
 
 fun main() {
   val theme = Theme.DEFAULT
   val command = System.getenv("NIKOL_COMMAND")
   val host = SessionHost(theme) { newShell(command) }
-  val store = AppStore(host) { SwingUtilities.invokeLater(it) }
+  val store = AppStore(host, AwtClipboard()) { SwingUtilities.invokeLater(it) }
   val probe = LatencyProbe.fromEnvironment()
+  routeQuitToCommand(store)
 
   application {
     val state by store.state.collectAsState()
@@ -55,9 +59,19 @@ fun main() {
           .background(Color(opaque(theme.background)))
           .onSizeChanged { if (store.state.value.terminals.isEmpty()) store.run(Command.CreateTerminal(glyphs.gridFor(it, inset))) },
       ) {
-        if (session != null) TerminalView(session, glyphs, theme, probe, Modifier.fillMaxSize())
+        if (session != null) TerminalView(session, glyphs, theme, probe, store::run, Modifier.fillMaxSize())
       }
+      state.pendingPaste?.let { PasteConfirmation(it, theme, store::run) }
     }
+  }
+}
+
+// Without a handler, Cmd+Q and the app menu may end the JVM directly and skip app.quit, which closes the shells first.
+private fun routeQuitToCommand(store: AppStore) {
+  if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.APP_QUIT_HANDLER)) return
+  Desktop.getDesktop().setQuitHandler { _, response ->
+    response.cancelQuit()
+    SwingUtilities.invokeLater { store.run(Command.Quit) }
   }
 }
 

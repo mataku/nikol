@@ -18,10 +18,21 @@ class RowData(val cols: Int) {
   val flags = IntArray(cols)
   val graphemes = HashMap<Int, String>()
 
+  /** Inclusive; both are -1 when the row has no selected cell. */
+  var selectionStart = -1
+  var selectionEnd = -1
+
+  fun isSelected(x: Int) = x in selectionStart..selectionEnd
+
   companion object {
     const val NO_COLOR = -1
   }
 }
+
+/** A pointer over the grid: the cell under it, and its position in pixels from the grid's top left corner. */
+data class GridPoint(val col: Int, val row: Int, val x: Double, val y: Double)
+
+enum class Autoscroll { NONE, UP, DOWN }
 
 data class Frame(
   val cols: Int,
