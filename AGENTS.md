@@ -1,4 +1,4 @@
-# nikol
+# Nikol
 
 A macOS terminal app for running shells and coding agents side by side, written in Kotlin on top of libghostty-vt. The name comes from the Nicol prism, which splits one beam of light into two, spelled with the k of Kotlin.
 
@@ -24,6 +24,7 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs all tests.
 - `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code.
+- `scripts/build-icon.sh` renders `packaging/nikol.svg` and `packaging/nikol-small.svg` (the same icon without the chevron, used at 256 px and less) into `packaging/nikol.icns`, the app icon. Run it after changing either SVG and commit the result with them.
 
 ## Boundaries
 

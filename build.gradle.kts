@@ -1,7 +1,11 @@
+import org.gradle.jvm.toolchain.JavaInstallationMetadata
 import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.jvm.toolchain.JavaToolchainSpec
 import org.gradle.jvm.toolchain.JvmVendorSpec
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+import java.nio.file.Files
+import java.nio.file.Path
 
 plugins {
   alias(libs.plugins.kotlinMultiplatform)
@@ -62,6 +66,78 @@ compose.desktop {
   application {
     mainClass = "io.github.mataku.nikol.MainKt"
     javaHome = javaToolchains.launcherFor { useJbr() }.get().metadata.installationPath.asFile.absolutePath
-    jvmArgs(*nativeArgs.toTypedArray(), "-Xdock:name=nikol")
+    jvmArgs(*nativeArgs.toTypedArray(), "-Xdock:name=Nikol")
+    nativeDistributions {
+      macOS {
+        // Only the name people see is capitalized; packageName, the bundle ID and file paths stay "nikol".
+        dockName = "Nikol"
+        iconFile.set(project.file("packaging/nikol.icns"))
+        infoPlist {
+          extraKeysRawXml = """
+            |  <key>CFBundleDisplayName</key>
+            |  <string>Nikol</string>
+          """.trimMargin()
+        }
+      }
+    }
   }
+}
+
+// The Dock labels a bare java process "java", shows the Java icon and ignores -Xdock:name, so run starts the JBR through a symlink inside a minimal .app.
+// macOS then reads that bundle's Info.plist for the name and the icon, while the real JBR still runs.
+// A renamed copy of java would not help, because the launcher re-execs JAVA_HOME/bin/java; runDistributable would, but it runs jpackage on every launch.
+val runBundle = layout.buildDirectory.dir("run-bundle/nikol.app")
+val prepareRunBundle = tasks.register("prepareRunBundle") {
+  val javaExecutable = javaToolchains.launcherFor { useJbr() }.get().executablePath.asFile.absolutePath
+  val iconFile = project.file("packaging/nikol.icns")
+  inputs.property("javaExecutable", javaExecutable)
+  inputs.file(iconFile)
+  outputs.dir(runBundle)
+  doLast {
+    val contents = runBundle.get().dir("Contents").asFile
+    contents.deleteRecursively()
+    contents.resolve("MacOS").mkdirs()
+    contents.resolve("Resources").mkdirs()
+    iconFile.copyTo(contents.resolve("Resources/nikol.icns"))
+    // A separate bundle ID keeps the Dock and macOS permissions of this run apart from the packaged app.
+    contents.resolve("Info.plist").writeText(
+      """
+      |<?xml version="1.0" encoding="UTF-8"?>
+      |<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+      |<plist version="1.0">
+      |<dict>
+      |  <key>CFBundleName</key>
+      |  <string>Nikol</string>
+      |  <key>CFBundleExecutable</key>
+      |  <string>nikol</string>
+      |  <key>CFBundleIdentifier</key>
+      |  <string>io.github.mataku.nikol.dev</string>
+      |  <key>CFBundlePackageType</key>
+      |  <string>APPL</string>
+      |  <key>CFBundleIconFile</key>
+      |  <string>nikol.icns</string>
+      |</dict>
+      |</plist>
+      |
+      """.trimMargin(),
+    )
+    Files.createSymbolicLink(contents.resolve("MacOS/nikol").toPath(), Path.of(javaExecutable))
+  }
+}
+
+val runBundleLauncher = javaToolchains.launcherFor { useJbr() }.zip(runBundle.map { it.file("Contents/MacOS/nikol") }, ::RunBundleJavaLauncher)
+
+// Set after evaluation, because the Compose plugin points run at the JBR java while it configures the application.
+afterEvaluate {
+  tasks.named<JavaExec>("run") {
+    dependsOn(prepareRunBundle)
+    javaLauncher.set(runBundleLauncher)
+    setExecutable(runBundle.get().file("Contents/MacOS/nikol").asFile.absolutePath)
+  }
+}
+
+class RunBundleJavaLauncher(private val toolchain: JavaLauncher, private val executable: RegularFile) : JavaLauncher {
+  override fun getMetadata(): JavaInstallationMetadata = toolchain.metadata
+
+  override fun getExecutablePath(): RegularFile = executable
 }

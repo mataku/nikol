@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.7">
+      <stop offset="0" stop-color="#283137"/>
+      <stop offset="1" stop-color="#1A2025"/>
+    </radialGradient>
+    <linearGradient id="gC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00E5FF" stop-opacity="0.34"/><stop offset="1" stop-color="#00E5FF" stop-opacity="0.06"/></linearGradient>
+    <linearGradient id="gM" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF2BD6" stop-opacity="0.34"/><stop offset="1" stop-color="#FF2BD6" stop-opacity="0.08"/></linearGradient>
+    <clipPath id="body"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="halo" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><feGaussianBlur stdDeviation="44"/></filter>
+    <path id="back" d="M458.7,320.9 Q470,262 530.0,262.0 L700.0,262.0 Q760,262 748.7,320.9 L675.3,703.1 Q664,762 604.0,762.0 L434.0,762.0 Q374,762 385.3,703.1 Z"/>
+    <path id="front" d="M348.7,320.9 Q360,262 420.0,262.0 L590.0,262.0 Q650,262 638.7,320.9 L565.3,703.1 Q554,762 494.0,762.0 L324.0,762.0 Q264,762 275.3,703.1 Z"/>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g clip-path="url(#body)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- back layer: cyan glass -->
+    <use xlink:href="#back" fill="url(#gC)" stroke="none"/>
+    <use xlink:href="#back" stroke="#00E5FF" stroke-width="77.22" filter="url(#halo)" opacity="0.5"/>
+    <use xlink:href="#back" stroke="#00E5FF" stroke-width="56.16" filter="url(#glow)"/>
+    <use xlink:href="#back" stroke="#00E5FF" stroke-width="35.1" stroke-opacity="0.9"/>
+    <use xlink:href="#back" stroke="#E8FDFF" stroke-width="15.795"/>
+    <!-- front layer: pink glass; dark base hides the cyan tube behind it (slightly see-through) -->
+    <use xlink:href="#front" fill="#222A30" fill-opacity="0.6" stroke="none"/>
+    <use xlink:href="#front" fill="url(#gM)" stroke="none"/>
+    <use xlink:href="#front" stroke="#FF2BD6" stroke-width="77.22" filter="url(#halo)" opacity="0.5"/>
+    <use xlink:href="#front" stroke="#FF2BD6" stroke-width="56.16" filter="url(#glow)"/>
+    <use xlink:href="#front" stroke="#FF2BD6" stroke-width="35.1" stroke-opacity="0.9"/>
+    <use xlink:href="#front" stroke="#FFE8FA" stroke-width="15.795"/>
+  </g>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
+</svg>
