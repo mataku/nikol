@@ -5,6 +5,7 @@ import io.github.mataku.nikol.agent.AgentRow
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.directoryName
+import io.github.mataku.nikol.terminal.visibleText
 import kotlin.jvm.JvmInline
 
 @JvmInline
@@ -13,15 +14,30 @@ value class TerminalId(val value: Int)
 @JvmInline
 value class WorkspaceId(val value: Int)
 
+@JvmInline
+value class TabId(val value: Int)
+
 data class TerminalInfo(
   val title: String = "",
   val directory: String = "",
+  val directoryHost: String = "",
+  val process: String = "",
   val agent: AgentRecords = AgentRecords(),
 )
 
-data class Workspace(val id: WorkspaceId, val terminal: TerminalId)
+data class Tab(val id: TabId, val terminal: TerminalId)
 
-data class AgentGroup(val workspace: WorkspaceId, val name: String, val agents: List<AgentRow>)
+data class Workspace(val id: WorkspaceId, val tabs: List<Tab>, val activeTab: TabId) {
+  init {
+    require(tabs.any { it.id == activeTab }) { "workspace ${id.value} has no tab ${activeTab.value}" }
+  }
+
+  val activeTerminal: TerminalId get() = tabs.first { it.id == activeTab }.terminal
+}
+
+data class TabAgent(val tab: TabId, val row: AgentRow)
+
+data class AgentGroup(val workspace: WorkspaceId, val name: String, val agents: List<TabAgent>)
 
 data class AppState(
   val terminals: Map<TerminalId, TerminalInfo> = emptyMap(),
@@ -29,6 +45,7 @@ data class AppState(
   val activeWorkspace: WorkspaceId? = null,
   val quitting: Boolean = false,
   val pendingPaste: PendingPaste? = null,
+  val pendingClose: PendingClose? = null,
   val showingShortcuts: Boolean = false,
   val settings: Settings = Settings(),
   val settingsLoad: SettingsLoad = SettingsLoad.OK,
@@ -36,23 +53,34 @@ data class AppState(
   // Not false at the start: a report arriving before the window's first focus event would stay unread in the workspace on screen.
   val windowFocused: Boolean = true,
 ) {
-  val active: TerminalId? get() = workspaces.firstOrNull { it.id == activeWorkspace }?.terminal
+  val currentWorkspace: Workspace? get() = workspaces.firstOrNull { it.id == activeWorkspace }
+
+  val active: TerminalId? get() = currentWorkspace?.activeTerminal
+
+  fun workspaceOf(tab: TabId): Workspace? = workspaces.firstOrNull { workspace -> workspace.tabs.any { it.id == tab } }
 
   fun workspaceName(workspace: Workspace): String {
-    val info = terminals[workspace.terminal]
-    return info?.directory?.let(::directoryName)?.ifEmpty { null }
-      ?: info?.title?.ifEmpty { null }
+    val info = terminals[workspace.tabs.first().terminal]
+    return info?.directory?.let(::directoryName)?.let(::visibleText)?.ifBlank { null }
+      ?: info?.title?.let(::visibleText)?.ifBlank { null }
       ?: "Workspace ${workspaces.indexOf(workspace) + 1}"
   }
+
+  fun tabName(workspace: Workspace, tab: Tab): String =
+    terminals[tab.terminal]?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${workspace.tabs.indexOf(tab) + 1}"
 
   val agentGroups: List<AgentGroup>
     get() = workspaces
       .mapNotNull { workspace ->
-        val info = terminals[workspace.terminal]
-        val agents = info?.agent?.agents(info.title, directoryName(info.directory)).orEmpty()
+        val agents = workspace.tabs.flatMap { tab ->
+          val info = terminals[tab.terminal]
+          info?.agent?.agents(info.title, directoryName(info.directory)).orEmpty().map { TabAgent(tab.id, it) }
+        }
         if (agents.isEmpty()) null else AgentGroup(workspace.id, workspaceName(workspace), agents)
       }
-      .sortedBy { group -> group.agents.minOf { it.urgency } }
+      .sortedBy { group -> group.agents.minOf { it.row.urgency } }
 }
 
 data class PendingPaste(val id: TerminalId, val text: String)
+
+data class PendingClose(val tab: TabId)

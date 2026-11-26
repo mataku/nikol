@@ -71,7 +71,7 @@ fun PasteConfirmation(pending: PendingPaste, theme: Theme, onCommand: (Command) 
 }
 
 @Composable
-private fun DialogButton(label: String, style: TextStyle, onClick: () -> Unit) {
+internal fun DialogButton(label: String, style: TextStyle, onClick: () -> Unit) {
   Box(Modifier.border(1.dp, style.color.copy(alpha = 0.5f)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp)) {
     BasicText(label, style = style)
   }

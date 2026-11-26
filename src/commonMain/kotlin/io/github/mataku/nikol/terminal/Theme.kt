@@ -3,6 +3,7 @@ package io.github.mataku.nikol.terminal
 class Theme(
   val foreground: Int,
   val background: Int,
+  val chrome: Int,
   val cursor: Int,
   val cursorText: Int,
   val composing: Int,
@@ -32,6 +33,7 @@ class Theme(
     val DEFAULT = Theme(
       foreground = 0xECEEF0,
       background = 0x283137,
+      chrome = 0x1E272C,
       cursor = 0xEDEEED,
       cursorText = 0x000000,
       composing = 0xECEEF0,

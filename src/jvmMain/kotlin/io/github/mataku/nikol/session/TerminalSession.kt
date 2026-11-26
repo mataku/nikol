@@ -50,7 +50,18 @@ class TerminalSession(
     },
   )
 
+  @Volatile
+  private var foreground: String? = null
+
   override val changed: ReceiveChannel<Unit> get() = changes
+
+  /** Call from one thread at a time. */
+  fun checkForeground() {
+    val name = process.foregroundProcess() ?: return
+    if (name == foreground) return
+    foreground = name
+    events(TerminalEvent.ForegroundChanged(name))
+  }
 
   @Volatile
   var isReleased = false

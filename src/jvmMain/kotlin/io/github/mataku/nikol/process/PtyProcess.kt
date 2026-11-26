@@ -18,6 +18,8 @@ private const val KILL_AFTER_MILLIS = 2000L
 private const val WRITER_JOIN_MILLIS = 1000L
 private const val SPAWN_FAILED = 127
 
+private const val PROC_NAME_BUFFER = 64
+
 class PtyProcess(
   private val argv: List<String>,
   private val environment: Map<String, String>,
@@ -69,6 +71,17 @@ class PtyProcess(
     thread(name = "pty-kill", isDaemon = true) {
       Thread.sleep(KILL_AFTER_MILLIS)
       synchronized(lock) { signal(Libc.SIGKILL) }
+    }
+  }
+
+  override fun foregroundProcess(): String? = synchronized(lock) {
+    if (master < 0 || pid < 0) return null
+    val group = Libc.tcgetpgrp.invoke(master) as Int
+    if (group <= 0) return null
+    Arena.ofConfined().use { arena ->
+      val name = arena.allocate(PROC_NAME_BUFFER.toLong())
+      val length = Libc.procName.invoke(group, name, PROC_NAME_BUFFER) as Int
+      if (length <= 0) null else name.getString(0)
     }
   }
 

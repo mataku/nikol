@@ -26,6 +26,14 @@ class WorkingDirectoryTest {
   }
 
   @Test
+  fun theHostIsWhatTheFileUriNames() {
+    assertEquals("mamac.local", directoryHost("file://mamac.local/Users/me"))
+    assertEquals("", directoryHost("file:///tmp"))
+    assertEquals("", directoryHost("/Users/me"))
+    assertEquals("h", directoryHost("file://h"))
+  }
+
+  @Test
   fun theNameIsTheLastPartOnly() {
     assertEquals("nikol", directoryName("/Users/me/src/nikol"))
     assertEquals("nikol", directoryName("/Users/me/src/nikol/"))

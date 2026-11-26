@@ -6,6 +6,8 @@ import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.settings.normalized
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
+import io.github.mataku.nikol.terminal.ReportedDirectory
+import io.github.mataku.nikol.terminal.directoryHost
 import io.github.mataku.nikol.terminal.workingDirectory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ class AppStore(
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
   private var nextTerminal = 1
   private var nextWorkspace = 1
+  private var nextTab = 1
   private var nextReport = 0L
 
   val state: StateFlow<AppState> = mutableState.asStateFlow()
@@ -32,9 +35,19 @@ class AppStore(
       is Command.CreateWorkspace -> createWorkspace(command.size)
       is Command.SelectWorkspace -> select(command.id)
       is Command.SelectWorkspaceAt -> state.value.workspaces.getOrNull(command.index)?.let { select(it.id) }
-      is Command.NextWorkspace -> stepped(state.value.workspaces, state.value.activeWorkspace, 1)?.let(::select)
-      is Command.PreviousWorkspace -> stepped(state.value.workspaces, state.value.activeWorkspace, -1)?.let(::select)
+      is Command.NextWorkspace -> stepWorkspace(1)
+      is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
+      is Command.CreateTab -> createTab()
+      is Command.SelectTab -> selectTab(command.id)
+      is Command.NextTab -> stepTab(1)
+      is Command.PreviousTab -> stepTab(-1)
+      is Command.CloseTab -> requestCloseTab(command.id ?: state.value.currentWorkspace?.activeTab)
+      is Command.ConfirmCloseTab -> state.value.pendingClose?.let {
+        mutableState.update { it.copy(pendingClose = null) }
+        closeTab(it.tab)
+      }
+      is Command.CancelCloseTab -> mutableState.update { it.copy(pendingClose = null) }
       is Command.CloseTerminal -> if (command.id in state.value.terminals) host.close(command.id)
       is Command.Quit -> quit()
       is Command.ToggleShortcuts -> mutableState.update { it.copy(showingShortcuts = !it.showingShortcuts) }
@@ -55,8 +68,11 @@ class AppStore(
       is Command.TerminalExited -> exited(command.id)
       is Command.TerminalStatus -> change(command.id) { it.copy(agent = it.agent.report(command.status, nextReport++)) }
       is Command.TerminalTitle -> change(command.id) { it.copy(title = command.title) }
-      is Command.TerminalDirectory -> change(command.id) { it.copy(directory = workingDirectory(command.reported)) }
+      is Command.TerminalDirectory -> change(command.id) {
+        it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
+      }
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
+      is Command.TerminalForeground -> change(command.id) { it.copy(process = command.process) }
       is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
     }
     markActiveSeen()
@@ -69,12 +85,23 @@ class AppStore(
   }
 
   private fun createWorkspace(size: GridSize?) {
+    val tab = Tab(TabId(nextTab++), startTerminal(size, null))
+    val workspace = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id)
+    mutableState.update { it.copy(workspaces = it.workspaces + workspace, activeWorkspace = workspace.id) }
+  }
+
+  private fun createTab() {
+    val workspace = state.value.currentWorkspace ?: return
+    val shown = state.value.terminals[workspace.activeTerminal]
+    val directory = shown?.directory?.ifEmpty { null }?.let { ReportedDirectory(shown.directoryHost, it) }
+    val tab = Tab(TabId(nextTab++), startTerminal(null, directory))
+    replace(workspace.withTab(tab))
+  }
+
+  private fun startTerminal(size: GridSize?, directory: ReportedDirectory?): TerminalId {
     val id = TerminalId(nextTerminal++)
-    val workspace = Workspace(WorkspaceId(nextWorkspace++), id)
-    mutableState.update {
-      it.copy(terminals = it.terminals + (id to TerminalInfo()), workspaces = it.workspaces + workspace, activeWorkspace = workspace.id)
-    }
-    host.create(id, size) { event ->
+    mutableState.update { it.copy(terminals = it.terminals + (id to TerminalInfo())) }
+    host.create(id, size, directory) { event ->
       post {
         run(
           when (event) {
@@ -83,25 +110,73 @@ class AppStore(
             is TerminalEvent.TitleChanged -> Command.TerminalTitle(id, event.title)
             is TerminalEvent.DirectoryChanged -> Command.TerminalDirectory(id, event.reported)
             is TerminalEvent.PromptStarted -> Command.TerminalPrompt(id)
+            is TerminalEvent.ForegroundChanged -> Command.TerminalForeground(id, event.process)
           },
         )
       }
     }
+    return id
   }
 
   private fun select(id: WorkspaceId) {
     if (state.value.workspaces.any { it.id == id }) mutableState.update { it.copy(activeWorkspace = id) }
   }
 
+  private fun stepWorkspace(by: Int) {
+    stepped(state.value.workspaces.map { it.id }, state.value.activeWorkspace, by)?.let(::select)
+  }
+
+  private fun selectTab(id: TabId) {
+    val workspace = state.value.workspaceOf(id) ?: return
+    replace(workspace.copy(activeTab = id))
+    select(workspace.id)
+  }
+
+  private fun stepTab(by: Int) {
+    val workspace = state.value.currentWorkspace ?: return
+    stepped(workspace.tabs.map { it.id }, workspace.activeTab, by)?.let { replace(workspace.copy(activeTab = it)) }
+  }
+
+  private fun requestCloseTab(id: TabId?) {
+    if (id == null || state.value.pendingClose != null) return
+    val tab = state.value.workspaceOf(id)?.tabs?.first { it.id == id } ?: return
+    if (state.value.terminals[tab.terminal]?.agent?.isRunning == true) {
+      mutableState.update { it.copy(pendingClose = PendingClose(id)) }
+    } else {
+      closeTab(id)
+    }
+  }
+
+  private fun closeTab(id: TabId) {
+    val workspace = state.value.workspaceOf(id) ?: return
+    val terminal = workspace.tabs.first { it.id == id }.terminal
+    removeTab(workspace, id)
+    run(Command.CloseTerminal(terminal))
+  }
+
+  private fun removeTab(workspace: Workspace, id: TabId) {
+    val rest = workspace.withoutTab(id)
+    if (rest == null) removeWorkspace(workspace) else replace(rest)
+    if (state.value.pendingClose?.tab == id) mutableState.update { it.copy(pendingClose = null) }
+  }
+
+  private fun replace(workspace: Workspace) {
+    mutableState.update { state -> state.copy(workspaces = state.workspaces.map { if (it.id == workspace.id) workspace else it }) }
+  }
+
   private fun closeWorkspace(id: WorkspaceId) {
     val workspace = state.value.workspaces.firstOrNull { it.id == id } ?: return
     removeWorkspace(workspace)
-    run(Command.CloseTerminal(workspace.terminal))
+    workspace.tabs.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
   private fun removeWorkspace(workspace: Workspace) {
     mutableState.update { state ->
-      state.copy(workspaces = state.workspaces - workspace, activeWorkspace = activeAfterRemoving(state.workspaces, state.activeWorkspace, workspace))
+      state.copy(
+        workspaces = state.workspaces - workspace,
+        activeWorkspace = activeAfterRemoving(state.workspaces.map { it.id }, state.activeWorkspace, workspace.id),
+        pendingClose = state.pendingClose?.takeIf { pending -> workspace.tabs.none { it.id == pending.tab } },
+      )
     }
     if (state.value.workspaces.isEmpty()) quit()
   }
@@ -132,7 +207,8 @@ class AppStore(
     mutableState.update { state ->
       state.copy(terminals = state.terminals - id, pendingPaste = state.pendingPaste?.takeIf { it.id != id })
     }
-    state.value.workspaces.firstOrNull { it.terminal == id }?.let(::removeWorkspace)
+    state.value.workspaces.firstNotNullOfOrNull { workspace -> workspace.tabs.firstOrNull { it.terminal == id }?.let { workspace to it.id } }
+      ?.let { (workspace, tab) -> removeTab(workspace, tab) }
     host.release(id)
   }
 

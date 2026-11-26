@@ -12,6 +12,7 @@ class ShortcutsTest {
   private val source = Canvas()
   private val cmd = InputEvent.META_DOWN_MASK
   private val shiftCmd = InputEvent.META_DOWN_MASK or InputEvent.SHIFT_DOWN_MASK
+  private val optionCmd = InputEvent.META_DOWN_MASK or InputEvent.ALT_DOWN_MASK
 
   private fun press(code: Int, modifiers: Int) = KeyEvent(source, KeyEvent.KEY_PRESSED, 0, modifiers, code, KeyEvent.CHAR_UNDEFINED)
 
@@ -23,11 +24,19 @@ class ShortcutsTest {
 
   @Test
   fun workspacesAreCreatedAndSwitchedFromTheKeyboard() {
-    assertEquals(Command.CreateWorkspace(), shortcut(press(KeyEvent.VK_T, cmd)))
+    assertEquals(Command.CreateWorkspace(), shortcut(press(KeyEvent.VK_N, cmd)))
     assertEquals(Command.SelectWorkspaceAt(0), shortcut(press(KeyEvent.VK_1, cmd)))
     assertEquals(Command.SelectWorkspaceAt(8), shortcut(press(KeyEvent.VK_9, cmd)))
-    assertEquals(Command.NextWorkspace, shortcut(press(KeyEvent.VK_CLOSE_BRACKET, shiftCmd)))
-    assertEquals(Command.PreviousWorkspace, shortcut(press(KeyEvent.VK_OPEN_BRACKET, shiftCmd)))
+    assertEquals(Command.NextWorkspace, shortcut(press(KeyEvent.VK_CLOSE_BRACKET, optionCmd)))
+    assertEquals(Command.PreviousWorkspace, shortcut(press(KeyEvent.VK_OPEN_BRACKET, optionCmd)))
+  }
+
+  @Test
+  fun tabsAreCreatedSwitchedAndClosedFromTheKeyboard() {
+    assertEquals(Command.CreateTab, shortcut(press(KeyEvent.VK_T, cmd)))
+    assertEquals(Command.CloseTab(), shortcut(press(KeyEvent.VK_W, cmd)))
+    assertEquals(Command.NextTab, shortcut(press(KeyEvent.VK_CLOSE_BRACKET, shiftCmd)))
+    assertEquals(Command.PreviousTab, shortcut(press(KeyEvent.VK_OPEN_BRACKET, shiftCmd)))
   }
 
   @Test
@@ -49,7 +58,7 @@ class ShortcutsTest {
     assertNull(shortcut(press(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK)))
     assertNull(shortcut(press(KeyEvent.VK_C, shiftCmd)))
     assertNull(shortcut(press(KeyEvent.VK_CLOSE_BRACKET, cmd)))
-    assertNull(shortcut(press(KeyEvent.VK_W, cmd)))
+    assertNull(shortcut(press(KeyEvent.VK_W, shiftCmd)))
     assertNull(shortcut(KeyEvent(source, KeyEvent.KEY_RELEASED, 0, cmd, KeyEvent.VK_C, KeyEvent.CHAR_UNDEFINED)))
   }
 }

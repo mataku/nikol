@@ -7,6 +7,7 @@ import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.ReportedDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -16,12 +17,14 @@ import kotlin.test.assertTrue
 class AppStoreTest {
   private class FakeHost : TerminalHost {
     val created = LinkedHashMap<TerminalId, GridSize?>()
+    val directories = HashMap<TerminalId, ReportedDirectory?>()
     val listeners = HashMap<TerminalId, (TerminalEvent) -> Unit>()
     val closed = ArrayList<TerminalId>()
     val released = ArrayList<TerminalId>()
 
-    override fun create(id: TerminalId, size: GridSize?, events: (TerminalEvent) -> Unit) {
+    override fun create(id: TerminalId, size: GridSize?, directory: ReportedDirectory?, events: (TerminalEvent) -> Unit) {
       created[id] = size
+      directories[id] = directory
       listeners[id] = events
     }
 
@@ -75,13 +78,20 @@ class AppStoreTest {
   private fun report(state: ProgramStatus.State) =
     TerminalEvent.StatusReported(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""))
 
-  private fun workspaceOf(terminal: TerminalId) = state.workspaces.single { it.terminal == terminal }.id
+  private fun workspaceOf(terminal: TerminalId) = state.workspaces.single { workspace -> workspace.tabs.any { it.terminal == terminal } }.id
+
+  private fun tabOf(terminal: TerminalId) = state.workspaces.flatMap { it.tabs }.single { it.terminal == terminal }.id
+
+  private fun createTab(): TerminalId {
+    store.run(Command.CreateTab)
+    return state.active!!
+  }
 
   @Test
   fun createStartsATerminalInANewActiveWorkspace() {
     val id = create(GridSize(100, 30))
     assertEquals(mapOf<TerminalId, GridSize?>(id to GridSize(100, 30)), host.created.toMap())
-    assertEquals(listOf(id), state.workspaces.map { it.terminal })
+    assertEquals(listOf(id), state.workspaces.map { it.activeTerminal })
     assertEquals(state.workspaces.single().id, state.activeWorkspace)
     assertTrue(id in state.terminals)
   }
@@ -96,7 +106,7 @@ class AppStoreTest {
   fun newWorkspacesGoLastAndBecomeActive() {
     val first = create()
     val second = create()
-    assertEquals(listOf(first, second), state.workspaces.map { it.terminal })
+    assertEquals(listOf(first, second), state.workspaces.map { it.activeTerminal })
     assertEquals(second, state.active)
   }
 
@@ -144,7 +154,7 @@ class AppStoreTest {
     val first = create()
     val second = create()
     store.run(Command.CloseWorkspace(workspaceOf(second)))
-    assertEquals(listOf(first), state.workspaces.map { it.terminal })
+    assertEquals(listOf(first), state.workspaces.map { it.activeTerminal })
     assertEquals(listOf(second), host.closed)
     assertFalse(state.quitting)
   }
@@ -182,7 +192,7 @@ class AppStoreTest {
     val first = create()
     val second = create()
     send(second, TerminalEvent.Exited(3))
-    assertEquals(listOf(first), state.workspaces.map { it.terminal })
+    assertEquals(listOf(first), state.workspaces.map { it.activeTerminal })
     assertFalse(second in state.terminals)
     assertEquals(first, state.active)
     assertEquals(listOf(second), host.released)
@@ -327,7 +337,7 @@ class AppStoreTest {
     val id = create()
     send(id, report(ProgramStatus.State.WORKING))
     send(id, TerminalEvent.TitleChanged("✳ Fix the login bug"))
-    assertEquals("Fix the login bug", state.agentGroups.single().agents.single().name)
+    assertEquals("Fix the login bug", state.agentGroups.single().agents.single().row.name)
   }
 
   @Test
@@ -336,7 +346,7 @@ class AppStoreTest {
     send(id, TerminalEvent.DirectoryChanged("file://h/Users/me/codex-run"))
     send(id, report(ProgramStatus.State.DONE))
     send(id, TerminalEvent.TitleChanged("Create hello.txt with hi | codex-run"))
-    assertEquals("Create hello.txt with hi", state.agentGroups.single().agents.single().name)
+    assertEquals("Create hello.txt with hi", state.agentGroups.single().agents.single().row.name)
   }
 
   @Test
@@ -349,6 +359,237 @@ class AppStoreTest {
     send(third, report(ProgramStatus.State.BLOCKED))
     send(fourth, report(ProgramStatus.State.WORKING))
     assertEquals(listOf(third, first, fourth).map(::workspaceOf), state.agentGroups.map { it.workspace })
+  }
+
+  @Test
+  fun aNewTabGoesRightOfTheTabOnScreenAndIsShown() {
+    val first = create()
+    val second = createTab()
+    store.run(Command.SelectTab(tabOf(first)))
+    val third = createTab()
+    assertEquals(listOf(first, third, second), state.workspaces.single().tabs.map { it.terminal })
+    assertEquals(third, state.active)
+    assertEquals(setOf(first, second, third), state.terminals.keys)
+  }
+
+  @Test
+  fun aNewTabStartsInTheDirectoryOfTheTabOnScreen() {
+    val first = create()
+    send(first, TerminalEvent.DirectoryChanged("file://mamac/Users/me/src/nikol"))
+    val second = createTab()
+    assertEquals(ReportedDirectory("mamac", "/Users/me/src/nikol"), host.directories.getValue(second))
+  }
+
+  @Test
+  fun aTabWithoutAReportedDirectoryStartsWhereTheHostChooses() {
+    create()
+    assertNull(host.directories.getValue(createTab()))
+  }
+
+  @Test
+  fun aNewWorkspaceStartsWhereTheHostChooses() {
+    val first = create()
+    send(first, TerminalEvent.DirectoryChanged("file:///tmp"))
+    assertNull(host.directories.getValue(create()))
+  }
+
+  @Test
+  fun aTabNeedsAWorkspace() {
+    store.run(Command.CreateTab)
+    assertTrue(host.created.isEmpty())
+  }
+
+  @Test
+  fun selectingATabShowsItsWorkspaceToo() {
+    val first = create()
+    val second = createTab()
+    create()
+    store.run(Command.SelectTab(tabOf(first)))
+    assertEquals(first, state.active)
+    store.run(Command.SelectTab(tabOf(second)))
+    assertEquals(second, state.active)
+    store.run(Command.SelectTab(TabId(99)))
+    assertEquals(second, state.active)
+  }
+
+  @Test
+  fun nextAndPreviousTabWrapAroundWithinTheWorkspace() {
+    val first = create()
+    val second = createTab()
+    val third = createTab()
+    store.run(Command.NextTab)
+    assertEquals(first, state.active)
+    store.run(Command.PreviousTab)
+    assertEquals(third, state.active)
+    store.run(Command.PreviousTab)
+    assertEquals(second, state.active)
+  }
+
+  @Test
+  fun switchingWorkspacesKeepsTheTabEachShows() {
+    val first = create()
+    createTab()
+    store.run(Command.SelectTab(tabOf(first)))
+    val other = create()
+    store.run(Command.PreviousWorkspace)
+    assertEquals(first, state.active)
+    store.run(Command.NextWorkspace)
+    assertEquals(other, state.active)
+  }
+
+  @Test
+  fun anExitRemovesOnlyItsTab() {
+    val first = create()
+    val second = createTab()
+    send(second, TerminalEvent.Exited(0))
+    assertEquals(listOf(first), state.workspaces.single().tabs.map { it.terminal })
+    assertEquals(first, state.active)
+    assertFalse(state.quitting)
+  }
+
+  @Test
+  fun closingAWorkspaceClosesTheTerminalOfEveryTab() {
+    create()
+    val first = create()
+    val second = createTab()
+    store.run(Command.CloseWorkspace(workspaceOf(first)))
+    assertEquals(listOf(first, second), host.closed)
+  }
+
+  @Test
+  fun closingATabWithoutARunningAgentClosesItAtOnce() {
+    val first = create()
+    val second = createTab()
+    store.run(Command.CloseTab())
+    assertEquals(listOf(second), host.closed)
+    assertEquals(listOf(first), state.workspaces.single().tabs.map { it.terminal })
+    assertEquals(first, state.active)
+    assertNull(state.pendingClose)
+  }
+
+  @Test
+  fun closingTheLastTabClosesItsWorkspace() {
+    create()
+    val second = create()
+    store.run(Command.CloseTab(tabOf(second)))
+    assertEquals(1, state.workspaces.size)
+    assertEquals(listOf(second), host.closed)
+  }
+
+  @Test
+  fun closingATabWithARunningAgentWaitsForConfirmation() {
+    create()
+    val second = createTab()
+    send(second, report(ProgramStatus.State.WORKING))
+    store.run(Command.CloseTab())
+    assertEquals(PendingClose(tabOf(second)), state.pendingClose)
+    assertTrue(host.closed.isEmpty())
+    store.run(Command.ConfirmCloseTab)
+    assertEquals(listOf(second), host.closed)
+    assertNull(state.pendingClose)
+  }
+
+  @Test
+  fun aCancelledCloseKeepsTheTab() {
+    create()
+    val second = createTab()
+    send(second, report(ProgramStatus.State.WORKING))
+    store.run(Command.CloseTab())
+    store.run(Command.CancelCloseTab)
+    assertNull(state.pendingClose)
+    assertTrue(host.closed.isEmpty())
+    assertEquals(2, state.workspaces.single().tabs.size)
+  }
+
+  @Test
+  fun anAgentThatEndedAtThePromptDoesNotAsk() {
+    create()
+    val second = createTab()
+    store.run(Command.WindowFocus(false))
+    send(second, report(ProgramStatus.State.DONE))
+    send(second, TerminalEvent.PromptStarted)
+    store.run(Command.CloseTab())
+    assertNull(state.pendingClose)
+    assertEquals(listOf(second), host.closed)
+  }
+
+  @Test
+  fun aPendingCloseIsDroppedWhenItsTerminalExits() {
+    create()
+    val second = createTab()
+    send(second, report(ProgramStatus.State.WORKING))
+    store.run(Command.CloseTab())
+    send(second, TerminalEvent.Exited(0))
+    assertNull(state.pendingClose)
+  }
+
+  @Test
+  fun aPendingCloseIsDroppedWhenItsWorkspaceIsClosed() {
+    create()
+    val second = create()
+    send(second, report(ProgramStatus.State.WORKING))
+    store.run(Command.CloseTab())
+    store.run(Command.CloseWorkspace(workspaceOf(second)))
+    assertNull(state.pendingClose)
+  }
+
+  @Test
+  fun aSecondCloseWhileOneIsPendingIsIgnored() {
+    val first = create()
+    val second = createTab()
+    send(second, report(ProgramStatus.State.WORKING))
+    store.run(Command.CloseTab())
+    store.run(Command.CloseTab(tabOf(first)))
+    assertEquals(PendingClose(tabOf(second)), state.pendingClose)
+    assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun aDoneInAHiddenTabStaysUnreadUntilTheTabIsShown() {
+    val first = create()
+    createTab()
+    send(first, report(ProgramStatus.State.DONE))
+    assertTrue(state.terminals.getValue(first).agent.hasUnread)
+    store.run(Command.SelectTab(tabOf(first)))
+    assertFalse(state.terminals.getValue(first).agent.hasUnread)
+  }
+
+  @Test
+  fun theFirstTabNamesTheWorkspace() {
+    val first = create()
+    send(first, TerminalEvent.DirectoryChanged("file:///Users/me/src/nikol"))
+    val second = createTab()
+    send(second, TerminalEvent.DirectoryChanged("file:///tmp"))
+    assertEquals("nikol", state.workspaceName(state.workspaces.single()))
+  }
+
+  @Test
+  fun aWorkspaceNameLeavesOutInvisibleFormatting() {
+    val id = create()
+    send(id, TerminalEvent.TitleChanged("a‮b​c"))
+    assertEquals("abc", state.workspaceName(state.workspaces.single()))
+  }
+
+  @Test
+  fun aTabIsNamedAfterItsForegroundProcess() {
+    val first = create()
+    val second = createTab()
+    val workspace = state.workspaces.single()
+    assertEquals("Tab 2", state.tabName(workspace, workspace.tabs[1]))
+    send(second, TerminalEvent.ForegroundChanged("vi‮m"))
+    send(first, TerminalEvent.ForegroundChanged("zsh"))
+    val named = state.workspaces.single()
+    assertEquals(listOf("zsh", "vim"), named.tabs.map { state.tabName(named, it) })
+  }
+
+  @Test
+  fun agentGroupsGatherEveryTabOfAWorkspaceInTabOrder() {
+    val first = create()
+    val second = createTab()
+    send(second, report(ProgramStatus.State.BLOCKED))
+    send(first, report(ProgramStatus.State.WORKING))
+    val group = state.agentGroups.single()
+    assertEquals(listOf(tabOf(first), tabOf(second)), group.agents.map { it.tab })
   }
 
   @Test
@@ -379,14 +620,16 @@ class AppStoreTest {
         "workspace.create", "workspace.select", "workspace.selectAt", "workspace.next", "workspace.previous", "workspace.close",
         "terminal.close", "app.quit", "app.shortcuts.toggle", "app.shortcuts.hide", "app.window.focus",
         "app.settings.open", "app.settings.close", "settings.fontFamily.set", "settings.fontSize.set", "settings.copyOnSelect.set",
-        "terminal.selection.finished",
+        "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.close", "tab.close.confirm",
+        "tab.close.cancel",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
         Command.PreviousWorkspace, Command.CloseWorkspace(WorkspaceId(1)), Command.CloseTerminal(TerminalId(1)), Command.Quit,
         Command.ToggleShortcuts, Command.HideShortcuts, Command.WindowFocus(true),
         Command.OpenSettings, Command.CloseSettings, Command.SetFontFamily(null), Command.SetFontSize(14), Command.SetCopyOnSelect(true),
-        Command.SelectionFinished,
+        Command.SelectionFinished, Command.CreateTab, Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab,
+        Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab,
       ).map { it.name },
     )
   }
