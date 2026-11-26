@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +41,8 @@ import io.github.mataku.nikol.ui.opaque
 import io.github.mataku.nikol.ui.rememberGlyphs
 import io.github.mataku.nikol.ui.terminalInset
 import java.awt.Desktop
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import javax.swing.SwingUtilities
 
 fun main() {
@@ -63,6 +66,15 @@ fun main() {
       val inset = terminalInset()
       var started by remember { mutableStateOf(false) }
       if (probe != null) LaunchedEffect(Unit) { probe.run(window) { store.run(Command.Quit) } }
+      DisposableEffect(window) {
+        val focus = object : WindowAdapter() {
+          override fun windowGainedFocus(e: WindowEvent) = store.run(Command.WindowFocus(true))
+
+          override fun windowLostFocus(e: WindowEvent) = store.run(Command.WindowFocus(false))
+        }
+        window.addWindowFocusListener(focus)
+        onDispose { window.removeWindowFocusListener(focus) }
+      }
       Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
           Sidebar(state, theme, store::run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight())

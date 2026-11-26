@@ -18,11 +18,15 @@ import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
+import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
+import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class)
 class SidebarTest {
@@ -90,6 +94,66 @@ class SidebarTest {
     click(addButton, PointerButton.Primary)
     assertNotEquals<Command>(Command.SelectWorkspace(WorkspaceId(2)), commands.first())
     assertEquals(Command.CreateWorkspace(), commands.last())
+  }
+
+  private val bottomRow = Offset(60f, 300f - 16f)
+  private val agentRow = Offset(60f, 218f)
+
+  private fun withAgentIn(terminal: Int, state: ProgramStatus.State) = workspaces(2).let { app ->
+    val status = ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "")
+    val info = app.terminals.getValue(TerminalId(terminal))
+    app.copy(terminals = app.terminals + (TerminalId(terminal) to info.copy(agent = AgentRecords().report(status, 0))))
+  }
+
+  @Test
+  fun withoutAgentsTheBottomIsEmpty() {
+    render()
+    click(bottomRow, PointerButton.Primary)
+    assertTrue(commands.isEmpty())
+  }
+
+  @Test
+  fun aClickOnAnAgentSelectsItsWorkspace() {
+    state = withAgentIn(2, ProgramStatus.State.WORKING)
+    render()
+    click(agentRow, PointerButton.Primary)
+    assertEquals(listOf<Command>(Command.SelectWorkspace(WorkspaceId(2))), commands)
+  }
+
+  @Test
+  fun agentsTakeTheLowerHalf() {
+    state = withAgentIn(2, ProgramStatus.State.WORKING)
+    render()
+    click(Offset(60f, 190f), PointerButton.Primary)
+    assertEquals(listOf<Command>(Command.SelectWorkspace(WorkspaceId(2))), commands)
+  }
+
+  @Test
+  fun drawsTheAgentsListForReview() {
+    val directory = System.getProperty("nikol.shots") ?: return
+    fun records(vararg reports: ProgramStatus) = reports.foldIndexed(AgentRecords()) { i, records, status -> records.report(status, i.toLong()) }
+    fun status(state: ProgramStatus.State, id: String = "", message: String = "", app: String = "claude-code") =
+      ProgramStatus(state, ProgramStatus.Kind.PERMISSION, null, id, if (id.isEmpty()) app else "", "", message)
+    val agents = listOf(
+      records(status(ProgramStatus.State.WORKING), status(ProgramStatus.State.IDLE, "explore")),
+      records(status(ProgramStatus.State.BLOCKED, message = "approve Write: src/main.kt")),
+      records(status(ProgramStatus.State.DONE, app = "codex"), status(ProgramStatus.State.DONE, "test-runner")),
+      records(status(ProgramStatus.State.ERROR, app = "cargo")),
+    )
+    val titles = listOf("✳ Fix the login bug", "⠂ Add OSC 7 support", "Codex", "cargo")
+    val review = AppState(
+      terminals = agents.indices.associate {
+        TerminalId(it + 1) to TerminalInfo(title = titles[it], directory = "/Users/me/src/project${it + 1}", agent = agents[it])
+      },
+      workspaces = agents.indices.map { Workspace(WorkspaceId(it + 1), TerminalId(it + 1)) },
+      activeWorkspace = WorkspaceId(1),
+    )
+    val shot = ImageComposeScene(400, 1000, Density(2f)) { Sidebar(review, Theme.DEFAULT, {}, Modifier.fillMaxSize()) }
+    try {
+      File(directory, "sidebar.png").writeBytes(shot.render().encodeToData()!!.bytes)
+    } finally {
+      shot.close()
+    }
   }
 
   @Test
