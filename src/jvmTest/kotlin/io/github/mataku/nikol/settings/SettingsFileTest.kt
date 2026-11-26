@@ -1,0 +1,67 @@
+package io.github.mataku.nikol.settings
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.exists
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+
+class SettingsFileTest {
+  private val directory: Path = Files.createTempDirectory("nikol-settings")
+  private val path = directory.resolve("nested/settings.json")
+  private val file = SettingsFile(path)
+
+  @AfterTest
+  fun clean() {
+    directory.toFile().deleteRecursively()
+  }
+
+  @Test
+  fun aMissingFileReadsAsNull() {
+    assertNull(file.read())
+  }
+
+  @Test
+  fun writingCreatesTheDirectoryAndLeavesNoTemporaryFile() {
+    file.write("{}")
+    assertEquals("{}", file.read())
+    assertEquals(listOf("settings.json"), path.parent.listDirectoryEntries().map { it.fileName.toString() })
+  }
+
+  @Test
+  fun backUpMovesTheFileAside() {
+    file.write("{\"fontSize\": \"big\"}")
+    file.backUp()
+    assertFalse(path.exists())
+    assertEquals("{\"fontSize\": \"big\"}", path.resolveSibling("settings.json.bak").readText())
+  }
+
+  @Test
+  fun theSaverWritesTheLatestSettings() {
+    val saver = SettingsSaver(file, SettingsLoad.OK)
+    saver.save(Settings(fontSize = 15))
+    saver.save(Settings(fontSize = 16))
+    saver.close()
+    assertEquals(SettingsCodec.load(file.read()), LoadedSettings(Settings(fontSize = 16), SettingsLoad.OK))
+  }
+
+  @Test
+  fun aPartlyReadFileIsBackedUpOnceBeforeTheFirstWrite() {
+    path.parent.toFile().mkdirs()
+    path.writeText("{\"fontSize\": \"big\"}")
+    val saver = SettingsSaver(file, SettingsLoad.PARTIAL)
+    saver.save(Settings(fontSize = 15))
+    saver.close()
+    val saver2 = SettingsSaver(file, SettingsLoad.OK)
+    saver2.save(Settings(fontSize = 16))
+    saver2.close()
+    assertEquals("{\"fontSize\": \"big\"}", path.resolveSibling("settings.json.bak").readText())
+    assertEquals(16, SettingsCodec.load(file.read()).settings.fontSize)
+  }
+}

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
@@ -35,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.agent.AgentMark
@@ -53,6 +55,7 @@ private val AGENT_INDENT = 14.dp
 private val AGENT_ICON_WIDTH = 14.dp
 private val AGENT_ICON_HEIGHT = 11.dp
 private val MARK_SIZE = 8.dp
+private val ROW_SHAPE = RoundedCornerShape(6.dp)
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 private const val CLAUDE_CODE_COLOR = 0xD97757
@@ -62,11 +65,11 @@ private const val CODEX_COLOR = 0xECEEF0
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
-fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
+fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp) {
   val foreground = Color(opaque(theme.foreground))
   val text = TextStyle(color = foreground, fontSize = 13.sp)
   val heading = text.copy(color = foreground.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-  Column(modifier.background(Color(opaque(theme.background))).background(foreground.copy(alpha = 0.05f))) {
+  Column(modifier.background(Color(opaque(theme.background))).background(foreground.copy(alpha = 0.05f)).padding(top = topInset)) {
     Column(Modifier.weight(1f).fillMaxWidth()) {
       Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
@@ -87,7 +90,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
               Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp)
-                .background(if (workspace.id == state.activeWorkspace) foreground.copy(alpha = 0.14f) else Color.Transparent)
+                .background(if (workspace.id == state.activeWorkspace) foreground.copy(alpha = 0.14f) else Color.Transparent, ROW_SHAPE)
                 .selects(workspace.id, onCommand)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {
@@ -107,13 +110,11 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
         }
       }
     }
-    if (groups.isNotEmpty()) {
-      Column(Modifier.weight(1f).fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(foreground.copy(alpha = 0.12f)))
-        BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
-          items(agentLines(groups)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
-        }
+    Column(Modifier.weight(1f).fillMaxWidth()) {
+      Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(foreground.copy(alpha = 0.12f)))
+      BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
+        items(agentLines(groups)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
       }
     }
   }

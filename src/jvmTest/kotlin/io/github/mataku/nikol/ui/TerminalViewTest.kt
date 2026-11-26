@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.session.TerminalSession
+import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.Theme
@@ -29,6 +30,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -38,6 +40,7 @@ class TerminalViewTest {
   private val sessions = ArrayList<TerminalSession>()
   private var shown by mutableStateOf(true)
   private var density by mutableStateOf(Density(1f))
+  private var settings by mutableStateOf(Settings())
   private lateinit var scene: ImageComposeScene
   private var time = 0L
 
@@ -51,7 +54,7 @@ class TerminalViewTest {
   private fun show(session: TerminalSession) {
     scene = ImageComposeScene(800, 400, Density(1f)) {
       CompositionLocalProvider(LocalDensity provides density) {
-        if (shown) TerminalView(session, rememberGlyphs(), theme, null, {}, Modifier.fillMaxSize())
+        if (shown) TerminalView(session, rememberGlyphs(settings), theme, null, {}, Modifier.fillMaxSize())
       }
     }
   }
@@ -141,6 +144,23 @@ class TerminalViewTest {
     assertEquals(expected, GridSize(frame.cols, frame.rows))
   }
 
+  @Test
+  fun aNewFontSizeResizesTheShownTerminal() {
+    val session = start("sleep 20")
+    show(session)
+    render()
+    settings = Settings(fontSize = 20)
+    val expected = Glyphs(20f).cells(inset = 8f).gridFor(800, 400)
+    val deadline = System.nanoTime() + 5_000_000_000
+    var size: GridSize
+    do {
+      render()
+      val frame = session.readFrame(false) { _, _ -> }
+      size = GridSize(frame.cols, frame.rows)
+    } while (size != expected && System.nanoTime() < deadline)
+    assertEquals(expected, size)
+  }
+
   @OptIn(ExperimentalComposeUiApi::class)
   @Test
   fun theWheelScrollsBackToEarlierOutput() {
@@ -166,6 +186,11 @@ class TerminalViewTest {
     scene.sendPointerEvent(PointerEventType.Move, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = pressed)
     scene.sendPointerEvent(PointerEventType.Release, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertEquals("hello", session.selectedText())
+    // Waits out the double-click interval: a press right after the last one would select the word under it.
+    Thread.sleep(800)
+    scene.sendPointerEvent(PointerEventType.Press, Offset(9f, y), buttons = pressed, button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
+    assertNull(session.selectedText())
   }
 
   @Test

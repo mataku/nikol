@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.session.TerminalSession
+import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.vt.KeyMods
@@ -47,14 +48,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val FONT_SIZE = 14f
 private const val AUTOSCROLL_INTERVAL_MS = 50L
 private val INSET = 8.dp
 
 @Composable
-fun rememberGlyphs(): Glyphs {
+fun rememberGlyphs(settings: Settings = Settings()): Glyphs {
   val density = LocalDensity.current.density
-  return remember(density) { Glyphs(FONT_SIZE * density) }
+  return remember(density, settings.fontFamily, settings.fontSize) { Glyphs(settings.fontSize * density, settings.fontFamily) }
 }
 
 @Composable

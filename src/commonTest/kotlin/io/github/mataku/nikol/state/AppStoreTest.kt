@@ -1,6 +1,9 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentMark
+import io.github.mataku.nikol.settings.LoadedSettings
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -375,11 +378,15 @@ class AppStoreTest {
       listOf(
         "workspace.create", "workspace.select", "workspace.selectAt", "workspace.next", "workspace.previous", "workspace.close",
         "terminal.close", "app.quit", "app.shortcuts.toggle", "app.shortcuts.hide", "app.window.focus",
+        "app.settings.open", "app.settings.close", "settings.fontFamily.set", "settings.fontSize.set", "settings.copyOnSelect.set",
+        "terminal.selection.finished",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
         Command.PreviousWorkspace, Command.CloseWorkspace(WorkspaceId(1)), Command.CloseTerminal(TerminalId(1)), Command.Quit,
         Command.ToggleShortcuts, Command.HideShortcuts, Command.WindowFocus(true),
+        Command.OpenSettings, Command.CloseSettings, Command.SetFontFamily(null), Command.SetFontSize(14), Command.SetCopyOnSelect(true),
+        Command.SelectionFinished,
       ).map { it.name },
     )
   }
@@ -447,5 +454,88 @@ class AppStoreTest {
     clipboard.text = ""
     store.run(Command.Paste)
     assertTrue(host.pasted.isEmpty())
+  }
+
+  private val saved = ArrayList<Settings>()
+
+  private fun storeWith(loaded: LoadedSettings) = AppStore(host, clipboard, loaded, { saved += it }) { posted += it }
+
+  @Test
+  fun startsWithTheLoadedSettings() {
+    val store = storeWith(LoadedSettings(Settings(fontSize = 18), SettingsLoad.PARTIAL))
+    assertEquals(Settings(fontSize = 18), store.state.value.settings)
+    assertEquals(SettingsLoad.PARTIAL, store.state.value.settingsLoad)
+  }
+
+  @Test
+  fun changingASettingUpdatesTheStateAndSavesIt() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetFontSize(16))
+    store.run(Command.SetFontFamily("Cica"))
+    store.run(Command.SetCopyOnSelect(true))
+    val expected = Settings("Cica", 16, true)
+    assertEquals(expected, store.state.value.settings)
+    assertEquals(listOf(Settings(fontSize = 16), Settings("Cica", 16), expected), saved)
+  }
+
+  @Test
+  fun settingsAreNormalizedBeforeTheyAreStored() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetFontSize(100))
+    store.run(Command.SetFontFamily(" "))
+    assertEquals(Settings(fontSize = 32), store.state.value.settings)
+    assertEquals(listOf(Settings(fontSize = 32)), saved)
+  }
+
+  @Test
+  fun anUnchangedValueIsNotSaved() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetFontSize(14))
+    store.run(Command.SetCopyOnSelect(false))
+    assertTrue(saved.isEmpty())
+  }
+
+  @Test
+  fun anUnreadableFileIsNeverOverwritten() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.UNREADABLE))
+    store.run(Command.SetFontSize(16))
+    assertEquals(16, store.state.value.settings.fontSize)
+    assertTrue(saved.isEmpty())
+  }
+
+  @Test
+  fun openingAndClosingTheSettingsWindow() {
+    store.run(Command.OpenSettings)
+    assertTrue(state.showingSettings)
+    store.run(Command.CloseSettings)
+    assertFalse(state.showingSettings)
+  }
+
+  @Test
+  fun aFinishedSelectionIsCopiedWhenCopyOnSelectIsOn() {
+    val store = storeWith(LoadedSettings(Settings(copyOnSelect = true), SettingsLoad.OK))
+    store.run(Command.CreateWorkspace())
+    host.selections[store.state.value.active!!] = "picked"
+    store.run(Command.SelectionFinished)
+    assertEquals("picked", clipboard.text)
+  }
+
+  @Test
+  fun aFinishedSelectionIsNotCopiedWhenCopyOnSelectIsOff() {
+    val id = create()
+    host.selections[id] = "picked"
+    store.run(Command.SelectionFinished)
+    assertNull(clipboard.text)
+  }
+
+  @Test
+  fun aBlankSelectionDoesNotReplaceTheClipboard() {
+    val store = storeWith(LoadedSettings(Settings(copyOnSelect = true), SettingsLoad.OK))
+    store.run(Command.CreateWorkspace())
+    clipboard.text = "before"
+    store.run(Command.SelectionFinished)
+    host.selections[store.state.value.active!!] = " \n "
+    store.run(Command.SelectionFinished)
+    assertEquals("before", clipboard.text)
   }
 }

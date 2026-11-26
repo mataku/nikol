@@ -7,12 +7,11 @@ import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.Typeface
 import kotlin.math.ceil
 
-private const val FAMILY = "Menlo"
-
-class Glyphs(private val fontSize: Float) {
+class Glyphs(private val fontSize: Float, requestedFamily: String? = null) {
   private val manager = FontMgr.default
-  private val regular = font(checkNotNull(manager.matchFamilyStyle(FAMILY, FontStyle.NORMAL)) { "$FAMILY is missing" })
-  private val bold = font(checkNotNull(manager.matchFamilyStyle(FAMILY, FontStyle.BOLD)) { "$FAMILY is missing" })
+  private val family = resolvedFamily(requestedFamily)
+  private val regular = font(checkNotNull(manager.matchFamilyStyle(family, FontStyle.NORMAL)) { "${family} is missing" })
+  private val bold = font(manager.matchFamilyStyle(family, FontStyle.BOLD) ?: regular.typeface!!)
   private val resolved = HashMap<Long, Pair<Font, Short>>()
 
   val cellWidth: Float = regular.measureTextWidth("M")
@@ -25,7 +24,7 @@ class Glyphs(private val fontSize: Float) {
       val glyph = base.getUTF32Glyph(codepoint)
       if (glyph.toInt() != 0) return@getOrPut base to glyph
       val style = if (isBold) FontStyle.BOLD else FontStyle.NORMAL
-      val fallback = manager.matchFamilyStyleCharacter(FAMILY, style, arrayOf("ja"), codepoint) ?: return@getOrPut base to glyph
+      val fallback = manager.matchFamilyStyleCharacter(family, style, arrayOf("ja"), codepoint) ?: return@getOrPut base to glyph
       font(fallback).let { it to it.getUTF32Glyph(codepoint) }
     }
 

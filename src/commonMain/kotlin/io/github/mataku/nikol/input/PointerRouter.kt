@@ -23,7 +23,7 @@ interface PointerTarget {
   fun selectAutoscroll(at: GridPoint)
 }
 
-class PointerRouter(private val target: PointerTarget) {
+class PointerRouter(private val target: PointerTarget, private val onSelectionFinished: () -> Unit = {}) {
   private val wheel = WheelRows()
   private var selecting = false
   private var reporting: MouseButton? = null
@@ -69,6 +69,7 @@ class PointerRouter(private val target: PointerTarget) {
     } else if (selecting && button == MouseButton.LEFT) {
       selecting = false
       target.selectRelease(at)
+      onSelectionFinished()
     }
   }
 

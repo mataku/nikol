@@ -1,5 +1,9 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.settings.LoadedSettings
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.settings.normalized
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.workingDirectory
@@ -8,13 +12,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** [run] must only be called on one thread; [post] moves terminal events onto it. */
+/** [run] must only be called on one thread; [post] moves terminal events onto it. [saveSettings] runs on that thread and must not block it. */
 class AppStore(
   private val host: TerminalHost,
   private val clipboard: Clipboard,
+  settings: LoadedSettings = LoadedSettings(Settings(), SettingsLoad.OK),
+  private val saveSettings: (Settings) -> Unit = {},
   private val post: (() -> Unit) -> Unit,
 ) {
-  private val mutableState = MutableStateFlow(AppState())
+  private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
   private var nextTerminal = 1
   private var nextWorkspace = 1
   private var nextReport = 0L
@@ -33,7 +39,13 @@ class AppStore(
       is Command.Quit -> quit()
       is Command.ToggleShortcuts -> mutableState.update { it.copy(showingShortcuts = !it.showingShortcuts) }
       is Command.HideShortcuts -> mutableState.update { it.copy(showingShortcuts = false) }
+      is Command.OpenSettings -> mutableState.update { it.copy(showingSettings = true) }
+      is Command.CloseSettings -> mutableState.update { it.copy(showingSettings = false) }
+      is Command.SetFontFamily -> changeSettings { it.copy(fontFamily = command.family) }
+      is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
+      is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
       is Command.Copy -> state.value.active?.let(host::selectedText)?.let(clipboard::write)
+      is Command.SelectionFinished -> if (state.value.settings.copyOnSelect) copySelection()
       is Command.Paste -> paste()
       is Command.ConfirmPaste -> state.value.pendingPaste?.let {
         mutableState.update { it.copy(pendingPaste = null) }
@@ -92,6 +104,19 @@ class AppStore(
       state.copy(workspaces = state.workspaces - workspace, activeWorkspace = activeAfterRemoving(state.workspaces, state.activeWorkspace, workspace))
     }
     if (state.value.workspaces.isEmpty()) quit()
+  }
+
+  private fun changeSettings(transform: (Settings) -> Settings) {
+    val current = state.value.settings
+    val next = transform(current).normalized()
+    if (next == current) return
+    mutableState.update { it.copy(settings = next) }
+    if (state.value.settingsLoad != SettingsLoad.UNREADABLE) saveSettings(next)
+  }
+
+  // A blank selection is skipped so that a stray click never wipes what another app put on the clipboard.
+  private fun copySelection() {
+    state.value.active?.let(host::selectedText)?.takeIf { it.isNotBlank() }?.let(clipboard::write)
   }
 
   private fun paste() {

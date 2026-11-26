@@ -22,6 +22,7 @@ val shortcuts: List<Shortcut> = listOf(
   Shortcut("⇧⌘[", "Previous workspace", SHIFT_CMD, listOf(KeyEvent.VK_OPEN_BRACKET)) { Command.PreviousWorkspace },
   Shortcut("⌘C", "Copy", CMD, listOf(KeyEvent.VK_C)) { Command.Copy },
   Shortcut("⌘V", "Paste", CMD, listOf(KeyEvent.VK_V)) { Command.Paste },
+  Shortcut("⌘,", "Settings", CMD, listOf(KeyEvent.VK_COMMA)) { Command.OpenSettings },
   Shortcut("⌘/", "Show shortcuts", CMD, listOf(KeyEvent.VK_SLASH)) { Command.ToggleShortcuts },
   Shortcut("⌘Q", "Quit", CMD, listOf(KeyEvent.VK_Q)) { Command.Quit },
 )

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.view
 
+import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.vt.Autoscroll
 import io.github.mataku.nikol.vt.Frame
@@ -60,7 +61,16 @@ class TerminalViewStateTest {
 
   private val terminal = FakeTerminal()
   private val cells = CellMetrics(width = 8.4f, height = 17f, inset = 8f)
-  private val state = TerminalViewState(terminal, cells, onCommand = {})
+  private val commands = ArrayList<Command>()
+  private val state = TerminalViewState(terminal, cells, onCommand = { commands += it })
+
+  @Test
+  fun lettingGoOfASelectionTellsTheStore() {
+    val at = GridPoint(1, 0, 10.0, 5.0)
+    state.pointer.press(MouseButton.LEFT, at, 0, 1)
+    state.pointer.release(MouseButton.LEFT, at, 0)
+    assertEquals(listOf<Command>(Command.SelectionFinished), commands)
+  }
 
   @Test
   fun theFirstFrameReadsEveryRowAndLaterFramesOnlyChangedOnes() {
