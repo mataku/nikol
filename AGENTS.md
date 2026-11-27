@@ -24,7 +24,7 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs all tests.
 - `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code.
-- `scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size. Run it after changing the SVG and commit the result with it. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
+- `scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size, and into `src/jvmMain/resources/icon/nikol.png`, the image the About window shows. Run it after changing the SVG and commit the results with it. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
 
 ## Boundaries
 
