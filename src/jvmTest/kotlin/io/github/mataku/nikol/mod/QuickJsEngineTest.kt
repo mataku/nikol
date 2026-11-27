@@ -12,6 +12,7 @@ class QuickJsEngineTest {
     val watched = mutableListOf<String>()
     val timers = mutableListOf<Pair<Long, String>>()
     val commands = mutableListOf<Pair<String, String>>()
+    val logged = mutableListOf<String>()
 
     override fun readTextFile(path: String): String? = files[path]
 
@@ -27,6 +28,10 @@ class QuickJsEngineTest {
 
     override fun run(name: String, argsJson: String) {
       commands += name to argsJson
+    }
+
+    override fun log(line: String) {
+      logged += line
     }
   }
 
@@ -181,12 +186,18 @@ class QuickJsEngineTest {
 
 
   @Test
-  fun consoleOutputDoesNotPileUp() {
+  fun consoleLinesReachTheHostUpToALimitPerCall() {
     val engine = engine()
-    engine.load("""nikol.register({ render() { for (let i = 0; i < 2000; i++) console.log("line " + i + " ".repeat(100)); return null; } });""").reply()
+    engine.load("""nikol.register({ render() { console.log("rendering", 1, { a: 1 }); for (let i = 0; i < 2000; i++) console.warn("line " + i + "x".repeat(5000)); return null; } });""").reply()
 
-    repeat(5) { engine.dispatch("""{"state":{}}""").reply() }
-    assertTrue(engine.lastOutput().length <= ModLimits().outputChars, "${engine.lastOutput().length} chars kept")
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals("rendering 1 [object Object]", host.logged.first())
+    assertEquals(101, host.logged.size)
+    assertEquals("(more lines of this call left out)", host.logged.last())
+    assertTrue(host.logged.all { it.length <= 1_000 })
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals(202, host.logged.size)
   }
 
   @Test

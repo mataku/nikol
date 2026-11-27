@@ -32,7 +32,7 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
 
   private var modules: (String) -> String? = { null }
   private var pendingMessage = ""
-  private val output = StringBuilder()
+  private var linesThisCall = 0
   private var dispatchCode: ByteArray? = null
 
   @Volatile private var stopped = false
@@ -42,8 +42,6 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
   val isStopped: Boolean get() = stopped
 
   fun memoryBytes(): Long = onThread(limits.callMillis) { quickJs.memoryUsage.memoryUsedSize }.getOrDefault(0)
-
-  fun lastOutput(): String = onThread(limits.callMillis) { output.toString() }.getOrDefault("")
 
   override fun load(source: String, module: (String) -> String?): ModResult {
     if (stopped) return ModResult.Failed("the mod was stopped", stopped = true)
@@ -135,14 +133,19 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
     fallback
   }
 
+  // A mod that logs in a loop would otherwise fill the log file on every render.
   private fun log(line: String) {
-    output.append(line).append('\n')
-    if (output.length > limits.outputChars) output.delete(0, output.length - limits.outputChars)
+    linesThisCall++
+    when {
+      linesThisCall <= MAX_LOG_LINES_PER_CALL -> guarded(Unit) { host.log(line.take(MAX_LOG_LINE_CHARS)) }
+      linesThisCall == MAX_LOG_LINES_PER_CALL + 1 -> guarded(Unit) { host.log("(more lines of this call left out)") }
+    }
   }
 
   private fun call(millis: Long, failureStops: Boolean, body: suspend () -> ModResult): ModResult {
     // The engine's own timeout stops JavaScript; the longer wait below also covers a host call or native code that never returns.
     val result = onThread(millis + WATCHDOG_SLACK_MILLIS) {
+      linesThisCall = 0
       quickJs.evaluationTimeoutMillis = millis
       runBlocking { body() }
     }
@@ -196,6 +199,8 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
     const val THREAD_STACK_BYTES = 16L * 1024 * 1024
     const val MAX_JS_STACK_BYTES = 4L * 1024 * 1024
     const val WATCHDOG_SLACK_MILLIS = 1_000L
+    const val MAX_LOG_LINES_PER_CALL = 100
+    const val MAX_LOG_LINE_CHARS = 1_000
     val BOOTSTRAP: String = QuickJsEngine::class.java.getResource("/mod/bootstrap.js")!!.readText()
     const val NIKOL_EXPORTS = """
       const nikol = globalThis.nikol;

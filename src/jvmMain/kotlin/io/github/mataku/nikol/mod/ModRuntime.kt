@@ -59,7 +59,8 @@ class ModRuntime(
 
   // The folder and file times of a mod that failed to load, so that it is tried again only once its files change.
   private var failed: Pair<Path, Long>? = null
-  private var lastState: String? = null
+  // Until nikol's state arrives, a mod still gets one of the documented shape, so that it never has to guard against `{}`.
+  private var lastState: String = modStateJson(ModState(emptyList(), focused = true))
   private var generation = 0
 
   private inner class Loaded(val folder: Path, val manifest: ModManifest, val source: String, var stamp: Long, val engine: QuickJsEngine) {
@@ -208,7 +209,7 @@ class ModRuntime(
         previous?.engine?.close()
         loaded = next
         failed = null
-        send(next, """{"start":true,"state":${lastState ?: "{}"}}""", limits.loadMillis)
+        send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
       }
     }
   }
@@ -266,6 +267,10 @@ class ModRuntime(
         delay(millis.coerceAtLeast(MIN_TIMER_MILLIS))
         if (loaded === owner) send(owner, event("timer", id))
       }
+    }
+
+    override fun log(line: String) {
+      this@ModRuntime.log("${target().manifest.name}: console: $line")
     }
 
     override fun run(name: String, argsJson: String) {

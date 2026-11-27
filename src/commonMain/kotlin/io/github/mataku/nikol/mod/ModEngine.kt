@@ -18,6 +18,9 @@ interface ModHost {
   fun timerAfter(millis: Long, id: String)
 
   fun run(name: String, argsJson: String)
+
+  /** One line the mod printed with `console.log` and its kin. */
+  fun log(line: String) {}
 }
 
 interface ModEngine : AutoCloseable {

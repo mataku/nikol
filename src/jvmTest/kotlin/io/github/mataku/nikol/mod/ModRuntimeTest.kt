@@ -146,4 +146,19 @@ class ModRuntimeTest {
     write(mods.resolve("note/lib/text.js"), """export const text = "changed";""")
     awaitPanel { it.text() == "changed" }
   }
+
+  @Test
+  fun consoleLinesGoToTheLogWithTheModsName() {
+    mod("""nikol.register({ render() { console.log("hello from the mod"); return null; } });""")
+    runtime.start()
+    runBlocking { withTimeout(10_000) { while (synchronized(logged) { logged.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    assertEquals("Note: console: hello from the mod", synchronized(logged) { logged.first() })
+  }
+
+  @Test
+  fun aModStartsWithAStateOfTheDocumentedShape() {
+    mod("""nikol.register({ render(state) { return nikol.ui.button("7", [nikol.ui.text(Array.isArray(state.workspaces) ? "workspaces" : "none")]); } });""")
+    runtime.start()
+    awaitPanel { it.text() == "workspaces" }
+  }
 }
