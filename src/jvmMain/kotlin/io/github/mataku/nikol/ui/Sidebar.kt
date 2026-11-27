@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,21 +47,14 @@ import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
-import kotlin.math.floor
 
 val SIDEBAR_WIDTH = 200.dp
 private val HEADER_BUTTON_SIZE = 22.dp
 private val AGENT_INDENT = 14.dp
-private val AGENT_ICON_WIDTH = 14.dp
-private val AGENT_ICON_HEIGHT = 11.dp
 private val MARK_SIZE = 8.dp
 private val ROW_SHAPE = RoundedCornerShape(6.dp)
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
-private const val CLAUDE_CODE_COLOR = 0xD97757
-private const val CLAUDE_CODE = "claude-code"
-private const val CODEX = "codex"
-private const val CODEX_COLOR = 0xECEEF0
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
@@ -160,7 +152,7 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, headin
       row.padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 3.dp, bottom = 3.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      AgentIcon(line.row.app, Modifier.padding(end = 6.dp))
+      AgentLogo(line.row.app, Modifier.padding(end = 6.dp))
       Column(Modifier.weight(1f)) {
         BasicText(line.row.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (line.row.message.isNotEmpty()) {
@@ -197,50 +189,6 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, headin
   }
 }
 
-// Generic shapes rather than the services' logos: their brand guidelines allow no use without approval, altered copies included.
-// The asterisk is the glyph Claude Code itself puts in the terminal title, and the prompt stands for a command line tool.
-@Composable
-private fun AgentIcon(app: String, modifier: Modifier) {
-  val (pixels, color) = when (app) {
-    CLAUDE_CODE -> SPARK to CLAUDE_CODE_COLOR
-    CODEX -> PROMPT to CODEX_COLOR
-    else -> return
-  }
-  Canvas(modifier.size(AGENT_ICON_WIDTH, AGENT_ICON_HEIGHT)) { drawPixels(pixels, Color(opaque(color))) }
-}
-
-private val SPARK = listOf(
-  "#..#..#",
-  ".#.#.#.",
-  "..###..",
-  "#######",
-  "..###..",
-  ".#.#.#.",
-  "#..#..#",
-)
-
-private val PROMPT = listOf(
-  "##.......",
-  ".##......",
-  "..##.....",
-  ".##......",
-  "##.......",
-  ".........",
-  "....#####",
-)
-
-private fun DrawScope.drawPixels(pixels: List<String>, color: Color) {
-  val columns = pixels.maxOf { it.length }
-  // Whole pixels: fractional cells leave anti-aliased seams between the dots.
-  val cell = floor(minOf(size.width / columns, size.height / pixels.size)).coerceAtLeast(1f)
-  val left = floor((size.width - cell * columns) / 2)
-  val top = floor((size.height - cell * pixels.size) / 2)
-  pixels.forEachIndexed { y, row ->
-    row.forEachIndexed { x, pixel ->
-      if (pixel == '#') drawRect(color, Offset(left + x * cell, top + y * cell), Size(cell, cell))
-    }
-  }
-}
 
 private fun markColor(mark: AgentMark, theme: Theme): Int = when (mark) {
   AgentMark.BLOCKED -> theme.agentMarks.blocked
