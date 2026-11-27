@@ -2,7 +2,9 @@ package io.github.mataku.nikol.settings
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
+import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -11,6 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SettingsFileTest {
   private val directory: Path = Files.createTempDirectory("nikol-settings")
@@ -63,5 +66,54 @@ class SettingsFileTest {
     saver2.close()
     assertEquals("{\"fontSize\": \"big\"}", path.resolveSibling("settings.json.bak").readText())
     assertEquals(16, SettingsCodec.load(file.read()).settings.fontSize)
+  }
+
+  @Test
+  fun writingThroughALinkedFileKeepsTheLinkAndChangesItsTarget() {
+    val dotfiles = directory.resolve("dotfiles").createDirectories()
+    dotfiles.resolve("settings.json").writeText("{}")
+    path.parent.createDirectories()
+    Files.createSymbolicLink(path, dotfiles.resolve("settings.json"))
+
+    file.write("{\"fontSize\": 16}")
+
+    assertTrue(path.isSymbolicLink())
+    assertEquals("{\"fontSize\": 16}", dotfiles.resolve("settings.json").readText())
+    assertEquals(listOf("settings.json"), dotfiles.listDirectoryEntries().map { it.fileName.toString() })
+  }
+
+  @Test
+  fun writingThroughALinkToAMissingFileCreatesTheTarget() {
+    val dotfiles = directory.resolve("dotfiles").createDirectories()
+    path.parent.createDirectories()
+    Files.createSymbolicLink(path, path.parent.relativize(dotfiles.resolve("settings.json")))
+
+    file.write("{}")
+
+    assertTrue(path.isSymbolicLink())
+    assertEquals("{}", dotfiles.resolve("settings.json").readText())
+  }
+
+  @Test
+  fun writingUnderALinkedFolderWritesIntoTheTarget() {
+    val dotfiles = directory.resolve("dotfiles").createDirectories()
+    Files.createSymbolicLink(directory.resolve("nested"), dotfiles)
+
+    file.write("{}")
+
+    assertEquals("{}", dotfiles.resolve("settings.json").readText())
+  }
+
+  @Test
+  fun backUpOfALinkedFileMovesTheTargetAsideAndKeepsTheLink() {
+    val dotfiles = directory.resolve("dotfiles").createDirectories()
+    dotfiles.resolve("settings.json").writeText("{\"fontSize\": \"big\"}")
+    path.parent.createDirectories()
+    Files.createSymbolicLink(path, dotfiles.resolve("settings.json"))
+
+    file.backUp()
+
+    assertTrue(path.isSymbolicLink())
+    assertEquals("{\"fontSize\": \"big\"}", dotfiles.resolve("settings.json.bak").readText())
   }
 }
