@@ -1,10 +1,13 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 
 sealed class Command(val name: String) {
   data class CreateWorkspace(val size: GridSize? = null) : Command("workspace.create")
+
+  data class RestoreWorkspaces(val layout: SavedLayout, val size: GridSize? = null) : Command("workspace.restore")
 
   data class SelectWorkspace(val id: WorkspaceId) : Command("workspace.select")
 
@@ -53,6 +56,8 @@ sealed class Command(val name: String) {
 
   data class SetCopyOnSelect(val on: Boolean) : Command("settings.copyOnSelect.set")
 
+  data class SetRestoreWorkspaces(val on: Boolean) : Command("settings.restoreWorkspaces.set")
+
   data object Copy : Command("terminal.copy")
 
   data object Paste : Command("terminal.paste")
@@ -73,7 +78,7 @@ sealed class Command(val name: String) {
 
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
 
-  internal data class TerminalForeground(val id: TerminalId, val process: String) : Command("terminal.foreground")
+  internal data class TerminalForeground(val id: TerminalId, val process: String, val isShell: Boolean) : Command("terminal.foreground")
 
   internal data class WindowFocus(val focused: Boolean) : Command("app.window.focus")
 }

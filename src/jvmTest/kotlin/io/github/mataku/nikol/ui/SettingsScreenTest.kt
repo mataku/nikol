@@ -114,6 +114,19 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theSwitchTogglesRestoringWorkspaces() = runComposeUiTest {
+    var settings by mutableStateOf(Settings())
+    setContent {
+      SettingsScreen(settings, SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {})
+    }
+    onNodeWithTag("restore-workspaces").performClick()
+    settings = settings.copy(restoreWorkspaces = false)
+    waitForIdle()
+    onNodeWithTag("restore-workspaces").performClick()
+    assertEquals(listOf<Command>(Command.SetRestoreWorkspaces(false), Command.SetRestoreWorkspaces(true)), commands)
+  }
+
+  @Test
   fun aMissingFamilyIsExplained() = runComposeUiTest {
     setContent(screen(Settings(fontFamily = "Cica"), usedFamily = "Menlo"))
     onNodeWithText("Cica is not installed; using Menlo.").assertExists()

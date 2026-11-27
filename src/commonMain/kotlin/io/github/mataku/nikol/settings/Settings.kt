@@ -15,6 +15,7 @@ data class Settings(
   val fontFamily: String? = null,
   val fontSize: Int = 14,
   val copyOnSelect: Boolean = false,
+  val restoreWorkspaces: Boolean = true,
 )
 
 fun Settings.normalized(): Settings = copy(

@@ -11,6 +11,8 @@ data class GridSize(val cols: Int, val rows: Int) {
   }
 }
 
+data class Foreground(val group: Int, val name: String, val isShell: Boolean)
+
 interface TerminalProcess {
   fun start(size: GridSize, listener: Listener)
 
@@ -22,7 +24,10 @@ interface TerminalProcess {
   fun close()
 
   /** May be called from any thread. */
-  fun foregroundProcess(): String?
+  fun foreground(): Foreground?
+
+  /** May be called from any thread. */
+  fun directory(): String?
 
   interface Listener {
     /** [buffer] is only valid during the call. */

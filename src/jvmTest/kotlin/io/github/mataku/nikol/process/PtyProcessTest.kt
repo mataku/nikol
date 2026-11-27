@@ -4,6 +4,8 @@ import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.shellEnvironment
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -152,13 +154,63 @@ class PtyProcessTest {
   fun foregroundProcessIsNullOnceTheProgramHasEnded() {
     val (process, recorder) = run("exit 0")
     assertTrue(recorder.awaitExit())
-    assertNull(process.foregroundProcess())
+    assertNull(process.foreground()?.name)
   }
 
   private fun awaitForeground(process: PtyProcess, expected: String) {
     val deadline = System.nanoTime() + 5_000_000_000
-    while (process.foregroundProcess() != expected && System.nanoTime() < deadline) Thread.sleep(10)
-    assertEquals(expected, process.foregroundProcess())
+    while (process.foreground()?.name != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    assertEquals(expected, process.foreground()?.name)
+  }
+
+  @Test
+  fun foregroundTellsTheShellFromAProgramItStarts() {
+    val process = PtyProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
+    started += process
+    process.start(GridSize.DEFAULT, Recorder())
+    awaitForeground(process, "zsh")
+    assertEquals(true, process.foreground()?.isShell)
+    process.write("sleep 30\n".toByteArray())
+    awaitForeground(process, "sleep")
+    assertEquals(false, process.foreground()?.isShell)
+  }
+
+  @Test
+  fun directoryFollowsTheShell() {
+    val home = Files.createTempDirectory("nikol-pty").toFile().canonicalFile
+    val inner = File(home, "inner").apply { mkdir() }
+    try {
+      val process = PtyProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"), home.path)
+      started += process
+      process.start(GridSize.DEFAULT, Recorder())
+      awaitDirectory(process, home.path)
+      process.write("cd inner\n".toByteArray())
+      awaitDirectory(process, inner.path)
+    } finally {
+      home.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun aDirectoryThatIsGoneFallsBack() {
+    val fallback = Files.createTempDirectory("nikol-pty").toFile().canonicalFile
+    try {
+      val process = PtyProcess(listOf("/bin/sh", "-c", "pwd"), emptyMap(), "/nonexistent/nikol", fallback.path)
+      started += process
+      val recorder = Recorder()
+      process.start(GridSize.DEFAULT, recorder)
+      recorder.awaitText(fallback.path)
+      assertTrue(recorder.awaitExit())
+      assertEquals(0, recorder.code)
+    } finally {
+      fallback.deleteRecursively()
+    }
+  }
+
+  private fun awaitDirectory(process: PtyProcess, expected: String) {
+    val deadline = System.nanoTime() + 5_000_000_000
+    while (process.directory() != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    assertEquals(expected, process.directory())
   }
 
   @Test

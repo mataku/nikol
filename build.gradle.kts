@@ -69,6 +69,20 @@ val nativeArgs = listOf(
   "-Dnikol.native=${layout.projectDirectory.dir("native").asFile.absolutePath}",
 )
 
+// The app reads these files at launch, so a bundle built without them fails only when opened, and `open` reports just "unknown error".
+val nativeFiles = listOf("libghostty-vt.1.dylib", "ctty").map { layout.projectDirectory.file("native/$it").asFile }
+val checkNative = tasks.register("checkNative") {
+  doLast {
+    val missing = nativeFiles.filterNot { it.isFile }
+    if (missing.isNotEmpty()) {
+      throw GradleException("${missing.joinToString()} missing; run scripts/build-native.sh")
+    }
+  }
+}
+tasks.matching { it.name in setOf("createDistributable", "createReleaseDistributable") }.configureEach {
+  dependsOn(checkNative)
+}
+
 tasks.withType<Test>().configureEach {
   jvmArgs(nativeArgs)
   testLogging { events("failed") }

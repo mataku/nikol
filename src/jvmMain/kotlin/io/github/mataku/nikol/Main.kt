@@ -28,7 +28,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.mataku.nikol.persist.LayoutFile
+import io.github.mataku.nikol.persist.LayoutLoad
+import io.github.mataku.nikol.persist.defaultLayoutPath
+import io.github.mataku.nikol.persist.loadLayout
 import io.github.mataku.nikol.process.PtyProcess
+import io.github.mataku.nikol.process.localHostName
+import io.github.mataku.nikol.session.FileAgentSessions
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
 import io.github.mataku.nikol.settings.LoadedSettings
@@ -40,6 +46,7 @@ import io.github.mataku.nikol.settings.SettingsSaver
 import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.LayoutSaver
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
@@ -78,8 +85,14 @@ fun main() {
   val settingsFile = SettingsFile(defaultSettingsPath())
   val settings = loadSettings(settingsFile)
   val saver = SettingsSaver(settingsFile, settings.load)
-  val store = AppStore(host, AwtClipboard(), settings, saver::save) { SwingUtilities.invokeLater(it) }
   val probe = LatencyProbe.fromEnvironment()
+  // A benchmark or a test command runs in a throwaway window, which must neither open the saved workspaces nor replace them.
+  val layoutFile = if (command == null && probe == null) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
+  val savedLayout = layoutFile?.let { (it.load as? LayoutLoad.Loaded)?.layout }?.takeIf { settings.settings.restoreWorkspaces }
+  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, FileAgentSessions(), localHostName()) {
+    SwingUtilities.invokeLater(it)
+  }
+  layoutFile?.source = store::snapshot
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->
@@ -94,6 +107,7 @@ fun main() {
     if (state.quitting) {
       LaunchedEffect(Unit) {
         saver.close()
+        layoutFile?.close()
         exitApplication()
       }
     }
@@ -137,7 +151,8 @@ fun main() {
                   .onSizeChanged {
                     if (!started) {
                       started = true
-                      run(Command.CreateWorkspace(glyphs.cells(inset).gridFor(it.width, it.height)))
+                      val size = glyphs.cells(inset).gridFor(it.width, it.height)
+                      run(if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size))
                     }
                   },
               ) {
@@ -198,5 +213,6 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
 private fun newShell(command: String?, directory: String?): PtyProcess {
   val shell = loginShell()
   val argv = if (command != null) listOf("/bin/zsh", "-f", "-c", command) else listOf(shell, "-l")
-  return PtyProcess(argv, shellEnvironment(System.getenv(), shell), directory ?: System.getProperty("user.home"))
+  val home = System.getProperty("user.home")
+  return PtyProcess(argv, shellEnvironment(System.getenv(), shell), directory ?: home, fallbackDirectory = home)
 }

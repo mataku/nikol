@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.session
 
 import io.github.mataku.nikol.state.TerminalEvent
+import io.github.mataku.nikol.state.TerminalProbe
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -51,17 +52,20 @@ class TerminalSession(
   )
 
   @Volatile
-  private var foreground: String? = null
+  private var foreground: Pair<String, Boolean>? = null
 
   override val changed: ReceiveChannel<Unit> get() = changes
 
   /** Call from one thread at a time. */
   fun checkForeground() {
-    val name = process.foregroundProcess() ?: return
-    if (name == foreground) return
-    foreground = name
-    events(TerminalEvent.ForegroundChanged(name))
+    val current = process.foreground() ?: return
+    val shown = current.name to current.isShell
+    if (shown == foreground) return
+    foreground = shown
+    events(TerminalEvent.ForegroundChanged(current.name, current.isShell))
   }
+
+  fun probe(): TerminalProbe = TerminalProbe(process.directory(), process.foreground())
 
   @Volatile
   var isReleased = false

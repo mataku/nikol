@@ -1,18 +1,27 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.persist.AgentSessions
+import io.github.mataku.nikol.persist.SavedAgent
+import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.persist.SavedTab
+import io.github.mataku.nikol.persist.normalized
+import io.github.mataku.nikol.persist.resumeInput
+import io.github.mataku.nikol.persist.savedLayout
+import io.github.mataku.nikol.persist.savedTab
+import io.github.mataku.nikol.persist.tabDirectory
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.settings.normalized
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
-import io.github.mataku.nikol.terminal.ReportedDirectory
 import io.github.mataku.nikol.terminal.directoryHost
 import io.github.mataku.nikol.terminal.workingDirectory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.concurrent.Volatile
 
 /** [run] must only be called on one thread; [post] moves terminal events onto it. [saveSettings] runs on that thread and must not block it. */
 class AppStore(
@@ -20,6 +29,9 @@ class AppStore(
   private val clipboard: Clipboard,
   settings: LoadedSettings = LoadedSettings(Settings(), SettingsLoad.OK),
   private val saveSettings: (Settings) -> Unit = {},
+  private val layoutSaver: LayoutSaver = LayoutSaver.NONE,
+  private val agentSessions: AgentSessions = AgentSessions.NONE,
+  private val hostName: String = "",
   private val post: (() -> Unit) -> Unit,
 ) {
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
@@ -28,11 +40,26 @@ class AppStore(
   private var nextTab = 1
   private var nextReport = 0L
 
+  // Before the first workspace opens there is nothing to save, and saving then would write an empty layout over the one about to be restored.
+  @Volatile
+  private var hasOpened = false
+
   val state: StateFlow<AppState> = mutableState.asStateFlow()
 
   fun run(command: Command) {
+    val before = if (savesLayout()) layoutInputs(state.value) else null
+    handle(command)
+    markActiveSeen()
+    if (savesLayout() && layoutInputs(state.value) != before) layoutSaver.changed()
+  }
+
+  /** May be called from any thread. */
+  fun snapshot(): SavedLayout? = if (savesLayout()) currentLayout() else null
+
+  private fun handle(command: Command) {
     when (command) {
       is Command.CreateWorkspace -> createWorkspace(command.size)
+      is Command.RestoreWorkspaces -> restore(command.layout, command.size)
       is Command.SelectWorkspace -> select(command.id)
       is Command.SelectWorkspaceAt -> state.value.workspaces.getOrNull(command.index)?.let { select(it.id) }
       is Command.NextWorkspace -> stepWorkspace(1)
@@ -59,6 +86,7 @@ class AppStore(
       is Command.SetFontFamily -> changeSettings { it.copy(fontFamily = command.family) }
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
+      is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.Copy -> state.value.active?.let(host::selectedText)?.let(clipboard::write)
       is Command.SelectionFinished -> if (state.value.settings.copyOnSelect) copySelection()
       is Command.Paste -> paste()
@@ -68,17 +96,35 @@ class AppStore(
       }
       is Command.CancelPaste -> mutableState.update { it.copy(pendingPaste = null) }
       is Command.TerminalExited -> exited(command.id)
-      is Command.TerminalStatus -> change(command.id) { it.copy(agent = it.agent.report(command.status, nextReport++)) }
+      is Command.TerminalStatus -> change(command.id) { it.copy(agent = it.agent.report(command.status, nextReport++), restoredAgent = null) }
       is Command.TerminalTitle -> change(command.id) { it.copy(title = command.title) }
       is Command.TerminalDirectory -> change(command.id) {
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
       }
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
-      is Command.TerminalForeground -> change(command.id) { it.copy(process = command.process) }
+      is Command.TerminalForeground -> change(command.id) { it.copy(process = command.process, foregroundIsShell = command.isShell) }
       is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
     }
-    markActiveSeen()
   }
+
+  private fun savesLayout(): Boolean = hasOpened && state.value.let { !it.quitting && it.settings.restoreWorkspaces }
+
+  private fun currentLayout(): SavedLayout {
+    val state = state.value
+    return savedLayout(state) { id ->
+      state.terminals[id]?.let { savedTab(it, host.probe(id), hostName, agentSessions) } ?: SavedTab()
+    }
+  }
+
+  private fun layoutInputs(state: AppState) = LayoutInputs(
+    state.workspaces,
+    state.activeWorkspace,
+    state.terminals.mapValues { (_, info) ->
+      listOf(info.directory, info.directoryHost, info.process) + info.agent.records.values.filterNot { it.ended }.map { it.app }.sorted()
+    },
+  )
+
+  private data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val terminals: Map<TerminalId, List<String>>)
 
   private fun markActiveSeen() {
     val state = state.value
@@ -90,20 +136,33 @@ class AppStore(
     val tab = Tab(TabId(nextTab++), startTerminal(size, null))
     val workspace = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id)
     mutableState.update { it.copy(workspaces = it.workspaces + workspace, activeWorkspace = workspace.id) }
+    hasOpened = true
+  }
+
+  private fun restore(saved: SavedLayout, size: GridSize?) {
+    val layout = saved.normalized()
+    if (layout.workspaces.isEmpty()) return createWorkspace(size)
+    val workspaces = layout.workspaces.map { workspace ->
+      val tabs = workspace.tabs.map { tab -> Tab(TabId(nextTab++), startTerminal(size, tab.directory, tab.agent)) }
+      Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id)
+    }
+    mutableState.update { it.copy(workspaces = it.workspaces + workspaces, activeWorkspace = workspaces[layout.activeWorkspace].id) }
+    hasOpened = true
   }
 
   private fun createTab() {
     val workspace = state.value.currentWorkspace ?: return
-    val shown = state.value.terminals[workspace.activeTerminal]
-    val directory = shown?.directory?.ifEmpty { null }?.let { ReportedDirectory(shown.directoryHost, it) }
+    val shown = workspace.activeTerminal
+    val directory = state.value.terminals[shown]?.let { tabDirectory(it, host.probe(shown), hostName) }
     val tab = Tab(TabId(nextTab++), startTerminal(null, directory))
     replace(workspace.withTab(tab))
   }
 
-  private fun startTerminal(size: GridSize?, directory: ReportedDirectory?): TerminalId {
+  private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null): TerminalId {
     val id = TerminalId(nextTerminal++)
-    mutableState.update { it.copy(terminals = it.terminals + (id to TerminalInfo())) }
-    host.create(id, size, directory) { event ->
+    val input = agent?.resumeInput()
+    mutableState.update { it.copy(terminals = it.terminals + (id to TerminalInfo(restoredAgent = agent?.takeIf { input != null }))) }
+    host.create(id, size, directory, input) { event ->
       post {
         run(
           when (event) {
@@ -112,7 +171,7 @@ class AppStore(
             is TerminalEvent.TitleChanged -> Command.TerminalTitle(id, event.title)
             is TerminalEvent.DirectoryChanged -> Command.TerminalDirectory(id, event.reported)
             is TerminalEvent.PromptStarted -> Command.TerminalPrompt(id)
-            is TerminalEvent.ForegroundChanged -> Command.TerminalForeground(id, event.process)
+            is TerminalEvent.ForegroundChanged -> Command.TerminalForeground(id, event.process, event.isShell)
           },
         )
       }
@@ -183,6 +242,12 @@ class AppStore(
     if (state.value.workspaces.isEmpty()) quit()
   }
 
+  private fun setRestoreWorkspaces(on: Boolean) {
+    if (on == state.value.settings.restoreWorkspaces) return
+    changeSettings { it.copy(restoreWorkspaces = on) }
+    if (on) layoutSaver.changed() else layoutSaver.discard()
+  }
+
   private fun changeSettings(transform: (Settings) -> Settings) {
     val current = state.value.settings
     val next = transform(current).normalized()
@@ -214,8 +279,10 @@ class AppStore(
     host.release(id)
   }
 
+  // Saved before the terminals close: agent sessions can only be found while the agents run, and each exit that follows removes a tab.
   private fun quit() {
     if (state.value.quitting) return
+    if (savesLayout()) layoutSaver.saveNow(currentLayout())
     mutableState.update { it.copy(quitting = true) }
     state.value.terminals.keys.forEach(host::close)
   }
