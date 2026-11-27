@@ -63,6 +63,16 @@ class TaskWatchTest {
   }
 
   @Test
+  fun thePlanIsNamedLikeTheAgentInTheSidebar() {
+    val id = startClaude()
+    host.listeners.getValue(id)(TerminalEvent.TitleChanged("✳ Add offline sync to notes"))
+    posted.toList().also { posted.clear() }.forEach { it() }
+    files[list] = listOf(task(1))
+    watch.check()
+    assertEquals("Add offline sync to notes", state.timeline.single().name)
+  }
+
+  @Test
   fun anUnchangedListIsNotSentAgain() {
     startClaude()
     files[list] = listOf(task(1))

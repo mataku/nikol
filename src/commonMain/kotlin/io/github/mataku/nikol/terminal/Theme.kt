@@ -9,6 +9,7 @@ class Theme(
   val composing: Int,
   val ansi: List<Int>,
   val agentMarks: AgentMarkColors,
+  val timeline: TimelineColors,
 ) {
   init {
     require(ansi.size == 16) { "a theme needs 16 ANSI colors" }
@@ -42,8 +43,11 @@ class Theme(
         0xB2BDC4, 0xEF9084, 0xC5F4CD, 0xFAE58D, 0x94D5FA, 0xEE86AA, 0xBAFAEB, 0xFEFEFE,
       ),
       agentMarks = AgentMarkColors(blocked = 0xEB5F59, error = 0xA98BF5, unread = 0x68C1F9, working = 0xF8D85E, idle = 0x8A979F),
+      timeline = TimelineColors(pending = 0x8A979F, inProgress = 0xF8D85E, blocked = 0xEB5F59, done = 0x68C1F9),
     )
   }
 }
 
 class AgentMarkColors(val blocked: Int, val error: Int, val unread: Int, val working: Int, val idle: Int)
+
+class TimelineColors(val pending: Int, val inProgress: Int, val blocked: Int, val done: Int)

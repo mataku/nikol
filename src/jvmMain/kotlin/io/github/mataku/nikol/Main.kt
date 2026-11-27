@@ -49,6 +49,8 @@ import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.LayoutSaver
 import io.github.mataku.nikol.state.TaskWatch
+import io.github.mataku.nikol.state.shownPlan
+import io.github.mataku.nikol.state.timeline
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
@@ -57,6 +59,8 @@ import io.github.mataku.nikol.ui.CloseConfirmation
 import io.github.mataku.nikol.ui.LocalTitleBarRegions
 import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
 import io.github.mataku.nikol.ui.TabBar
+import io.github.mataku.nikol.ui.TIMELINE_WIDTH
+import io.github.mataku.nikol.ui.TimelinePanel
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.PasteConfirmation
 import io.github.mataku.nikol.ui.SIDEBAR_WIDTH
@@ -180,6 +184,9 @@ fun main() {
                   }
                 }
               }
+            }
+            shownPlan(state.timeline)?.let { plan ->
+              TimelinePanel(plan, theme, Modifier.width(TIMELINE_WIDTH).fillMaxHeight(), stripHeight = if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT)
             }
           }
           AppName(titleBar, trafficLightsWidth, theme)

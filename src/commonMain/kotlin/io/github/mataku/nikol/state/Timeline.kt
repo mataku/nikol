@@ -3,6 +3,7 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.agent.AgentTask
 import io.github.mataku.nikol.agent.TaskPlan
 import io.github.mataku.nikol.agent.TaskStatus
+import io.github.mataku.nikol.terminal.directoryName
 import kotlin.math.roundToInt
 
 enum class TimelineStatus { PENDING, IN_PROGRESS, BLOCKED, DONE }
@@ -40,8 +41,11 @@ val AppState.timeline: List<TimelinePlan>
   get() {
     val workspace = currentWorkspace ?: return emptyList()
     return workspace.tabs.mapNotNull { tab ->
-      val plan = terminals[tab.terminal]?.tasks ?: return@mapNotNull null
-      timelinePlan(tab.id, tabName(workspace, tab), tab.id == workspace.activeTab, plan)
+      val info = terminals[tab.terminal]
+      val plan = info?.tasks ?: return@mapNotNull null
+      // The agent's name in the sidebar is the session's topic; the tab name is only "Claude Code".
+      val name = info.agent.agents(info.title, directoryName(info.directory)).firstOrNull()?.name ?: tabName(workspace, tab)
+      timelinePlan(tab.id, name, tab.id == workspace.activeTab, plan)
     }
   }
 
@@ -97,3 +101,31 @@ private fun groupStatus(task: AgentTask, children: List<TimelineTask>): Timeline
     else -> TimelineStatus.PENDING
   }
 }
+
+/** The plan of the tab on screen, otherwise the first plan in tab order, so that the panel stays while a shell tab is in front. */
+fun shownPlan(plans: List<TimelinePlan>): TimelinePlan? = plans.firstOrNull { it.focused } ?: plans.firstOrNull()
+
+/**
+ * [first] and [last] say whether the task opens or closes the rail at its own depth: a first subtask branches off its parent's rail.
+ * [rails] holds, for each shallower depth, whether that rail goes on below the row.
+ */
+data class TimelineRow(val task: TimelineTask, val depth: Int, val first: Boolean, val last: Boolean, val rails: List<Boolean>)
+
+fun timelineRows(plan: TimelinePlan): List<TimelineRow> {
+  val rows = ArrayList<TimelineRow>()
+
+  fun add(tasks: List<TimelineTask>, rails: List<Boolean>) {
+    tasks.forEachIndexed { i, task ->
+      val last = i == tasks.lastIndex
+      rows += TimelineRow(task, rails.size, i == 0, last, rails)
+      add(task.children, rails + !last)
+    }
+  }
+
+  add(plan.tasks, emptyList())
+  return rows
+}
+
+data class ProgressSegment(val status: TimelineStatus, val share: Double)
+
+fun progressSegments(plan: TimelinePlan): List<ProgressSegment> = plan.leaves.map { ProgressSegment(it.status, it.share) }
