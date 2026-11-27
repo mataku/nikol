@@ -35,6 +35,7 @@ import io.github.mataku.nikol.persist.loadLayout
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.process.localHostName
 import io.github.mataku.nikol.session.FileAgentSessions
+import io.github.mataku.nikol.session.FileClaudeTasks
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
 import io.github.mataku.nikol.settings.LoadedSettings
@@ -47,6 +48,7 @@ import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.LayoutSaver
+import io.github.mataku.nikol.state.TaskWatch
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
@@ -73,8 +75,10 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.IOException
 import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
 
 private const val FOREGROUND_WATCH_MILLIS = 1000L
+private const val TASK_WATCH_MILLIS = 1000L
 
 fun main() {
   val theme = Theme.DEFAULT
@@ -88,8 +92,23 @@ fun main() {
   // A benchmark or a test command runs in a throwaway window, which must neither open the saved workspaces nor replace them.
   val layoutFile = if (command == null && probe == null) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
   val savedLayout = layoutFile?.let { (it.load as? LayoutLoad.Loaded)?.layout }?.takeIf { settings.settings.restoreWorkspaces }
-  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, FileAgentSessions(), localHostName()) {
+  val agentSessions = FileAgentSessions()
+  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, agentSessions, localHostName()) {
     SwingUtilities.invokeLater(it)
+  }
+  val taskWatch = TaskWatch({ store.state.value }, host::probe, agentSessions, FileClaudeTasks()::read) { command ->
+    SwingUtilities.invokeLater { store.run(command) }
+  }
+  thread(name = "task-watch", isDaemon = true) {
+    while (true) {
+      Thread.sleep(TASK_WATCH_MILLIS)
+      // One failed round must not stop the timeline for the rest of the run.
+      try {
+        taskWatch.check()
+      } catch (e: RuntimeException) {
+        System.err.println("nikol: could not check the agents' tasks: $e")
+      }
+    }
   }
   layoutFile?.source = store::snapshot
   val settingsFrontRequests = mutableIntStateOf(0)

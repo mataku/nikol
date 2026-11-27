@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.agent.TaskPlan
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
@@ -101,6 +102,9 @@ class AppStore(
       }
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
       is Command.TerminalForeground -> change(command.id) { it.copy(process = command.process, foregroundIsShell = command.isShell) }
+      is Command.TerminalTasks -> change(command.id) { info ->
+        info.copy(tasks = command.list?.let { (info.tasks ?: TaskPlan(it)).read(it, command.tasks) })
+      }
       is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
     }
   }

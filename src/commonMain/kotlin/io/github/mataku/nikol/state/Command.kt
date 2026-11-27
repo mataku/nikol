@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.agent.AgentTask
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -75,6 +76,9 @@ sealed class Command(val name: String) {
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
 
   internal data class TerminalForeground(val id: TerminalId, val process: String, val isShell: Boolean) : Command("terminal.foreground")
+
+  /** [list] is the directory of the task list; null means the terminal runs no agent whose tasks can be read. */
+  internal data class TerminalTasks(val id: TerminalId, val list: String?, val tasks: List<AgentTask>) : Command("terminal.tasks")
 
   internal data class WindowFocus(val focused: Boolean) : Command("app.window.focus")
 }
