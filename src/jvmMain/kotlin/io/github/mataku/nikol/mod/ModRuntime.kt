@@ -148,8 +148,11 @@ class ModRuntime(
     0
   }
 
+  // Sorted by the names in the mods folder, then resolved: a mod linked in as a whole folder, as from a dotfiles repository,
+  // would otherwise be walked and watched through the link, which reports no change made inside its target.
   private fun modFolders(): List<Path> = try {
     Files.list(modsDir).use { entries -> entries.filter { it.isDirectory() }.sorted().toList() }
+      .map { folder -> runCatching { folder.toRealPath() }.getOrDefault(folder) }
   } catch (e: IOException) {
     emptyList()
   }

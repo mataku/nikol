@@ -141,7 +141,7 @@ class ModRuntimeTest {
     runtime.start()
     awaitPanel { it.text() == "from lib" }
     // A change made before the folder is watched would go unseen, which is the test's race and not the runtime's.
-    runBlocking { withTimeout(10_000) { while (mods.resolve("note/lib") !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+    runBlocking { withTimeout(10_000) { while (mods.resolve("note/lib").toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
 
     write(mods.resolve("note/lib/text.js"), """export const text = "changed";""")
     awaitPanel { it.text() == "changed" }
@@ -160,5 +160,20 @@ class ModRuntimeTest {
     mod("""nikol.register({ render(state) { return nikol.ui.button("7", [nikol.ui.text(Array.isArray(state.workspaces) ? "workspaces" : "none")]); } });""")
     runtime.start()
     awaitPanel { it.text() == "workspaces" }
+  }
+
+  // A mod kept in a dotfiles repository is usually linked into the mods folder as a whole folder.
+  @Test
+  fun aLinkedModFolderReloadsWhenAFileInItsTargetChanges() {
+    val target = root.resolve("dotfiles/note")
+    write(target.resolve("manifest.json"), """{ "name": "Note", "slot": "right" }""")
+    write(target.resolve("main.js"), """nikol.register({ render() { return nikol.ui.button("7", [nikol.ui.text("first")]); } });""")
+    java.nio.file.Files.createSymbolicLink(mods.resolve("note"), target)
+    runtime.start()
+    awaitPanel { it.text() == "first" }
+    runBlocking { withTimeout(10_000) { while (target.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+
+    write(target.resolve("main.js"), """nikol.register({ render() { return nikol.ui.button("7", [nikol.ui.text("second")]); } });""")
+    awaitPanel { it.text() == "second" }
   }
 }
