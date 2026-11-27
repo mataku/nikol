@@ -621,7 +621,7 @@ class AppStoreTest {
         "terminal.close", "app.quit", "app.shortcuts.toggle", "app.shortcuts.hide", "app.window.focus",
         "app.settings.open", "app.settings.close", "settings.fontFamily.set", "settings.fontSize.set", "settings.copyOnSelect.set",
         "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.close", "tab.close.confirm",
-        "tab.close.cancel",
+        "tab.close.cancel", "app.about.open", "app.about.close",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -629,9 +629,17 @@ class AppStoreTest {
         Command.ToggleShortcuts, Command.HideShortcuts, Command.WindowFocus(true),
         Command.OpenSettings, Command.CloseSettings, Command.SetFontFamily(null), Command.SetFontSize(14), Command.SetCopyOnSelect(true),
         Command.SelectionFinished, Command.CreateTab, Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab,
-        Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab,
+        Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab, Command.OpenAbout, Command.CloseAbout,
       ).map { it.name },
     )
+  }
+
+  @Test
+  fun theAboutWindowOpensAndCloses() {
+    store.run(Command.OpenAbout)
+    assertTrue(state.showingAbout)
+    store.run(Command.CloseAbout)
+    assertFalse(state.showingAbout)
   }
 
   @Test

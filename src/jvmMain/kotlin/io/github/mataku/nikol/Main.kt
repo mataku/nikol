@@ -43,6 +43,7 @@ import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
+import io.github.mataku.nikol.ui.AboutWindow
 import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.CloseConfirmation
 import io.github.mataku.nikol.ui.LocalTitleBarRegions
@@ -80,8 +81,10 @@ fun main() {
   val store = AppStore(host, AwtClipboard(), settings, saver::save) { SwingUtilities.invokeLater(it) }
   val probe = LatencyProbe.fromEnvironment()
   val settingsFrontRequests = mutableIntStateOf(0)
+  val aboutFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->
     if (command == Command.OpenSettings && store.state.value.showingSettings) settingsFrontRequests.intValue++
+    if (command == Command.OpenAbout && store.state.value.showingAbout) aboutFrontRequests.intValue++
     store.run(command)
   }
   routeAppMenuToCommands(run)
@@ -159,6 +162,7 @@ fun main() {
         if (workspace != null && tab != null) CloseConfirmation(state.tabName(workspace, tab), theme, run)
       }
     }
+    if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.showingSettings) {
       SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run)
     }
@@ -182,6 +186,9 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
       response.cancelQuit()
       SwingUtilities.invokeLater { run(Command.Quit) }
     }
+  }
+  if (desktop.isSupported(Desktop.Action.APP_ABOUT)) {
+    desktop.setAboutHandler { SwingUtilities.invokeLater { run(Command.OpenAbout) } }
   }
   if (desktop.isSupported(Desktop.Action.APP_PREFERENCES)) {
     desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings) } }

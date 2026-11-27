@@ -1,0 +1,56 @@
+[
+  {
+    "name": "libghostty-vt",
+    "version": "1.0.2",
+    "url": "https://ghostty.org",
+    "licenses": ["MIT License"],
+    "texts": ["native/libghostty-vt.txt"]
+  },
+  {
+    "name": "simdutf",
+    "version": "9.0.0",
+    "url": "https://github.com/simdutf/simdutf",
+    "licenses": ["MIT License"],
+    "texts": ["native/simdutf.txt"]
+  },
+  {
+    "name": "Highway",
+    "version": "1.2.0",
+    "url": "https://github.com/google/highway",
+    "licenses": ["Apache License 2.0"],
+    "texts": ["texts/Apache-2.0.txt"]
+  },
+  {
+    "name": "uucode",
+    "version": "0.2.0",
+    "url": "https://github.com/jacobsandlund/uucode",
+    "licenses": ["MIT License", "Unicode License v3"],
+    "texts": ["native/uucode.txt", "native/uucode-unicode.txt", "native/uucode-hoehrmann.txt"]
+  },
+  {
+    "name": "Wuffs",
+    "version": "0.4.0-alpha.10",
+    "url": "https://github.com/google/wuffs",
+    "licenses": ["MIT License"],
+    "texts": ["native/wuffs.txt"]
+  },
+  {
+    "name": "translate-c",
+    "version": "2.0.0",
+    "url": "https://github.com/ziglang/translate-c",
+    "licenses": ["MIT License"],
+    "texts": ["native/zig.txt"]
+  },
+  {
+    "name": "Zig Standard Library",
+    "url": "https://ziglang.org",
+    "licenses": ["MIT License"],
+    "texts": ["native/zig.txt"]
+  },
+  {
+    "name": "Skia",
+    "url": "https://skia.org",
+    "licenses": ["BSD 3-Clause \"New\" or \"Revised\" License"],
+    "texts": ["native/skia.txt"]
+  }
+]

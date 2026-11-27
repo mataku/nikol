@@ -54,6 +54,14 @@ A holder only assembles and decides for its view. Terminal rules stay in the ses
 - After changing how output is read or how the screen is drawn, measure with `scripts/bench/` and `NIKOL_PROBE`, and stay within the limits in the design: `cat` of the generated files in 0.48 s (ASCII), 0.25 s (Japanese) and 0.37 s (256 colors) at 122x40, and key to drawn at p50 3 ms and p95 5 ms.
 - Do not animate continuously. Each frame rebuilds the drawing of the whole window, so an animation that runs every vsync costs CPU for as long as it shows and competes with the terminal for frames. When something must move, step it on a timer (the working mark turns every 125 ms), change only layer properties such as `graphicsLayer { rotationZ }` so the content is not redrawn or recomposed, and stop the timer when nothing needs it.
 
+## Third-party licenses
+
+The About window (the app menu's About Nikol) lists every library in the app with its license text, as their licenses require.
+
+- Jars come from cashapp/licensee: `licenseeJvm` writes `build/reports/licensee/jvm/artifacts.json`, which the build copies into the app. The `licensee` block in `build.gradle.kts` allows only the licenses whose text is in `src/jvmMain/resources/acknowledgements/texts/`, named by SPDX id. A dependency under another license fails the build; read its terms, then add the text there and the id to `allow`.
+- Native code is listed by hand in `src/jvmMain/resources/acknowledgements/native.json`, with each project's own license file under `native/`, since MIT and BSD need its copyright line: libghostty-vt and what it links in (Ghostty lists it in `deps/libghostty-vt-third-party.json`), and Skia inside Skiko's dylib. Update it when `scripts/build-native.sh` pins another libghostty-vt or a native library is added.
+- `AcknowledgementResourcesTest` fails when an entry points at a text that is missing.
+
 ## Untrusted input
 
 - Treat text that programs send as untrusted: terminal titles (OSC 0 and 2), the working directory (OSC 7), and the `title` and `message` of program status reports (OSC 7501). Before showing it outside the terminal, such as in the sidebar, remove invisible formatting characters like direction overrides and zero-width characters, and never interpret it as markup.
