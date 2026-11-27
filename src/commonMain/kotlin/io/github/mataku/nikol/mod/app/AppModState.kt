@@ -1,0 +1,74 @@
+package io.github.mataku.nikol.mod.app
+
+import io.github.mataku.nikol.agent.AgentMark
+import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.mod.ModAgent
+import io.github.mataku.nikol.mod.ModState
+import io.github.mataku.nikol.mod.ModTab
+import io.github.mataku.nikol.mod.ModWorkspace
+import io.github.mataku.nikol.persist.isSessionId
+import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.TabId
+import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.TerminalInfo
+import io.github.mataku.nikol.state.WorkspaceId
+import io.github.mataku.nikol.terminal.directoryName
+import io.github.mataku.nikol.terminal.visibleText
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+
+// Terminal titles are left out: Claude Code turns a spinner in its title, and every turn would run every mod's render.
+/** [sessionOf] gives the session id of the agent running in a terminal, which agent-side mods use to name the files they write. */
+fun modState(state: AppState, sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null }): ModState = ModState(
+  workspaces = state.workspaces.map { workspace ->
+    ModWorkspace(
+      id = workspace.id.value,
+      name = state.workspaceName(workspace),
+      active = workspace.id == state.activeWorkspace,
+      tabs = workspace.tabs.map { tab ->
+        val info = state.terminals[tab.terminal]
+        ModTab(
+          id = tab.id.value,
+          name = state.tabName(workspace, tab),
+          directory = info?.directory.orEmpty(),
+          active = tab.id == workspace.activeTab,
+          agents = info?.agent?.agents(info.title, directoryName(info.directory)).orEmpty().map(::modAgent),
+          session = info?.let { sessionOf(tab.terminal, it) }?.takeIf(::isSessionId),
+        )
+      },
+    )
+  },
+  focused = state.windowFocused,
+)
+
+private fun modAgent(row: AgentRow): ModAgent = ModAgent(
+  app = row.app,
+  name = visibleText(row.name),
+  status = when (row.mark) {
+    AgentMark.BLOCKED -> "blocked"
+    AgentMark.ERROR_UNREAD -> "error"
+    AgentMark.IDLE_UNREAD -> "done"
+    AgentMark.WORKING -> "working"
+    AgentMark.IDLE -> "idle"
+  },
+  unread = row.mark == AgentMark.ERROR_UNREAD || row.mark == AgentMark.IDLE_UNREAD,
+  message = visibleText(row.message),
+)
+
+/** Only these commands can be run by a mod; others, such as `terminal.paste.confirm`, would act without the user's say. */
+fun modCommand(name: String, argsJson: String): Command? {
+  val args = try {
+    Json.parseToJsonElement(argsJson) as? JsonObject
+  } catch (e: IllegalArgumentException) {
+    null
+  } ?: return null
+  val id = (args["id"] as? JsonPrimitive)?.intOrNull
+  return when (name) {
+    "workspace.select" -> id?.let { Command.SelectWorkspace(WorkspaceId(it)) }
+    "tab.select" -> id?.let { Command.SelectTab(TabId(it)) }
+    else -> null
+  }
+}
