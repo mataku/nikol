@@ -28,6 +28,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.mataku.nikol.mod.ModFiles
+import io.github.mataku.nikol.mod.ModLog
+import io.github.mataku.nikol.mod.defaultModLogPath
+import io.github.mataku.nikol.mod.ModRuntime
+import io.github.mataku.nikol.mod.app.ModSessions
+import io.github.mataku.nikol.mod.app.modCommand
+import io.github.mataku.nikol.mod.app.modState
 import io.github.mataku.nikol.persist.LayoutFile
 import io.github.mataku.nikol.persist.LayoutLoad
 import io.github.mataku.nikol.persist.defaultLayoutPath
@@ -43,6 +50,7 @@ import io.github.mataku.nikol.settings.SettingsCodec
 import io.github.mataku.nikol.settings.SettingsFile
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.settings.SettingsSaver
+import io.github.mataku.nikol.settings.defaultConfigDirectory
 import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
@@ -51,6 +59,8 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AboutWindow
+import io.github.mataku.nikol.ui.MOD_PANEL_WIDTH
+import io.github.mataku.nikol.ui.ModPanelView
 import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.CloseConfirmation
 import io.github.mataku.nikol.ui.LocalTitleBarRegions
@@ -73,6 +83,8 @@ import java.awt.Desktop
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.IOException
+import kotlinx.coroutines.flow.map
+import java.nio.file.Path
 import javax.swing.SwingUtilities
 
 private const val FOREGROUND_WATCH_MILLIS = 1000L
@@ -89,7 +101,8 @@ fun main() {
   // A benchmark or a test command runs in a throwaway window, which must neither open the saved workspaces nor replace them.
   val layoutFile = if (command == null && probe == null) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
   val savedLayout = layoutFile?.let { (it.load as? LayoutLoad.Loaded)?.layout }?.takeIf { settings.settings.restoreWorkspaces }
-  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, FileAgentSessions(), localHostName()) {
+  val agentSessions = FileAgentSessions()
+  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, agentSessions, localHostName()) {
     SwingUtilities.invokeLater(it)
   }
   layoutFile?.source = store::snapshot
@@ -101,11 +114,27 @@ fun main() {
     store.run(command)
   }
   routeAppMenuToCommands(run)
+  val home = Path.of(System.getProperty("user.home"))
+  val mods = ModRuntime(
+    modsDir = defaultConfigDirectory().resolve("mods"),
+    files = ModFiles(home),
+    states = ModSessions({ host.probe(it)?.foreground }, agentSessions).let { sessions ->
+      store.state.map { state ->
+        sessions.retain(state.terminals.keys)
+        modState(state, sessions::sessionOf)
+      }
+    },
+    runCommand = { name, args -> modCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
+    log = ModLog(defaultModLogPath())::write,
+  )
+  mods.start()
 
   application {
     val state by store.state.collectAsState()
+    val modPanel by mods.panel.collectAsState()
     if (state.quitting) {
       LaunchedEffect(Unit) {
+        mods.close()
         saver.close()
         layoutFile?.close()
         exitApplication()
@@ -164,6 +193,9 @@ fun main() {
                   }
                 }
               }
+            }
+            modPanel?.takeIf { it.isShown }?.let { panel ->
+              ModPanelView(panel, theme, mods::click, Modifier.width(MOD_PANEL_WIDTH).fillMaxHeight(), topInset = titleBar)
             }
           }
           AppName(titleBar, trafficLightsWidth, theme)
