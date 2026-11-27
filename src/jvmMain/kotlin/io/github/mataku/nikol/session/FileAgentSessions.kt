@@ -3,6 +3,8 @@ package io.github.mataku.nikol.session
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.AgentSession
 import io.github.mataku.nikol.persist.AgentSessions
+import io.github.mataku.nikol.persist.CLAUDE_LOCATION_VARIABLES
+import io.github.mataku.nikol.persist.claudeConfigDirectory
 import io.github.mataku.nikol.persist.CodexThread
 import io.github.mataku.nikol.persist.claudeSession
 import io.github.mataku.nikol.persist.codexThread
@@ -11,6 +13,7 @@ import io.github.mataku.nikol.persist.isSessionId
 import io.github.mataku.nikol.process.ProcessInfo
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.Path
@@ -30,10 +33,15 @@ interface ProcessLookup {
 
   fun directory(pid: Int): String?
 
+  /** Only the [names] variables of the process's environment, or null when it cannot be read. */
+  fun environment(pid: Int, names: Set<String>): Map<String, String>?
+
   object System : ProcessLookup {
     override fun startMillis(pid: Int): Long? = ProcessInfo.startMillis(pid)
 
     override fun directory(pid: Int): String? = ProcessInfo.directory(pid)
+
+    override fun environment(pid: Int, names: Set<String>): Map<String, String>? = ProcessInfo.environment(pid, names)
   }
 }
 
@@ -53,11 +61,16 @@ class FileAgentSessions(
     null
   }
 
+  // CLAUDE_CONFIG_DIR moves every file of Claude Code, the session records and task lists included.
   private fun claude(pid: Int): AgentSession? {
     val started = processes.startMillis(pid) ?: return null
-    val file = home.resolve(".claude/sessions/$pid.json")
-    if (!file.isRegularFile() || Files.size(file) > CLAUDE_RECORD_LIMIT) return null
-    return claudeSession(file.readText(), pid, started)
+    val environment = processes.environment(pid, CLAUDE_LOCATION_VARIABLES).orEmpty()
+    val config = claudeConfigDirectory(environment, home.toString())?.let(::Path) ?: return null
+    val file = config.resolve("sessions/$pid.json")
+    if (!file.isRegularFile(LinkOption.NOFOLLOW_LINKS) || Files.size(file) > CLAUDE_RECORD_LIMIT) return null
+    val session = claudeSession(file.readText(), pid, started) ?: return null
+    val tasks = session.id?.let { config.resolve("tasks/$it").toString() }
+    return session.copy(tasks = tasks)
   }
 
   private fun codex(group: Int): AgentSession? {

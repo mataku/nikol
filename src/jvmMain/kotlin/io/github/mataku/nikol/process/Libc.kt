@@ -32,6 +32,7 @@ internal object Libc {
   @JvmField val tcgetpgrp = libc.function("tcgetpgrp", JAVA_INT, JAVA_INT)
   @JvmField val procName = libc.function("proc_name", JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT)
   @JvmField val procPidInfo = libc.function("proc_pidinfo", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, ADDRESS, JAVA_INT)
+  @JvmField val sysctl = libc.function("sysctl", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG)
 
   @JvmField val gethostname = libc.function("gethostname", JAVA_INT, ADDRESS, JAVA_LONG)
 
@@ -46,4 +47,7 @@ internal object Libc {
   const val SPAWN_SETSIGMASK = 0x08
   const val SPAWN_SETSID = 0x400
   const val SPAWN_CLOEXEC_DEFAULT = 0x4000
+  const val CTL_KERN = 1
+  const val KERN_ARGMAX = 8
+  const val KERN_PROCARGS2 = 49
 }

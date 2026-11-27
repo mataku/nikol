@@ -53,6 +53,20 @@ class ProcessInfoTest {
   }
 
   @Test
+  fun readsOnlyTheNamedVariablesOfAChild() {
+    val builder = ProcessBuilder("/bin/sleep", "30").directory(directory)
+    builder.environment()["CLAUDE_CONFIG_DIR"] = "/Users/me/work-claude"
+    builder.environment()["NIKOL_SECRET"] = "secret"
+    val process = builder.start().also { child = it }
+    assertEquals(mapOf("CLAUDE_CONFIG_DIR" to "/Users/me/work-claude"), ProcessInfo.environment(process.pid().toInt(), setOf("CLAUDE_CONFIG_DIR")))
+  }
+
+  @Test
+  fun aProcessOfAnotherUserHasNoEnvironment() {
+    assertNull(ProcessInfo.environment(1, setOf("PATH")))
+  }
+
+  @Test
   fun aProcessOfAnotherUserHasNoDirectory() {
     assertNull(ProcessInfo.directory(1))
   }

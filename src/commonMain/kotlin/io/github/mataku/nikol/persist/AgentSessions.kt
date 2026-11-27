@@ -7,7 +7,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-data class AgentSession(val directory: String?, val id: String?)
+/** [tasks] is the directory of a Claude Code session's task list, when it is known. */
+data class AgentSession(val directory: String?, val id: String?, val tasks: String? = null)
 
 fun interface AgentSessions {
   fun find(app: AgentApp, group: Int): AgentSession?

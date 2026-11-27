@@ -18,21 +18,24 @@ class FileAgentSessionsTest {
   private val codexId = "01a21855-399d-7ae2-ba97-7d4f8abc1a93"
   private val otherCodexId = "01a21858-7020-7153-9a4f-a19bfd79f7bf"
 
-  private class Processes(val start: Long, val directory: String?) : ProcessLookup {
+  private class Processes(val start: Long, val directory: String?, val environment: Map<String, String>?) : ProcessLookup {
     override fun startMillis(pid: Int): Long? = start
 
     override fun directory(pid: Int): String? = directory
+
+    override fun environment(pid: Int, names: Set<String>): Map<String, String>? = environment?.filterKeys { it in names }
   }
 
-  private fun sessions(start: Long = 1_000_000, directory: String? = "/Users/me/dotfiles") = FileAgentSessions(home, Processes(start, directory))
+  private fun sessions(start: Long = 1_000_000, directory: String? = "/Users/me/dotfiles", environment: Map<String, String>? = emptyMap()) =
+    FileAgentSessions(home, Processes(start, directory, environment))
 
   @AfterTest
   fun cleanUp() {
     home.toFile().deleteRecursively()
   }
 
-  private fun claudeRecord(pid: Int, startedAt: Long) {
-    home.resolve(".claude/sessions").createDirectories().resolve("$pid.json")
+  private fun claudeRecord(pid: Int, startedAt: Long, config: Path = home.resolve(".claude")) {
+    config.resolve("sessions").createDirectories().resolve("$pid.json")
       .writeText("""{"pid":$pid,"sessionId":"$claudeId","cwd":"/Users/me/nikol","startedAt":$startedAt,"kind":"interactive"}""")
   }
 
@@ -47,12 +50,50 @@ class FileAgentSessionsTest {
   @Test
   fun claudeSessionComesFromTheRecordOfThePid() {
     claudeRecord(53101, startedAt = 1_000_500)
-    assertEquals(AgentSession("/Users/me/nikol", claudeId), sessions().find(AgentApp.CLAUDE_CODE, 53101))
+    val tasks = home.resolve(".claude/tasks/$claudeId").toString()
+    assertEquals(AgentSession("/Users/me/nikol", claudeId, tasks), sessions().find(AgentApp.CLAUDE_CODE, 53101))
   }
 
   @Test
   fun anOversizedClaudeRecordIsNotRead() {
     home.resolve(".claude/sessions").createDirectories().resolve("53101.json").writeText(" ".repeat(70_000) + "{}")
+    assertNull(sessions().find(AgentApp.CLAUDE_CODE, 53101))
+  }
+
+  @Test
+  fun claudeTasksAreInTheListOfTheSession() {
+    claudeRecord(53101, startedAt = 1_000_500)
+    assertEquals(home.resolve(".claude/tasks/$claudeId").toString(), sessions().find(AgentApp.CLAUDE_CODE, 53101)?.tasks)
+  }
+
+  @Test
+  fun claudeWithAnotherConfigDirectoryKeepsItsFilesThere() {
+    val config = home.resolve("work-claude")
+    claudeRecord(53101, startedAt = 1_000_500, config = config)
+    val session = sessions(environment = mapOf("CLAUDE_CONFIG_DIR" to config.toString(), "API_KEY" to "secret")).find(AgentApp.CLAUDE_CODE, 53101)
+    assertEquals(AgentSession("/Users/me/nikol", claudeId, config.resolve("tasks/$claudeId").toString()), session)
+    assertNull(sessions().find(AgentApp.CLAUDE_CODE, 53101))
+  }
+
+  @Test
+  fun aNamedTaskListIsNotFollowed() {
+    claudeRecord(53101, startedAt = 1_000_500)
+    val session = sessions(environment = mapOf("CLAUDE_CODE_TASK_LIST_ID" to "shared-list")).find(AgentApp.CLAUDE_CODE, 53101)
+    assertEquals(home.resolve(".claude/tasks/$claudeId").toString(), session?.tasks)
+  }
+
+  @Test
+  fun claudeWhoseEnvironmentCannotBeReadUsesTheDefaults() {
+    claudeRecord(53101, startedAt = 1_000_500)
+    assertEquals(home.resolve(".claude/tasks/$claudeId").toString(), sessions(environment = null).find(AgentApp.CLAUDE_CODE, 53101)?.tasks)
+  }
+
+  @Test
+  fun aClaudeRecordThatIsALinkIsNotFollowed() {
+    claudeRecord(53101, startedAt = 1_000_500)
+    val sessions = home.resolve(".claude/sessions")
+    Files.move(sessions.resolve("53101.json"), home.resolve("elsewhere.json"))
+    Files.createSymbolicLink(sessions.resolve("53101.json"), home.resolve("elsewhere.json"))
     assertNull(sessions().find(AgentApp.CLAUDE_CODE, 53101))
   }
 
@@ -88,6 +129,6 @@ class FileAgentSessionsTest {
 
   @Test
   fun aProcessThatIsGoneHasNoSession() {
-    assertNull(FileAgentSessions(home, Processes(1, null)).find(AgentApp.CODEX, 42))
+    assertNull(FileAgentSessions(home, Processes(1, null, null)).find(AgentApp.CODEX, 42))
   }
 }
