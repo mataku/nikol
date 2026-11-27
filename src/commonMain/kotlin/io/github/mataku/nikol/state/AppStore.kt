@@ -81,6 +81,8 @@ class AppStore(
       is Command.HideShortcuts -> mutableState.update { it.copy(showingShortcuts = false) }
       is Command.OpenSettings -> mutableState.update { it.copy(showingSettings = true) }
       is Command.CloseSettings -> mutableState.update { it.copy(showingSettings = false) }
+      is Command.OpenAbout -> mutableState.update { it.copy(showingAbout = true) }
+      is Command.CloseAbout -> mutableState.update { it.copy(showingAbout = false) }
       is Command.SetFontFamily -> changeSettings { it.copy(fontFamily = command.family) }
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }

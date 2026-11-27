@@ -45,6 +45,10 @@ sealed class Command(val name: String) {
 
   data object CloseSettings : Command("app.settings.close")
 
+  data object OpenAbout : Command("app.about.open")
+
+  data object CloseAbout : Command("app.about.close")
+
   /** A null [family] goes back to the default font. */
   data class SetFontFamily(val family: String?) : Command("settings.fontFamily.set")
 

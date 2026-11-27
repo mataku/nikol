@@ -12,11 +12,19 @@ plugins {
   alias(libs.plugins.composeMultiplatform)
   alias(libs.plugins.composeCompiler)
   alias(libs.plugins.kotlinSerialization)
+  alias(libs.plugins.licensee)
 }
 
 fun JavaToolchainSpec.useJbr() {
   languageVersion.set(JavaLanguageVersion.of(25))
   vendor.set(JvmVendorSpec.JETBRAINS)
+}
+
+// Licensee copies its report into the app only for Android, so the JVM app gets it through this task.
+val artifactLicenses = tasks.register<Copy>("artifactLicenses") {
+  dependsOn("licenseeJvm")
+  from(layout.buildDirectory.file("reports/licensee/jvm/artifacts.json")) { into("acknowledgements") }
+  into(layout.buildDirectory.dir("generated/acknowledgements"))
 }
 
 kotlin {
@@ -32,6 +40,7 @@ kotlin {
     commonTest.dependencies {
       implementation(libs.kotlin.test)
     }
+    jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {
       implementation(libs.compose.runtime)
       implementation(libs.compose.foundation)
@@ -44,6 +53,10 @@ kotlin {
       implementation(libs.compose.ui.test)
     }
   }
+}
+
+licensee {
+  allow("Apache-2.0")
 }
 
 // Adding the Compose runtime to commonMain instead would let Compose state leak into code that must stay toolkit free.

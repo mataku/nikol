@@ -20,10 +20,6 @@ dependencyResolutionManagement {
       forRepository { google() }
       filter { includeGroupAndSubgroups("androidx") }
     }
-    exclusiveContent {
-      forRepository { maven("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies") }
-      filter { includeModule("com.jetbrains", "jbr-api") }
-    }
     mavenCentral()
   }
 }

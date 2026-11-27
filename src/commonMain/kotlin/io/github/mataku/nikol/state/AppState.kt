@@ -58,6 +58,7 @@ data class AppState(
   val settings: Settings = Settings(),
   val settingsLoad: SettingsLoad = SettingsLoad.OK,
   val showingSettings: Boolean = false,
+  val showingAbout: Boolean = false,
   // Not false at the start: a report arriving before the window's first focus event would stay unread in the workspace on screen.
   val windowFocused: Boolean = true,
 ) {
