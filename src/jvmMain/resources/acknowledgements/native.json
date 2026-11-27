@@ -52,5 +52,18 @@
     "url": "https://skia.org",
     "licenses": ["BSD 3-Clause \"New\" or \"Revised\" License"],
     "texts": ["native/skia.txt"]
+  },
+  {
+    "name": "QuickJS",
+    "version": "2026-06-04",
+    "url": "https://bellard.org/quickjs/",
+    "licenses": ["MIT License"],
+    "texts": ["native/quickjs.txt"]
+  },
+  {
+    "name": "c-vector",
+    "url": "https://github.com/eteran/c-vector",
+    "licenses": ["MIT License"],
+    "texts": ["native/c-vector.txt"]
   }
 ]

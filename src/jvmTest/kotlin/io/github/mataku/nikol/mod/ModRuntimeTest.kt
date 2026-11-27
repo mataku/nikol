@@ -1,0 +1,179 @@
+package io.github.mataku.nikol.mod
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class ModRuntimeTest {
+  private val root: Path = Files.createTempDirectory("nikol-mod-runtime")
+  private val home: Path = root.resolve("home").createDirectories()
+  private val mods: Path = root.resolve("mods").createDirectories()
+  private val notes: Path = home.resolve("notes").createDirectories()
+  private val commands = mutableListOf<Pair<String, String>>()
+  private val states = MutableStateFlow(ModState(emptyList(), focused = true))
+  private val logged = mutableListOf<String>()
+  private val runtime = ModRuntime(mods, ModFiles(home), states, { name, args -> synchronized(commands) { commands += name to args } }, log = { synchronized(logged) { logged += it } })
+  private var tick = 1_000_000L
+
+  @AfterTest
+  fun cleanUp() {
+    runtime.close()
+    root.toFile().deleteRecursively()
+  }
+
+  // File times are set by hand: two writes in the same millisecond would look like no change.
+  private fun write(file: Path, text: String) {
+    file.parent.createDirectories()
+    file.writeText(text)
+    Files.setLastModifiedTime(file, FileTime.fromMillis(tick++ * 1000))
+  }
+
+  private fun mod(source: String) {
+    write(mods.resolve("note/manifest.json"), """{ "name": "Note", "slot": "right" }""")
+    write(mods.resolve("note/main.js"), source)
+  }
+
+  private val noteMod = """
+    var text = null;
+    const reload = () => { text = nikol.readTextFile("~/notes/today.txt"); };
+    nikol.register({
+      start() { nikol.watchFolder("~/notes"); reload(); },
+      event(name, payload) {
+        if (name === "folder") reload();
+        if (name === "click") nikol.run("tab.select", { id: Number(payload.id) });
+      },
+      render() { return text === null ? null : nikol.ui.button("7", [nikol.ui.text(text)]); },
+    });
+  """
+
+  private fun awaitPanel(predicate: (ModPanel?) -> Boolean): ModPanel? = try {
+    runBlocking { withTimeout(10_000) { runtime.panel.first(predicate) } }
+  } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+    throw AssertionError("panel stayed ${runtime.panel.value}; logged ${synchronized(logged) { logged.toList() }}", e)
+  }
+
+  private fun ModPanel?.text(): String? = ((this?.tree as? ModNode.Button)?.children?.single() as? ModNode.Text)?.text
+
+  @Test
+  fun showsWhatTheModDrawsAndFollowsItsFiles() {
+    write(notes.resolve("today.txt"), "first")
+    mod(noteMod)
+    runtime.start()
+
+    assertEquals("first", awaitPanel { it.text() == "first" }.text())
+    write(notes.resolve("today.txt"), "second")
+    assertEquals("second", awaitPanel { it.text() == "second" }.text())
+  }
+
+  @Test
+  fun aBrokenSaveKeepsTheLastTreeAndShowsTheError() {
+    write(notes.resolve("today.txt"), "kept")
+    mod(noteMod)
+    runtime.start()
+    awaitPanel { it.text() == "kept" }
+
+    mod("nikol.register({")
+    val broken = awaitPanel { it?.error != null }
+    assertEquals("kept", broken.text())
+
+    mod(noteMod)
+    awaitPanel { it?.error == null && it.text() == "kept" }
+  }
+
+  @Test
+  fun aModThatFailsToLoadIsNotTriedAgainUntilItChanges() {
+    mod("nikol.register({")
+    runtime.start()
+    val failed = awaitPanel { it?.error != null }
+    assertTrue(failed?.isShown == false, "a mod without a tree opened the panel")
+    assertTrue(synchronized(logged) { logged.single().startsWith("Note: ") }, synchronized(logged) { logged.toString() })
+    val attempts = runtime.loadAttempts
+    Thread.sleep(300)
+    assertEquals(attempts, runtime.loadAttempts)
+
+    write(notes.resolve("today.txt"), "fixed")
+    mod(noteMod)
+    awaitPanel { it.text() == "fixed" }
+  }
+
+  @Test
+  fun aClickRunsTheCommandTheModAsksFor() {
+    write(notes.resolve("today.txt"), "click me")
+    mod(noteMod)
+    runtime.start()
+    awaitPanel { it.text() == "click me" }
+
+    runtime.click("7")
+    runBlocking { withTimeout(10_000) { while (synchronized(commands) { commands.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    assertEquals(listOf("tab.select" to """{"id":7}"""), synchronized(commands) { commands.toList() })
+  }
+
+  @Test
+  fun aModWithNothingToShowHidesThePanel() {
+    mod(noteMod)
+    runtime.start()
+    val panel = awaitPanel { it != null }
+    assertNotNull(panel)
+    assertTrue(!panel.isShown)
+  }
+
+  @Test
+  fun aModImportsItsOwnFilesAndReloadsWhenOneChanges() {
+    write(mods.resolve("note/lib/text.js"), """export const text = "from lib";""")
+    mod(
+      """
+      import { register, ui } from "nikol";
+      import { text } from "./lib/text.js";
+      register({ render() { return ui.button("7", [ui.text(text)]); } });
+      """,
+    )
+    runtime.start()
+    awaitPanel { it.text() == "from lib" }
+    // A change made before the folder is watched would go unseen, which is the test's race and not the runtime's.
+    runBlocking { withTimeout(10_000) { while (mods.resolve("note/lib").toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+
+    write(mods.resolve("note/lib/text.js"), """export const text = "changed";""")
+    awaitPanel { it.text() == "changed" }
+  }
+
+  @Test
+  fun consoleLinesGoToTheLogWithTheModsName() {
+    mod("""nikol.register({ render() { console.log("hello from the mod"); return null; } });""")
+    runtime.start()
+    runBlocking { withTimeout(10_000) { while (synchronized(logged) { logged.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    assertEquals("Note: console: hello from the mod", synchronized(logged) { logged.first() })
+  }
+
+  @Test
+  fun aModStartsWithAStateOfTheDocumentedShape() {
+    mod("""nikol.register({ render(state) { return nikol.ui.button("7", [nikol.ui.text(Array.isArray(state.workspaces) ? "workspaces" : "none")]); } });""")
+    runtime.start()
+    awaitPanel { it.text() == "workspaces" }
+  }
+
+  // A mod kept in a dotfiles repository is usually linked into the mods folder as a whole folder.
+  @Test
+  fun aLinkedModFolderReloadsWhenAFileInItsTargetChanges() {
+    val target = root.resolve("dotfiles/note")
+    write(target.resolve("manifest.json"), """{ "name": "Note", "slot": "right" }""")
+    write(target.resolve("main.js"), """nikol.register({ render() { return nikol.ui.button("7", [nikol.ui.text("first")]); } });""")
+    java.nio.file.Files.createSymbolicLink(mods.resolve("note"), target)
+    runtime.start()
+    awaitPanel { it.text() == "first" }
+    runBlocking { withTimeout(10_000) { while (target.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+
+    write(target.resolve("main.js"), """nikol.register({ render() { return nikol.ui.button("7", [nikol.ui.text("second")]); } });""")
+    awaitPanel { it.text() == "second" }
+  }
+}

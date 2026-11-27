@@ -10,8 +10,8 @@ A macOS terminal app for running shells and coding agents side by side, written 
 | Language and UI | Kotlin Multiplatform with Compose Desktop; the app runs on the JVM target, and a `macosArm64` target only compiles and tests `commonMain` |
 | Terminal emulation | libghostty-vt 1.0.x, called through the JDK Foreign Function & Memory API (FFM) |
 | JDK | JetBrains Runtime (JBR) 25 |
-| Config | JSON through kotlinx.serialization, in `~/Library/Application Support/nikol/settings.json` |
-| Mod language | Not decided |
+| Config | JSON through kotlinx.serialization, in `$XDG_CONFIG_HOME/nikol/settings.json` (`~/.config/nikol/` without it), saved through links so that a dotfiles link survives; open workspaces stay in `~/Library/Application Support/nikol/workspaces.json` |
+| Mod language | JavaScript, run in QuickJS through quickjs-kt (JNI); mods draw with nikol's own components, see `docs/mods/` |
 
 State and logic live in `commonMain`; code that needs the JVM, such as FFM and AWT, lives in `jvmMain`. The split keeps the state reusable if the app moves to Kotlin/Native. With the JVM target alone, a JVM API used in `commonMain` would still build, so the `macosArm64` target compiles `commonMain` and fails on it. Logic that does not need the JVM goes to `commonMain` from the start, so that later designs are not pulled toward the JVM by where existing code happens to sit.
 
@@ -59,7 +59,7 @@ A holder only assembles and decides for its view. Terminal rules stay in the ses
 The About window (the app menu's About Nikol) lists every library in the app with its license text, as their licenses require.
 
 - Jars come from cashapp/licensee: `licenseeJvm` writes `build/reports/licensee/jvm/artifacts.json`, which the build copies into the app. The `licensee` block in `build.gradle.kts` allows only the licenses whose text is in `src/jvmMain/resources/acknowledgements/texts/`, named by SPDX id. A dependency under another license fails the build; read its terms, then add the text there and the id to `allow`.
-- Native code is listed by hand in `src/jvmMain/resources/acknowledgements/native.json`, with each project's own license file under `native/`, since MIT and BSD need its copyright line: libghostty-vt and what it links in (Ghostty lists it in `deps/libghostty-vt-third-party.json`), and Skia inside Skiko's dylib. Update it when `scripts/build-native.sh` pins another libghostty-vt or a native library is added.
+- Native code is listed by hand in `src/jvmMain/resources/acknowledgements/native.json`, with each project's own license file under `native/`, since MIT and BSD need its copyright line: libghostty-vt and what it links in (Ghostty lists it in `deps/libghostty-vt-third-party.json`), and Skia inside Skiko's dylib. The jar of quickjs-kt carries its own native library, QuickJS and c-vector (header only), which licensee cannot see, so they are listed there too, with the QuickJS version from `quickjs/native/quickjs/VERSION` in quickjs-kt's repository. Update it when `scripts/build-native.sh` pins another libghostty-vt, quickjs-kt is upgraded, or a native library is added.
 - `AcknowledgementResourcesTest` fails when an entry points at a text that is missing.
 
 ## Untrusted input

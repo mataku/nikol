@@ -1,0 +1,58 @@
+package io.github.mataku.nikol.mod
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ModFilesTest {
+  private val root: Path = Files.createTempDirectory("nikol-mod-files")
+  private val home: Path = root.resolve("home").createDirectories()
+  private val outside: Path = root.resolve("outside").createDirectories()
+  private val files = ModFiles(home, maxBytes = 16)
+
+  @AfterTest
+  fun cleanUp() {
+    root.toFile().deleteRecursively()
+  }
+
+  @Test
+  fun readsAFileUnderHomeByTildeOrFullPath() {
+    home.resolve("state").createDirectories().resolve("plan.json").writeText("{}")
+    assertEquals("{}", files.read("~/state/plan.json"))
+    assertEquals("{}", files.read(home.resolve("state/plan.json").toString()))
+  }
+
+  @Test
+  fun refusesFilesOutsideHome() {
+    outside.resolve("secret").writeText("x")
+    assertNull(files.read(outside.resolve("secret").toString()))
+    assertNull(files.read("~/../outside/secret"))
+  }
+
+  @Test
+  fun refusesALinkThatLeadsOutsideHome() {
+    outside.resolve("secret").writeText("x")
+    Files.createSymbolicLink(home.resolve("link"), outside.resolve("secret"))
+    assertNull(files.read("~/link"))
+  }
+
+  @Test
+  fun refusesAFileLargerThanTheLimit() {
+    home.resolve("big").writeText("x".repeat(17))
+    assertNull(files.read("~/big"))
+  }
+
+  @Test
+  fun listsAFolderWithModificationTimes() {
+    home.resolve("a.json").writeText("1")
+    val listed = files.list("~")!!
+    assertTrue("\"name\":\"a.json\"" in listed, listed)
+    assertNull(files.list(outside.toString()))
+  }
+}

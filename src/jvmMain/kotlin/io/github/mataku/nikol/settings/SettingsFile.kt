@@ -14,7 +14,9 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-fun defaultSettingsPath(): Path = Path(System.getProperty("user.home"), "Library", "Application Support", "nikol", "settings.json")
+fun defaultConfigDirectory(): Path = Path(configDirectory(System.getenv("XDG_CONFIG_HOME"), System.getProperty("user.home")))
+
+fun defaultSettingsPath(): Path = defaultConfigDirectory().resolve("settings.json")
 
 class SettingsFile(val path: Path) {
   fun read(): String? = try {
@@ -24,19 +26,36 @@ class SettingsFile(val path: Path) {
   }
 
   // Written to a temporary file and moved over, so that a crash mid-write cannot leave half a file behind.
+  // The move goes to the file a link points to: moved over the link itself, it would replace a dotfiles link with a plain file.
   fun write(text: String) {
-    val directory = path.toAbsolutePath().parent.createDirectories()
+    val target = target()
+    val directory = target.parent.createDirectories()
+    // Next to the target rather than the link, since ATOMIC_MOVE fails across volumes.
     val temporary = Files.createTempFile(directory, "settings", ".tmp")
     try {
       temporary.writeText(text)
-      Files.move(temporary, path, ATOMIC_MOVE, REPLACE_EXISTING)
+      Files.move(temporary, target, ATOMIC_MOVE, REPLACE_EXISTING)
     } finally {
       Files.deleteIfExists(temporary)
     }
   }
 
   fun backUp() {
-    if (path.exists()) Files.move(path, path.resolveSibling("${path.fileName}.bak"), REPLACE_EXISTING)
+    val target = target()
+    if (target.exists()) Files.move(target, target.resolveSibling("${target.fileName}.bak"), REPLACE_EXISTING)
+  }
+
+  private fun target(): Path {
+    var current = path.toAbsolutePath()
+    repeat(MAX_LINKS) {
+      if (!Files.isSymbolicLink(current)) return current
+      current = current.parent.resolve(Files.readSymbolicLink(current)).normalize()
+    }
+    return current
+  }
+
+  private companion object {
+    const val MAX_LINKS = 8
   }
 }
 

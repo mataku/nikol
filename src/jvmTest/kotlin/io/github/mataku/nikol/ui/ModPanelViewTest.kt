@@ -1,0 +1,109 @@
+package io.github.mataku.nikol.ui
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import io.github.mataku.nikol.mod.ModHost
+import io.github.mataku.nikol.mod.ModNode
+import io.github.mataku.nikol.mod.ModPanel
+import io.github.mataku.nikol.mod.ModResult
+import io.github.mataku.nikol.mod.ModTree
+import io.github.mataku.nikol.mod.QuickJsEngine
+import io.github.mataku.nikol.mod.TextStyle
+import io.github.mataku.nikol.mod.modTree
+import io.github.mataku.nikol.terminal.Theme
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Image
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class ModPanelViewTest {
+  private val done = ModNode.Dot("status.done", size = 10)
+
+  // A plan like the ones a timeline mod draws: two done tasks, a task with three children, and a pending task.
+  private val plan = ModNode.Column(
+    listOf(
+      ModNode.Text("Ship the mod", TextStyle.HEADING),
+      ModNode.Progress(listOf("status.done", "status.done", "status.inProgress", "status.blocked", "status.pending").map { ModNode.Segment(it, 0.2) }),
+      ModNode.Scroll(
+        listOf(
+          ModNode.Item("Read the engine", dot = done, down = true, titleColor = "dim"),
+          ModNode.Item("Wrap the engine", dot = done, up = true, down = true, titleColor = "dim"),
+          ModNode.Item("Build the panel", "drawing the lines", ModNode.Dot("status.inProgress", size = 10), up = true, down = true),
+          ModNode.Item("Tree of components", dot = ModNode.Dot("status.done", size = 7), rails = listOf(true), branch = true, down = true),
+          ModNode.Item("Progress bar", dot = ModNode.Dot("status.inProgress", size = 7), rails = listOf(true), up = true, down = true),
+          ModNode.Item("Lines", "needs a token", ModNode.Dot("status.blocked", size = 7), rails = listOf(true), up = true),
+          ModNode.Item("Measure", dot = ModNode.Dot("status.pending", size = 10, filled = false), up = true),
+        ),
+      ),
+    ),
+    gap = 8,
+  )
+
+  private fun draw(tree: ModNode, width: Int = 280, height: Int = 500, density: Float = 1f): Bitmap {
+    val scene = ImageComposeScene(width, height, Density(density)) {
+      ModPanelView(ModPanel("Timeline", tree, error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize(), topInset = 28.dp)
+    }
+    return Bitmap.makeFromImage(scene.render()).also { scene.close() }
+  }
+
+  @Test
+  fun theProgressBarStartsWithTheFirstSegmentsColor() {
+    val bitmap = draw(plan)
+    val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
+    val bar = (0 until bitmap.height).first { y -> bitmap.getColor(14, y) == doneColor }
+    assertEquals(doneColor, bitmap.getColor(15, bar))
+  }
+
+  // Rows sit with no gap between them, so the line joining two done tasks has no break where one row ends and the next begins.
+  @Test
+  fun theLineBetweenTwoDotsHasNoBreak() {
+    val bitmap = draw(plan)
+    val x = 21
+    val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
+    // Runs of the done colour down that column; the progress bar is 4 px tall, a top-level dot 10 px.
+    val runs = (0 until bitmap.height).filter { bitmap.getColor(x, it) == doneColor }
+      .fold(mutableListOf<IntRange>()) { found, y ->
+        if (found.isNotEmpty() && found.last().last == y - 1) found[found.lastIndex] = found.last().first..y else found += y..y
+        found
+      }
+      .filter { it.count() >= 6 }
+    val background = opaque(Theme.DEFAULT.chrome)
+    assertEquals(emptyList(), (runs[0].last + 1 until runs[1].first).filter { bitmap.getColor(x, it) == background })
+  }
+
+  @Test
+  fun theAgentsExampleDrawsATreeFromNikolsStateAlone() {
+    val host = object : ModHost {
+      override fun readTextFile(path: String): String? = null
+
+      override fun listFolder(path: String): String? = null
+
+      override fun watchFolder(path: String) {}
+
+      override fun timerAfter(millis: Long, id: String) {}
+
+      override fun run(name: String, argsJson: String) {}
+    }
+    val state = """{"workspaces":[{"id":1,"name":"nikol","active":true,"tabs":[
+      {"id":1,"name":"Claude Code","directory":"/src/nikol","active":true,"session":null,"agents":[{"app":"claude-code","name":"Fix the build","status":"working","unread":false,"message":""}]},
+      {"id":2,"name":"fish","directory":"/src/nikol","active":false,"session":null,"agents":[]}]}],"focused":true}"""
+    val tree = QuickJsEngine(host).use { engine ->
+      assertIs<ModResult.Reply>(engine.load(File("examples/mods/agents/main.js").readText()))
+      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json)).node
+    }
+    assertEquals(3, assertIs<ModNode.Scroll>(tree).children.size)
+    draw(tree)
+  }
+
+  @Test
+  fun writesShotsWhenAsked() {
+    val directory = System.getProperty("nikol.shots") ?: return
+    File(directory).mkdirs()
+    File(directory, "mod-tree.png").writeBytes(Image.makeFromBitmap(draw(plan, 560, 900, 2f)).encodeToData()!!.bytes)
+  }
+}

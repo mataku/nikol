@@ -1,0 +1,93 @@
+package io.github.mataku.nikol.mod.app
+
+import io.github.mataku.nikol.mod.ModState
+import io.github.mataku.nikol.mod.ModTab
+import io.github.mataku.nikol.mod.ModWorkspace
+
+import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.terminal.ProgramStatus
+import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.Tab
+import io.github.mataku.nikol.state.TabId
+import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.TerminalInfo
+import io.github.mataku.nikol.state.Workspace
+import io.github.mataku.nikol.state.WorkspaceId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class AppModStateTest {
+  private val state = AppState(
+    terminals = mapOf(
+      TerminalId(1) to TerminalInfo(title = "⠋ fixing", directory = "/Users/me/nikol", process = "fish"),
+      TerminalId(2) to TerminalInfo(directory = "/Users/me/dotfiles", process = "vim", foregroundIsShell = false),
+    ),
+    workspaces = listOf(Workspace(WorkspaceId(1), listOf(Tab(TabId(1), TerminalId(1)), Tab(TabId(2), TerminalId(2))), activeTab = TabId(2))),
+    activeWorkspace = WorkspaceId(1),
+  )
+
+  @Test
+  fun showsWorkspacesAndTabsAsTheSidebarNamesThem() {
+    assertEquals(
+      ModState(
+        workspaces = listOf(
+          ModWorkspace(
+            1,
+            "nikol",
+            active = true,
+            tabs = listOf(
+              ModTab(1, "fish", "/Users/me/nikol", active = false, agents = emptyList(), session = null),
+              ModTab(2, "vim", "/Users/me/dotfiles", active = true, agents = emptyList(), session = null),
+            ),
+          ),
+        ),
+        focused = true,
+      ),
+      modState(state),
+    )
+  }
+
+  // Claude Code turns a spinner in front of its topic; the agent's name, which the title feeds, must not change with it.
+  @Test
+  fun aTurningSpinnerInTheTitleLeavesTheStateEqual() {
+    val working = AgentRecords().report(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""), 1)
+    fun titled(title: String) = state.copy(
+      terminals = state.terminals + (TerminalId(1) to state.terminals.getValue(TerminalId(1)).copy(title = title, agent = working, foregroundIsShell = false)),
+    )
+    val states = listOf("⠋ fixing the build", "⠙ fixing the build", "✳ fixing the build").map { modState(titled(it)) }
+
+    assertEquals("fixing the build", states.first().workspaces.single().tabs.first().agents.single().name)
+    assertEquals(1, states.distinct().size)
+  }
+
+  @Test
+  fun carriesTheSessionIdOfTheAgentInATab() {
+    val id = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"
+    val tabs = modState(state) { terminal, _ -> if (terminal == TerminalId(2)) id else null }.workspaces.single().tabs
+    assertEquals(listOf(null, id), tabs.map { it.session })
+  }
+
+  // A mod builds file paths from the id, so anything else, such as "../x", never reaches it.
+  @Test
+  fun leavesOutASessionIdOfAnotherShape() {
+    val tabs = modState(state) { _, _ -> "../secret" }.workspaces.single().tabs
+    assertEquals(listOf(null, null), tabs.map { it.session })
+  }
+
+  @Test
+  fun aModMaySelectAWorkspaceOrATab() {
+    assertEquals(Command.SelectWorkspace(WorkspaceId(2)), modCommand("workspace.select", """{"id":2}"""))
+    assertEquals(Command.SelectTab(TabId(5)), modCommand("tab.select", """{"id":5}"""))
+  }
+
+  @Test
+  fun anyOtherCommandIsRefused() {
+    assertNull(modCommand("terminal.paste.confirm", "{}"))
+    assertNull(modCommand("app.quit", "{}"))
+    assertNull(modCommand("tab.close.confirm", "{}"))
+    assertNull(modCommand("tab.select", """{"id":"x"}"""))
+    assertNull(modCommand("tab.select", "not json"))
+  }
+}

@@ -1,0 +1,143 @@
+package io.github.mataku.nikol.mod
+
+import io.github.mataku.nikol.terminal.visibleText
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+
+enum class TextStyle { BODY, HEADING, DIM }
+
+sealed interface ModNode {
+  data class Column(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
+
+  data class Row(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
+
+  data class Text(val text: String, val style: TextStyle = TextStyle.BODY, val maxLines: Int = 0, val color: String? = null) : ModNode
+
+  data class Dot(val color: String, val size: Int = 8, val filled: Boolean = true) : ModNode
+
+  data class Segment(val color: String, val share: Double)
+
+  data class Progress(val segments: List<Segment>) : ModNode
+
+  /** [rails] holds, for each depth, whether a line runs down through this row. */
+  data class Rail(val rails: List<Boolean>, val branch: Boolean = false) : ModNode
+
+  data class Scroll(val children: List<ModNode>, val gap: Int = 0) : ModNode
+
+  /**
+   * One line of a list or tree: its lines, a dot, a title and a note, drawn as one so that lines meet across rows.
+   * The item sits at depth `rails.size`; `rails[i]` says whether the line of depth `i` passes through this row.
+   * [up] and [down] join the dot to its previous and next sibling, and [branch] joins it to its parent's line.
+   */
+  data class Item(
+    val title: String,
+    val note: String = "",
+    val dot: Dot? = null,
+    val rails: List<Boolean> = emptyList(),
+    val branch: Boolean = false,
+    val up: Boolean = false,
+    val down: Boolean = false,
+    val titleColor: String? = null,
+  ) : ModNode
+
+  data class Button(val id: String, val children: List<ModNode>) : ModNode
+
+  data class Spacer(val size: Int) : ModNode
+}
+
+sealed interface ModTree {
+  data object Hidden : ModTree
+
+  /** The mod returned the same tree as last time. */
+  data object Unchanged : ModTree
+
+  data class Shown(val node: ModNode) : ModTree
+
+  data class Invalid(val message: String) : ModTree
+}
+
+const val MAX_MOD_DEPTH = 16
+const val MAX_MOD_NODES = 2_000
+
+fun modTree(reply: String): ModTree {
+  val root = try {
+    Json.parseToJsonElement(reply) as? JsonObject
+  } catch (e: IllegalArgumentException) {
+    null
+  } ?: return ModTree.Invalid("the reply is not a JSON object")
+  if ((root["same"] as? JsonPrimitive)?.booleanOrNull == true) return ModTree.Unchanged
+  val tree = root["tree"] ?: JsonNull
+  if (tree is JsonNull) return ModTree.Hidden
+  return try {
+    ModTree.Shown(Reader().node(tree, depth = 1))
+  } catch (e: InvalidTree) {
+    ModTree.Invalid(e.message ?: "invalid tree")
+  }
+}
+
+private class InvalidTree(message: String) : Exception(message)
+
+private class Reader {
+  private var nodes = 0
+
+  fun node(element: JsonElement, depth: Int): ModNode {
+    if (depth > MAX_MOD_DEPTH) throw InvalidTree("the tree is deeper than $MAX_MOD_DEPTH")
+    if (++nodes > MAX_MOD_NODES) throw InvalidTree("the tree has more than $MAX_MOD_NODES nodes")
+    val fields = element as? JsonObject ?: throw InvalidTree("a node is not an object")
+    return when (val type = fields.string("type")) {
+      "column" -> ModNode.Column(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64))
+      "row" -> ModNode.Row(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64))
+      "text" -> ModNode.Text(
+        visibleText(fields.string("text").orEmpty()),
+        when (fields.string("style")) {
+          "heading" -> TextStyle.HEADING
+          "dim" -> TextStyle.DIM
+          else -> TextStyle.BODY
+        },
+        fields.int("maxLines", 0, 100),
+        fields.string("color"),
+      )
+      "dot" -> ModNode.Dot(fields.string("color") ?: "fg", fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true)
+      "progress" -> ModNode.Progress(
+        (fields["segments"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { segment ->
+          ModNode.Segment(segment.string("color") ?: "fg", ((segment["share"] as? JsonPrimitive)?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0))
+        },
+      )
+      "rail" -> ModNode.Rail(rails(fields), fields.boolean("branch") ?: false)
+      "scroll" -> ModNode.Scroll(children(fields, depth), fields.int("gap", 0, 64))
+      "item" -> ModNode.Item(
+        title = visibleText(fields.string("title").orEmpty()),
+        note = visibleText(fields.string("note").orEmpty()),
+        dot = fields.string("dot")?.let { ModNode.Dot(it, fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true) },
+        rails = rails(fields),
+        branch = fields.boolean("branch") ?: false,
+        up = fields.boolean("up") ?: false,
+        down = fields.boolean("down") ?: false,
+        titleColor = fields.string("titleColor"),
+      )
+      "button" -> ModNode.Button(fields.string("id") ?: "", children(fields, depth))
+      "spacer" -> ModNode.Spacer(fields.int("size", 0, 200))
+      else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
+    }
+  }
+
+  private fun rails(fields: JsonObject): List<Boolean> =
+    (fields["rails"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.booleanOrNull ?: false }.take(MAX_MOD_DEPTH)
+
+  private fun children(fields: JsonObject, depth: Int): List<ModNode> =
+    (fields["children"] as? JsonArray).orEmpty().map { node(it, depth + 1) }
+}
+
+private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun JsonObject.boolean(key: String): Boolean? = (get(key) as? JsonPrimitive)?.booleanOrNull
+
+private fun JsonObject.int(key: String, default: Int, max: Int, min: Int = 0): Int =
+  ((get(key) as? JsonPrimitive)?.intOrNull ?: default).coerceIn(min, max)
