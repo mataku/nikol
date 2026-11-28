@@ -19,8 +19,12 @@ class ModSessionsTest {
     lookups++
     if (app == AgentApp.CLAUDE_CODE && group == 42) AgentSession("/Users/me/nikol", sessionId) else null
   }
+  private var probes = 0
   private var foreground: Foreground? = Foreground(42, "2.1.332", isShell = false)
-  private val modSessions = ModSessions({ foreground }, sessions)
+  private val modSessions = ModSessions({
+    probes++
+    foreground
+  }, sessions)
 
   private fun report(state: ProgramStatus.State, records: AgentRecords = AgentRecords(), order: Long = 1) =
     records.report(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""), order)
@@ -47,6 +51,20 @@ class ModSessionsTest {
     sessionId = "01a21855-399d-7ae2-ba97-7d4f8abc1a93"
     val done = working.copy(agent = report(ProgramStatus.State.DONE, working.agent, order = 2))
     assertEquals(sessionId, modSessions.sessionOf(TerminalId(1), done))
+    assertEquals(2, lookups)
+  }
+
+  @Test
+  fun asksForTheForegroundOnlyWhenTheTerminalChanges() {
+    repeat(5) { modSessions.sessionOf(TerminalId(1), working.copy(title = "spinner $it")) }
+    assertEquals(1, probes)
+  }
+
+  @Test
+  fun aNewForegroundProcessIsLookedUpAgain() {
+    modSessions.sessionOf(TerminalId(1), working.copy(process = "2.1.332"))
+    foreground = Foreground(43, "2.1.333", isShell = false)
+    assertNull(modSessions.sessionOf(TerminalId(1), working.copy(process = "2.1.333")))
     assertEquals(2, lookups)
   }
 
