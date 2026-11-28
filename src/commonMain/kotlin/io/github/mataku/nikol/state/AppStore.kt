@@ -1,6 +1,12 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.input.resetKey
+import io.github.mataku.nikol.notice.FoundNotice
+import io.github.mataku.nikol.notice.MAX_NOTICES
+import io.github.mataku.nikol.notice.noticesBetween
+import io.github.mataku.nikol.sound.Sounds
+import io.github.mataku.nikol.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.directoryName
 import io.github.mataku.nikol.input.setKey
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
@@ -34,6 +40,7 @@ class AppStore(
   private val layoutSaver: LayoutSaver = LayoutSaver.NONE,
   private val agentSessions: AgentSessions = AgentSessions.NONE,
   private val hostName: String = "",
+  private val sounds: Sounds = Sounds.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
@@ -41,6 +48,7 @@ class AppStore(
   private var nextWorkspace = 1
   private var nextTab = 1
   private var nextReport = 0L
+  private var nextNotice = 1
 
   // Before the first workspace opens there is nothing to save, and saving then would write an empty layout over the one about to be restored.
   @Volatile
@@ -95,6 +103,16 @@ class AppStore(
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
       is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }
+      is Command.SetNotice -> changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(enabled = command.on))) }
+      is Command.SetNoticeSound -> {
+        changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(sound = command.sound))) }
+        command.sound?.let(sounds::play)
+      }
+      is Command.DismissNotice -> mutableState.update { state -> state.copy(notices = state.notices.filterNot { it.id == command.id }) }
+      is Command.OpenNotice -> state.value.notices.firstOrNull { it.id == command.id }?.let { notice ->
+        mutableState.update { state -> state.copy(notices = state.notices - notice) }
+        selectTab(notice.tab)
+      }
       is Command.Copy -> state.value.active?.let(host::selectedText)?.let(clipboard::write)
       is Command.SelectionFinished -> if (state.value.settings.copyOnSelect) copySelection()
       is Command.Paste -> paste()
@@ -104,7 +122,7 @@ class AppStore(
       }
       is Command.CancelPaste -> mutableState.update { it.copy(pendingPaste = null) }
       is Command.TerminalExited -> exited(command.id)
-      is Command.TerminalStatus -> change(command.id) { it.copy(agent = it.agent.report(command.status, nextReport++), restoredAgent = null) }
+      is Command.TerminalStatus -> reportStatus(command.id, command.status)
       is Command.TerminalTitle -> change(command.id) { it.copy(title = command.title) }
       is Command.TerminalDirectory -> change(command.id) {
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
@@ -187,6 +205,26 @@ class AppStore(
     return id
   }
 
+  private fun reportStatus(id: TerminalId, status: ProgramStatus) {
+    val before = state.value.terminals[id]?.agent ?: return
+    change(id) { it.copy(agent = it.agent.report(status, nextReport++), restoredAgent = null) }
+    notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
+  }
+
+  private fun notify(terminal: TerminalId, found: List<FoundNotice>) {
+    val settings = state.value.settings.notices
+    val shown = found.filter { settings[it.kind].enabled }
+    if (shown.isEmpty()) return
+    val state = state.value
+    val info = state.terminals.getValue(terminal)
+    val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == terminal } } ?: return
+    val tab = workspace.tabs.first { it.terminal == terminal }.id
+    val rows = info.agent.agents(info.title, directoryName(info.directory)).associateBy { it.id }
+    val notices = shown.map { Notice(NoticeId(nextNotice++), it.kind, tab, rows[it.id]?.name.orEmpty(), state.workspaceName(workspace)) }
+    mutableState.update { it.copy(notices = (it.notices + notices).takeLast(MAX_NOTICES)) }
+    settings[shown.minOf { it.kind }].sound?.let(sounds::play)
+  }
+
   private fun select(id: WorkspaceId) {
     if (state.value.workspaces.any { it.id == id }) mutableState.update { it.copy(activeWorkspace = id) }
   }
@@ -227,6 +265,7 @@ class AppStore(
     val rest = workspace.withoutTab(id)
     if (rest == null) removeWorkspace(workspace) else replace(rest)
     if (state.value.pendingClose?.tab == id) mutableState.update { it.copy(pendingClose = null) }
+    mutableState.update { state -> state.copy(notices = state.notices.filterNot { it.tab == id }) }
   }
 
   private fun replace(workspace: Workspace) {
@@ -245,6 +284,7 @@ class AppStore(
         workspaces = state.workspaces - workspace,
         activeWorkspace = activeAfterRemoving(state.workspaces.map { it.id }, state.activeWorkspace, workspace.id),
         pendingClose = state.pendingClose?.takeIf { pending -> workspace.tabs.none { it.id == pending.tab } },
+        notices = state.notices.filterNot { notice -> workspace.tabs.any { it.id == notice.tab } },
       )
     }
     if (state.value.workspaces.isEmpty()) quit()

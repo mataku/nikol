@@ -2,7 +2,9 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
+import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 
@@ -67,6 +69,14 @@ sealed class Command(val name: String) {
   data class SetKey(val action: KeyAction, val chord: KeyChord?) : Command("settings.keys.set")
 
   data class ResetKey(val action: KeyAction) : Command("settings.keys.reset")
+
+  data class SetNotice(val kind: NoticeKind, val on: Boolean) : Command("settings.notice.set")
+
+  data class SetNoticeSound(val kind: NoticeKind, val sound: SoundRef?) : Command("settings.notice.sound.set")
+
+  data class DismissNotice(val id: NoticeId) : Command("notice.dismiss")
+
+  data class OpenNotice(val id: NoticeId) : Command("notice.open")
 
   data object Copy : Command("terminal.copy")
 

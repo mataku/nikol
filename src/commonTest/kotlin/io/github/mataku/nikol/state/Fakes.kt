@@ -3,6 +3,9 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
+import io.github.mataku.nikol.sound.SoundChoices
+import io.github.mataku.nikol.sound.SoundRef
+import io.github.mataku.nikol.sound.Sounds
 
 internal class FakeHost : TerminalHost {
   val created = LinkedHashMap<TerminalId, GridSize?>()
@@ -72,5 +75,15 @@ internal class FakeLayoutSaver : LayoutSaver {
 
   override fun discard() {
     discarded++
+  }
+}
+
+internal class FakeSounds(var available: SoundChoices = SoundChoices(emptyList(), emptyList())) : Sounds {
+  val played = ArrayList<SoundRef>()
+
+  override fun choices(): SoundChoices = available
+
+  override fun play(sound: SoundRef) {
+    played += sound
   }
 }

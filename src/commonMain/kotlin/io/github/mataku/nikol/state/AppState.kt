@@ -2,6 +2,7 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.settings.Settings
@@ -18,6 +19,12 @@ value class WorkspaceId(val value: Int)
 
 @JvmInline
 value class TabId(val value: Int)
+
+@JvmInline
+value class NoticeId(val value: Int)
+
+// The names are taken when the notice is made, so that its text stays whole after the tab closes or the agent clears.
+data class Notice(val id: NoticeId, val kind: NoticeKind, val tab: TabId, val agent: String, val workspace: String)
 
 data class TerminalInfo(
   val title: String = "",
@@ -60,6 +67,7 @@ data class AppState(
   val showingSettings: Boolean = false,
   val showingAbout: Boolean = false,
   val popupMod: String? = null,
+  val notices: List<Notice> = emptyList(),
   // Not false at the start: a report arriving before the window's first focus event would stay unread in the workspace on screen.
   val windowFocused: Boolean = true,
 ) {
