@@ -14,7 +14,7 @@ import androidx.compose.ui.res.loadSvgPainter
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 
-private val AGENT_LOGO_SIZE = 12.dp
+internal val AGENT_LOGO_SIZE = Spacing.m
 
 internal class LoadedLogo(val painter: Painter, val scale: Float)
 

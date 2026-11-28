@@ -34,7 +34,7 @@ fun CloseConfirmation(tabName: String, theme: Theme, onCommand: (Command) -> Uni
   DialogWindow(
     onCloseRequest = { onCommand(Command.CancelCloseTab) },
     title = "Close Tab",
-    state = rememberDialogState(size = DpSize(420.dp, 150.dp)),
+    state = rememberDialogState(size = DpSize(420.dp, 152.dp)),
     resizable = false,
     onKeyEvent = {
       if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
@@ -45,10 +45,10 @@ fun CloseConfirmation(tabName: String, theme: Theme, onCommand: (Command) -> Uni
       }
     },
   ) {
-    Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(Spacing.l)) {
       BasicText("An agent is running in \"$tabName\". Closing the tab ends it.", style = text)
       Spacer(Modifier.weight(1f))
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
         DialogButton("Cancel", text) { onCommand(Command.CancelCloseTab) }
         DialogButton("Close", text) { onCommand(Command.ConfirmCloseTab) }
       }

@@ -49,6 +49,10 @@ A composable that needs more than toolkit state gets a plain state holder: a cla
 
 A holder only assembles and decides for its view. Terminal rules stay in the session and input rules in the routers; the holder calls them. Drawing caches that hold Skia objects, such as `ScreenRows`, stay with the view, so that the holder can be tested without a renderer. State that only changes how something looks, such as whether the view has focus, stays in the composable.
 
+## Spacing and corners
+
+Paddings, gaps and layout sizes are multiples of 4dp, taken from `Spacing` in `ui/Spacing.kt` (`Spacing.s` is 8dp, `Spacing.grid(5)` is 20dp). Corners use `Corners` in the same file: 6dp for controls and rows (buttons, sidebar rows), 8dp for tabs and for surfaces that float over the window (popups, notices, tooltips). Values that are not spacing keep their own sizes: line widths, the shapes drawn on a canvas (the popup button's chevrons, a tab's close cross), the sizes of dots a mod chooses and the line through their centres, and controls drawn to macOS's own size, such as the 26x15dp switch.
+
 ## Performance
 
 - After changing how output is read or how the screen is drawn, measure with `scripts/bench/` and `NIKOL_PROBE`, and stay within the limits in the design: `cat` of the generated files in 0.48 s (ASCII), 0.25 s (Japanese) and 0.37 s (256 colors) at 122x40, and key to drawn at p50 3 ms and p95 5 ms.

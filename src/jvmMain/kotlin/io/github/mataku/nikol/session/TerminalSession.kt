@@ -17,6 +17,10 @@ import io.github.mataku.nikol.vt.KeyInput
 import io.github.mataku.nikol.vt.RowData
 import io.github.mataku.nikol.vt.TerminalEngine
 import io.github.mataku.nikol.view.ViewedTerminal
+import io.github.mataku.nikol.terminal.SynchronizedOutput
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -31,6 +35,10 @@ class TerminalSession(
   AutoCloseable {
   private val lock = Any()
   private val changes = Channel<Unit>(Channel.CONFLATED)
+
+  // Touched only by the reader thread, which calls onOutput.
+  private val synchronizedOutput = SynchronizedOutput()
+  private var heldUntil: Long? = null
   var size = initialSize
     private set
   private var exited = false
@@ -76,7 +84,12 @@ class TerminalSession(
     object : TerminalProcess.Listener {
       override fun onOutput(buffer: ByteArray, length: Int) {
         engine.feed(buffer, length)
-        changes.trySend(Unit)
+        if (synchronizedOutput.output(engine.isSynchronizedOutput, System.nanoTime())) {
+          heldUntil = null
+          changes.trySend(Unit)
+        } else {
+          showHeldOutputAtDeadline()
+        }
       }
 
       override fun onExit(code: Int) {
@@ -164,6 +177,13 @@ class TerminalSession(
     isReleased = true
   }
 
+  private fun showHeldOutputAtDeadline() {
+    val deadline = synchronizedOutput.deadline ?: return
+    if (heldUntil == deadline) return
+    heldUntil = deadline
+    HELD_OUTPUT.schedule({ changes.trySend(Unit) }, deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
+  }
+
   private fun typed() {
     var moved = engine.clearSelection()
     if (!engine.isAtBottom) {
@@ -177,4 +197,8 @@ class TerminalSession(
     action()
     changes.trySend(Unit)
   }
+}
+
+private val HELD_OUTPUT: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->
+  Thread(task, "nikol-held-output").apply { isDaemon = true }
 }

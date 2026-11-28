@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.ui.mac
 
+import io.github.mataku.nikol.ui.Spacing
+import io.github.mataku.nikol.ui.Corners
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -7,7 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +47,7 @@ fun MacShortcutRecorder(
     Box(
       modifier = modifier
         .widthIn(min = 96.dp)
-        .border(2.dp, colors.accent, RoundedCornerShape(5.dp))
+        .border(2.dp, colors.accent, Corners.controlShape)
         .focusRequester(focusRequester)
         .onFocusChanged {
           if (it.isFocused) {
@@ -58,7 +59,7 @@ fun MacShortcutRecorder(
         .onPreviewKeyEvent(onKey)
         .semantics(mergeDescendants = true) {}
         .focusable()
-        .padding(horizontal = 8.dp, vertical = 3.dp),
+        .padding(horizontal = Spacing.s, vertical = Spacing.xs),
       contentAlignment = Alignment.Center,
     ) {
       BasicText(label.ifEmpty { "Type a key" }, style = TextStyle(color = colors.text, fontSize = 13.sp))
@@ -69,7 +70,7 @@ fun MacShortcutRecorder(
         .widthIn(min = 96.dp)
         .semantics(mergeDescendants = true) {}
         .then(if (enabled) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onStartRecording) else Modifier)
-        .padding(horizontal = 8.dp, vertical = 3.dp),
+        .padding(horizontal = Spacing.s, vertical = Spacing.xs),
       contentAlignment = Alignment.CenterEnd,
     ) {
       BasicText(label.ifEmpty { "None" }, style = TextStyle(color = colors.mutedText, fontSize = 13.sp))

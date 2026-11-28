@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -27,7 +26,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,7 +41,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 private val POPUP_TOP = 40.dp
-private val POPUP_MARGIN = 24.dp
+private val POPUP_MARGIN = Spacing.xl
 
 // The frame shows before the mod has drawn, so that a key press is seen to have done something.
 // Clicks outside are left to what lies under them, so that a click on a sidebar row also does what it would have done.
@@ -61,7 +59,8 @@ fun ModPopupView(
   topInset: Dp,
 ) {
   val colors = ModColors(theme)
-  val body = TextStyle(color = colors.of("fg"), fontSize = 13.sp)
+  val type = LocalInterfaceText.current
+  val body = type.style(type.type.body, colors.of("fg"))
   val size = panel?.popup ?: ModPopup()
   val focusRequester = remember { FocusRequester() }
   LaunchedEffect(id) { focusRequester.requestFocus() }
@@ -73,8 +72,8 @@ fun ModPopupView(
         .width(width)
         .heightIn(max = maxHeight)
         .onGloballyPositioned { onBounds(it.boundsInRoot()) }
-        .background(colors.background, RoundedCornerShape(10.dp))
-        .border(1.dp, colors.of("fg").copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+        .background(colors.background, Corners.surfaceShape)
+        .border(1.dp, colors.of("fg").copy(alpha = 0.18f), Corners.surfaceShape)
         .padding(1.dp)
         .focusRequester(focusRequester)
         .focusable()
@@ -102,13 +101,13 @@ fun ModPopupView(
       panel?.error?.let { error ->
         BasicText(
           error,
-          style = body.copy(color = colors.of("status.blocked"), fontSize = 11.sp),
+          style = body.copy(color = colors.of("status.blocked"), fontSize = type.type.note.sp),
           maxLines = 8,
           overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.fillMaxWidth().background(colors.of("fg").copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 8.dp),
+          modifier = Modifier.fillMaxWidth().background(colors.of("fg").copy(alpha = 0.06f)).padding(horizontal = Spacing.l, vertical = Spacing.s),
         )
       }
-      if (panel?.tree == null && panel?.error == null) Box(Modifier.fillMaxWidth().padding(14.dp)) {
+      if (panel?.tree == null && panel?.error == null) Box(Modifier.fillMaxWidth().padding(Spacing.l)) {
         BasicText(panel?.name ?: id, style = body.copy(color = colors.of("dim")), maxLines = 1)
       }
     }

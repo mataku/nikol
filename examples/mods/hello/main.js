@@ -31,7 +31,7 @@ nikol.register({
           ]),
         ),
       ],
-      { gap: 6 },
+      { gap: 8 },
     );
   },
 });

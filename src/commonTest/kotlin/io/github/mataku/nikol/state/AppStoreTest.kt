@@ -638,6 +638,37 @@ class AppStoreTest {
   }
 
   @Test
+  fun anAgentTabIsLabelledWithItsLogoAndTheAgentsTitle() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.ForegroundChanged("2.1.332", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals(TabLabel.Agent("claude-code", "Claude Code"), state.tabLabel(workspace, workspace.tabs.single()))
+
+    send(id, TerminalEvent.TitleChanged("✳ Fix the login bug"))
+    assertEquals(TabLabel.Agent("claude-code", "Fix the login bug"), state.tabLabel(workspace, state.workspaces.single().tabs.single()))
+  }
+
+  @Test
+  fun aTabBackAtTheShellIsLabelledAsAProgram() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    val workspace = state.workspaces.single()
+    assertEquals(TabLabel.Program("fish"), state.tabLabel(workspace, workspace.tabs.single()))
+  }
+
+  @Test
+  fun aTabWithSeveralAgentRowsIsLabelledWithTheAgentsName() {
+    val id = create()
+    send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "a", "claude-code", "First", "")))
+    send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.BLOCKED, ProgramStatus.Kind.NONE, null, "b", "claude-code", "Second", "")))
+    send(id, TerminalEvent.ForegroundChanged("2.1.332", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals(TabLabel.Agent("claude-code", "Claude Code"), state.tabLabel(workspace, workspace.tabs.single()))
+  }
+
+  @Test
   fun aTabWithAReportFromAnotherProgramKeepsTheProcessName() {
     val id = create()
     send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "cargo", "", "")))
@@ -654,6 +685,19 @@ class AppStoreTest {
     send(first, report(ProgramStatus.State.WORKING))
     val group = state.agentGroups.single()
     assertEquals(listOf(tabOf(first), tabOf(second)), group.agents.map { it.tab })
+  }
+
+  @Test
+  fun onlyTheActiveTabOfTheActiveWorkspaceIsShown() {
+    val first = create()
+    val second = createTab()
+    send(first, report(ProgramStatus.State.WORKING))
+    send(second, report(ProgramStatus.State.WORKING))
+    assertEquals(listOf(false, true), state.agentGroups.single().agents.map { state.isShown(it.tab) })
+
+    create()
+    assertFalse(state.isShown(tabOf(first)))
+    assertFalse(state.isShown(tabOf(second)))
   }
 
   @Test
@@ -687,6 +731,7 @@ class AppStoreTest {
         "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.close", "tab.close.confirm",
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
         "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
+        "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -697,6 +742,7 @@ class AppStoreTest {
         Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab, Command.RestoreWorkspaces(SavedLayout()),
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
+        Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
       ).map { it.name },
     )
   }
@@ -803,6 +849,26 @@ class AppStoreTest {
     store.run(Command.SetFontFamily(" "))
     assertEquals(Settings(fontSize = 32), store.state.value.settings)
     assertEquals(listOf(Settings(fontSize = 32)), saved)
+  }
+
+  @Test
+  fun theInterfaceFontIsSetNormalizedAndSaved() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetInterfaceFontSize(15))
+    store.run(Command.SetInterfaceFontFamily("Helvetica Neue"))
+    store.run(Command.SetInterfaceFontSize(100))
+    store.run(Command.SetInterfaceFontFamily(" "))
+    store.run(Command.SetInterfaceFontSize(18))
+    assertEquals(Settings(interfaceFontSize = 18), store.state.value.settings)
+    assertEquals(
+      listOf(
+        Settings(interfaceFontSize = 15),
+        Settings(interfaceFontFamily = "Helvetica Neue", interfaceFontSize = 15),
+        Settings(interfaceFontFamily = "Helvetica Neue", interfaceFontSize = 18),
+        Settings(interfaceFontSize = 18),
+      ),
+      saved,
+    )
   }
 
   @Test

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
@@ -49,10 +48,9 @@ import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
 
 val SIDEBAR_WIDTH = 200.dp
-private val HEADER_BUTTON_SIZE = 22.dp
-private val AGENT_INDENT = 14.dp
-private val MARK_SIZE = 8.dp
-private val ROW_SHAPE = RoundedCornerShape(6.dp)
+private val HEADER_BUTTON_SIZE = Spacing.xl
+private val AGENT_INDENT = AGENT_LOGO_SIZE + Spacing.s
+private val MARK_SIZE = Spacing.s
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 
@@ -60,12 +58,14 @@ private const val SPIN_STEP_DEGREES = 45f
 @Composable
 fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp) {
   val foreground = Color(opaque(theme.foreground))
-  val text = TextStyle(color = foreground, fontSize = 13.sp)
-  val heading = text.copy(color = foreground.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+  val type = LocalInterfaceText.current
+  val text = type.style(type.type.body, foreground)
+  val heading = type.style(type.type.small, foreground.copy(alpha = 0.7f), FontWeight.SemiBold)
+  val groupName = type.style(type.type.small, foreground.copy(alpha = 0.5f))
   Column(modifier.background(Color(opaque(theme.chrome))).padding(top = topInset)) {
     Column(Modifier.weight(1f).fillMaxWidth()) {
       Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         BasicText("Workspaces", style = heading, modifier = Modifier.weight(1f))
@@ -73,19 +73,19 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
           Modifier.size(HEADER_BUTTON_SIZE).pointerInput(Unit) { detectTapGestures { onCommand(Command.CreateWorkspace()) } },
           contentAlignment = Alignment.Center,
         ) {
-          BasicText("+", style = text.copy(color = foreground.copy(alpha = 0.8f), fontSize = 16.sp))
+          BasicText("+", style = text.copy(color = foreground.copy(alpha = 0.8f), fontSize = type.type.symbol.sp))
         }
       }
-      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp)) {
+      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = Spacing.xs)) {
         items(state.workspaces, key = { it.id.value }) { workspace ->
           ContextMenuArea(items = { listOf(ContextMenuItem("Close Workspace") { onCommand(Command.CloseWorkspace(workspace.id)) }) }) {
             Box(
               Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp)
-                .background(if (workspace.id == state.activeWorkspace) foreground.copy(alpha = 0.14f) else Color.Transparent, ROW_SHAPE)
+                .padding(horizontal = Spacing.xs)
+                .highlighted(workspace.id == state.activeWorkspace, foreground)
                 .runs(Command.SelectWorkspace(workspace.id), onCommand)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = Spacing.m, vertical = Spacing.s),
             ) {
               BasicText(state.workspaceName(workspace), style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -104,10 +104,10 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
       }
     }
     Column(Modifier.weight(1f).fillMaxWidth()) {
-      Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(foreground.copy(alpha = 0.12f)))
-      BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
-      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
-        items(agentLines(groups)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
+      Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).height(1.dp).background(foreground.copy(alpha = 0.12f)))
+      BasicText("Agents", style = heading, modifier = Modifier.padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs))
+      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = Spacing.s)) {
+        items(agentLines(groups, state::isShown)) { line -> AgentLineView(line, theme, text, groupName, spin, onCommand) }
       }
     }
   }
@@ -120,14 +120,14 @@ private sealed interface AgentLine {
     override val select: Command get() = Command.SelectWorkspace(workspace)
   }
 
-  data class Agent(val tab: TabId, val row: AgentRow, val depth: Int) : AgentLine {
+  data class Agent(val tab: TabId, val row: AgentRow, val depth: Int, val shown: Boolean) : AgentLine {
     override val select: Command get() = Command.SelectTab(tab)
   }
 }
 
-private fun agentLines(groups: List<AgentGroup>): List<AgentLine> = buildList {
+private fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): List<AgentLine> = buildList {
   fun add(tab: TabId, row: AgentRow, depth: Int) {
-    add(AgentLine.Agent(tab, row, depth))
+    add(AgentLine.Agent(tab, row, depth, isShown(tab)))
     row.children.forEach { add(tab, it, depth + 1) }
   }
   for (group in groups) {
@@ -137,35 +137,35 @@ private fun agentLines(groups: List<AgentGroup>): List<AgentLine> = buildList {
 }
 
 @Composable
-private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, heading: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
-  val row = Modifier.fillMaxWidth().padding(horizontal = 6.dp).runs(line.select, onCommand)
+private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupName: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
+  val row = Modifier.fillMaxWidth().padding(horizontal = Spacing.xs)
   when (line) {
     is AgentLine.Group -> BasicText(
       line.name,
-      style = heading,
+      style = groupName,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = row.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 3.dp),
+      modifier = row.runs(line.select, onCommand).padding(start = Spacing.m, end = Spacing.m, top = Spacing.s, bottom = Spacing.xs),
     )
 
     is AgentLine.Agent -> Row(
-      row.padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 3.dp, bottom = 3.dp),
+      row.highlighted(line.shown, text.color).runs(line.select, onCommand).padding(start = Spacing.m + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      AgentLogo(line.row.app, Modifier.padding(end = 6.dp))
+      AgentLogo(line.row.app, Modifier.padding(end = Spacing.s))
       Column(Modifier.weight(1f)) {
-        BasicText(line.row.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(line.row.name, style = if (line.shown) text else text.copy(color = groupName.color), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (line.row.message.isNotEmpty()) {
           BasicText(
             line.row.message,
-            style = text.copy(color = text.color.copy(alpha = 0.6f), fontSize = 11.sp),
+            style = text.copy(color = text.color.copy(alpha = if (line.shown) 0.6f else 0.35f), fontSize = LocalInterfaceText.current.type.note.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
       }
       val mark = Color(opaque(markColor(line.row.mark, theme)))
-      val markModifier = Modifier.padding(start = 6.dp).size(MARK_SIZE)
+      val markModifier = Modifier.padding(start = Spacing.s).size(MARK_SIZE)
       when (line.row.mark) {
         AgentMark.IDLE -> Spacer(markModifier)
 
@@ -200,3 +200,6 @@ private fun markColor(mark: AgentMark, theme: Theme): Int = when (mark) {
 
 private fun Modifier.runs(command: Command, onCommand: (Command) -> Unit): Modifier =
   pointerInput(command) { detectTapGestures { onCommand(command) } }
+
+private fun Modifier.highlighted(on: Boolean, foreground: Color): Modifier =
+  background(if (on) foreground.copy(alpha = 0.14f) else Color.Transparent, Corners.controlShape)

@@ -9,6 +9,9 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.FontLoadResult
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.offset
+import io.github.mataku.nikol.state.TabLabel
 import androidx.compose.ui.unit.Dp
 import org.jetbrains.skia.Font
 import androidx.compose.foundation.ContextMenuItem
@@ -41,7 +44,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
@@ -49,29 +51,34 @@ import io.github.mataku.nikol.terminal.Theme
 private val TAB_MIN_WIDTH = 80.dp
 private val TAB_MAX_WIDTH = 200.dp
 private val TAB_HEIGHT = TITLE_BAR_HEIGHT
-private val TAB_SHAPE = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
-private val NEW_TAB_WIDTH = 32.dp
-private val CLOSE_SIZE = 16.dp
+private val TAB_SHAPE = RoundedCornerShape(topStart = Corners.surface, topEnd = Corners.surface)
+private val NEW_TAB_WIDTH = Spacing.xxl
+private val ICON_SIZE = AGENT_LOGO_SIZE
+private val CLOSE_SIZE = ICON_SIZE
 private val CLOSE_ARM = 3.5.dp
 private val PLUS_ARM = 5.dp
+private val PROMPT_ARM = 3.dp
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
 fun TabBar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
   val workspace = state.currentWorkspace
   val foreground = Color(opaque(theme.foreground))
-  val text = TextStyle(color = foreground, fontSize = 12.sp)
+  val type = LocalInterfaceText.current
+  val text = type.style(type.type.small, foreground)
   val middle = capitalsMiddle(text)
   Box(modifier.background(Color(opaque(theme.chrome)))) {
     if (workspace == null) return@Box
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
       Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
-        for (tab in workspace.tabs) {
+        workspace.tabs.forEachIndexed { index, tab ->
           key(tab.id.value) {
+            val previous = workspace.tabs.getOrNull(index - 1)
             TabItem(
               key = "tab-${tab.id.value}",
-              name = "$ ${state.tabName(workspace, tab)}",
+              label = state.tabLabel(workspace, tab),
               active = tab.id == workspace.activeTab,
+              separated = previous != null && previous.id != workspace.activeTab && tab.id != workspace.activeTab,
               background = Color(opaque(theme.background)),
               text = text,
               middle = middle,
@@ -102,8 +109,9 @@ fun TabBar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier
 @Composable
 private fun TabItem(
   key: String,
-  name: String,
+  label: TabLabel,
   active: Boolean,
+  separated: Boolean,
   background: Color,
   text: TextStyle,
   middle: Dp,
@@ -112,22 +120,32 @@ private fun TabItem(
 ) {
   val hover = remember { MutableInteractionSource() }
   val hovered by hover.collectIsHoveredAsState()
+  val nameColor = if (active) text.color else text.color.copy(alpha = 0.6f)
+  val separator = text.color.copy(alpha = 0.12f)
   ContextMenuArea(items = { listOf(ContextMenuItem("Close Tab", onClose)) }) {
     Row(
       Modifier
         .widthIn(TAB_MIN_WIDTH, TAB_MAX_WIDTH)
         .height(TAB_HEIGHT)
         .titleBarClientRegion(key)
+        .drawBehind {
+          if (separated) {
+            val half = size.height / 4
+            val width = 1.dp.toPx()
+            drawLine(separator, Offset(width / 2, middle.toPx() - half), Offset(width / 2, middle.toPx() + half), width)
+          }
+        }
         .background(if (active) background else Color.Transparent, TAB_SHAPE)
         .hoverable(hover)
         .pointerInput(onSelect) { detectTapGestures { onSelect() } }
-        .padding(start = 10.dp, end = 4.dp),
+        .padding(horizontal = Spacing.m),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
+      TabIcon(label, nameColor.copy(alpha = nameColor.alpha * 0.7f), middle, Modifier.padding(end = Spacing.s))
       BasicText(
-        name,
-        style = if (active) text else text.copy(color = text.color.copy(alpha = 0.6f)),
+        label.name,
+        style = text.copy(color = nameColor),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f, fill = false),
@@ -136,7 +154,7 @@ private fun TabItem(
       val cross = text.color.copy(alpha = 0.45f)
       Canvas(
         Modifier
-          .padding(start = 6.dp)
+          .padding(start = Spacing.s)
           .width(CLOSE_SIZE)
           .height(TAB_HEIGHT)
           .then(if (shown) Modifier.pointerInput(onClose) { detectTapGestures { onClose() } } else Modifier),
@@ -147,6 +165,22 @@ private fun TabItem(
         val stroke = 1.3.dp.toPx()
         drawLine(cross, center - Offset(arm, arm), center + Offset(arm, arm), stroke, StrokeCap.Round)
         drawLine(cross, center + Offset(-arm, arm), center + Offset(arm, -arm), stroke, StrokeCap.Round)
+      }
+    }
+  }
+}
+
+@Composable
+private fun TabIcon(label: TabLabel, color: Color, middle: Dp, modifier: Modifier) {
+  Box(modifier.size(ICON_SIZE, TAB_HEIGHT)) {
+    when (label) {
+      is TabLabel.Agent -> AgentLogo(label.app, Modifier.offset(y = middle - ICON_SIZE / 2))
+      is TabLabel.Program -> Canvas(Modifier.fillMaxSize()) {
+        val arm = PROMPT_ARM.toPx()
+        val tip = Offset(size.width / 2 + arm / 2, middle.toPx())
+        val stroke = 1.5.dp.toPx()
+        drawLine(color, tip - Offset(arm, arm), tip, stroke, StrokeCap.Round)
+        drawLine(color, tip - Offset(arm, -arm), tip, stroke, StrokeCap.Round)
       }
     }
   }

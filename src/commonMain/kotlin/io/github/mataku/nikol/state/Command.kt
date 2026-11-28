@@ -62,6 +62,11 @@ sealed class Command(val name: String) {
 
   data class SetFontSize(val size: Int) : Command("settings.fontSize.set")
 
+  /** A null [family] goes back to the system font. */
+  data class SetInterfaceFontFamily(val family: String?) : Command("settings.interfaceFontFamily.set")
+
+  data class SetInterfaceFontSize(val size: Int) : Command("settings.interfaceFontSize.set")
+
   data class SetCopyOnSelect(val on: Boolean) : Command("settings.copyOnSelect.set")
 
   data class SetRestoreWorkspaces(val on: Boolean) : Command("settings.restoreWorkspaces.set")

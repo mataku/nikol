@@ -23,6 +23,8 @@ data class Settings(
   /** Only the shortcuts changed from their defaults, so that a later change of a default reaches everyone who never touched it. */
   val keys: List<KeyBinding> = emptyList(),
   val notices: NoticeSettings = NoticeSettings(),
+  val interfaceFontFamily: String? = null,
+  val interfaceFontSize: Int = DEFAULT_INTERFACE_FONT_SIZE,
 )
 
 @Serializable
@@ -58,6 +60,8 @@ data class KeyBinding(
 fun Settings.normalized(): Settings = copy(
   fontFamily = fontFamily?.trim()?.ifEmpty { null },
   fontSize = fontSize.coerceIn(FONT_SIZES),
+  interfaceFontFamily = interfaceFontFamily?.trim()?.ifEmpty { null },
+  interfaceFontSize = interfaceFontSize.coerceIn(INTERFACE_FONT_SIZES),
 )
 
 enum class SettingsLoad {

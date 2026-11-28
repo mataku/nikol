@@ -9,20 +9,26 @@ const val DEFAULT_FONT_FAMILY = "Menlo"
 private const val MEASURE_SIZE = 20f
 
 // The returned family name is compared because matchFamilyStyle may hand back a different, merely similar family.
-fun resolvedFamily(requested: String?): String {
-  if (requested == null) return DEFAULT_FONT_FAMILY
-  val typeface = FontMgr.default.matchFamilyStyle(requested, FontStyle.NORMAL) ?: return DEFAULT_FONT_FAMILY
-  return typeface.familyName.takeIf { it.equals(requested, ignoreCase = true) } ?: DEFAULT_FONT_FAMILY
+fun resolvedFamily(requested: String?): String = installedFamily(requested) ?: DEFAULT_FONT_FAMILY
+
+/** Null stands for the system font, which is also used when [requested] is not installed. */
+fun resolvedInterfaceFamily(requested: String?): String? = installedFamily(requested)
+
+private fun installedFamily(requested: String?): String? {
+  if (requested == null) return null
+  val typeface = FontMgr.default.matchFamilyStyle(requested, FontStyle.NORMAL) ?: return null
+  return typeface.familyName.takeIf { it.equals(requested, ignoreCase = true) }
 }
 
 /** Slow: opens every installed family, so call it off the UI thread. */
-fun monospaceFamilies(): List<String> {
+fun monospaceFamilies(): List<String> = installedFamilies().filter(::isMonospace)
+
+fun installedFamilies(): List<String> {
   val manager = FontMgr.default
   return (0 until manager.familiesCount)
     .map(manager::getFamilyName)
     .filter { !it.startsWith(".") }
     .distinct()
-    .filter(::isMonospace)
     .sortedWith(String.CASE_INSENSITIVE_ORDER)
 }
 

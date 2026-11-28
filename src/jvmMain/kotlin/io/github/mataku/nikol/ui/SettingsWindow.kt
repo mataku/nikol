@@ -50,8 +50,10 @@ fun SettingsWindow(
     val inset = remember { installTitleBar(window).height }
     LaunchedEffect(frontRequests) { window.toFront() }
     val families by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { monospaceFamilies() } }
+    val interfaceFamilies by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { installedFamilies() } }
     val soundChoices by produceState<SoundChoices?>(null) { value = withContext(Dispatchers.IO) { sounds.choices() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
+    val usedInterfaceFamily = remember(settings.interfaceFontFamily) { resolvedInterfaceFamily(settings.interfaceFontFamily) }
     Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(top = inset)) {
       SettingsScreen(
         settings,
@@ -67,6 +69,8 @@ fun SettingsWindow(
         sounds = soundChoices,
         soundFolder = soundFolder?.let(::displayPath).orEmpty(),
         onRevealSounds = { soundFolder?.let(::openFolder) },
+        interfaceFamilies = interfaceFamilies,
+        usedInterfaceFamily = usedInterfaceFamily,
       )
     }
   }

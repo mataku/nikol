@@ -99,6 +99,8 @@ class AppStore(
       is Command.ClosePopup -> mutableState.update { it.copy(popupMod = null) }
       is Command.SetFontFamily -> changeSettings { it.copy(fontFamily = command.family) }
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
+      is Command.SetInterfaceFontFamily -> changeSettings { it.copy(interfaceFontFamily = command.family) }
+      is Command.SetInterfaceFontSize -> changeSettings { it.copy(interfaceFontSize = command.size) }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }

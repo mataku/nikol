@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import io.github.mataku.nikol.input.Recorded
 import io.github.mataku.nikol.input.recordKey
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.settings.FONT_SIZES
+import io.github.mataku.nikol.settings.INTERFACE_FONT_SIZES
 import io.github.mataku.nikol.settings.NoticeSettings
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.label
@@ -65,6 +65,8 @@ fun SettingsScreen(
   sounds: SoundChoices? = null,
   soundFolder: String = "",
   onRevealSounds: () -> Unit = {},
+  interfaceFamilies: List<String>? = null,
+  usedInterfaceFamily: String? = null,
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   CompositionLocalProvider(LocalMacColors provides colors) {
@@ -88,7 +90,27 @@ fun SettingsScreen(
           FontFamilyPicker(requested, families, "Default ($DEFAULT_FONT_FAMILY)", onSelect = { onCommand(Command.SetFontFamily(it)) })
         }
         SettingRow("Font size") {
-          FontSizeSlider(settings.fontSize) { onCommand(Command.SetFontSize(it)) }
+          FontSizeSlider(settings.fontSize, FONT_SIZES, "font-size") { onCommand(Command.SetFontSize(it)) }
+        }
+      }
+      Section("Interface") {
+        val requested = settings.interfaceFontFamily
+        val missing = requested != null && !requested.equals(usedInterfaceFamily, ignoreCase = true)
+        SettingRow(
+          "Font",
+          if (missing) "$requested is not installed; using the system font." else "Font used in the sidebar, tabs, mod panels and notices",
+          descriptionColor = if (missing) colors.warning else colors.mutedText,
+        ) {
+          FontFamilyPicker(
+            requested,
+            interfaceFamilies,
+            "Default (System)",
+            onSelect = { onCommand(Command.SetInterfaceFontFamily(it)) },
+            tag = "interface-font-picker",
+          )
+        }
+        SettingRow("Font size") {
+          FontSizeSlider(settings.interfaceFontSize, INTERFACE_FONT_SIZES, "interface-font-size") { onCommand(Command.SetInterfaceFontSize(it)) }
         }
       }
       Section("Selection") {
@@ -127,7 +149,7 @@ private fun loadWarning(load: SettingsLoad): String? = when (load) {
 private fun LoadBanner(message: String, onReveal: () -> Unit) {
   val colors = LocalMacColors.current
   Row(
-    Modifier.fillMaxWidth().background(colors.warning.copy(alpha = 0.15f), RoundedCornerShape(6.dp)).padding(10.dp),
+    Modifier.fillMaxWidth().background(colors.warning.copy(alpha = 0.15f), Corners.controlShape).padding(Spacing.m),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -138,7 +160,7 @@ private fun LoadBanner(message: String, onReveal: () -> Unit) {
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-  Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
     BasicText(title, style = TextStyle(color = LocalMacColors.current.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
     content()
   }
@@ -153,7 +175,7 @@ private fun SettingRow(
 ) {
   val colors = LocalMacColors.current
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
       BasicText(label, style = TextStyle(color = colors.text, fontSize = 13.sp))
       if (description != null) BasicText(description, style = TextStyle(color = descriptionColor, fontSize = 12.sp))
     }
@@ -208,12 +230,12 @@ private fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
   val colors = LocalMacColors.current
   var recording by remember { mutableStateOf<KeyAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
     for (row in keys.rows) {
       val action = row.action
       val isRecording = recording == action
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
           BasicText(row.description, style = TextStyle(color = colors.text, fontSize = 13.sp))
           val note = if (isRecording) notice else row.problem
           if (note != null) BasicText(note, style = TextStyle(color = colors.warning, fontSize = 12.sp))
@@ -259,16 +281,16 @@ private fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
 }
 
 @Composable
-private fun FontSizeSlider(size: Int, onChange: (Int) -> Unit) {
+private fun FontSizeSlider(size: Int, range: IntRange, tag: String, onChange: (Int) -> Unit) {
   val colors = LocalMacColors.current
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     BasicText("A", style = TextStyle(color = colors.mutedText, fontSize = 11.sp))
-    MacSlider(size, FONT_SIZES, onChange, Modifier.testTag("font-size-slider"))
+    MacSlider(size, range, onChange, Modifier.testTag("$tag-slider"))
     BasicText("A", style = TextStyle(color = colors.mutedText, fontSize = 17.sp))
     BasicText(
       size.toString(),
       style = TextStyle(color = colors.text, fontSize = 13.sp, textAlign = TextAlign.End),
-      modifier = Modifier.width(28.dp).testTag("font-size-value"),
+      modifier = Modifier.width(28.dp).testTag("$tag-value"),
     )
   }
 }

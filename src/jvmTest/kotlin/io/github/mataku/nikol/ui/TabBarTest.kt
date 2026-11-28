@@ -13,7 +13,9 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
+import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.Tab
 import io.github.mataku.nikol.state.TabId
@@ -46,12 +48,12 @@ class TabBarTest {
   // Short names keep every tab at the 80 px minimum.
   private val firstTab = Offset(30f, 24f)
   private val secondTab = Offset(110f, 24f)
-  private val firstClose = Offset(68f, 24f)
+  private val firstClose = Offset(62f, 24f)
   private val newTab = Offset(176f, 24f)
   private val empty = Offset(400f, 20f)
 
   private fun tabs(count: Int) = AppState(
-    terminals = (1..count).associate { TerminalId(it) to TerminalInfo(process = "zsh$it") },
+    terminals = (1..count).associate { TerminalId(it) to TerminalInfo(process = "z$it") },
     workspaces = listOf(Workspace(WorkspaceId(1), (1..count).map { Tab(TabId(it), TerminalId(it)) }, TabId(1))),
     activeWorkspace = WorkspaceId(1),
   )
@@ -142,12 +144,54 @@ class TabBarTest {
         val rows = (0 until bitmap.height).filter { y -> columns.any { x -> brightness(bitmap.getColor(x, y)) > 0.4f } }
         return (rows.first() + rows.last()) / 2f
       }
-      val capitals = inkCenter(50..104)
-      assertEquals(capitals, inkCenter(129..154), 1f, "cross")
-      assertEquals(capitals, inkCenter(179..216), 1f, "plus")
+      val capitals = inkCenter(70..128)
+      assertEquals(capitals, inkCenter(152..172), 1f, "cross")
+      assertEquals(capitals, inkCenter(215..245), 1f, "plus")
     } finally {
       shot.close()
     }
+  }
+
+  private fun shot(state: AppState): Bitmap {
+    val scene = ImageComposeScene(600, 40, Density(1f)) { TabBar(state, Theme.DEFAULT, {}, Modifier.fillMaxSize()) }
+    try {
+      return Bitmap.makeFromImage(scene.render())
+    } finally {
+      scene.close()
+    }
+  }
+
+  // One-pixel columns inked all through the middle half with chrome on both sides: the separators, not the edges of the active tab or a letter.
+  private fun separators(bitmap: Bitmap): List<Int> {
+    val chrome = opaque(Theme.DEFAULT.chrome)
+    return (1 until bitmap.width - 1).filter { x ->
+      (12..28).all { y -> bitmap.getColor(x, y) != chrome && bitmap.getColor(x - 1, y) == chrome && bitmap.getColor(x + 1, y) == chrome }
+    }
+  }
+
+  @Test
+  fun aLineSeparatesTwoTabsThatAreNotShown() {
+    assertEquals(1, separators(shot(tabs(3))).size)
+  }
+
+  @Test
+  fun noLineIsDrawnBesideTheTabOnScreen() {
+    val middleShown = tabs(3).let { it.copy(workspaces = it.workspaces.map { workspace -> workspace.copy(activeTab = TabId(2)) }) }
+    assertEquals(emptyList(), separators(shot(middleShown)))
+  }
+
+  @Test
+  fun anAgentTabShowsTheAgentsLogoAndAShellTabAPrompt() {
+    val claude = TerminalInfo(process = "2.1.332", foregroundIsShell = false, agent = AgentRecords().report(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""), 1))
+    val state = tabs(2).let { it.copy(terminals = it.terminals + (TerminalId(1) to claude)) }
+    val bitmap = shot(state)
+    val chrome = opaque(Theme.DEFAULT.chrome)
+    val iconColumns = 12 until 24
+    fun inked(columns: IntRange) = columns.flatMap { x -> (0 until 40).map { y -> bitmap.getColor(x, y) } }
+    val orange = inked(iconColumns).any { (it shr 16 and 0xFF) - (it and 0xFF) > 80 }
+    assertTrue(orange, "Claude's logo in the first tab")
+    val secondTab = (0 until 600).first { x -> x > 40 && bitmap.getColor(x, 39) == chrome && bitmap.getColor(x - 1, 39) != chrome }
+    assertTrue(inked(secondTab + 12 until secondTab + 24).any { it != chrome }, "a prompt mark in the second tab")
   }
 
   private fun brightness(color: Int): Float = maxOf(color shr 16 and 0xFF, color shr 8 and 0xFF, color and 0xFF) / 255f
@@ -155,7 +199,15 @@ class TabBarTest {
   @Test
   fun drawsTheTabBarForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
-    val review = tabs(3).let { it.copy(terminals = it.terminals + (TerminalId(2) to TerminalInfo(process = "claude"))) }
+    fun agent(app: String, title: String) = TerminalInfo(
+      title = title,
+      process = app,
+      foregroundIsShell = false,
+      agent = AgentRecords().report(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", app, "", ""), 1),
+    )
+    val review = tabs(4).let {
+      it.copy(terminals = it.terminals + (TerminalId(2) to agent("claude-code", "✳ Show the active agent")) + (TerminalId(4) to agent("codex", "Create hello.txt with hi | nikol")))
+    }
     val shot = ImageComposeScene(1400, 80, Density(2f)) {
       TabBar(review.copy(workspaces = review.workspaces.map { it.copy(activeTab = TabId(2)) }), Theme.DEFAULT, {}, Modifier.fillMaxSize())
     }

@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -50,21 +49,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.math.floor
 
 val MOD_PANEL_WIDTH = 280.dp
-private val ITEM_STEP = 18.dp
-private val ITEM_CENTER = 7.dp
-private val ITEM_PADDING = 5.dp
+private val ITEM_STEP = Spacing.l
+private val ITEM_CENTER = ITEM_STEP / 2
+private val ITEM_PADDING = Spacing.xs
 
-// The middle of the title's first line: the row's top padding plus half the line height of 13sp text.
-private val ITEM_DOT_Y = 14.dp
 private val RAIL_STEP = 20.dp
 // The centre of a parent item's 10dp dot, which starts its row.
 private val RAIL_CENTER = 5.dp
@@ -72,22 +71,23 @@ private val RAIL_CENTER = 5.dp
 @Composable
 fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp) {
   val colors = ModColors(theme)
-  val body = TextStyle(color = colors.of("fg"), fontSize = 13.sp)
-  val heading = body.copy(color = colors.of("fg").copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+  val type = LocalInterfaceText.current
+  val body = type.style(type.type.body, colors.of("fg"))
+  val heading = type.style(type.type.small, colors.of("fg").copy(alpha = 0.7f), FontWeight.SemiBold)
   Column(modifier.background(Color(opaque(theme.chrome)))) {
-    Box(Modifier.fillMaxWidth().height(if (topInset > 0.dp) topInset else 28.dp).padding(start = 16.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth().height(if (topInset > 0.dp) topInset else Spacing.grid(7)).padding(start = Spacing.l), contentAlignment = Alignment.CenterStart) {
       BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
       panel.tree?.let { NodeView(it, colors, body, onClick, stacked(it)) }
     }
     panel.error?.let { error ->
       BasicText(
         error,
-        style = body.copy(color = colors.of("status.blocked"), fontSize = 11.sp),
+        style = body.copy(color = colors.of("status.blocked"), fontSize = type.type.note.sp),
         maxLines = 8,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().background(colors.of("fg").copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().background(colors.of("fg").copy(alpha = 0.06f)).padding(horizontal = Spacing.l, vertical = Spacing.s),
       )
     }
   }
@@ -128,8 +128,8 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
     is ModNode.Text -> BasicText(
       node.text,
       style = when (node.style) {
-        io.github.mataku.nikol.mod.TextStyle.HEADING -> body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        io.github.mataku.nikol.mod.TextStyle.DIM -> body.copy(color = colors.of("dim"), fontSize = 12.sp)
+        io.github.mataku.nikol.mod.TextStyle.HEADING -> body.copy(fontSize = LocalInterfaceText.current.type.large.sp, fontWeight = FontWeight.SemiBold)
+        io.github.mataku.nikol.mod.TextStyle.DIM -> body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp)
         io.github.mataku.nikol.mod.TextStyle.BODY -> body
       }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style }
         .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style },
@@ -137,14 +137,14 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
       overflow = TextOverflow.Ellipsis,
       modifier = if (node.width > 0) modifier.width(node.width.dp) else modifier,
     )
-    is ModNode.Dot -> Box(modifier.height(18.dp).width(node.size.dp), contentAlignment = Alignment.Center) {
+    is ModNode.Dot -> Box(modifier.height(firstLineHeight(body)).width(node.size.dp), contentAlignment = Alignment.Center) {
       val color = colors.of(node.color)
       Canvas(Modifier.size(node.size.dp)) {
         if (node.filled) drawCircle(color) else drawCircle(color, radius = size.minDimension / 2 - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
       }
     }
     is ModNode.Progress -> ProgressView(node, colors, modifier)
-    is ModNode.Rail -> RailView(node, colors, modifier)
+    is ModNode.Rail -> RailView(node, colors, body, modifier)
     is ModNode.Item -> ItemView(node, colors, body, modifier)
     is ModNode.Scroll -> CompositionLocalProvider(LocalReveal provides node.reveal) {
       Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
@@ -163,7 +163,6 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
 internal fun stacked(node: ModNode): Modifier = if (node is ModNode.Button) Modifier.fillMaxWidth() else Modifier
 
 private val LocalReveal = compositionLocalOf<String?> { null }
-private val BUTTON_SHAPE = RoundedCornerShape(6.dp)
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 
@@ -181,7 +180,7 @@ private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle,
     Column(
       modifier
         .bringIntoViewRequester(reveal)
-        .background(fill, BUTTON_SHAPE)
+        .background(fill, Corners.controlShape)
         .hoverable(hover)
         .pointerInput(node.id) { detectTapGestures { onClick(node.id) } },
     ) {
@@ -196,8 +195,8 @@ private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle,
       tooltip = {
         BasicText(
           tooltip,
-          style = body.copy(fontSize = 11.sp),
-          modifier = Modifier.background(colors.background, BUTTON_SHAPE).border(1.dp, colors.of("fg").copy(alpha = 0.18f), BUTTON_SHAPE).padding(horizontal = 6.dp, vertical = 3.dp),
+          style = body.copy(fontSize = LocalInterfaceText.current.type.note.sp),
+          modifier = Modifier.background(colors.background, Corners.surfaceShape).border(1.dp, colors.of("fg").copy(alpha = 0.18f), Corners.surfaceShape).padding(horizontal = Spacing.s, vertical = Spacing.xs),
         )
       },
       delayMillis = 500,
@@ -270,11 +269,12 @@ private fun ItemView(node: ModNode.Item, colors: ModColors, body: TextStyle, mod
   val dot = node.dot
   val dotColor = dot?.let { colors.of(it.color) }
   val depth = node.rails.size
-  Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+  val firstLine = firstLineHeight(body)
+  Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
     Canvas(Modifier.width(ITEM_STEP * (depth + 1)).fillMaxHeight()) {
       val step = ITEM_STEP.toPx()
       val stroke = 1.dp.toPx()
-      val dotY = ITEM_DOT_Y.toPx()
+      val dotY = (ITEM_PADDING + firstLine / 2).toPx()
       fun x(column: Int) = column * step + ITEM_CENTER.toPx()
       node.rails.forEachIndexed { column, runs ->
         if (runs) drawLine(line, Offset(x(column), 0f), Offset(x(column), size.height), stroke)
@@ -293,9 +293,9 @@ private fun ItemView(node: ModNode.Item, colors: ModColors, body: TextStyle, mod
         if (dot.filled) drawCircle(dotColor, radius, center) else drawCircle(dotColor, radius - stroke / 2, center, style = Stroke(1.5.dp.toPx()))
       }
     }
-    Column(Modifier.weight(1f).padding(vertical = ITEM_PADDING), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.weight(1f).padding(vertical = ITEM_PADDING), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
       BasicText(node.title, style = body.copy(color = colors.of(node.titleColor)), maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (node.note.isNotEmpty()) BasicText(node.note, style = body.copy(color = colors.of("dim"), fontSize = 12.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+      if (node.note.isNotEmpty()) BasicText(node.note, style = body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -319,8 +319,9 @@ private fun ProgressView(node: ModNode.Progress, colors: ModColors, modifier: Mo
 }
 
 @Composable
-private fun RailView(node: ModNode.Rail, colors: ModColors, modifier: Modifier) {
+private fun RailView(node: ModNode.Rail, colors: ModColors, body: TextStyle, modifier: Modifier) {
   val line = colors.of("dim").copy(alpha = 0.35f)
+  val firstLine = firstLineHeight(body)
   Canvas(modifier.width(RAIL_STEP * node.rails.size).fillMaxHeight()) {
     val step = RAIL_STEP.toPx()
     val center = RAIL_CENTER.toPx()
@@ -331,9 +332,17 @@ private fun RailView(node: ModNode.Rail, colors: ModColors, modifier: Modifier) 
     }
     if (node.branch && node.rails.isNotEmpty()) {
       val x = (node.rails.size - 1) * step + center
-      val y = 9.dp.toPx()
+      val y = (firstLine / 2).toPx()
       drawLine(line, Offset(x, 0f), Offset(x, y), stroke)
       drawLine(line, Offset(x, y), Offset(size.width, y), stroke)
     }
   }
+}
+
+// Measured rather than fixed, so that a dot or a branch stays level with the first line of text at any interface font size.
+@Composable
+private fun firstLineHeight(style: TextStyle): Dp {
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  return remember(style, density) { with(density) { measurer.measure("H", style).size.height.toDp() } }
 }

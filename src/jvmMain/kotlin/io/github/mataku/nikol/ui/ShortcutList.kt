@@ -64,12 +64,12 @@ fun ShortcutList(keys: KeyMap, theme: Theme, onCommand: (Command) -> Unit) {
         .background(Color(opaque(theme.background)))
         .border(1.dp, foreground.copy(alpha = 0.3f))
         .pointerInput(Unit) { detectTapGestures { } }
-        .padding(20.dp),
+        .padding(Spacing.grid(5)),
     ) {
-      BasicText("Keyboard Shortcuts", style = text.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 12.dp))
+      BasicText("Keyboard Shortcuts", style = text.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = Spacing.m))
       for (listed in keys.rows.filter { it.keys.isNotEmpty() }) {
-        Row(Modifier.padding(vertical = 3.dp)) {
-          BasicText(listed.label, style = text, modifier = Modifier.width(110.dp))
+        Row(Modifier.padding(vertical = Spacing.xs)) {
+          BasicText(listed.label, style = text, modifier = Modifier.width(112.dp))
           BasicText(listed.description, style = text.copy(color = foreground.copy(alpha = 0.8f)))
         }
       }

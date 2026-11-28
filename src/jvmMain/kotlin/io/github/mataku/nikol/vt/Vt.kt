@@ -112,6 +112,7 @@ internal object Vt {
   const val DATA_MODE = 37
   const val SCREEN_ALTERNATE = 1
   const val MODE_ALTERNATE_SCROLL = 1007
+  const val MODE_SYNCHRONIZED_OUTPUT = 2026
   const val MOUSE_ENCODER_OPT_SIZE = 3
   const val MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED = 4
   const val MOUSE_ENCODER_OPT_TRACK_LAST_CELL = 5

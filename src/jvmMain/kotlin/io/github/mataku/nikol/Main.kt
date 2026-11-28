@@ -75,7 +75,9 @@ import io.github.mataku.nikol.ui.ModPanelView
 import io.github.mataku.nikol.ui.ModPopupView
 import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.CloseConfirmation
+import io.github.mataku.nikol.ui.LocalInterfaceText
 import io.github.mataku.nikol.ui.LocalTitleBarRegions
+import io.github.mataku.nikol.ui.rememberInterfaceText
 import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
 import io.github.mataku.nikol.ui.TabBar
 import io.github.mataku.nikol.ui.LatencyProbe
@@ -207,7 +209,7 @@ fun main() {
         window.addWindowFocusListener(focus)
         onDispose { window.removeWindowFocusListener(focus) }
       }
-      CompositionLocalProvider(LocalTitleBarRegions provides installed.regions) {
+      CompositionLocalProvider(LocalTitleBarRegions provides installed.regions, LocalInterfaceText provides rememberInterfaceText(state.settings)) {
         Box(Modifier.fillMaxSize().closesPopupOnClickOutside(state.popupMod != null, { popupBounds }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
             Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)

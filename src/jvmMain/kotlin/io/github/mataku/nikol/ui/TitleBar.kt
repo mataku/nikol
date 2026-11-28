@@ -16,11 +16,9 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jetbrains.JBR
 import com.jetbrains.WindowDecorations.CustomTitleBar
 import io.github.mataku.nikol.terminal.Theme
@@ -116,10 +114,10 @@ private class TitleBarClientRegionNode(private var key: String) :
 @Composable
 fun AppName(height: Dp, leadingInset: Dp, theme: Theme, modifier: Modifier = Modifier) {
   if (height == 0.dp) return
-  Box(modifier.height(height).padding(start = leadingInset + 4.dp), contentAlignment = Alignment.CenterStart) {
+  Box(modifier.height(height).padding(start = leadingInset + Spacing.xs), contentAlignment = Alignment.CenterStart) {
     BasicText(
       "Nikol",
-      style = TextStyle(color = Color(opaque(theme.foreground)).copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+      style = LocalInterfaceText.current.let { it.style(it.type.body, Color(opaque(theme.foreground)).copy(alpha = 0.85f), FontWeight.SemiBold) },
     )
   }
 }
