@@ -27,6 +27,21 @@ class FontsTest {
   }
 
   @Test
+  fun theInterfaceUsesTheSystemFontByDefaultAndForAMissingFamily() {
+    assertEquals(null, resolvedInterfaceFamily(null))
+    assertEquals(null, resolvedInterfaceFamily("No Such Font 4f2a"))
+    assertEquals("Helvetica", resolvedInterfaceFamily("helvetica"))
+  }
+
+  @Test
+  fun theInterfaceFontListHoldsProportionalFamiliesToo() {
+    val families = installedFamilies()
+    assertTrue("Helvetica" in families)
+    assertTrue("Menlo" in families)
+    assertFalse(families.any { it.startsWith(".") })
+  }
+
+  @Test
   fun glyphsFromAMissingFamilyAreDrawnInMenlo() {
     assertEquals(Glyphs(14f).cellWidth, Glyphs(14f, "No Such Font 4f2a").cellWidth)
   }

@@ -22,11 +22,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.Notice
@@ -60,6 +58,7 @@ fun NoticeStack(notices: List<Notice>, windowFocused: Boolean, theme: Theme, onC
 private fun NoticeCard(notice: Notice, theme: Theme, onCommand: (Command) -> Unit) {
   val foreground = Color(opaque(theme.foreground))
   val muted = foreground.copy(alpha = 0.6f)
+  val type = LocalInterfaceText.current
   Row(
     Modifier
       .testTag("notice-${notice.id.value}")
@@ -76,20 +75,20 @@ private fun NoticeCard(notice: Notice, theme: Theme, onCommand: (Command) -> Uni
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       BasicText(
         notice.agent,
-        style = TextStyle(color = foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+        style = type.style(type.type.body, foreground, FontWeight.SemiBold),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
       BasicText(
         "${verb(notice.kind)} in ${notice.workspace}",
-        style = TextStyle(color = muted, fontSize = 12.sp),
+        style = type.style(type.type.small, muted),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
     BasicText(
       "×",
-      style = TextStyle(color = muted, fontSize = 15.sp),
+      style = type.style(type.type.close, muted),
       modifier = Modifier
         .testTag("notice-close-${notice.id.value}")
         .pointerInput(notice.id) { detectTapGestures { onCommand(Command.DismissNotice(notice.id)) } }

@@ -41,7 +41,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
@@ -60,7 +59,8 @@ private val PLUS_ARM = 5.dp
 fun TabBar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
   val workspace = state.currentWorkspace
   val foreground = Color(opaque(theme.foreground))
-  val text = TextStyle(color = foreground, fontSize = 12.sp)
+  val type = LocalInterfaceText.current
+  val text = type.style(type.type.small, foreground)
   val middle = capitalsMiddle(text)
   Box(modifier.background(Color(opaque(theme.chrome)))) {
     if (workspace == null) return@Box

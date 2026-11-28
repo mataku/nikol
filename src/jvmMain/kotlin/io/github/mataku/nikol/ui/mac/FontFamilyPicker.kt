@@ -42,10 +42,11 @@ fun FontFamilyPicker(
   defaultLabel: String,
   onSelect: (String?) -> Unit,
   modifier: Modifier = Modifier,
+  tag: String = "font-picker",
 ) {
   var open by remember { mutableStateOf(false) }
   Box(modifier) {
-    MacPopupButton(selected ?: defaultLabel, onClick = { open = true }, modifier = Modifier.testTag("font-picker"))
+    MacPopupButton(selected ?: defaultLabel, onClick = { open = true }, modifier = Modifier.testTag(tag))
     if (open) {
       Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
         FontPopupContent(selected, families, defaultLabel) {

@@ -34,6 +34,7 @@ import io.github.mataku.nikol.input.Recorded
 import io.github.mataku.nikol.input.recordKey
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.settings.FONT_SIZES
+import io.github.mataku.nikol.settings.INTERFACE_FONT_SIZES
 import io.github.mataku.nikol.settings.NoticeSettings
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.label
@@ -65,6 +66,8 @@ fun SettingsScreen(
   sounds: SoundChoices? = null,
   soundFolder: String = "",
   onRevealSounds: () -> Unit = {},
+  interfaceFamilies: List<String>? = null,
+  usedInterfaceFamily: String? = null,
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   CompositionLocalProvider(LocalMacColors provides colors) {
@@ -88,7 +91,27 @@ fun SettingsScreen(
           FontFamilyPicker(requested, families, "Default ($DEFAULT_FONT_FAMILY)", onSelect = { onCommand(Command.SetFontFamily(it)) })
         }
         SettingRow("Font size") {
-          FontSizeSlider(settings.fontSize) { onCommand(Command.SetFontSize(it)) }
+          FontSizeSlider(settings.fontSize, FONT_SIZES, "font-size") { onCommand(Command.SetFontSize(it)) }
+        }
+      }
+      Section("Interface") {
+        val requested = settings.interfaceFontFamily
+        val missing = requested != null && !requested.equals(usedInterfaceFamily, ignoreCase = true)
+        SettingRow(
+          "Font",
+          if (missing) "$requested is not installed; using the system font." else "Font used in the sidebar, tabs, mod panels and notices",
+          descriptionColor = if (missing) colors.warning else colors.mutedText,
+        ) {
+          FontFamilyPicker(
+            requested,
+            interfaceFamilies,
+            "Default (System)",
+            onSelect = { onCommand(Command.SetInterfaceFontFamily(it)) },
+            tag = "interface-font-picker",
+          )
+        }
+        SettingRow("Font size") {
+          FontSizeSlider(settings.interfaceFontSize, INTERFACE_FONT_SIZES, "interface-font-size") { onCommand(Command.SetInterfaceFontSize(it)) }
         }
       }
       Section("Selection") {
@@ -259,16 +282,16 @@ private fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
 }
 
 @Composable
-private fun FontSizeSlider(size: Int, onChange: (Int) -> Unit) {
+private fun FontSizeSlider(size: Int, range: IntRange, tag: String, onChange: (Int) -> Unit) {
   val colors = LocalMacColors.current
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     BasicText("A", style = TextStyle(color = colors.mutedText, fontSize = 11.sp))
-    MacSlider(size, FONT_SIZES, onChange, Modifier.testTag("font-size-slider"))
+    MacSlider(size, range, onChange, Modifier.testTag("$tag-slider"))
     BasicText("A", style = TextStyle(color = colors.mutedText, fontSize = 17.sp))
     BasicText(
       size.toString(),
       style = TextStyle(color = colors.text, fontSize = 13.sp, textAlign = TextAlign.End),
-      modifier = Modifier.width(28.dp).testTag("font-size-value"),
+      modifier = Modifier.width(28.dp).testTag("$tag-value"),
     )
   }
 }

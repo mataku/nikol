@@ -27,7 +27,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,7 +60,8 @@ fun ModPopupView(
   topInset: Dp,
 ) {
   val colors = ModColors(theme)
-  val body = TextStyle(color = colors.of("fg"), fontSize = 13.sp)
+  val type = LocalInterfaceText.current
+  val body = type.style(type.type.body, colors.of("fg"))
   val size = panel?.popup ?: ModPopup()
   val focusRequester = remember { FocusRequester() }
   LaunchedEffect(id) { focusRequester.requestFocus() }
@@ -102,7 +102,7 @@ fun ModPopupView(
       panel?.error?.let { error ->
         BasicText(
           error,
-          style = body.copy(color = colors.of("status.blocked"), fontSize = 11.sp),
+          style = body.copy(color = colors.of("status.blocked"), fontSize = type.type.note.sp),
           maxLines = 8,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.fillMaxWidth().background(colors.of("fg").copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 8.dp),

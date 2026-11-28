@@ -99,6 +99,23 @@ class SettingsScreenTest {
     assertEquals(listOf<Command>(Command.SetFontSize(20)), commands)
   }
 
+  @Test
+  fun theInterfaceSliderSetsTheInterfaceFontSize() = runComposeUiTest {
+    setContent(screen(Settings(interfaceFontSize = 13)))
+    onNodeWithTag("interface-font-size-value").assertTextEquals("13")
+    onNodeWithTag("interface-font-size-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(16f) }
+    assertEquals(listOf<Command>(Command.SetInterfaceFontSize(16)), commands)
+  }
+
+  @Test
+  fun aMissingInterfaceFamilyIsReported() = runComposeUiTest {
+    setContent {
+      SettingsScreen(Settings(interfaceFontFamily = "Gone Sans"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = null)
+    }
+    onNodeWithText("Gone Sans is not installed; using the system font.").assertExists()
+    onNodeWithTag("interface-font-picker").assertTextEquals("Gone Sans")
+  }
+
   private fun keyScreen(keys: KeyMap): @Composable () -> Unit = {
     SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, keys = keys)
   }
@@ -125,7 +142,7 @@ class SettingsScreenTest {
   fun aChangedShortcutGoesBackToItsDefault() = runComposeUiTest {
     setContent(keyScreen(keyMap(listOf(KeyBinding("cmd+shift+t", "tab.create")))))
     onNodeWithTag("shortcut-New tab").assertTextEquals("⇧⌘T")
-    onNodeWithTag("shortcut-reset-New tab").performClick()
+    onNodeWithTag("shortcut-reset-New tab").performScrollTo().performClick()
     assertEquals(listOf<Command>(Command.ResetKey(KeyAction.Builtin("tab.create"))), commands)
   }
 

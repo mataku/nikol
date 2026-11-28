@@ -60,8 +60,9 @@ private const val SPIN_STEP_DEGREES = 45f
 @Composable
 fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp) {
   val foreground = Color(opaque(theme.foreground))
-  val text = TextStyle(color = foreground, fontSize = 13.sp)
-  val heading = text.copy(color = foreground.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+  val type = LocalInterfaceText.current
+  val text = type.style(type.type.body, foreground)
+  val heading = type.style(type.type.small, foreground.copy(alpha = 0.7f), FontWeight.SemiBold)
   Column(modifier.background(Color(opaque(theme.chrome))).padding(top = topInset)) {
     Column(Modifier.weight(1f).fillMaxWidth()) {
       Row(
@@ -73,7 +74,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
           Modifier.size(HEADER_BUTTON_SIZE).pointerInput(Unit) { detectTapGestures { onCommand(Command.CreateWorkspace()) } },
           contentAlignment = Alignment.Center,
         ) {
-          BasicText("+", style = text.copy(color = foreground.copy(alpha = 0.8f), fontSize = 16.sp))
+          BasicText("+", style = text.copy(color = foreground.copy(alpha = 0.8f), fontSize = type.type.symbol.sp))
         }
       }
       LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp)) {
@@ -158,7 +159,7 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, headin
         if (line.row.message.isNotEmpty()) {
           BasicText(
             line.row.message,
-            style = text.copy(color = text.color.copy(alpha = 0.6f), fontSize = 11.sp),
+            style = text.copy(color = text.color.copy(alpha = 0.6f), fontSize = LocalInterfaceText.current.type.note.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
