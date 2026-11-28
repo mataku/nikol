@@ -12,6 +12,7 @@ import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_SHORT
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 private const val READ_BUFFER = 65536
@@ -20,6 +21,9 @@ private const val WRITER_JOIN_MILLIS = 1000L
 private const val SPAWN_FAILED = 127
 
 private const val PROC_NAME_BUFFER = 64
+
+// Far more than any program asks at once, and small enough that a flood of queries in a file being printed never fills the heap.
+private const val MAX_PENDING_REPLY_BYTES = 1L shl 20
 
 class PtyProcess(
   private val argv: List<String>,
@@ -30,6 +34,7 @@ class PtyProcess(
   private val lock = Any()
   private val pending = LinkedBlockingQueue<ByteArray>()
   private val stop = ByteArray(0)
+  private val pendingBytes = AtomicLong()
   private var master = -1
   private var pid = -1
   private var closing = false
@@ -59,7 +64,14 @@ class PtyProcess(
   }
 
   override fun write(bytes: ByteArray) {
-    if (bytes.isNotEmpty()) pending.put(bytes.copyOf())
+    if (bytes.isEmpty()) return
+    pendingBytes.addAndGet(bytes.size.toLong())
+    pending.put(bytes.copyOf())
+  }
+
+  override fun reply(bytes: ByteArray) {
+    if (pendingBytes.get() + bytes.size > MAX_PENDING_REPLY_BYTES) return
+    write(bytes)
   }
 
   override fun resize(size: GridSize) = synchronized(lock) {
@@ -166,6 +178,7 @@ class PtyProcess(
       val bytes = pending.take()
       if (bytes === stop) return
       val written = Arena.ofConfined().use { arena -> writeFully(arena, bytes) }
+      pendingBytes.addAndGet(-bytes.size.toLong())
       if (!written) return
     }
   }

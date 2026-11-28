@@ -47,7 +47,7 @@ class TerminalSession(
     initialSize,
     theme,
     object : TerminalEngine.Events {
-      override fun onReply(bytes: ByteArray) = process.write(bytes)
+      override fun onReply(bytes: ByteArray) = process.reply(bytes)
 
       override fun onStatus(status: ProgramStatus) = events(TerminalEvent.StatusReported(status))
 
