@@ -34,7 +34,7 @@ nikol watches the mods folder. Saving a file of the running mod loads it again w
 | `enabled` | `false` keeps the mod from loading | `true` |
 | `popup.width` | For a popup, its width in dp, from 320 to 1200 | `640` |
 | `popup.maxHeight` | For a popup, the most of the window's height it may take, from 0.2 to 0.9 | `0.7` |
-| `button` | For a panel or popup, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
+| `button` | For a panel or popup, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon` or an SVG file of the mod, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
 
 ## Your first mod
 
@@ -189,6 +189,12 @@ A panel or popup mod with `button` in its manifest gets a button at the right en
 { "name": "Containers", "slot": "popup", "button": { "icon": "play", "label": "Containers", "tooltip": "Docker containers" } }
 ```
 
+The icon can be an SVG file of your own, next to the manifest:
+
+```json
+{ "name": "Inbox", "slot": "popup", "button": { "icon": "inbox.svg", "label": "Inbox" } }
+```
+
 A click opens the popup, where its key opens it, and closes it again; for the panel, a click hides it and shows it again while the mod keeps running. A hidden panel comes back when nikol opens again.
 
 ## How a mod runs
@@ -270,10 +276,14 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | `ui.button(id, children, options)` | Its children, clickable; a click sends `"click"` with `{ id }`. `selected` marks it, `tooltip` shows a short text under the mouse. A button inside another takes its own clicks |
 | `ui.spacer(size)` | Empty space of `size` dp |
 | `ui.fill()` | Takes the width left in a row, so that what follows it sits at the right end; nothing in a column |
-| `ui.icon(name, options)` | One of nikol's icons: `play`, `stop`, `reload`, `branch`; `size` (dp), `color` |
+| `ui.icon(name, options)` | One of nikol's icons, `play`, `stop`, `reload`, `branch`, or an SVG file in the mod's folder, named by a path from the folder ending in `.svg` (`icons/inbox.svg`); `size` (dp), `color` |
 | `ui.spinner(options)` | A turning mark for work in progress; `size`, `color`. nikol turns it, so the mod does not render to animate it |
 | `ui.divider()` | A thin line across |
 | `ui.rail(rails, options)` | Tree lines on their own; `branch`. Prefer `ui.item` |
+
+### SVG icons
+
+A mod's own icons are SVG files in its folder. nikol draws only the shape of an SVG, in the icon's `color` (`dim` on a header button), so that the icon follows the theme as nikol's own do; the colors in the file are not used, and an icon drawn in `currentColor` works as it is. A file must sit inside the mod's folder, also after symbolic links are followed, and be at most 64 KiB; images inside an SVG are not drawn. A tree with an icon that cannot be read shows an error, and a header button whose icon cannot be read keeps only its label, or is not shown without one. nikol reads the file again when it changes.
 
 Colors are names, not values, so that a mod follows nikol's theme: `fg`, `dim`, `status.pending`, `status.inProgress`, `status.blocked`, `status.done` and `status.error`. An unknown name draws as `fg`.
 
