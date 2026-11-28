@@ -638,6 +638,37 @@ class AppStoreTest {
   }
 
   @Test
+  fun anAgentTabIsLabelledWithItsLogoAndTheAgentsTitle() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.ForegroundChanged("2.1.332", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals(TabLabel.Agent("claude-code", "Claude Code"), state.tabLabel(workspace, workspace.tabs.single()))
+
+    send(id, TerminalEvent.TitleChanged("✳ Fix the login bug"))
+    assertEquals(TabLabel.Agent("claude-code", "Fix the login bug"), state.tabLabel(workspace, state.workspaces.single().tabs.single()))
+  }
+
+  @Test
+  fun aTabBackAtTheShellIsLabelledAsAProgram() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    val workspace = state.workspaces.single()
+    assertEquals(TabLabel.Program("fish"), state.tabLabel(workspace, workspace.tabs.single()))
+  }
+
+  @Test
+  fun aTabWithSeveralAgentRowsIsLabelledWithTheAgentsName() {
+    val id = create()
+    send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "a", "claude-code", "First", "")))
+    send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.BLOCKED, ProgramStatus.Kind.NONE, null, "b", "claude-code", "Second", "")))
+    send(id, TerminalEvent.ForegroundChanged("2.1.332", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals(TabLabel.Agent("claude-code", "Claude Code"), state.tabLabel(workspace, workspace.tabs.single()))
+  }
+
+  @Test
   fun aTabWithAReportFromAnotherProgramKeepsTheProcessName() {
     val id = create()
     send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "cargo", "", "")))

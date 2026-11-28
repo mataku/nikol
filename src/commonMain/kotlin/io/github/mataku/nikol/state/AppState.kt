@@ -52,6 +52,14 @@ data class Workspace(val id: WorkspaceId, val tabs: List<Tab>, val activeTab: Ta
 
 data class TabAgent(val tab: TabId, val row: AgentRow)
 
+sealed interface TabLabel {
+  val name: String
+
+  data class Agent(val app: String, override val name: String) : TabLabel
+
+  data class Program(override val name: String) : TabLabel
+}
+
 data class AgentGroup(val workspace: WorkspaceId, val name: String, val agents: List<TabAgent>)
 
 data class AppState(
@@ -90,6 +98,14 @@ data class AppState(
   fun tabName(workspace: Workspace, tab: Tab): String {
     val info = terminals[tab.terminal]
     return info?.runningAgent?.label ?: info?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${workspace.tabs.indexOf(tab) + 1}"
+  }
+
+  // The app's name rather than the first row's when a tab reports several agents: rows reorder by urgency, so the label would jump between them.
+  fun tabLabel(workspace: Workspace, tab: Tab): TabLabel {
+    val info = terminals[tab.terminal]
+    val agent = info?.runningAgent ?: return TabLabel.Program(tabName(workspace, tab))
+    val rows = info.agent.agents(info.title, directoryName(info.directory))
+    return TabLabel.Agent(agent.id, rows.singleOrNull()?.name ?: agent.label)
   }
 
   val agentGroups: List<AgentGroup>

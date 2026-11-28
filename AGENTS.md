@@ -51,7 +51,7 @@ A holder only assembles and decides for its view. Terminal rules stay in the ses
 
 ## Spacing and corners
 
-Paddings, gaps and layout sizes are multiples of 4dp, taken from `Spacing` in `ui/Spacing.kt` (`Spacing.s` is 8dp, `Spacing.grid(5)` is 20dp). Corners use `Corners` in the same file: 6dp for controls and rows (buttons, sidebar rows, tabs), 8dp for surfaces that float over the window (popups, notices, tooltips). Values that are not spacing keep their own sizes: line widths, the shapes drawn on a canvas (the popup button's chevrons, a tab's close cross), the sizes of dots a mod chooses and the line through their centres, and controls drawn to macOS's own size, such as the 26x15dp switch.
+Paddings, gaps and layout sizes are multiples of 4dp, taken from `Spacing` in `ui/Spacing.kt` (`Spacing.s` is 8dp, `Spacing.grid(5)` is 20dp). Corners use `Corners` in the same file: 6dp for controls and rows (buttons, sidebar rows), 8dp for tabs and for surfaces that float over the window (popups, notices, tooltips). Values that are not spacing keep their own sizes: line widths, the shapes drawn on a canvas (the popup button's chevrons, a tab's close cross), the sizes of dots a mod chooses and the line through their centres, and controls drawn to macOS's own size, such as the 26x15dp switch.
 
 ## Performance
 
