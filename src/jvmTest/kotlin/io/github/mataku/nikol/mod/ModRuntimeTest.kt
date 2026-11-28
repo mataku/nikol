@@ -165,6 +165,24 @@ class ModRuntimeTest {
   }
 
   @Test
+  fun aModWaitsOnAtMostSixtyFourTimersAtOnce() {
+    mod(
+      """
+      let fired = 0;
+      nikol.register({
+        start() { for (let i = 0; i < 100; i++) nikol.timer.after(0, "t"); },
+        event(name) { if (name === "timer") fired++; },
+        render() { return nikol.ui.button("7", [nikol.ui.text(String(fired))]); },
+      });
+      """,
+    )
+    runtime.start()
+    awaitPanel { it.text() == "64" }
+    Thread.sleep(500)
+    assertEquals("64", runtime.panel.value.text())
+  }
+
+  @Test
   fun consoleLinesGoToTheLogWithTheModsName() {
     mod("""nikol.register({ render() { console.log("hello from the mod"); return null; } });""")
     runtime.start()
