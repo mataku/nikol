@@ -32,7 +32,12 @@ import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyMap
+import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.settings.KeyBinding
+import io.github.mataku.nikol.settings.NoticeSetting
+import io.github.mataku.nikol.settings.NoticeSettings
+import io.github.mataku.nikol.sound.SoundChoices
+import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
@@ -109,7 +114,7 @@ class SettingsScreenTest {
   @Test
   fun aRecordedKeyIsSetAndAKeyInUseIsRefused() = runComposeUiTest {
     setContent(keyScreen(keyMap(emptyList(), listOf(PopupMod("containers", "Containers")))))
-    onNodeWithTag("shortcut-Open Containers").performClick()
+    onNodeWithTag("shortcut-Open Containers").performScrollTo().performClick()
     onNodeWithTag("shortcut-Open Containers").performKeyInput { withKeyDown(Key.MetaLeft) { pressKey(Key.T) } }
     onNodeWithText("⌘T is used by New tab").assertExists()
     onNodeWithTag("shortcut-Open Containers").performKeyInput { withKeyDown(Key.MetaLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.C) } } }
@@ -194,7 +199,7 @@ class SettingsScreenTest {
   @Test
   fun theFooterRevealsTheFile() = runComposeUiTest {
     setContent(screen())
-    onNodeWithText("Show in Finder").performScrollTo().performClick()
+    onNodeWithTag("reveal-settings").performScrollTo().performClick()
     assertEquals(1, revealed)
   }
 
@@ -217,5 +222,87 @@ class SettingsScreenTest {
     } finally {
       shot.close()
     }
+  }
+
+  private val soundChoices = SoundChoices(listOf("Basso", "Glass", "Ping"), listOf("chime.mp3"), listOf("mp3", "wav"))
+
+  private fun noticeScreen(settings: Settings = Settings(), sounds: SoundChoices? = soundChoices): @Composable () -> Unit = {
+    SettingsScreen(settings, SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, sounds = sounds, soundFolder = "~/.config/nikol/sounds")
+  }
+
+  @Test
+  fun eachNoticeShowsItsSound() = runComposeUiTest {
+    setContent(noticeScreen())
+    onNodeWithTag("sound-picker-DONE").performScrollTo().assertTextEquals("Nikol Done")
+    onNodeWithTag("sound-picker-ERROR").assertTextEquals("Nikol Error")
+    onNodeWithTag("sound-picker-BLOCKED").assertTextEquals("Nikol Waiting")
+  }
+
+  @Test
+  fun choosingASystemOrUserSoundOrNoneSetsIt() = runComposeUiTest {
+    setContent(noticeScreen())
+    onNodeWithTag("sound-picker-DONE").performScrollTo().performClick()
+    onNodeWithTag("sound-item-DONE-system-Basso").performClick()
+    onNodeWithTag("sound-picker-ERROR").performScrollTo().performClick()
+    onNodeWithTag("sound-item-ERROR-user-chime.mp3").performClick()
+    onNodeWithTag("sound-picker-BLOCKED").performScrollTo().performClick()
+    onNodeWithTag("sound-item-BLOCKED-none").performClick()
+    onNodeWithTag("sound-picker-DONE").performScrollTo().performClick()
+    onNodeWithTag("sound-item-DONE-builtin-error").performClick()
+    assertEquals(
+      listOf<Command>(
+        Command.SetNoticeSound(NoticeKind.DONE, SoundRef.System("Basso")),
+        Command.SetNoticeSound(NoticeKind.ERROR, SoundRef.User("chime.mp3")),
+        Command.SetNoticeSound(NoticeKind.BLOCKED, null),
+        Command.SetNoticeSound(NoticeKind.DONE, SoundRef.Builtin("error")),
+      ),
+      commands,
+    )
+  }
+
+  @Test
+  fun theSwitchTurnsANoticeOff() = runComposeUiTest {
+    setContent(noticeScreen())
+    onNodeWithTag("notice-BLOCKED").performScrollTo().performClick()
+    assertEquals(listOf<Command>(Command.SetNotice(NoticeKind.BLOCKED, false)), commands)
+  }
+
+  @Test
+  fun theSoundOfANoticeThatIsOffCannotBeChosen() = runComposeUiTest {
+    val off = Settings(notices = NoticeSettings().with(NoticeKind.DONE, NoticeSetting(false, SoundRef.System("Glass"))))
+    setContent(noticeScreen(off))
+    onNodeWithTag("sound-picker-DONE").performScrollTo().performClick()
+    onAllNodesWithTag("sound-item-DONE-none").assertCountEquals(0)
+  }
+
+  @Test
+  fun aSoundThatIsNotAvailableIsReported() = runComposeUiTest {
+    val missing = Settings(notices = NoticeSettings().with(NoticeKind.DONE, NoticeSetting(true, SoundRef.System("Breeze"))))
+    setContent(noticeScreen(missing))
+    onNodeWithText("Breeze is not available; no sound plays.").performScrollTo().assertExists()
+  }
+
+  @Test
+  fun nothingIsReportedMissingWhileTheSoundsAreStillLoading() = runComposeUiTest {
+    val missing = Settings(notices = NoticeSettings().with(NoticeKind.DONE, NoticeSetting(true, SoundRef.System("Breeze"))))
+    setContent(noticeScreen(missing, sounds = null))
+    onAllNodesWithText("Breeze is not available; no sound plays.").assertCountEquals(0)
+  }
+
+  @Test
+  fun theSoundFolderAndItsExtensionsAreShown() = runComposeUiTest {
+    setContent(noticeScreen())
+    onNodeWithText("Add your own sounds (mp3, wav) to ~/.config/nikol/sounds").performScrollTo().assertExists()
+  }
+
+  @Test
+  fun theSoundButtonRevealsTheSoundFolder() = runComposeUiTest {
+    var sounds = 0
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, onRevealSounds = { sounds++ })
+    }
+    onNodeWithTag("reveal-sounds").performScrollTo().performClick()
+    assertEquals(1, sounds)
+    assertEquals(0, revealed)
   }
 }
