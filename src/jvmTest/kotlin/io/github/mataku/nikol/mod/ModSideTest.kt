@@ -75,8 +75,8 @@ class ModSideTest {
 
   @Test
   fun everySideModRunsAtOnce() {
-    mod("inbox", """{ "name": "Inbox", "slot": "side", "button": { "label": "Inbox" } }""", textMod("mail"))
-    mod("simulators", """{ "name": "Simulators", "slot": "side", "side": { "width": 400 } }""", textMod("phones"))
+    mod("inbox", """{ "name": "Inbox", "slot": "side", "side": { "background": true }, "button": { "label": "Inbox" } }""", textMod("mail"))
+    mod("simulators", """{ "name": "Simulators", "slot": "side", "side": { "width": 400, "background": true } }""", textMod("phones"))
     mod("timeline", """{ "slot": "right" }""", textMod("plan"))
     val side = sideMods()
     val views = awaitValue(side.views) { views -> views.size == 2 && views.all { it.panel?.tree != null } }
@@ -88,10 +88,10 @@ class ModSideTest {
 
   @Test
   fun aSideModTakenAwayStops() {
-    mod("inbox", """{ "slot": "side" }""", textMod("mail"))
+    mod("inbox", """{ "slot": "side", "side": { "background": true } }""", textMod("mail"))
     val side = sideMods()
     awaitValue(side.views) { views -> views.singleOrNull()?.panel?.tree != null }
-    write(mods.resolve("inbox/manifest.json"), """{ "slot": "side", "enabled": false }""")
+    write(mods.resolve("inbox/manifest.json"), """{ "slot": "side", "side": { "background": true }, "enabled": false }""")
     awaitValue(side.views) { it.isEmpty() }
   }
 
@@ -99,7 +99,7 @@ class ModSideTest {
   fun aModPutsADotOnItsButton() {
     mod(
       "inbox",
-      """{ "slot": "side", "button": { "label": "Inbox" } }""",
+      """{ "slot": "side", "side": { "background": true }, "button": { "label": "Inbox" } }""",
       """
         let count = 2;
         nikol.register({
@@ -125,7 +125,7 @@ class ModSideTest {
         render() { return nikol.ui.text(String(count)); },
       });
     """
-    mod("counter", """{ "slot": "side" }""", source)
+    mod("counter", """{ "slot": "side", "side": { "background": true } }""", source)
     val side = sideMods()
     awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "0" }
     side.click("counter", "x")
@@ -139,7 +139,7 @@ class ModSideTest {
   fun aSideModHearsWhenItIsShownAndHidden() {
     mod(
       "simulators",
-      """{ "slot": "side" }""",
+      """{ "slot": "side", "side": { "background": true } }""",
       """
         const heard = [];
         nikol.register({
@@ -161,7 +161,7 @@ class ModSideTest {
   fun aSideModGetsTheTtyOfItsTerminalAndLosesItWithTheTree() {
     mod(
       "simulators",
-      """{ "slot": "side" }""",
+      """{ "slot": "side", "side": { "background": true } }""",
       """
         let tty = null;
         let open = true;
@@ -182,5 +182,32 @@ class ModSideTest {
     side.click("simulators", "x")
     awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "list" }
     waitFor { terminals.session("simulators", "screen") == null && session.isReleased }
+  }
+
+  @Test
+  fun aSideModWithoutBackgroundRunsOnlyWhileShownAndFinishesWhatItStartsOnHiding() {
+    mod(
+      "simulators",
+      """{ "slot": "side" }""",
+      """
+        nikol.register({
+          event(name, payload) {
+            if (name === "shown") nikol.exec("viewer", "sleep", ["30"], { timeout: 0 });
+            if (name === "hidden") nikol.exec("shutdown", "sleep", ["0.3"]);
+            if (name === "exec" && payload.id === "shutdown") nikol.data.write("shut.txt", String(payload.code));
+          },
+          render() { return nikol.ui.text("devices"); },
+        });
+      """,
+    )
+    val side = sideMods()
+    awaitValue(side.views) { it.singleOrNull() != null }
+    Thread.sleep(300)
+    assertEquals(null, side.views.value.single().panel)
+    shown.value = "simulators"
+    awaitValue(side.views) { (it.single().panel?.tree as? ModNode.Text)?.text == "devices" }
+    shown.value = null
+    awaitValue(side.views) { it.single().panel == null }
+    assertEquals("0", Files.readString(root.resolve("mod-data/simulators/shut.txt")))
   }
 }

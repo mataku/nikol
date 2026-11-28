@@ -91,6 +91,7 @@ class ModManifestTest {
   fun aSideModHasAButtonAndAWidth() {
     val manifest = modManifest("""{"slot":"side","side":{"width":420},"button":{"icon":"inbox.svg","label":"Inbox"}}""", "inbox")
     assertEquals(ModSide(width = 420), manifest?.side)
+    assertEquals(ModSide(background = true), modManifest("""{"slot":"side","side":{"background":true}}""", "s")?.side)
     assertEquals(ModButton(icon = "inbox.svg", label = "Inbox"), manifest?.button)
     assertEquals(ModSide(width = 640), modManifest("""{"slot":"side","side":{"width":2000}}""", "s")?.side)
     assertEquals(ModSide(), modManifest("""{"slot":"side"}""", "s")?.side)

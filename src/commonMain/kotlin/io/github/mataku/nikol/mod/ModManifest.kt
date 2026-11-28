@@ -10,7 +10,7 @@ import kotlinx.serialization.json.intOrNull
 
 data class ModPopup(val width: Int = 640, val maxHeight: Double = 0.7)
 
-data class ModSide(val width: Int = 360)
+data class ModSide(val width: Int = 360, val background: Boolean = false)
 
 private const val MAX_BUTTON_LABEL = 12
 
@@ -69,7 +69,8 @@ private fun modButton(fields: JsonObject?): ModButton? {
 
 private fun modSide(fields: JsonObject?): ModSide {
   val width = (fields?.get("width") as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
-  return ModSide(width = width?.coerceIn(280, 640) ?: ModSide().width)
+  val background = (fields?.get("background") as? JsonPrimitive)?.booleanOrNull ?: false
+  return ModSide(width = width?.coerceIn(280, 640) ?: ModSide().width, background = background)
 }
 
 private fun modPopup(fields: JsonObject?): ModPopup {

@@ -89,6 +89,9 @@ class ModRuntime(
 
   private var wanted: String? = null
   private var isShown = false
+
+  // A side mod without background that was hidden, kept loaded until the programs it started on hiding end, such as shutting down a device.
+  private var leaving: Loaded? = null
   private val pendingKeys = AtomicInteger()
   private var shownId = ""
   private var shownPopup: ModPopup? = null
@@ -126,7 +129,16 @@ class ModRuntime(
       scope.launch {
         flow.distinctUntilChanged().collect { now ->
           isShown = now
-          loaded?.let { send(it, event(if (now) "shown" else "hidden")) }
+          val current = loaded
+          current?.let { send(it, event(if (now) "shown" else "hidden")) }
+          if (now) {
+            leaving = null
+            checkGuarded()
+          } else if (current != null && current.manifest.side?.background != true) {
+            leaving = current
+            current.processes.stopUnlimited()
+            leaveWhenIdle()
+          }
         }
       }
     }
@@ -197,6 +209,7 @@ class ModRuntime(
     val found = when (slot) {
       "popup" -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "popup" } }
       "side" -> only?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "side" } }
+        ?.takeIf { it.manifest.side?.background == true || isShown || leaving != null }
       else -> listed.firstOrNull { it.manifest.slot == slot }
     }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }
     val current = loaded
@@ -343,6 +356,17 @@ class ModRuntime(
     }
   }
 
+  private fun leaveWhenIdle() {
+    val target = leaving ?: return
+    if (loaded !== target) {
+      leaving = null
+      return
+    }
+    if (!target.processes.isIdle) return
+    leaving = null
+    unload(target)
+  }
+
   private fun keepTerminals(target: Loaded, tree: ModTree) {
     val ids = when (tree) {
       is ModTree.Shown -> terminalIds(tree.node)
@@ -434,7 +458,10 @@ class ModRuntime(
       val id = (fields["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
       val input = (fields["input"] as? JsonPrimitive)?.booleanOrNull == true
       owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input) { result ->
-        scope.launch { if (loaded === owner) send(owner, eventJson("exec", result)) }
+        scope.launch {
+          if (loaded === owner) send(owner, eventJson("exec", result))
+          leaveWhenIdle()
+        }
       }
     }
 

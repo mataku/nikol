@@ -20,6 +20,9 @@ class ModProcesses(
   private val running = mutableSetOf<Process>()
   private val names = HashMap<Process, String>()
   private val stopped = HashSet<Process>()
+  private val unlimited = HashSet<Process>()
+
+  val isIdle: Boolean get() = synchronized(running) { running.isEmpty() && starting == 0 }
   private var starting = 0
   private var generation = 0
 
@@ -34,7 +37,7 @@ class ModProcesses(
     val limit = if (timeout == 0L) null else (timeout ?: timeoutMillis).coerceIn(MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS)
     // The caller is the mod's own call, which has a time limit; the environment may come from a login shell that takes seconds.
     thread(name = "nikol-mod-exec", isDaemon = true) {
-      val process = launch(name, program, args, input, owner, onDone) ?: return@thread
+      val process = launch(name, program, args, input, limit == null, owner, onDone) ?: return@thread
       val stdout = Capture(process.inputStream)
       val stderr = Capture(process.errorStream)
       val finished = if (limit == null) {
@@ -48,6 +51,7 @@ class ModProcesses(
       stderr.join()
       val (reported, wasStopped) = synchronized(running) {
         names.remove(process)
+        unlimited.remove(process)
         (running.remove(process) && owner == generation) to stopped.remove(process)
       }
       if (!reported) return@thread
@@ -72,7 +76,7 @@ class ModProcesses(
     }
   }
 
-  private fun launch(name: String, program: String, args: List<String>, input: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
+  private fun launch(name: String, program: String, args: List<String>, input: Boolean, isUnlimited: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
     val variables = environment()
     val executable = resolve(program, variables["PATH"].orEmpty())
     synchronized(running) {
@@ -94,6 +98,7 @@ class ModProcesses(
       }
       running += process
       names[process] = name
+      if (isUnlimited) unlimited += process
       return process
     }
   }
@@ -121,11 +126,17 @@ class ModProcesses(
     chosen.forEach(::stop)
   }
 
+  fun stopUnlimited() {
+    val chosen = synchronized(running) { unlimited.toList().also { stopped += it } }
+    chosen.forEach(::stop)
+  }
+
   fun stopAll() {
     val stopped = synchronized(running) {
       generation++
       names.clear()
       stopped.clear()
+      unlimited.clear()
       running.toList().also { running.clear() }
     }
     stopped.forEach(::stop)

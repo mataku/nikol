@@ -35,6 +35,7 @@ nikol watches the mods folder. Saving a file of the running mod loads it again w
 | `popup.width` | For a popup, its width in dp, from 320 to 1200 | `640` |
 | `popup.maxHeight` | For a popup, the most of the window's height it may take, from 0.2 to 0.9 | `0.7` |
 | `side.width` | For a side mod, its width in dp, from 280 to 640 | `360` |
+| `side.background` | For a side mod, `true` keeps it running while it is not shown | `false` |
 | `button` | For a panel, side or popup mod, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon` or an SVG file of the mod, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
 
 ## Your first mod
@@ -184,15 +185,15 @@ A footer mod draws one line in a bar 32 dp high: return a `ui.row`, and use `ui.
 
 ## Side mods
 
-A side mod is shown under the tab bar, to the right of the terminal, down to the bottom of the window; the footer stays under the terminal alone. Every side mod runs as long as nikol is open, shown or not, so it can keep working in the background, such as an inbox that loads every few minutes; only one is shown at a time. Give it a `button` to show it from the tab bar:
+A side mod is shown under the tab bar, to the right of the terminal, down to the bottom of the window; the footer stays under the terminal alone. Only one is shown at a time. A side mod runs while it is shown, like a popup; one with `"background": true` runs as long as nikol is open, shown or not, so it can keep working, such as an inbox that loads every few minutes and puts a dot on its button. Give it a `button` to show it from the tab bar:
 
 ```json
-{ "name": "Inbox", "slot": "side", "side": { "width": 360 }, "button": { "icon": "inbox.svg", "label": "Inbox" } }
+{ "name": "Inbox", "slot": "side", "side": { "width": 360, "background": true }, "button": { "icon": "inbox.svg", "label": "Inbox" } }
 ```
 
 A click on its button shows it in place of the side mod shown before, and a click on the button of the one shown hides it. nikol does not remember which was shown when it opens again. A side mod that returns `null` from `render` shows nothing even when it is chosen.
 
-A side mod hears `"shown"` when its button shows it, and `"hidden"` when it is hidden again or another side mod takes its place; a mod loaded while it is shown hears `"shown"` right after `start`. Use them to start and stop what only matters on screen, such as a program that streams a picture, which `exec.stop` ends.
+A side mod hears `"shown"` when its button shows it, and `"hidden"` when it is hidden again or another side mod takes its place; a mod loaded while it is shown hears `"shown"` right after `start`. Use them to start and stop what only matters on screen, such as a program that streams a picture, which `exec.stop` ends. A side mod without `background` is dropped once it is hidden: nikol stops its programs started with `timeout: 0`, waits for the others to end, such as one it started on `"hidden"` to tidy up, and then drops it, so it starts over the next time it is shown.
 
 ## Header buttons
 
