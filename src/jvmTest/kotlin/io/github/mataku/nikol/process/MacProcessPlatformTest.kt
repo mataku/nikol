@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ProcessInfoTest {
+class MacProcessPlatformTest {
   private val directory = Files.createTempDirectory("nikol-proc").toFile().canonicalFile
   private var child: Process? = null
 
@@ -24,7 +24,7 @@ class ProcessInfoTest {
   @Test
   fun readsTheWorkingDirectoryOfAChild() {
     val process = startSleep()
-    assertEquals(directory.path, ProcessInfo.directory(process.pid().toInt()))
+    assertEquals(directory.path, MacProcessPlatform.directory(process.pid().toInt()))
   }
 
   @Test
@@ -32,14 +32,14 @@ class ProcessInfoTest {
     val inner = File(directory, "inner").apply { mkdir() }
     val process = ProcessBuilder("/bin/sh", "-c", "cd inner && echo ready && sleep 30").directory(directory).start().also { child = it }
     process.inputStream.bufferedReader().readLine()
-    assertEquals(inner.path, ProcessInfo.directory(process.pid().toInt()))
+    assertEquals(inner.path, MacProcessPlatform.directory(process.pid().toInt()))
   }
 
   @Test
   fun readsTheStartTimeOfAChild() {
     val before = System.currentTimeMillis()
     val process = startSleep()
-    val started = ProcessInfo.startMillis(process.pid().toInt())!!
+    val started = MacProcessPlatform.startMillis(process.pid().toInt())!!
     assertTrue(abs(started - before) < 2000, "started at $started, expected near $before")
   }
 
@@ -48,12 +48,12 @@ class ProcessInfoTest {
     val process = startSleep()
     val pid = process.pid().toInt()
     process.destroyForcibly().waitFor()
-    assertNull(ProcessInfo.directory(pid))
-    assertNull(ProcessInfo.startMillis(pid))
+    assertNull(MacProcessPlatform.directory(pid))
+    assertNull(MacProcessPlatform.startMillis(pid))
   }
 
   @Test
   fun aProcessOfAnotherUserHasNoDirectory() {
-    assertNull(ProcessInfo.directory(1))
+    assertNull(MacProcessPlatform.directory(1))
   }
 }

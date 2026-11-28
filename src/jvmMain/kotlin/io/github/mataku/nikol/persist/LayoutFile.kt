@@ -41,7 +41,7 @@ class LayoutFile(private val path: Path, val load: LayoutLoad) : LayoutSaver {
   @Volatile
   var source: () -> SavedLayout? = { null }
 
-  override fun changed() = synchronized(this) {
+  override fun changed(): Unit = synchronized(this) {
     if (scheduled?.isDone == false) return
     scheduled = executor.schedule({ source()?.let(::write) }, DEBOUNCE_MILLIS, TimeUnit.MILLISECONDS)
   }

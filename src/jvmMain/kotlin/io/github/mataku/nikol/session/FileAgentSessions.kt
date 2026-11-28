@@ -8,7 +8,7 @@ import io.github.mataku.nikol.persist.claudeSession
 import io.github.mataku.nikol.persist.codexThread
 import io.github.mataku.nikol.persist.codexThreadDirectory
 import io.github.mataku.nikol.persist.isSessionId
-import io.github.mataku.nikol.process.ProcessInfo
+import io.github.mataku.nikol.process.ProcessPlatform
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,9 +31,9 @@ interface ProcessLookup {
   fun directory(pid: Int): String?
 
   object System : ProcessLookup {
-    override fun startMillis(pid: Int): Long? = ProcessInfo.startMillis(pid)
+    override fun startMillis(pid: Int): Long? = ProcessPlatform.current.startMillis(pid)
 
-    override fun directory(pid: Int): String? = ProcessInfo.directory(pid)
+    override fun directory(pid: Int): String? = ProcessPlatform.current.directory(pid)
   }
 }
 

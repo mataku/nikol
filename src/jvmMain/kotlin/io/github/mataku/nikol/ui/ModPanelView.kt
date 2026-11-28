@@ -3,7 +3,7 @@ package io.github.mataku.nikol.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import io.github.mataku.nikol.mod.terminalIds
-import androidx.compose.ui.res.loadSvgPainter
+import org.jetbrains.compose.resources.decodeToSvgPainter
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -284,7 +284,7 @@ private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) 
 @Composable
 private fun SvgIconView(svg: String, size: Int, color: Color, modifier: Modifier) {
   val density = LocalDensity.current
-  val painter = remember(svg, density) { runCatching { loadSvgPainter(svg.byteInputStream(), density) }.getOrNull() }
+  val painter = remember(svg, density) { runCatching { svg.encodeToByteArray().decodeToSvgPainter(density) }.getOrNull() }
   if (painter == null) {
     Spacer(modifier.size(size.dp))
     return
