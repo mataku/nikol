@@ -63,6 +63,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
   val type = LocalInterfaceText.current
   val text = type.style(type.type.body, foreground)
   val heading = type.style(type.type.small, foreground.copy(alpha = 0.7f), FontWeight.SemiBold)
+  val groupName = type.style(type.type.small, foreground.copy(alpha = 0.5f))
   Column(modifier.background(Color(opaque(theme.chrome))).padding(top = topInset)) {
     Column(Modifier.weight(1f).fillMaxWidth()) {
       Row(
@@ -108,7 +109,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
       Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(foreground.copy(alpha = 0.12f)))
       BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
       LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
-        items(agentLines(groups, state::isShown)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
+        items(agentLines(groups, state::isShown)) { line -> AgentLineView(line, theme, text, groupName, spin, onCommand) }
       }
     }
   }
@@ -138,28 +139,28 @@ private fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): L
 }
 
 @Composable
-private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, heading: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
+private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupName: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
   val row = Modifier.fillMaxWidth().padding(horizontal = 6.dp)
   when (line) {
     is AgentLine.Group -> BasicText(
       line.name,
-      style = heading,
+      style = groupName,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = row.runs(line.select, onCommand).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 3.dp),
+      modifier = row.runs(line.select, onCommand).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp),
     )
 
     is AgentLine.Agent -> Row(
-      row.highlighted(line.shown, text.color).runs(line.select, onCommand).padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 3.dp, bottom = 3.dp),
+      row.highlighted(line.shown, text.color).runs(line.select, onCommand).padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 6.dp, bottom = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       AgentLogo(line.row.app, Modifier.padding(end = 6.dp))
       Column(Modifier.weight(1f)) {
-        BasicText(line.row.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(line.row.name, style = if (line.shown) text else text.copy(color = groupName.color), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (line.row.message.isNotEmpty()) {
           BasicText(
             line.row.message,
-            style = text.copy(color = text.color.copy(alpha = 0.6f), fontSize = LocalInterfaceText.current.type.note.sp),
+            style = text.copy(color = text.color.copy(alpha = if (line.shown) 0.6f else 0.35f), fontSize = LocalInterfaceText.current.type.note.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
