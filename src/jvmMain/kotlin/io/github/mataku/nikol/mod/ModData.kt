@@ -39,14 +39,17 @@ class ModData(private val root: Path, private val maxBytes: Long = 1024 * 1024) 
     }
   }
 
-  // The parent folder is resolved after links, since a link inside the mod's folder could lead anywhere; the file itself must not be a link.
+  // Folders are resolved after links, since a link inside the mod's folder could lead anywhere, and checked before any is made, so that a refused path leaves nothing behind; the file itself must not be a link.
   private fun inside(id: String, path: String, create: Boolean): Path? {
     if (!isModFilePath(id) || id.contains('/') || !isModFilePath(path)) return null
     return try {
       val folder = root.resolve(id)
       val file = folder.resolve(path).normalize()
-      if (create) file.parent.createDirectories()
+      if (create) folder.createDirectories()
       val base = folder.toRealPath()
+      val existing = generateSequence(file.parent) { it.parent }.first { Files.exists(it) }
+      if (!existing.toRealPath().startsWith(base)) return null
+      if (create) file.parent.createDirectories()
       val parent = file.parent.toRealPath()
       if (!parent.startsWith(base) || Files.isSymbolicLink(file)) null else parent.resolve(file.fileName)
     } catch (e: IOException) {

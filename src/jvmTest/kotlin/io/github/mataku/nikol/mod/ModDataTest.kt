@@ -45,6 +45,8 @@ class ModDataTest {
     root.resolve("mod-data/inbox").createDirectories()
     Files.createSymbolicLink(root.resolve("mod-data/inbox/link"), outside)
     assertFalse(data.write("inbox", "link/secret", "y"))
+    assertFalse(data.write("inbox", "link/made/secret", "y"))
+    assertFalse(outside.resolve("made").exists())
     assertNull(data.read("inbox", "link/secret"))
     assertEquals("x", Files.readString(outside.resolve("secret")))
   }

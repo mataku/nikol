@@ -30,6 +30,7 @@ class ModSideTest {
     log = { synchronized(logged) { logged += it } },
     slot = slot,
     only = only,
+    data = ModData(root.resolve("mod-data")),
   ).also { closing += it }
 
   @AfterTest
@@ -102,5 +103,25 @@ class ModSideTest {
     awaitValue(side.views) { it.singleOrNull()?.badge == true }
     side.click("inbox", "read")
     awaitValue(side.views) { it.singleOrNull()?.badge == false }
+  }
+
+  @Test
+  fun aSideModKeepsItsDataAcrossALoad() {
+    val source = """
+      let count = 0;
+      nikol.register({
+        start() { count = Number(nikol.data.read("count.txt") ?? "0"); },
+        event(name) { if (name === "click") nikol.data.write("count.txt", String(count + 1)); count++; },
+        render() { return nikol.ui.text(String(count)); },
+      });
+    """
+    mod("counter", """{ "slot": "side" }""", source)
+    val side = sideMods()
+    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "0" }
+    side.click("counter", "x")
+    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "1" }
+    write(mods.resolve("counter/main.js"), source + "\n")
+    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "1" && it.single().panel?.error == null }
+    assertEquals("1", Files.readString(root.resolve("mod-data/counter/count.txt")))
   }
 }
