@@ -52,6 +52,7 @@ fun AboutScreen(entries: List<Acknowledgement>, text: (String) -> String?, theme
         EntryRow(entry, open) { if (open) expanded -= entry.name else expanded += entry.name }
         if (open) LicenseTexts(entry, text)
       }
+      item(key = "trademarks") { Trademarks() }
     }
   }
 }
@@ -71,6 +72,20 @@ private fun Header(icon: ImageBitmap?) {
     Spacer(Modifier.height(16.dp))
     BasicText("Acknowledgements", style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
     BasicText("Nikol is built with the following software.", style = TextStyle(color = colors.mutedText, fontSize = 12.sp))
+  }
+}
+
+private const val TRADEMARKS =
+  "Claude, Claude Code and the Claude logo are trademarks of Anthropic, PBC. OpenAI, Codex and the OpenAI logo are trademarks of OpenAI. " +
+    "Nikol shows these logos only to tell which agent runs in a tab, and is not affiliated with, endorsed by, or sponsored by Anthropic or OpenAI. " +
+    "The logos are not covered by Nikol's MIT License."
+
+@Composable
+private fun Trademarks() {
+  val colors = LocalMacColors.current
+  Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    BasicText("Trademarks", style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
+    BasicText(TRADEMARKS, style = TextStyle(color = colors.mutedText, fontSize = 12.sp), modifier = Modifier.testTag("trademarks"))
   }
 }
 

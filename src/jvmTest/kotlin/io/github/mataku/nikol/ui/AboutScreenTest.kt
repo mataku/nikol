@@ -2,6 +2,7 @@ package io.github.mataku.nikol.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -39,5 +40,13 @@ class AboutScreenTest {
     setContent { AboutScreen(entries, texts::get, Theme.DEFAULT) }
     onNodeWithTag("acknowledgement-uucode").performClick()
     onNodeWithTag("license-text-uucode").assertTextEquals("uucode MIT\n\nunicode")
+  }
+
+  @Test
+  fun theOwnersOfTheAgentLogosAreNamed() = runComposeUiTest {
+    setContent { AboutScreen(entries, texts::get, Theme.DEFAULT) }
+    onNodeWithTag("trademarks").assertTextContains("trademarks of Anthropic, PBC", substring = true)
+    onNodeWithTag("trademarks").assertTextContains("trademarks of OpenAI", substring = true)
+    onNodeWithTag("trademarks").assertTextContains("not affiliated with", substring = true)
   }
 }
