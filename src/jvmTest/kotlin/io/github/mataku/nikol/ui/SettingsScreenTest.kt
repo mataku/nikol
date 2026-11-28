@@ -42,6 +42,7 @@ import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminal.ThemeProblem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -236,6 +237,66 @@ class SettingsScreenTest {
     }
     try {
       File(directory, "settings.png").writeBytes(shot.render().encodeToData()!!.bytes)
+    } finally {
+      shot.close()
+    }
+  }
+
+  private fun themeScreen(settings: Settings = Settings(), problem: ThemeProblem? = null, theme: Theme = Theme.DEFAULT): @Composable () -> Unit = {
+    SettingsScreen(
+      settings,
+      SettingsLoad.OK,
+      families,
+      "Menlo",
+      "settings.json",
+      theme,
+      { commands += it },
+      {},
+      themeFiles = listOf("Nord", "Solarized"),
+      themeProblem = problem,
+      themeFolder = "~/.config/nikol/themes",
+    )
+  }
+
+  @Test
+  fun thePickerShowsTheThemeAndDefaultForNone() = runComposeUiTest {
+    var settings by mutableStateOf(Settings())
+    setContent { themeScreen(settings)() }
+    onNodeWithTag("theme-picker").assertTextEquals("Default")
+    settings = Settings(theme = "Nord")
+    onNodeWithTag("theme-picker").assertTextEquals("Nord")
+  }
+
+  @Test
+  fun choosingABuiltInOrFileThemeOrTheDefaultSetsIt() = runComposeUiTest {
+    setContent(themeScreen(Settings(theme = "Dark")))
+    onNodeWithTag("theme-picker").performClick()
+    onNodeWithTag("theme-item-System").performClick()
+    onNodeWithTag("theme-picker").performClick()
+    onNodeWithTag("theme-item-Solarized").performClick()
+    onNodeWithTag("theme-picker").performClick()
+    onNodeWithTag("theme-item-default").performClick()
+    assertEquals(listOf<Command>(Command.SetTheme("System"), Command.SetTheme("Solarized"), Command.SetTheme(null)), commands)
+  }
+
+  @Test
+  fun aThemeThatCouldNotBeReadSaysSo() = runComposeUiTest {
+    setContent(themeScreen(Settings(theme = "Gone"), ThemeProblem.Unreadable("Gone")))
+    onNodeWithText("Gone could not be read, so the default theme is in use.").assertExists()
+  }
+
+  @Test
+  fun skippedLinesOfAThemeAreListed() = runComposeUiTest {
+    setContent(themeScreen(Settings(theme = "Nord"), ThemeProblem.BadLines("Nord", listOf(3, 7))))
+    onNodeWithText("Lines 3, 7 of Nord could not be used and were skipped.").assertExists()
+  }
+
+  @Test
+  fun drawsTheLightThemeForReview() {
+    val directory = System.getProperty("nikol.shots") ?: return
+    val shot = ImageComposeScene(1280, 900, Density(2f)) { themeScreen(Settings(theme = "Light"), theme = Theme.LIGHT)() }
+    try {
+      File(directory, "settings-light.png").writeBytes(shot.render().encodeToData()!!.bytes)
     } finally {
       shot.close()
     }

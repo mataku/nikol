@@ -18,6 +18,8 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.settings.ThemeFolder
+import io.github.mataku.nikol.terminal.ThemeProblem
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.state.Command
@@ -41,6 +43,8 @@ fun SettingsWindow(
   keys: KeyMap = KeyMap.DEFAULT,
   sounds: Sounds = Sounds.NONE,
   soundFolder: Path? = null,
+  themeFolder: ThemeFolder? = null,
+  themeProblem: ThemeProblem? = null,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
@@ -48,13 +52,15 @@ fun SettingsWindow(
     state = rememberWindowState(size = DpSize(640.dp, 460.dp)),
   ) {
     val inset = remember { installTitleBar(window).height }
+    WindowAppearance(window, theme.isDark)
     LaunchedEffect(frontRequests) { window.toFront() }
     val families by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { monospaceFamilies() } }
     val interfaceFamilies by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { installedFamilies() } }
     val soundChoices by produceState<SoundChoices?>(null) { value = withContext(Dispatchers.IO) { sounds.choices() } }
+    val themeFiles by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { themeFolder?.names().orEmpty() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
     val usedInterfaceFamily = remember(settings.interfaceFontFamily) { resolvedInterfaceFamily(settings.interfaceFontFamily) }
-    Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(top = inset)) {
+    Column(Modifier.fillMaxSize().crossfadeOnChange(theme).background(Color(opaque(theme.background))).padding(top = inset)) {
       SettingsScreen(
         settings,
         load,
@@ -71,6 +77,10 @@ fun SettingsWindow(
         onRevealSounds = { soundFolder?.let(::openFolder) },
         interfaceFamilies = interfaceFamilies,
         usedInterfaceFamily = usedInterfaceFamily,
+        themeFiles = themeFiles,
+        themeProblem = themeProblem,
+        themeFolder = themeFolder?.folder?.let(::displayPath).orEmpty(),
+        onRevealThemes = { themeFolder?.folder?.let(::openFolder) },
       )
     }
   }

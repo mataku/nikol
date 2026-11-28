@@ -21,8 +21,10 @@ class AgentLogosTest {
   @Test
   fun claudeCodeAndCodexHaveALogo() {
     for (app in listOf("claude-code", "codex")) {
-      val logo = assertNotNull(AgentLogos.load(app, density), app)
-      assertTrue(logo.painter.intrinsicSize.width > 0f && logo.painter.intrinsicSize.height > 0f, app)
+      for (onDark in listOf(true, false)) {
+        val logo = assertNotNull(AgentLogos.load(app, density, onDark), "$app on dark: $onDark")
+        assertTrue(logo.painter.intrinsicSize.width > 0f && logo.painter.intrinsicSize.height > 0f, app)
+      }
     }
   }
 
@@ -32,15 +34,34 @@ class AgentLogosTest {
   }
 
   @Test
+  fun codexIsDrawnWhiteOnDarkAndBlackOnLight() {
+    assertTrue(drawnLightness("codex", onDark = true) > 0xC0)
+    assertTrue(drawnLightness("codex", onDark = false) < 0x40)
+  }
+
+  @Test
   fun bothMarksAreDrawnAtAboutTheSameWidth() {
     val claude = drawnWidth("claude-code")
     val codex = drawnWidth("codex")
     assertTrue(abs(claude - codex) <= claude / 5, "claude $claude px, codex $codex px")
   }
 
+  private fun drawnLightness(app: String, onDark: Boolean): Int {
+    val scene = ImageComposeScene(96, 96, Density(4f)) {
+      Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AgentLogo(app, onDark) }
+    }
+    try {
+      val bitmap = Bitmap.makeFromImage(scene.render())
+      val opaque = (0 until bitmap.width).flatMap { x -> (0 until bitmap.height).map { y -> bitmap.getColor(x, y) } }.filter { it ushr 24 == 0xFF }
+      return opaque.map { (it shr 16) and 0xFF }.average().toInt()
+    } finally {
+      scene.close()
+    }
+  }
+
   private fun drawnWidth(app: String): Int {
     val scene = ImageComposeScene(96, 96, Density(4f)) {
-      Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AgentLogo(app) }
+      Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AgentLogo(app, onDark = true) }
     }
     try {
       val bitmap = Bitmap.makeFromImage(scene.render())

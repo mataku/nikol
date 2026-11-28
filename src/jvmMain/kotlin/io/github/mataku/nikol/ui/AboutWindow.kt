@@ -33,6 +33,7 @@ fun AboutWindow(frontRequests: Int, theme: Theme, onCommand: (Command) -> Unit) 
     state = rememberWindowState(size = DpSize(640.dp, 560.dp)),
   ) {
     val inset = remember { installTitleBar(window).height }
+    WindowAppearance(window, theme.isDark)
     LaunchedEffect(frontRequests) { window.toFront() }
     val entries by produceState(emptyList()) { value = withContext(Dispatchers.IO) { AcknowledgementResources.load() } }
     val icon = remember { appIcon() }

@@ -117,4 +117,46 @@ class TerminalPainterTest {
     assertTrue(theme.background in image.cell(1, 0))
     assertTrue(theme.ansi[1] in image.cell(2, 0))
   }
+
+  @Test
+  fun aNewThemeRepaintsTheScreenInItsColors() {
+    render("a\u001b[41m \u001b[0m")
+    engine.setTheme(Theme.LIGHT)
+    val light = TerminalPainter(glyphs, Theme.LIGHT, 2f)
+    screen.update { engine.readFrame(false, it) }
+    val width = (size.cols * glyphs.cellWidth).toInt()
+    val height = (size.rows * glyphs.cellHeight).toInt()
+    val surface = Surface.makeRasterN32Premul(width, height)
+    light.paint(surface.canvas, width.toFloat(), height.toFloat(), screen, "", true)
+    System.getProperty("nikol.shots")?.let { directory ->
+      File(directory, "painter-light.png").writeBytes(surface.makeImageSnapshot().encodeToData()!!.bytes)
+    }
+    val image = Bitmap().also {
+      it.allocN32Pixels(width, height)
+      surface.readPixels(it, 0, 0)
+    }
+    assertTrue(Theme.LIGHT.foreground in image.cell(0, 0))
+    assertEquals(setOf(Theme.LIGHT.ansi[1]), image.cell(1, 0))
+    assertEquals(setOf(Theme.LIGHT.cursor), image.cell(2, 0))
+    assertEquals(setOf(Theme.LIGHT.background), image.cell(5, 3))
+  }
+
+  @Test
+  fun drawsTheLightThemeForReview() {
+    val directory = System.getProperty("nikol.shots") ?: return
+    engine.setTheme(Theme.LIGHT)
+    val light = TerminalPainter(glyphs, Theme.LIGHT, 2f)
+    val colors = (0..7).joinToString("") { "\u001b[3${it}m$it" } + "\u001b[0m " + (0..7).joinToString("") { "\u001b[9${it}m$it" } + "\u001b[0m\r\n"
+    val text = "~/src/nikol\r\n\u001b[32m❯\u001b[0m git status\r\n" + colors + "\u001b[7minverse\u001b[0m \u001b[2mfaint\u001b[0m selected text\r\n"
+    text.toByteArray().let { engine.feed(it, it.size) }
+    engine.selectPress(GridPoint(14, 3, 14 * glyphs.cellWidth.toDouble(), 3.5 * glyphs.cellHeight), 1)
+    engine.selectDrag(GridPoint(21, 3, 22 * glyphs.cellWidth.toDouble(), 3.5 * glyphs.cellHeight))
+    engine.selectRelease(GridPoint(21, 3, 22 * glyphs.cellWidth.toDouble(), 3.5 * glyphs.cellHeight))
+    screen.update { engine.readFrame(true, it) }
+    val width = (size.cols * glyphs.cellWidth).toInt()
+    val height = (size.rows * glyphs.cellHeight).toInt()
+    val surface = Surface.makeRasterN32Premul(width, height)
+    light.paint(surface.canvas, width.toFloat(), height.toFloat(), screen, "にほん", true)
+    File(directory, "painter-light-review.png").writeBytes(surface.makeImageSnapshot().encodeToData()!!.bytes)
+  }
 }

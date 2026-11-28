@@ -3,6 +3,7 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
+import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.sound.Sounds
@@ -36,6 +37,12 @@ internal class FakeHost : TerminalHost {
   }
 
   override fun probe(id: TerminalId): TerminalProbe? = probes[id]
+
+  val themes = ArrayList<Theme>()
+
+  override fun setTheme(theme: Theme) {
+    themes += theme
+  }
 
   val selections = HashMap<TerminalId, String>()
   val pasted = ArrayList<Triple<TerminalId, String, Boolean>>()

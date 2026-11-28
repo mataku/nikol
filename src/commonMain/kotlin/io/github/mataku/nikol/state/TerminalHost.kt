@@ -5,6 +5,7 @@ import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.terminal.Foreground
+import io.github.mataku.nikol.terminal.Theme
 
 interface TerminalHost {
   /** [events] may be called from any thread. */
@@ -20,6 +21,8 @@ interface TerminalHost {
 
   /** May be called from any thread. */
   fun probe(id: TerminalId): TerminalProbe?
+
+  fun setTheme(theme: Theme)
 }
 
 data class TerminalProbe(val directory: String?, val foreground: Foreground?)
@@ -39,6 +42,14 @@ interface LayoutSaver {
 
       override fun discard() = Unit
     }
+  }
+}
+
+fun interface ThemeFiles {
+  fun read(name: String): String?
+
+  companion object {
+    val NONE = ThemeFiles { null }
   }
 }
 

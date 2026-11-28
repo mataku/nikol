@@ -145,6 +145,8 @@ class TerminalSession(
 
   override val autoscroll: Autoscroll get() = engine.autoscroll
 
+  fun setTheme(theme: Theme) = changed { engine.setTheme(theme) }
+
   fun selectedText(): String? = engine.selectedText()
 
   fun paste(text: String, allowUnsafe: Boolean): PasteResult =

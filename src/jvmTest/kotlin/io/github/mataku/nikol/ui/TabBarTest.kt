@@ -208,13 +208,15 @@ class TabBarTest {
     val review = tabs(4).let {
       it.copy(terminals = it.terminals + (TerminalId(2) to agent("claude-code", "✳ Show the active agent")) + (TerminalId(4) to agent("codex", "Create hello.txt with hi | nikol")))
     }
-    val shot = ImageComposeScene(1400, 80, Density(2f)) {
-      TabBar(review.copy(workspaces = review.workspaces.map { it.copy(activeTab = TabId(2)) }), Theme.DEFAULT, {}, Modifier.fillMaxSize())
-    }
-    try {
-      File(directory, "tab-bar.png").writeBytes(shot.render().encodeToData()!!.bytes)
-    } finally {
-      shot.close()
+    for ((name, theme) in listOf("tab-bar" to Theme.DEFAULT, "tab-bar-light" to Theme.LIGHT)) {
+      val shot = ImageComposeScene(1400, 80, Density(2f)) {
+        TabBar(review.copy(workspaces = review.workspaces.map { it.copy(activeTab = TabId(2)) }), theme, {}, Modifier.fillMaxSize())
+      }
+      try {
+        File(directory, "$name.png").writeBytes(shot.render().encodeToData()!!.bytes)
+      } finally {
+        shot.close()
+      }
     }
   }
 

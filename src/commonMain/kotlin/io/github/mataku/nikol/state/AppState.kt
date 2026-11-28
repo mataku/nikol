@@ -7,6 +7,8 @@ import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminal.ThemeProblem
 import io.github.mataku.nikol.terminal.directoryName
 import io.github.mataku.nikol.terminal.visibleText
 import kotlin.jvm.JvmInline
@@ -78,6 +80,9 @@ data class AppState(
   val notices: List<Notice> = emptyList(),
   // Not false at the start: a report arriving before the window's first focus event would stay unread in the workspace on screen.
   val windowFocused: Boolean = true,
+  val theme: Theme = Theme.DEFAULT,
+  val themeProblem: ThemeProblem? = null,
+  val systemDark: Boolean = true,
 ) {
   val currentWorkspace: Workspace? get() = workspaces.firstOrNull { it.id == activeWorkspace }
 

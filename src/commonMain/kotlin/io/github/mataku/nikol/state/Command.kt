@@ -67,6 +67,8 @@ sealed class Command(val name: String) {
 
   data class SetInterfaceFontSize(val size: Int) : Command("settings.interfaceFontSize.set")
 
+  data class SetTheme(val theme: String?) : Command("settings.theme.set")
+
   data class SetCopyOnSelect(val on: Boolean) : Command("settings.copyOnSelect.set")
 
   data class SetRestoreWorkspaces(val on: Boolean) : Command("settings.restoreWorkspaces.set")
@@ -106,4 +108,6 @@ sealed class Command(val name: String) {
   internal data class TerminalForeground(val id: TerminalId, val process: String, val isShell: Boolean) : Command("terminal.foreground")
 
   internal data class WindowFocus(val focused: Boolean) : Command("app.window.focus")
+
+  internal data class SystemAppearance(val dark: Boolean) : Command("app.appearance")
 }

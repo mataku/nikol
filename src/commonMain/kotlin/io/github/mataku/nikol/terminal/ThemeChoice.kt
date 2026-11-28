@@ -1,0 +1,33 @@
+package io.github.mataku.nikol.terminal
+
+const val THEME_LIGHT = "Light"
+const val THEME_DARK = "Dark"
+const val THEME_SYSTEM = "System"
+
+val BUILTIN_THEMES = listOf(THEME_LIGHT, THEME_DARK, THEME_SYSTEM)
+
+sealed interface ThemeProblem {
+  val name: String
+
+  data class Unreadable(override val name: String) : ThemeProblem
+
+  data class BadLines(override val name: String, val lines: List<Int>) : ThemeProblem
+}
+
+data class ResolvedTheme(val theme: Theme, val problem: ThemeProblem? = null)
+
+fun resolveTheme(choice: String?, systemDark: Boolean, readFile: (String) -> String?): ResolvedTheme = when (choice) {
+  null -> ResolvedTheme(Theme.DEFAULT)
+  THEME_LIGHT -> ResolvedTheme(Theme.LIGHT)
+  THEME_DARK -> ResolvedTheme(Theme.DARK)
+  THEME_SYSTEM -> ResolvedTheme(if (systemDark) Theme.DARK else Theme.LIGHT)
+  else -> {
+    val text = readFile(choice)
+    if (text == null) {
+      ResolvedTheme(Theme.DEFAULT, ThemeProblem.Unreadable(choice))
+    } else {
+      val parsed = parseGhosttyTheme(text)
+      ResolvedTheme(parsed.theme, parsed.badLines.takeIf { it.isNotEmpty() }?.let { ThemeProblem.BadLines(choice, it) })
+    }
+  }
+}

@@ -23,6 +23,9 @@ import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.settings.normalized
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
+import io.github.mataku.nikol.terminal.THEME_SYSTEM
+import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminal.resolveTheme
 import io.github.mataku.nikol.terminal.directoryHost
 import io.github.mataku.nikol.terminal.workingDirectory
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +44,7 @@ class AppStore(
   private val agentSessions: AgentSessions = AgentSessions.NONE,
   private val hostName: String = "",
   private val sounds: Sounds = Sounds.NONE,
+  private val themeFiles: ThemeFiles = ThemeFiles.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
@@ -49,12 +53,17 @@ class AppStore(
   private var nextTab = 1
   private var nextReport = 0L
   private var nextNotice = 1
+  private var appliedTheme: Theme? = null
 
   // Before the first workspace opens there is nothing to save, and saving then would write an empty layout over the one about to be restored.
   @Volatile
   private var hasOpened = false
 
   val state: StateFlow<AppState> = mutableState.asStateFlow()
+
+  init {
+    applyTheme()
+  }
 
   fun run(command: Command) {
     val before = if (savesLayout()) layoutInputs(state.value) else null
@@ -101,6 +110,14 @@ class AppStore(
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
       is Command.SetInterfaceFontFamily -> changeSettings { it.copy(interfaceFontFamily = command.family) }
       is Command.SetInterfaceFontSize -> changeSettings { it.copy(interfaceFontSize = command.size) }
+      is Command.SetTheme -> {
+        changeSettings { it.copy(theme = command.theme) }
+        applyTheme()
+      }
+      is Command.SystemAppearance -> if (command.dark != state.value.systemDark) {
+        mutableState.update { it.copy(systemDark = command.dark) }
+        if (state.value.settings.theme == THEME_SYSTEM) applyTheme()
+      }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
@@ -304,6 +321,17 @@ class AppStore(
     if (next == current) return
     mutableState.update { it.copy(settings = next) }
     if (state.value.settingsLoad != SettingsLoad.UNREADABLE) saveSettings(next)
+  }
+
+  // Not cached: choosing a theme file again is how edits made to it are picked up.
+  private fun applyTheme() {
+    val current = state.value
+    val resolved = resolveTheme(current.settings.theme, current.systemDark, themeFiles::read)
+    mutableState.update { it.copy(theme = resolved.theme, themeProblem = resolved.problem) }
+    if (resolved.theme !== appliedTheme) {
+      appliedTheme = resolved.theme
+      host.setTheme(resolved.theme)
+    }
   }
 
   // A blank selection is skipped so that a stray click never wipes what another app put on the clipboard.

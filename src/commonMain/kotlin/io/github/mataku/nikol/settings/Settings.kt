@@ -25,6 +25,7 @@ data class Settings(
   val notices: NoticeSettings = NoticeSettings(),
   val interfaceFontFamily: String? = null,
   val interfaceFontSize: Int = DEFAULT_INTERFACE_FONT_SIZE,
+  val theme: String? = null,
 )
 
 @Serializable
@@ -62,6 +63,7 @@ fun Settings.normalized(): Settings = copy(
   fontSize = fontSize.coerceIn(FONT_SIZES),
   interfaceFontFamily = interfaceFontFamily?.trim()?.ifEmpty { null },
   interfaceFontSize = interfaceFontSize.coerceIn(INTERFACE_FONT_SIZES),
+  theme = theme?.trim()?.ifEmpty { null },
 )
 
 enum class SettingsLoad {

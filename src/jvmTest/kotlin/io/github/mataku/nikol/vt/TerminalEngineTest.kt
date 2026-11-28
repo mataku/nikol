@@ -91,6 +91,29 @@ class TerminalEngineTest {
   }
 
   @Test
+  fun aNewThemeRecolorsWhatIsOnScreenOnTheNextFrame() {
+    feed("\u001b[31mred\u001b[0m")
+    rows()
+    engine.setTheme(Theme.LIGHT)
+    val frame = engine.readFrame(false) { _, _ -> }
+    assertEquals(Theme.LIGHT.background, frame.background)
+    assertEquals(Theme.LIGHT.foreground, frame.foreground)
+    engine.setTheme(Theme.DARK)
+    val row = rows(all = false).getValue(0)
+    assertEquals(Theme.DARK.ansi[1], row.fg[0])
+  }
+
+  @Test
+  fun colorsAProgramSetOutliveANewTheme() {
+    feed("\u001b]4;1;rgb:12/34/56\u0007\u001b]10;rgb:0a/0b/0c\u0007\u001b]11;rgb:01/02/03\u0007\u001b[31mred")
+    engine.setTheme(Theme.LIGHT)
+    val frame = engine.readFrame(true) { _, _ -> }
+    assertEquals(0x0A0B0C, frame.foreground)
+    assertEquals(0x010203, frame.background)
+    assertEquals(0x123456, rows().getValue(0).fg[0])
+  }
+
+  @Test
   fun wideCharactersTakeTwoCells() {
     feed("日本")
     val row = rows().getValue(0)
