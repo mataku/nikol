@@ -192,6 +192,8 @@ A side mod is shown under the tab bar, to the right of the terminal, down to the
 
 A click on its button shows it in place of the side mod shown before, and a click on the button of the one shown hides it. nikol does not remember which was shown when it opens again. A side mod that returns `null` from `render` shows nothing even when it is chosen.
 
+A side mod hears `"shown"` when its button shows it, and `"hidden"` when it is hidden again or another side mod takes its place; a mod loaded while it is shown hears `"shown"` right after `start`. Use them to start and stop what only matters on screen, such as a program that streams a picture, which `exec.stop` ends.
+
 ## Header buttons
 
 A panel or popup mod with `button` in its manifest gets a button at the right end of the tab bar:
@@ -267,7 +269,8 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `watchFolder(path)` | Sends a `"folder"` event when an entry of the folder is added, removed or written. Not recursive; up to 8 folders per mod; home folder only |
 | `timer.after(millis, id)` | Sends a `"timer"` event with `id` once, after at least 125 ms. To repeat, call it again from the event |
 | `run(name, args)` | Runs a nikol command. Mods may run `workspace.select` and `tab.select`, both with `{ id }` from the state, `mod.popup.toggle` with the popup mod's folder name as `{ id }`, `clipboard.write` with `{ text }`, and `app.shortcuts.toggle`, `app.settings.open`, `tab.create`, `workspace.create`, `workspace.next` and `workspace.previous` with `{}`; others are ignored |
-| `exec(id, program, args, { timeout })` | Runs `program` with `args` (an array of strings) and sends an `"exec"` event when it ends: `{ id, code, stdout, stderr, truncated, error }`. `error` is null, or `"not-found"`, `"timeout"`, `"busy"` (four programs of the mod are already running) or another reason, and `code` is null then. `timeout` is in milliseconds, 15,000 when left out and at most 120,000 |
+| `exec(id, program, args, { timeout })` | Runs `program` with `args` (an array of strings) and sends an `"exec"` event when it ends: `{ id, code, stdout, stderr, truncated, error }`. `error` is null, or `"not-found"`, `"timeout"`, `"busy"` (four programs of the mod are already running), `"stopped"` (by `exec.stop`) or another reason, and `code` is null then. `timeout` is in milliseconds, 15,000 when left out and at most 120,000; `0` lets the program run until the mod stops it or is unloaded, such as a viewer that keeps streaming |
+| `exec.stop(id)` | Ends the programs started under `id`, with their children; each sends its `"exec"` event with the error `"stopped"` |
 | `data.read(path)`, `data.write(path, text)` | Read and write the mod's own files, in `~/Library/Application Support/nikol/mod-data/` under a folder named like the mod's folder, such as which items were marked done. `path` is relative to that folder; `write` replaces the file whole, makes the folders it needs, and returns whether it worked; `read` returns the text or `null`. Up to 1 MB per file |
 | `clipboard.write(text)` | Puts `text` on the clipboard |
 | `button.badge(on)` | Shows a dot on the mod's header button while `on` is true, such as for unread items; it goes when the mod is loaded again |
@@ -323,7 +326,7 @@ A mod that runs into a limit comes back as an error; it never stops nikol.
 | Each `render` and `event` | 500 ms | the mod is stopped |
 | Memory | 64 MB | the call fails with an out-of-memory error |
 | Tree | 16 levels, 2,000 nodes, 1 MB of JSON | the tree is refused and the last one stays |
-| Programs from `exec` | 4 at once, 120 s each, 1 MB of `stdout` and of `stderr` | `"busy"` or `"timeout"`, or the output is cut and `truncated` is true |
+| Programs from `exec` | 4 at once, 120 s each unless `timeout` is `0`, 1 MB of `stdout` and of `stderr` | `"busy"` or `"timeout"`, or the output is cut and `truncated` is true |
 
 A stopped mod is loaded again when one of its files changes.
 
