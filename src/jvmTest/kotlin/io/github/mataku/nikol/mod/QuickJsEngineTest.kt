@@ -212,6 +212,12 @@ class QuickJsEngineTest {
   }
 
   @Test
+  fun aModImportsTheButtonBadge() {
+    engine().load("""import { register, button } from "nikol"; button.badge(true); register({});""").reply()
+    assertEquals(listOf("mod.button.badge" to """{"on":true}"""), host.commands)
+  }
+
+  @Test
   fun aModImportsNikolAndItsOwnFiles() {
     val files = mapOf("lib/label.js" to """export const label = (n) => "n=" + n;""")
     val engine = engine()
