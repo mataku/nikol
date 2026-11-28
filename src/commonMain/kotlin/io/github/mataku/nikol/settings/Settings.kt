@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.settings
 
+import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.sound.SoundRef
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -20,7 +22,30 @@ data class Settings(
   val restoreWorkspaces: Boolean = true,
   /** Only the shortcuts changed from their defaults, so that a later change of a default reaches everyone who never touched it. */
   val keys: List<KeyBinding> = emptyList(),
+  val notices: NoticeSettings = NoticeSettings(),
 )
+
+@Serializable
+data class NoticeSetting(val enabled: Boolean = true, val sound: SoundRef? = null)
+
+@Serializable
+data class NoticeSettings(
+  val done: NoticeSetting = NoticeSetting(sound = SoundRef.Builtin("done")),
+  val error: NoticeSetting = NoticeSetting(sound = SoundRef.Builtin("error")),
+  val blocked: NoticeSetting = NoticeSetting(sound = SoundRef.Builtin("blocked")),
+) {
+  operator fun get(kind: NoticeKind): NoticeSetting = when (kind) {
+    NoticeKind.DONE -> done
+    NoticeKind.ERROR -> error
+    NoticeKind.BLOCKED -> blocked
+  }
+
+  fun with(kind: NoticeKind, setting: NoticeSetting): NoticeSettings = when (kind) {
+    NoticeKind.DONE -> copy(done = setting)
+    NoticeKind.ERROR -> copy(error = setting)
+    NoticeKind.BLOCKED -> copy(blocked = setting)
+  }
+}
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

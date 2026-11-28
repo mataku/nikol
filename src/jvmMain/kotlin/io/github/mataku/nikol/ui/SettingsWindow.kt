@@ -18,6 +18,8 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.sound.SoundChoices
+import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +39,8 @@ fun SettingsWindow(
   theme: Theme,
   onCommand: (Command) -> Unit,
   keys: KeyMap = KeyMap.DEFAULT,
+  sounds: Sounds = Sounds.NONE,
+  soundFolder: Path? = null,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
@@ -46,6 +50,7 @@ fun SettingsWindow(
     val inset = remember { installTitleBar(window).height }
     LaunchedEffect(frontRequests) { window.toFront() }
     val families by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { monospaceFamilies() } }
+    val soundChoices by produceState<SoundChoices?>(null) { value = withContext(Dispatchers.IO) { sounds.choices() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
     Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(top = inset)) {
       SettingsScreen(
@@ -59,9 +64,16 @@ fun SettingsWindow(
         onReveal = { revealInFinder(settingsPath) },
         modifier = Modifier.fillMaxWidth().weight(1f),
         keys = keys,
+        sounds = soundChoices,
+        soundFolder = soundFolder?.let(::displayPath).orEmpty(),
+        onRevealSounds = { soundFolder?.let(::openFolder) },
       )
     }
   }
+}
+
+private fun openFolder(folder: Path) {
+  Desktop.getDesktop().open(folder.createDirectories().toFile())
 }
 
 private fun displayPath(path: Path): String {

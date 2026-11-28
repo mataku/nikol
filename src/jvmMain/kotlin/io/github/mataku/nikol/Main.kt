@@ -66,6 +66,10 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AboutWindow
+import io.github.mataku.nikol.ui.NoticeStack
+import io.github.mataku.nikol.sound.platformSounds
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
 import io.github.mataku.nikol.ui.MOD_PANEL_WIDTH
 import io.github.mataku.nikol.ui.ModPanelView
 import io.github.mataku.nikol.ui.ModPopupView
@@ -117,7 +121,9 @@ fun main() {
   val layoutFile = if (command == null && probe == null) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
   val savedLayout = layoutFile?.let { (it.load as? LayoutLoad.Loaded)?.layout }?.takeIf { settings.settings.restoreWorkspaces }
   val agentSessions = FileAgentSessions()
-  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, agentSessions, localHostName()) {
+  val soundFolder = defaultConfigDirectory().resolve("sounds")
+  val sounds = platformSounds(soundFolder)
+  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, agentSessions, localHostName(), sounds) {
     SwingUtilities.invokeLater(it)
   }
   layoutFile?.source = store::snapshot
@@ -226,6 +232,7 @@ fun main() {
                     TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts && state.popupMod == null, keyMap = keys)
                   }
                 }
+                NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))
               }
             }
             modPanel?.takeIf { it.isShown }?.let { panel ->
@@ -248,7 +255,7 @@ fun main() {
     }
     if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys)
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder)
     }
   }
 }

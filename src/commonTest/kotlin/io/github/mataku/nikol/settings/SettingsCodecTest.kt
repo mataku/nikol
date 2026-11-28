@@ -2,7 +2,9 @@ package io.github.mataku.nikol.settings
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import io.github.mataku.nikol.sound.SoundRef
 import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 
@@ -76,5 +78,43 @@ class SettingsCodecTest {
   @Test
   fun theDefaultFontIsSavedAsNull() {
     assertEquals(true, SettingsCodec.encode(Settings()).contains("\"fontFamily\": null"))
+  }
+}
+
+class NoticeSettingsCodecTest {
+  @Test
+  fun eachKindHasItsOwnSoundAndIsOnByDefault() {
+    val notices = SettingsCodec.load("{}").settings.notices
+    assertEquals(NoticeSetting(true, SoundRef.Builtin("done")), notices.done)
+    assertEquals(NoticeSetting(true, SoundRef.Builtin("error")), notices.error)
+    assertEquals(NoticeSetting(true, SoundRef.Builtin("blocked")), notices.blocked)
+  }
+
+  @Test
+  fun builtinSystemUserAndNoSoundSurviveASaveAndLoad() {
+    val notices = NoticeSettings(
+      done = NoticeSetting(true, SoundRef.User("chime.mp3")),
+      error = NoticeSetting(false, null),
+      blocked = NoticeSetting(true, SoundRef.System("Glass")),
+    )
+    val text = SettingsCodec.encode(Settings(notices = notices))
+    assertTrue("\"user\": \"chime.mp3\"" in text, text)
+    val builtin = Settings(notices = NoticeSettings())
+    assertTrue("\"builtin\": \"done\"" in SettingsCodec.encode(builtin))
+    assertEquals(LoadedSettings(builtin, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(builtin)))
+    assertEquals(LoadedSettings(Settings(notices = notices), SettingsLoad.OK), SettingsCodec.load(text))
+  }
+
+  @Test
+  fun aSoundOfAnUnknownShapeResetsTheNoticesAndMarksTheLoadPartial() {
+    val loaded = SettingsCodec.load("""{"fontSize": 12, "notices": {"done": {"sound": {"foo": 1}}}}""")
+    assertEquals(LoadedSettings(Settings(fontSize = 12), SettingsLoad.PARTIAL), loaded)
+  }
+
+  @Test
+  fun kindsLeftOutOfTheFileKeepTheirDefaults() {
+    val notices = SettingsCodec.load("""{"notices": {"error": {"enabled": false, "sound": null}}}""").settings.notices
+    assertEquals(NoticeSetting(false, null), notices.error)
+    assertEquals(NoticeSettings().done, notices.done)
   }
 }

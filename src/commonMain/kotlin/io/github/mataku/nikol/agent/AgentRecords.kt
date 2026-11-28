@@ -79,6 +79,9 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
     return AgentRecords(records.filterValues { !(it.ended && it.isUnread) }.mapValues { (_, record) -> if (record.isUnread) record.copy(seen = true) else record })
   }
 
+  val rowIds: List<String>
+    get() = if ("" in records) listOf("") else records.values.filter { it.id.isNotEmpty() && parentOf(it.id) == null }.map { it.id }
+
   val agents: List<AgentRow> get() = agents("")
 
   fun agents(terminalTitle: String, directoryName: String = ""): List<AgentRow> {
