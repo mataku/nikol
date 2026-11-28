@@ -20,7 +20,6 @@ private const val KILL_AFTER_MILLIS = 2000L
 private const val WRITER_JOIN_MILLIS = 1000L
 private const val SPAWN_FAILED = 127
 
-private const val PROC_NAME_BUFFER = 64
 
 // Far more than any program asks at once, and small enough that a flood of queries in a file being printed never fills the heap.
 private const val MAX_PENDING_REPLY_BYTES = 1L shl 20
@@ -31,6 +30,7 @@ class PtyProcess(
   private val directory: String? = null,
   private val fallbackDirectory: String? = null,
 ) : TerminalProcess {
+  private val platform = ProcessPlatform.current
   private val lock = Any()
   private val pending = LinkedBlockingQueue<ByteArray>()
   private val stop = ByteArray(0)
@@ -76,7 +76,7 @@ class PtyProcess(
 
   override fun resize(size: GridSize) = synchronized(lock) {
     if (master < 0) return
-    Arena.ofConfined().use { arena -> Libc.ioctl.invoke(master, Libc.TIOCSWINSZ, winsize(arena, size)) as Int }
+    Arena.ofConfined().use { arena -> Libc.ioctl.invoke(master, platform.setWindowSize, winsize(arena, size)) as Int }
     Unit
   }
 
@@ -98,15 +98,11 @@ class PtyProcess(
     if (master < 0 || pid < 0) return null
     val group = Libc.tcgetpgrp.invoke(master) as Int
     if (group <= 0) return null
-    Arena.ofConfined().use { arena ->
-      val name = arena.allocate(PROC_NAME_BUFFER.toLong())
-      val length = Libc.procName.invoke(group, name, PROC_NAME_BUFFER) as Int
-      if (length <= 0) null else Foreground(group, name.getString(0), isShell = group == pid)
-    }
+    platform.name(group)?.let { Foreground(group, it, isShell = group == pid) }
   }
 
   override fun directory(): String? = synchronized(lock) {
-    if (pid < 0) null else ProcessInfo.directory(pid)
+    if (pid < 0) null else platform.directory(pid)
   }
 
   private fun signal(number: Int) {
@@ -131,8 +127,7 @@ class PtyProcess(
       checkOk(Libc.actionsAddDup2.invoke(actions, 0, 1) as Int, "adddup2")
       checkOk(Libc.actionsAddDup2.invoke(actions, 0, 2) as Int, "adddup2")
       if (directory != null) checkOk(Libc.actionsAddChdir.invoke(actions, arena.allocateFrom(directory)) as Int, "addchdir")
-      val flags = Libc.SPAWN_SETSID or Libc.SPAWN_CLOEXEC_DEFAULT or Libc.SPAWN_SETSIGDEF or Libc.SPAWN_SETSIGMASK
-      checkOk(Libc.attrSetFlags.invoke(attributes, flags.toShort()) as Int, "setflags")
+      checkOk(Libc.attrSetFlags.invoke(attributes, platform.spawnFlags.toShort()) as Int, "setflags")
       checkOk(Libc.attrSetSigdefault.invoke(attributes, arena.allocateFrom(JAVA_INT, -1)) as Int, "setsigdefault")
       checkOk(Libc.attrSetSigmask.invoke(attributes, arena.allocateFrom(JAVA_INT, 0)) as Int, "setsigmask")
       val pidOut = arena.allocate(JAVA_INT)
