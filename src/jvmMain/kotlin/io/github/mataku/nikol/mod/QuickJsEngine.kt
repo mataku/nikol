@@ -104,6 +104,13 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
           }
         }
         function("exec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::exec) } }
+        function("writeExec") { args ->
+          guarded(Unit) {
+            val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded).jsonObject
+            val id = (fields["id"] as? JsonPrimitive)?.contentOrNull ?: return@guarded
+            host.writeExec(id, (fields["text"] as? JsonPrimitive)?.contentOrNull ?: return@guarded)
+          }
+        }
         function("stopExec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::stopExec) } }
         function("readData") { args -> guarded(null) { (args.getOrNull(0) as? String)?.let(host::readData) } }
         function("writeData") { args ->

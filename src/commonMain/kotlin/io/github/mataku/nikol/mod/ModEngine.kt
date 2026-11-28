@@ -23,6 +23,8 @@ interface ModHost {
 
   fun stopExec(id: String) {}
 
+  fun writeExec(id: String, text: String) {}
+
   fun readData(path: String): String? = null
 
   fun writeData(path: String, text: String): Boolean = false

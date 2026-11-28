@@ -41,6 +41,12 @@ class QuickJsEngineTest {
       stoppedExecs += id
     }
 
+    val writtenExecs = mutableListOf<Pair<String, String>>()
+
+    override fun writeExec(id: String, text: String) {
+      writtenExecs += id to text
+    }
+
     override fun readData(path: String): String? = data[path]
 
     override fun writeData(path: String, text: String): Boolean {
@@ -243,7 +249,8 @@ class QuickJsEngineTest {
 
   @Test
   fun aModStopsAProgramItStarted() {
-    engine().load("""import { register, exec } from "nikol"; exec.stop("viewer"); register({});""").reply()
+    engine().load("""import { register, exec } from "nikol"; exec.write("viewer", "h"); exec.stop("viewer"); register({});""").reply()
+    assertEquals(listOf("viewer" to "h"), host.writtenExecs)
     assertEquals(listOf("viewer"), host.stoppedExecs)
   }
 

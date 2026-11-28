@@ -432,9 +432,14 @@ class ModRuntime(
       val program = (fields["program"] as? JsonPrimitive)?.contentOrNull ?: return
       val args = (fields["args"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
       val id = (fields["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-      owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull) { result ->
+      val input = (fields["input"] as? JsonPrimitive)?.booleanOrNull == true
+      owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input) { result ->
         scope.launch { if (loaded === owner) send(owner, eventJson("exec", result)) }
       }
+    }
+
+    override fun writeExec(id: String, text: String) {
+      target().processes.write(id, text)
     }
 
     override fun stopExec(id: String) {

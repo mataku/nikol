@@ -46,9 +46,18 @@ globalThis.nikol = (() => {
       (id, program, args, options) =>
         host(
           "exec",
-          JSON.stringify({ id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null }),
+          JSON.stringify({
+            id: String(id),
+            program: String(program),
+            args: (args || []).map(String),
+            timeout: options && options.timeout !== undefined ? Number(options.timeout) : null,
+            input: Boolean(options && options.input),
+          }),
         ),
-      { stop: (id) => host("stopExec", String(id)) },
+      {
+        stop: (id) => host("stopExec", String(id)),
+        write: (id, text) => host("writeExec", JSON.stringify({ id: String(id), text: String(text) })),
+      },
     ),
     popup: { close: () => host("run", JSON.stringify({ name: "mod.popup.close", args: {} })) },
     data: {

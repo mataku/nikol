@@ -27,8 +27,8 @@ class ModProcessesTest {
 
   private fun next(): JsonObject = results.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no result arrived")
 
-  private fun run(id: String, program: String, vararg args: String, timeout: Long? = null) =
-    processes.start(id, program, args.toList(), timeout) { results += it }
+  private fun run(id: String, program: String, vararg args: String, timeout: Long? = null, input: Boolean = false) =
+    processes.start(id, program, args.toList(), timeout, input) { results += it }
 
   private fun JsonObject.text(key: String) = get(key)?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
 
@@ -151,5 +151,19 @@ class ModProcessesTest {
     val child = Files.readString(marker).trim().toLong()
     while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) Thread.sleep(20)
     assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the stop")
+  }
+
+  @Test
+  fun aModWritesToTheInputOfAProgramStartedWithInput() {
+    run("viewer", "sh", "-c", "read line; echo got \$line", timeout = 0, input = true)
+    Thread.sleep(200)
+    processes.write("viewer", "h\n")
+    assertEquals("got h", next().text("stdout")?.trim())
+  }
+
+  @Test
+  fun aProgramStartedWithoutInputReadsNothing() {
+    run("a", "cat")
+    assertEquals("", next().text("stdout"))
   }
 }

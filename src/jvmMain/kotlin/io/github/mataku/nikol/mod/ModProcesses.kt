@@ -23,7 +23,7 @@ class ModProcesses(
   private var starting = 0
   private var generation = 0
 
-  fun start(id: String, program: String, args: List<String>, timeout: Long?, onDone: (JsonObject) -> Unit) {
+  fun start(id: String, program: String, args: List<String>, timeout: Long?, input: Boolean = false, onDone: (JsonObject) -> Unit) {
     val name = id.take(MAX_ID_CHARS)
     val owner = synchronized(running) {
       if (running.size + starting >= MAX_RUNNING) return onDone(failure(name, "busy"))
@@ -34,7 +34,7 @@ class ModProcesses(
     val limit = if (timeout == 0L) null else (timeout ?: timeoutMillis).coerceIn(MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS)
     // The caller is the mod's own call, which has a time limit; the environment may come from a login shell that takes seconds.
     thread(name = "nikol-mod-exec", isDaemon = true) {
-      val process = launch(name, program, args, owner, onDone) ?: return@thread
+      val process = launch(name, program, args, input, owner, onDone) ?: return@thread
       val stdout = Capture(process.inputStream)
       val stderr = Capture(process.errorStream)
       val finished = if (limit == null) {
@@ -72,7 +72,7 @@ class ModProcesses(
     }
   }
 
-  private fun launch(name: String, program: String, args: List<String>, owner: Int, onDone: (JsonObject) -> Unit): Process? {
+  private fun launch(name: String, program: String, args: List<String>, input: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
     val variables = environment()
     val executable = resolve(program, variables["PATH"].orEmpty())
     synchronized(running) {
@@ -82,7 +82,8 @@ class ModProcesses(
       val process = try {
         ProcessBuilder(listOf(executable.toString()) + args)
           .directory(home.toFile())
-          .redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
+          // Not a pipe for every program: one that reads its input, as many tools do when given no file, would wait on it forever.
+          .redirectInput(if (input) ProcessBuilder.Redirect.PIPE else ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
           .also { builder ->
             builder.environment().clear()
             builder.environment().putAll(variables)
@@ -94,6 +95,21 @@ class ModProcesses(
       running += process
       names[process] = name
       return process
+    }
+  }
+
+  fun write(id: String, text: String) {
+    val name = id.take(MAX_ID_CHARS)
+    val chosen = synchronized(running) { running.filter { names[it] == name } }
+    for (process in chosen) {
+      try {
+        process.outputStream.apply {
+          write(text.toByteArray())
+          flush()
+        }
+      } catch (e: IOException) {
+        // The program ended or closed its input.
+      }
     }
   }
 
