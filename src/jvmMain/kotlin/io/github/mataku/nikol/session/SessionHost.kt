@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 class SessionHost(
-  private val theme: Theme,
+  @Volatile private var theme: Theme,
   private val newProcess: (directory: String?) -> TerminalProcess,
 ) : TerminalHost {
   private val sessions = ConcurrentHashMap<TerminalId, TerminalSession>()
@@ -43,6 +43,11 @@ class SessionHost(
     sessions[id]?.paste(text, allowUnsafe) ?: PasteResult.NOTHING
 
   override fun probe(id: TerminalId): TerminalProbe? = sessions[id]?.probe()
+
+  override fun setTheme(theme: Theme) {
+    this.theme = theme
+    sessions.values.forEach { it.setTheme(theme) }
+  }
 
   fun session(id: TerminalId): TerminalSession? = sessions[id]
 

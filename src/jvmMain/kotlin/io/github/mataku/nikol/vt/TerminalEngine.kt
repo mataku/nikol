@@ -101,6 +101,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   private val dragEvent: MemorySegment
   private val autoscrollEvent: MemorySegment
   private var selectionChanged = false
+  private var themeChanged = false
   private var cellWidth = 1
   private var cellHeight = 1
   private val iteratorRef = arena.allocate(ADDRESS)
@@ -123,10 +124,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     mode.set(JAVA_SHORT, 0, Vt.MODE_GRAPHEME_CLUSTER.toShort())
     mode.set(JAVA_BOOLEAN, 2, true)
     set(Vt.OPT_MODE_DEFAULT, mode)
-    setColors(Vt.OPT_FOREGROUND, theme.foreground)
-    setColors(Vt.OPT_BACKGROUND, theme.background)
-    setColors(Vt.OPT_CURSOR, theme.cursor)
-    setColors(Vt.OPT_PALETTE, *theme.palette())
+    setThemeColors(theme)
     set(Vt.OPT_WRITE_PTY, upcall("onWritePty", ADDRESS, ADDRESS, ADDRESS, JAVA_LONG))
     set(Vt.OPT_TITLE_CHANGED, upcall("onTitleChanged", ADDRESS, ADDRESS))
     set(Vt.OPT_PWD_CHANGED, upcall("onPwdChanged", ADDRESS, ADDRESS))
@@ -360,8 +358,9 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     val begun = lock.withLock {
       if (!closed) checkOk(Vt.beginUpdate.invoke(state, terminal) as Int, "begin_update")
       // libghostty-vt does not mark rows dirty when only the selection changes.
-      readAll = readAll || selectionChanged
+      readAll = readAll || selectionChanged || themeChanged
       selectionChanged = false
+      themeChanged = false
       !closed
     }
     if (!begun) return Frame(0, 0, 0, 0, false, 0, 0)
@@ -375,6 +374,20 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     }
     checkOk(Vt.stateClean.invoke(state) as Int, "clean")
     readFrameInfo()
+  }
+
+  // Not a new terminal per theme: libghostty-vt keeps the colors a program set (OSC 4, 10 and 11) apart from these defaults, so setting them again keeps those.
+  fun setTheme(theme: Theme) = lock.withLock {
+    if (closed) return
+    setThemeColors(theme)
+    themeChanged = true
+  }
+
+  private fun setThemeColors(theme: Theme) {
+    setColors(Vt.OPT_FOREGROUND, theme.foreground)
+    setColors(Vt.OPT_BACKGROUND, theme.background)
+    setColors(Vt.OPT_CURSOR, theme.cursor)
+    setColors(Vt.OPT_PALETTE, *theme.palette())
   }
 
   override fun close() = frameLock.withLock {
