@@ -86,4 +86,14 @@ class ModManifestTest {
     assertEquals(null, ModButton(icon = "inbox.svg").withSvg { null })
     assertEquals(ModButton(icon = "play"), ModButton(icon = "play").withSvg { error("a built-in icon reads no file") })
   }
+
+  @Test
+  fun aSideModHasAButtonAndAWidth() {
+    val manifest = modManifest("""{"slot":"side","side":{"width":420},"button":{"icon":"inbox.svg","label":"Inbox"}}""", "inbox")
+    assertEquals(ModSide(width = 420), manifest?.side)
+    assertEquals(ModButton(icon = "inbox.svg", label = "Inbox"), manifest?.button)
+    assertEquals(ModSide(width = 640), modManifest("""{"slot":"side","side":{"width":2000}}""", "s")?.side)
+    assertEquals(ModSide(), modManifest("""{"slot":"side"}""", "s")?.side)
+    assertEquals(null, modManifest("""{"slot":"right","side":{"width":420}}""", "s")?.side)
+  }
 }

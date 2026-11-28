@@ -84,6 +84,7 @@ data class AppState(
   val themeProblem: ThemeProblem? = null,
   val systemDark: Boolean = true,
   val panelHidden: Boolean = false,
+  val sideMod: String? = null,
 ) {
   val currentWorkspace: Workspace? get() = workspaces.firstOrNull { it.id == activeWorkspace }
 

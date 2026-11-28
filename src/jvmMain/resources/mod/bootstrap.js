@@ -47,6 +47,7 @@ globalThis.nikol = (() => {
         JSON.stringify({ id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null }),
       ),
     popup: { close: () => host("run", JSON.stringify({ name: "mod.popup.close", args: {} })) },
+    button: { badge: (on) => host("run", JSON.stringify({ name: "mod.button.badge", args: { on: Boolean(on) } })) },
     __dispatch(raw) {
       try {
         if (mod === null) throw new Error("the mod did not call nikol.register");

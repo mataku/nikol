@@ -267,4 +267,17 @@ class TabBarTest {
     val labelStart = (300 until labelOnly.size).first { labelOnly[it] > 0 }
     assertTrue(iconStart < labelStart, "the icon starts at $iconStart, the label alone at $labelStart")
   }
+
+  @Test
+  fun aHeaderButtonShowsTheDotItsModAsksFor() {
+    fun dotted(badge: Boolean): Boolean {
+      buttons = listOf(HeaderButton("inbox", ModButton(label = "Inbox"), selected = false, Command.ToggleSide("inbox"), isPopup = false, badge = badge))
+      time += 16_000_000
+      val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(scene.render(time))
+      val dot = opaque(Theme.DEFAULT.agentMarks.unread)
+      return (300 until bitmap.width).any { x -> (0 until bitmap.height).any { y -> bitmap.getColor(x, y) == dot } }
+    }
+    assertFalse(dotted(badge = false))
+    assertTrue(dotted(badge = true))
+  }
 }

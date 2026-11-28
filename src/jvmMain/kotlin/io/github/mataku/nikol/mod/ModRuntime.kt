@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -44,7 +45,7 @@ data class ModPanel(
   val isShown: Boolean get() = tree != null
 }
 
-data class ListedMod(val id: String, val name: String, val button: ModButton? = null)
+data class ListedMod(val id: String, val name: String, val button: ModButton? = null, val side: ModSide? = null)
 
 /** Everything runs on one thread of its own, so the engine never sees two calls at once. */
 class ModRuntime(
@@ -60,6 +61,7 @@ class ModRuntime(
   private val execEnvironment: () -> Map<String, String> = { System.getenv() },
   /** Mods shipped with nikol, each used only when the mods folder has no folder of the same name, enabled or not. */
   private val bundledDir: Path? = null,
+  private val only: String? = null,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -75,6 +77,12 @@ class ModRuntime(
   private val mutablePopupMods = MutableStateFlow<List<ListedMod>>(emptyList())
 
   val popupMods: StateFlow<List<ListedMod>> = mutablePopupMods.asStateFlow()
+  private val mutableSideMods = MutableStateFlow<List<ListedMod>>(emptyList())
+
+  val sideMods: StateFlow<List<ListedMod>> = mutableSideMods.asStateFlow()
+  private val mutableBadge = MutableStateFlow(false)
+
+  val badge: StateFlow<Boolean> = mutableBadge.asStateFlow()
 
   private var wanted: String? = null
   private val pendingKeys = AtomicInteger()
@@ -173,8 +181,10 @@ class ModRuntime(
   private fun check() {
     val listed = listMods()
     mutablePopupMods.value = listed.filter { it.manifest.slot == "popup" }.map { ListedMod(it.id, it.manifest.name, it.manifest.button) }
+    mutableSideMods.value = listed.filter { it.manifest.slot == "side" }.map { ListedMod(it.id, it.manifest.name, it.manifest.button, it.manifest.side) }
     val found = when (slot) {
       "popup" -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "popup" } }
+      "side" -> only?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "side" } }
       else -> listed.firstOrNull { it.manifest.slot == slot }
     }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }
     val current = loaded
@@ -264,6 +274,7 @@ class ModRuntime(
 
   private fun load(found: Found) {
     val (folder, manifest, stamp) = Triple(found.folder, found.manifest, found.stamp)
+    mutableBadge.value = false
     // Another mod's tree must not show under this one's name while this one loads.
     if (loaded?.folder != folder) {
       shownId = found.id
@@ -323,6 +334,7 @@ class ModRuntime(
     loaded = null
     failed = null
     mutablePanel.value = null
+    mutableBadge.value = false
   }
 
   private fun send(target: Loaded, message: String, millis: Long? = null) {
@@ -397,6 +409,10 @@ class ModRuntime(
     override fun run(name: String, argsJson: String) {
       // A mod in another slot closing the popup would take it from under the user.
       if (name == CLOSE_POPUP && slot != "popup") return
+      if (name == BUTTON_BADGE) {
+        mutableBadge.value = (Json.parseToJsonElement(argsJson) as? JsonObject)?.get("on")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
+        return
+      }
       runCommand(name, argsJson)
     }
   }
@@ -410,5 +426,6 @@ class ModRuntime(
     const val MAX_WATCHED = 8
     const val MAX_PENDING_KEYS = 64
     const val CLOSE_POPUP = "mod.popup.close"
+    const val BUTTON_BADGE = "mod.button.badge"
   }
 }

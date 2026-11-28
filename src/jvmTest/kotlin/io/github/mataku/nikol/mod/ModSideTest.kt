@@ -1,0 +1,106 @@
+package io.github.mataku.nikol.mod
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ModSideTest {
+  private val root: Path = Files.createTempDirectory("nikol-mod-side")
+  private val home: Path = root.resolve("home").createDirectories()
+  private val mods: Path = root.resolve("mods").createDirectories()
+  private val logged = mutableListOf<String>()
+  private val states = MutableStateFlow(ModState(emptyList(), focused = true))
+  private val closing = mutableListOf<AutoCloseable>()
+  private var tick = 1_000_000L
+
+  private fun runtime(slot: String, only: String? = null): ModRuntime = ModRuntime(
+    mods,
+    ModFiles(home),
+    states,
+    { _, _ -> },
+    log = { synchronized(logged) { logged += it } },
+    slot = slot,
+    only = only,
+  ).also { closing += it }
+
+  @AfterTest
+  fun cleanUp() {
+    closing.reversed().forEach { it.close() }
+    root.toFile().deleteRecursively()
+  }
+
+  private fun write(file: Path, text: String) {
+    file.parent.createDirectories()
+    file.writeText(text)
+    Files.setLastModifiedTime(file, FileTime.fromMillis(tick++ * 1000))
+  }
+
+  private fun mod(folder: String, manifest: String, source: String) {
+    write(mods.resolve("$folder/manifest.json"), manifest)
+    write(mods.resolve("$folder/main.js"), source)
+  }
+
+  private fun textMod(text: String) = """nikol.register({ render() { return nikol.ui.text("$text"); } });"""
+
+  private fun <T> awaitValue(flow: kotlinx.coroutines.flow.Flow<T>, predicate: (T) -> Boolean): T = try {
+    runBlocking { withTimeout(10_000) { flow.first(predicate) } }
+  } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+    throw AssertionError("logged ${synchronized(logged) { logged.toList() }}", e)
+  }
+
+  private fun sideMods(): SideMods {
+    val lister = runtime("right").apply { start() }
+    return SideMods(lister.sideMods) { id -> runtime("side", only = id) }.also { closing += it }
+  }
+
+  @Test
+  fun everySideModRunsAtOnce() {
+    mod("inbox", """{ "name": "Inbox", "slot": "side", "button": { "label": "Inbox" } }""", textMod("mail"))
+    mod("simulators", """{ "name": "Simulators", "slot": "side", "side": { "width": 400 } }""", textMod("phones"))
+    mod("timeline", """{ "slot": "right" }""", textMod("plan"))
+    val side = sideMods()
+    val views = awaitValue(side.views) { views -> views.size == 2 && views.all { it.panel?.tree != null } }
+    assertEquals(listOf("inbox", "simulators"), views.map { it.id })
+    assertEquals(listOf("mail", "phones"), views.map { (it.panel?.tree as? ModNode.Text)?.text })
+    assertEquals(listOf(ModButton(label = "Inbox"), null), views.map { it.button })
+    assertEquals(listOf(360, 400), views.map { it.width })
+  }
+
+  @Test
+  fun aSideModTakenAwayStops() {
+    mod("inbox", """{ "slot": "side" }""", textMod("mail"))
+    val side = sideMods()
+    awaitValue(side.views) { views -> views.singleOrNull()?.panel?.tree != null }
+    write(mods.resolve("inbox/manifest.json"), """{ "slot": "side", "enabled": false }""")
+    awaitValue(side.views) { it.isEmpty() }
+  }
+
+  @Test
+  fun aModPutsADotOnItsButton() {
+    mod(
+      "inbox",
+      """{ "slot": "side", "button": { "label": "Inbox" } }""",
+      """
+        let count = 2;
+        nikol.register({
+          start() { nikol.button.badge(count > 0); },
+          event(name) { if (name === "click") { count = 0; nikol.button.badge(false); } },
+          render() { return nikol.ui.button("read", [nikol.ui.text(String(count))]); },
+        });
+      """,
+    )
+    val side = sideMods()
+    awaitValue(side.views) { it.singleOrNull()?.badge == true }
+    side.click("inbox", "read")
+    awaitValue(side.views) { it.singleOrNull()?.badge == false }
+  }
+}

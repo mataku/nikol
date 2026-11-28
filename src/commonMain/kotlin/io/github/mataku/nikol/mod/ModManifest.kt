@@ -10,6 +10,8 @@ import kotlinx.serialization.json.intOrNull
 
 data class ModPopup(val width: Int = 640, val maxHeight: Double = 0.7)
 
+data class ModSide(val width: Int = 360)
+
 private const val MAX_BUTTON_LABEL = 12
 
 data class ModButton(val icon: String? = null, val label: String? = null, val tooltip: String? = null, val svg: String? = null) {
@@ -32,6 +34,7 @@ data class ModManifest(
   val enabled: Boolean,
   val popup: ModPopup? = null,
   val button: ModButton? = null,
+  val side: ModSide? = null,
 )
 
 /** Null when the text is not a manifest; a [main] that leaves the mod's folder is refused here. */
@@ -51,7 +54,8 @@ fun modManifest(text: String, folderName: String): ModManifest? {
     main = main,
     enabled = (fields["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
     popup = if (slot == "popup") modPopup(fields["popup"] as? JsonObject) else null,
-    button = if (slot == "popup" || slot == "right") modButton(fields["button"] as? JsonObject) else null,
+    button = if (slot == "popup" || slot == "right" || slot == "side") modButton(fields["button"] as? JsonObject) else null,
+    side = if (slot == "side") modSide(fields["side"] as? JsonObject) else null,
   )
 }
 
@@ -61,6 +65,11 @@ private fun modButton(fields: JsonObject?): ModButton? {
   val label = string("label")?.take(MAX_BUTTON_LABEL)
   if (icon == null && label == null) return null
   return ModButton(icon, label, string("tooltip"))
+}
+
+private fun modSide(fields: JsonObject?): ModSide {
+  val width = (fields?.get("width") as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+  return ModSide(width = width?.coerceIn(280, 640) ?: ModSide().width)
 }
 
 private fun modPopup(fields: JsonObject?): ModPopup {

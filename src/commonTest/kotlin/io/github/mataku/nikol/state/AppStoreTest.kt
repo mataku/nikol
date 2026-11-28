@@ -241,6 +241,19 @@ class AppStoreTest {
   }
 
   @Test
+  fun aSideModShowsGivesWayToAnotherAndHidesOnItsOwnButton() {
+    create()
+    store.run(Command.ToggleSide("inbox"))
+    assertEquals("inbox", state.sideMod)
+    store.run(Command.ToggleSide("simulators"))
+    assertEquals("simulators", state.sideMod)
+    createTab()
+    assertEquals("simulators", state.sideMod)
+    store.run(Command.ToggleSide("simulators"))
+    assertNull(state.sideMod)
+  }
+
+  @Test
   fun aPopupClosesWhenTheTabOnScreenChanges() {
     val first = create()
     store.run(Command.TogglePopup("containers"))
