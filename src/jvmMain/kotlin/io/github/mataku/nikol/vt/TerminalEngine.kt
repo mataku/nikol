@@ -224,6 +224,13 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     valueOut.get(JAVA_BOOLEAN, 0)
   }
 
+  val isSynchronizedOutput: Boolean get() = lock.withLock {
+    if (closed) return false
+    modeOut.set(JAVA_SHORT, 0, Vt.MODE_SYNCHRONIZED_OUTPUT.toShort())
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_MODE, modeOut) as Int, "mode")
+    modeOut.get(JAVA_BOOLEAN, 2)
+  }
+
   val isAlternateScroll: Boolean get() = lock.withLock {
     if (closed) return false
     checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_ACTIVE_SCREEN, valueOut) as Int, "active_screen")

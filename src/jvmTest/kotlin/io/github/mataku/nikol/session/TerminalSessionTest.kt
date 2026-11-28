@@ -185,6 +185,25 @@ class TerminalSessionTest {
   }
 
   @Test
+  fun aSynchronizedUpdateIsShownOnlyWhenItEnds() {
+    val (process, session) = fake()
+    session.changed.tryReceive()
+    process.output("\u001b[?2026hhalf")
+    assertTrue(session.changed.tryReceive().isFailure)
+    process.output(" done\u001b[?2026l")
+    assertTrue(session.changed.tryReceive().isSuccess)
+  }
+
+  @Test
+  fun aSynchronizedUpdateThatNeverEndsIsShownAfterASecond() {
+    val (process, session) = fake()
+    session.changed.tryReceive()
+    process.output("\u001b[?2026hstuck")
+    assertTrue(session.changed.tryReceive().isFailure)
+    await("the held frame") { session.changed.tryReceive().isSuccess }
+  }
+
+  @Test
   fun theWheelScrollsTheScrollbackOnTheNormalScreen() {
     val (process, session) = fake()
     process.output((1..60).joinToString("\r\n") { "line$it" })

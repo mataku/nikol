@@ -69,6 +69,17 @@ class TerminalEngineTest {
   fun cellLayoutMatchesTheLoadedLibrary() = CellLayout.verify()
 
   @Test
+  fun synchronizedOutputIsTrackedAndReportedAsSupported() {
+    assertFalse(engine.isSynchronizedOutput)
+    feed("\u001b[?2026h")
+    assertTrue(engine.isSynchronizedOutput)
+    feed("\u001b[?2026l")
+    assertFalse(engine.isSynchronizedOutput)
+    feed("\u001b[?2026\$p")
+    assertEquals("\u001b[?2026;2\$y", events.replies.toString())
+  }
+
+  @Test
   fun showsTextColorsAndAttributes() {
     feed("ab\u001b[1;31mc\u001b[0m\u001b[48;2;1;2;3md\u001b[0m")
     val row = rows().getValue(0)
