@@ -70,4 +70,20 @@ class ModManifestTest {
   fun aFooterModHasNoButton() {
     assertEquals(null, modManifest("""{"slot":"footer","button":{"label":"x"}}""", "f")?.button)
   }
+
+  @Test
+  fun aButtonIconMayBeAnSvgFileInsideTheModsFolder() {
+    assertEquals(ModButton(icon = "icons/inbox.svg", label = "Inbox"), modManifest("""{"slot":"popup","button":{"icon":"icons/inbox.svg","label":"Inbox"}}""", "i")?.button)
+    assertEquals(null, modManifest("""{"slot":"popup","button":{"icon":"/tmp/inbox.svg"}}""", "i")?.button)
+    assertEquals(null, modManifest("""{"slot":"popup","button":{"icon":"../other/inbox.svg"}}""", "i")?.button)
+  }
+
+  @Test
+  fun anSvgButtonCarriesTheFilesTextOrFallsBackToItsLabel() {
+    val svg = "<svg/>"
+    assertEquals(ModButton(icon = "inbox.svg", label = "Inbox", svg = svg), ModButton(icon = "inbox.svg", label = "Inbox").withSvg { svg.takeIf { _ -> it == "inbox.svg" } })
+    assertEquals(ModButton(label = "Inbox"), ModButton(icon = "inbox.svg", label = "Inbox").withSvg { null })
+    assertEquals(null, ModButton(icon = "inbox.svg").withSvg { null })
+    assertEquals(ModButton(icon = "play"), ModButton(icon = "play").withSvg { error("a built-in icon reads no file") })
+  }
 }

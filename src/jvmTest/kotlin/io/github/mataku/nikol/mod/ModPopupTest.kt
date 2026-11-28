@@ -220,4 +220,23 @@ class ModPopupTest {
     runBlocking { withTimeout(10_000) { popup.popupMods.first { it.isNotEmpty() } } }
     assertEquals(listOf(ListedMod("containers", "Containers")), popup.popupMods.value)
   }
+
+  @Test
+  fun aButtonsSvgIconIsReadFromTheModsFolderAndFollowsItsChanges() {
+    mod("inbox", """{ "slot": "popup", "button": { "icon": "inbox.svg", "label": "Inbox" } }""", textMod("x"))
+    write(mods.resolve("inbox/inbox.svg"), "<svg/>")
+    val popup = runtime("popup").apply { start() }
+    runBlocking { withTimeout(10_000) { popup.popupMods.first { it.firstOrNull()?.button?.svg == "<svg/>" } } }
+    write(mods.resolve("inbox/inbox.svg"), "<svg></svg>")
+    runBlocking { withTimeout(10_000) { popup.popupMods.first { it.firstOrNull()?.button?.svg == "<svg></svg>" } } }
+  }
+
+  @Test
+  fun aTreesSvgIconIsReadFromTheModsFolder() {
+    mod("inbox", """{ "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.icon("check.svg"); } });""")
+    write(mods.resolve("inbox/check.svg"), "<svg/>")
+    val popup = runtime("popup").apply { start() }
+    selected.value = "inbox"
+    assertEquals("<svg/>", (popup.await { it?.tree != null }?.tree as? ModNode.Icon)?.svg)
+  }
 }

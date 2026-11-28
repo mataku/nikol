@@ -83,6 +83,8 @@ class ModRuntime(
   private var shownButton: ModButton? = null
 
   private var loaded: Loaded? = null
+  private val svgs = ModSvgFiles()
+  private val unreadButtonIcons = mutableSetOf<Pair<Path, String>>()
 
   // The folder and file times of a mod that failed to load, so that it is tried again only once its files change.
   private var failed: Pair<Path, Long>? = null
@@ -94,6 +96,11 @@ class ModRuntime(
     val watched = linkedMapOf<Path, Long>()
     val number = ++generation
     val processes = ModProcesses(files.home, execEnvironment)
+
+    // A change to any file of the mod loads it again, so the icons it read stay right for as long as it is loaded, without a look at the file on every render.
+    private val icons = HashMap<String, String?>()
+
+    fun svg(name: String): String? = if (name in icons) icons[name] else svgs.read(folder, name).also { icons[name] = it }
   }
 
   fun start() {
@@ -244,7 +251,15 @@ class ModRuntime(
     } catch (e: IOException) {
       null
     }
-    manifest?.takeIf { it.enabled }?.let { Listed(id, folder, it) }
+    manifest?.takeIf { it.enabled }?.let { Listed(id, folder, it.copy(button = it.button?.withSvg { name -> buttonSvg(folder, name) })) }
+  }
+
+  // check() lists the mods again on every change, so a missing icon is logged once rather than on each listing.
+  private fun buttonSvg(folder: Path, name: String): String? {
+    val text = svgs.read(folder, name)
+    val key = folder to name
+    if (text != null) unreadButtonIcons -= key else if (unreadButtonIcons.add(key)) log("${folder.name}: cannot read the button icon \"${visibleText(name).take(80)}\" in the mod's folder")
+    return text
   }
 
   private fun load(found: Found) {
@@ -314,7 +329,7 @@ class ModRuntime(
     if (loaded !== target || target.engine.isStopped) return
     val name = target.manifest.name
     when (val result = target.engine.dispatch(message, millis)) {
-      is ModResult.Reply -> mutablePanel.value = when (val tree = modTree(result.json)) {
+      is ModResult.Reply -> mutablePanel.value = when (val tree = modTree(result.json, target::svg)) {
         ModTree.Hidden -> panel(name, null, null)
         ModTree.Unchanged -> mutablePanel.value?.copy(error = null)
         is ModTree.Shown -> panel(name, tree.node, null)

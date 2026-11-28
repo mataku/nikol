@@ -79,7 +79,7 @@ private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle
       horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      button.button.icon?.let { NodeView(ModNode.Icon(it, size = ICON_SIZE, color = "dim"), colors, text, {}) }
+      button.button.icon?.let { NodeView(ModNode.Icon(it, size = ICON_SIZE, color = "dim", svg = button.button.svg), colors, text, {}) }
       button.button.label?.let { BasicText(it, style = text.copy(color = text.color.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
   }

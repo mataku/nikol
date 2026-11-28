@@ -1,6 +1,9 @@
 package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.res.loadSvgPainter
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.border
@@ -208,6 +211,10 @@ private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle,
 @Composable
 private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) {
   val color = colors.of(node.color)
+  if (node.svg != null) {
+    SvgIconView(node.svg, node.size, color, modifier)
+    return
+  }
   Canvas(modifier.size(node.size.dp)) {
     val w = size.width
     val h = size.height
@@ -257,6 +264,18 @@ private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) 
       }
     }
   }
+}
+
+// Tinted rather than drawn in the file's own colours, so that a mod's icon follows the theme as the built-in ones do.
+@Composable
+private fun SvgIconView(svg: String, size: Int, color: Color, modifier: Modifier) {
+  val density = LocalDensity.current
+  val painter = remember(svg, density) { runCatching { loadSvgPainter(svg.byteInputStream(), density) }.getOrNull() }
+  if (painter == null) {
+    Spacer(modifier.size(size.dp))
+    return
+  }
+  Image(painter, contentDescription = null, modifier.size(size.dp), colorFilter = ColorFilter.tint(color))
 }
 
 @Composable

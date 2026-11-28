@@ -12,7 +12,18 @@ data class ModPopup(val width: Int = 640, val maxHeight: Double = 0.7)
 
 private const val MAX_BUTTON_LABEL = 12
 
-data class ModButton(val icon: String? = null, val label: String? = null, val tooltip: String? = null)
+data class ModButton(val icon: String? = null, val label: String? = null, val tooltip: String? = null, val svg: String? = null) {
+  fun withSvg(read: (String) -> String?): ModButton? {
+    if (icon == null || !isSvgIcon(icon)) return this
+    val text = read(icon) ?: return label?.let { copy(icon = null, svg = null) }
+    return copy(svg = text)
+  }
+}
+
+/** Checks the text alone: a link inside the folder can still lead out of it, which the runtime checks when it reads. */
+fun isModFilePath(path: String): Boolean = path.isNotEmpty() && !path.startsWith("/") && path.split('/').none { it == ".." }
+
+fun isSvgIcon(name: String): Boolean = name.endsWith(".svg") && isModFilePath(name)
 
 data class ModManifest(
   val name: String,
@@ -32,7 +43,7 @@ fun modManifest(text: String, folderName: String): ModManifest? {
   } ?: return null
   fun string(key: String): String? = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
   val main = string("main") ?: "main.js"
-  if (main.startsWith("/") || main.split('/').any { it == ".." }) return null
+  if (!isModFilePath(main)) return null
   val slot = string("slot") ?: "right"
   return ModManifest(
     name = string("name") ?: folderName,
@@ -46,7 +57,7 @@ fun modManifest(text: String, folderName: String): ModManifest? {
 
 private fun modButton(fields: JsonObject?): ModButton? {
   fun string(key: String): String? = (fields?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::visibleText)?.trim()?.ifEmpty { null }
-  val icon = string("icon")?.takeIf { it in MOD_ICONS }
+  val icon = string("icon")?.takeIf { it in MOD_ICONS || isSvgIcon(it) }
   val label = string("label")?.take(MAX_BUTTON_LABEL)
   if (icon == null && label == null) return null
   return ModButton(icon, label, string("tooltip"))
