@@ -541,7 +541,12 @@ class TerminalEngineTest {
   @Test
   fun reportsItsSizeInPixelsAndMousePositionsInPixelsWhenAsked() {
     engine.resize(GridSize(20, 5), 10, 20)
+    events.replies.clear()
     feed("\u001b[?2048h")
+    assertEquals("\u001b[48;5;20;100;200t", events.replies.toString())
+    events.replies.clear()
+    feed("\u001b[18t")
+    assertEquals("\u001b[8;5;20t", events.replies.toString())
     events.replies.clear()
     engine.resize(GridSize(30, 6), 10, 20)
     assertEquals("\u001b[48;6;30;120;300t", events.replies.toString())

@@ -100,6 +100,7 @@ internal object Vt {
 
   const val OPT_WRITE_PTY = 2
   const val OPT_TITLE_CHANGED = 6
+  const val OPT_SIZE = 7
   const val OPT_FOREGROUND = 12
   const val OPT_BACKGROUND = 13
   const val OPT_CURSOR = 14

@@ -84,6 +84,16 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     arena,
   )
 
+  private val sizeReporter: MemorySegment = linker.upcallStub(
+    MethodHandles.lookup().bind(
+      this,
+      "onSize",
+      MethodType.methodType(Boolean::class.javaPrimitiveType, MemorySegment::class.java, MemorySegment::class.java, MemorySegment::class.java),
+    ),
+    FunctionDescriptor.of(JAVA_BOOLEAN, ADDRESS, ADDRESS, ADDRESS),
+    arena,
+  )
+
   // Set only for the duration of a ghostty_terminal_paste call, which reads it through onReadMime.
   private var pasteText: ByteArray? = null
 
@@ -130,6 +140,8 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     setThemeColors(theme)
     set(Vt.OPT_WRITE_PTY, upcall("onWritePty", ADDRESS, ADDRESS, ADDRESS, JAVA_LONG))
     set(Vt.OPT_TITLE_CHANGED, upcall("onTitleChanged", ADDRESS, ADDRESS))
+    // Without it libghostty-vt answers neither size queries (CSI 14/16/18 t) nor the report a program waits for when it turns on in-band size reports (mode 2048).
+    set(Vt.OPT_SIZE, sizeReporter)
     set(Vt.OPT_PWD_CHANGED, upcall("onPwdChanged", ADDRESS, ADDRESS))
     set(Vt.OPT_SEMANTIC_PROMPT, upcall("onSemanticPrompt", ADDRESS, ADDRESS, ADDRESS))
     // Without this callback libghostty-vt does not answer OSC 7501 queries, and programs treat it as unsupported.
@@ -436,6 +448,16 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   }
 
   @Suppress("unused", "UNUSED_PARAMETER")
+  fun onSize(terminal: MemorySegment, userdata: MemorySegment, out: MemorySegment): Boolean {
+    val report = out.reinterpret(SIZE_REPORT_SIZE)
+    report.set(JAVA_SHORT, 0, size.rows.toShort())
+    report.set(JAVA_SHORT, 2, size.cols.toShort())
+    report.set(JAVA_INT, 4, cellWidth)
+    report.set(JAVA_INT, 8, cellHeight)
+    return true
+  }
+
+  @Suppress("unused", "UNUSED_PARAMETER")
   fun onTitleChanged(terminal: MemorySegment, userdata: MemorySegment) {
     checkOk(Vt.terminalGet.invoke(this.terminal, Vt.DATA_TITLE, titleOut) as Int, "title")
     val title = string(titleOut, 0)
@@ -685,5 +707,6 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     const val REPEAT_INTERVAL_NANOS = 500_000_000L
     const val SELECTION_SIZE = 40L
     const val IMAGE_STORAGE_BYTES = 64L * 1024 * 1024
+    const val SIZE_REPORT_SIZE = 12L
   }
 }
