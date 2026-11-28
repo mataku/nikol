@@ -19,6 +19,12 @@ interface TerminalProcess {
   /** Must not block: libghostty-vt replies are written from the thread that reads the output. */
   fun write(bytes: ByteArray)
 
+  /**
+   * Writes the terminal's answer to a query in the output, such as a cursor position report. Must not block either.
+   * A process may drop it while earlier input waits: output can ask faster than the program reads, and answers then pile up without end.
+   */
+  fun reply(bytes: ByteArray) = write(bytes)
+
   fun resize(size: GridSize)
 
   fun close()

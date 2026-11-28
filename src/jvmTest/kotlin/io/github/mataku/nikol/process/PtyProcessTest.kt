@@ -138,6 +138,27 @@ class PtyProcessTest {
   }
 
   @Test
+  fun aReplyReachesTheProgram() {
+    val (process, recorder) = run("stty raw -echo; echo ready; head -c 1; echo end")
+    recorder.awaitText("ready")
+    process.reply("R".toByteArray())
+    recorder.awaitText("Rend")
+  }
+
+  // A file full of queries, printed while the shell reads nothing, would otherwise queue an answer for each without end.
+  @Test
+  fun aReplyIsDroppedWhileMuchInputWaits() {
+    val waiting = 1_100_000
+    val (process, recorder) = run("stty raw -echo; echo ready; sleep 1; head -c ${waiting + 1} | tr -d x; echo end")
+    recorder.awaitText("ready")
+    process.write(ByteArray(waiting) { 'x'.code.toByte() })
+    process.reply("R".toByteArray())
+    process.write("Z".toByteArray())
+    recorder.awaitText("Zend")
+    assertFalse("R" in recorder.text.substringAfter("ready"))
+  }
+
+  @Test
   fun foregroundProcessFollowsTheProgramTheShellStarts() {
     val process = PtyProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
     started += process
