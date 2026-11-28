@@ -35,6 +35,11 @@ class QuickJsEngineTest {
     }
 
     val data = mutableMapOf<String, String>()
+    val stoppedExecs = mutableListOf<String>()
+
+    override fun stopExec(id: String) {
+      stoppedExecs += id
+    }
 
     override fun readData(path: String): String? = data[path]
 
@@ -234,6 +239,12 @@ class QuickJsEngineTest {
     ).reply()
     assertEquals("""{"tree":{"type":"text","text":"true:{\"a\":1}:null"}}""", engine.dispatch("""{"start":true,"state":{}}""").reply())
     assertEquals(listOf("clipboard.write" to """{"text":"https://example.com"}"""), host.commands)
+  }
+
+  @Test
+  fun aModStopsAProgramItStarted() {
+    engine().load("""import { register, exec } from "nikol"; exec.stop("viewer"); register({});""").reply()
+    assertEquals(listOf("viewer"), host.stoppedExecs)
   }
 
   @Test

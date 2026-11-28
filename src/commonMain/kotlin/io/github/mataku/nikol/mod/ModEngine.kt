@@ -21,6 +21,8 @@ interface ModHost {
 
   fun exec(argsJson: String) {}
 
+  fun stopExec(id: String) {}
+
   fun readData(path: String): String? = null
 
   fun writeData(path: String, text: String): Boolean = false

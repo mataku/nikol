@@ -63,6 +63,7 @@ class ModRuntime(
   private val bundledDir: Path? = null,
   private val only: String? = null,
   private val data: ModData? = null,
+  private val shown: Flow<Boolean>? = null,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -86,6 +87,7 @@ class ModRuntime(
   val badge: StateFlow<Boolean> = mutableBadge.asStateFlow()
 
   private var wanted: String? = null
+  private var isShown = false
   private val pendingKeys = AtomicInteger()
   private var shownId = ""
   private var shownPopup: ModPopup? = null
@@ -117,6 +119,14 @@ class ModRuntime(
       states.distinctUntilChanged().conflate().collect { state ->
         lastState = modStateJson(state)
         loaded?.let { send(it, """{"state":$lastState}""") }
+      }
+    }
+    shown?.let { flow ->
+      scope.launch {
+        flow.distinctUntilChanged().collect { now ->
+          isShown = now
+          loaded?.let { send(it, event(if (now) "shown" else "hidden")) }
+        }
       }
     }
     selected?.let { selections ->
@@ -325,6 +335,7 @@ class ModRuntime(
         loaded = next
         failed = null
         send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
+        if (isShown) send(next, event("shown"))
       }
     }
   }
@@ -409,6 +420,10 @@ class ModRuntime(
       owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull) { result ->
         scope.launch { if (loaded === owner) send(owner, eventJson("exec", result)) }
       }
+    }
+
+    override fun stopExec(id: String) {
+      target().processes.stop(id)
     }
 
     override fun run(name: String, argsJson: String) {

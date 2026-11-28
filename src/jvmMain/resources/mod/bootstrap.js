@@ -41,11 +41,14 @@ globalThis.nikol = (() => {
     watchFolder: (path) => host("watchFolder", String(path)),
     timer: { after: (millis, id) => host("timerAfter", JSON.stringify({ millis: Number(millis), id: String(id) })) },
     run: (name, args) => host("run", JSON.stringify({ name: String(name), args: args || {} })),
-    exec: (id, program, args, options) =>
-      host(
-        "exec",
-        JSON.stringify({ id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null }),
-      ),
+    exec: Object.assign(
+      (id, program, args, options) =>
+        host(
+          "exec",
+          JSON.stringify({ id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null }),
+        ),
+      { stop: (id) => host("stopExec", String(id)) },
+    ),
     popup: { close: () => host("run", JSON.stringify({ name: "mod.popup.close", args: {} })) },
     data: {
       read: (path) => host("readData", String(path)),

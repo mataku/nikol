@@ -18,6 +18,8 @@ class ModProcesses(
   private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
 ) : AutoCloseable {
   private val running = mutableSetOf<Process>()
+  private val names = HashMap<Process, String>()
+  private val stopped = HashSet<Process>()
   private var starting = 0
   private var generation = 0
 
@@ -28,20 +30,31 @@ class ModProcesses(
       starting++
       generation
     }
-    val limit = (timeout ?: timeoutMillis).coerceIn(MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS)
+    // Zero lets a program run until the mod stops it or is unloaded, such as a viewer that streams a device's screen.
+    val limit = if (timeout == 0L) null else (timeout ?: timeoutMillis).coerceIn(MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS)
     // The caller is the mod's own call, which has a time limit; the environment may come from a login shell that takes seconds.
     thread(name = "nikol-mod-exec", isDaemon = true) {
       val process = launch(name, program, args, owner, onDone) ?: return@thread
       val stdout = Capture(process.inputStream)
       val stderr = Capture(process.errorStream)
-      val finished = process.waitFor(limit, TimeUnit.MILLISECONDS)
+      val finished = if (limit == null) {
+        process.waitFor()
+        true
+      } else {
+        process.waitFor(limit, TimeUnit.MILLISECONDS)
+      }
       if (!finished) stop(process)
       stdout.join()
       stderr.join()
-      val reported = synchronized(running) { running.remove(process) && owner == generation }
+      val (reported, wasStopped) = synchronized(running) {
+        names.remove(process)
+        (running.remove(process) && owner == generation) to stopped.remove(process)
+      }
       if (!reported) return@thread
       onDone(
-        if (finished) {
+        if (wasStopped) {
+          failure(name, "stopped")
+        } else if (finished) {
           JsonObject(
             mapOf(
               "id" to JsonPrimitive(name),
@@ -79,13 +92,24 @@ class ModProcesses(
         return null.also { onDone(failure(name, e.message ?: "could not start $program")) }
       }
       running += process
+      names[process] = name
       return process
     }
+  }
+
+  fun stop(id: String) {
+    val name = id.take(MAX_ID_CHARS)
+    val chosen = synchronized(running) {
+      running.filter { names[it] == name }.also { stopped += it }
+    }
+    chosen.forEach(::stop)
   }
 
   fun stopAll() {
     val stopped = synchronized(running) {
       generation++
+      names.clear()
+      stopped.clear()
       running.toList().also { running.clear() }
     }
     stopped.forEach(::stop)

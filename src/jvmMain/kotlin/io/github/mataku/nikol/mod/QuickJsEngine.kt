@@ -104,6 +104,7 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
           }
         }
         function("exec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::exec) } }
+        function("stopExec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::stopExec) } }
         function("readData") { args -> guarded(null) { (args.getOrNull(0) as? String)?.let(host::readData) } }
         function("writeData") { args ->
           guarded(false) {

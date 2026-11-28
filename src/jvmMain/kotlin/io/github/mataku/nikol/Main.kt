@@ -176,7 +176,7 @@ fun main() {
   thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
   val bundledMods = defaultBundledModsPath().also { installBundledMods(it, modLog::write) }
   val modData = ModData(defaultModDataPath())
-  fun modRuntime(slot: String, selected: Flow<String?>? = null, only: String? = null) = ModRuntime(
+  fun modRuntime(slot: String, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null) = ModRuntime(
     modsDir = defaultConfigDirectory().resolve("mods"),
     files = ModFiles(home),
     states = modStates,
@@ -188,11 +188,12 @@ fun main() {
     bundledDir = bundledMods,
     only = only,
     data = modData,
+    shown = shown,
   )
   val mods = modRuntime("right").apply { start() }
   val popups = modRuntime("popup", store.state.map { it.popupMod }).apply { start() }
   val footer = modRuntime("footer").apply { start() }
-  val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id) }
+  val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
 
   application {

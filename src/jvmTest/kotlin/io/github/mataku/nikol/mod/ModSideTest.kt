@@ -2,6 +2,7 @@ package io.github.mataku.nikol.mod
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
@@ -22,6 +23,8 @@ class ModSideTest {
   private val closing = mutableListOf<AutoCloseable>()
   private var tick = 1_000_000L
 
+  private val shown = MutableStateFlow<String?>(null)
+
   private fun runtime(slot: String, only: String? = null): ModRuntime = ModRuntime(
     mods,
     ModFiles(home),
@@ -31,6 +34,7 @@ class ModSideTest {
     slot = slot,
     only = only,
     data = ModData(root.resolve("mod-data")),
+    shown = only?.let { id -> shown.map { it == id } },
   ).also { closing += it }
 
   @AfterTest
@@ -123,5 +127,27 @@ class ModSideTest {
     write(mods.resolve("counter/main.js"), source + "\n")
     awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "1" && it.single().panel?.error == null }
     assertEquals("1", Files.readString(root.resolve("mod-data/counter/count.txt")))
+  }
+
+  @Test
+  fun aSideModHearsWhenItIsShownAndHidden() {
+    mod(
+      "simulators",
+      """{ "slot": "side" }""",
+      """
+        const heard = [];
+        nikol.register({
+          event(name) { if (name === "shown" || name === "hidden") heard.push(name); },
+          render() { return nikol.ui.text(heard.join(",") || "none"); },
+        });
+      """,
+    )
+    val side = sideMods()
+    val text = { views: List<SideModView> -> (views.singleOrNull()?.panel?.tree as? ModNode.Text)?.text }
+    awaitValue(side.views) { text(it) == "none" }
+    shown.value = "simulators"
+    awaitValue(side.views) { text(it) == "shown" }
+    shown.value = "inbox"
+    awaitValue(side.views) { text(it) == "shown,hidden" }
   }
 }
