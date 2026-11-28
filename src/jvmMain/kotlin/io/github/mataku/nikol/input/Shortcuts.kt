@@ -4,40 +4,51 @@ import io.github.mataku.nikol.state.Command
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 
-class Shortcut(
-  val keys: String,
-  val description: String,
-  val modifiers: Int,
-  val keyCodes: List<Int>,
-  val command: (index: Int) -> Command,
-)
-
-private const val CMD = InputEvent.META_DOWN_MASK
-private const val SHIFT_CMD = InputEvent.META_DOWN_MASK or InputEvent.SHIFT_DOWN_MASK
-private const val OPTION_CMD = InputEvent.META_DOWN_MASK or InputEvent.ALT_DOWN_MASK
-
-val shortcuts: List<Shortcut> = listOf(
-  Shortcut("⌘N", "New workspace", CMD, listOf(KeyEvent.VK_N)) { Command.CreateWorkspace() },
-  Shortcut("⌘1 – ⌘9", "Go to workspace 1 – 9", CMD, (KeyEvent.VK_1..KeyEvent.VK_9).toList()) { Command.SelectWorkspaceAt(it) },
-  Shortcut("⌥⌘]", "Next workspace", OPTION_CMD, listOf(KeyEvent.VK_CLOSE_BRACKET)) { Command.NextWorkspace },
-  Shortcut("⌥⌘[", "Previous workspace", OPTION_CMD, listOf(KeyEvent.VK_OPEN_BRACKET)) { Command.PreviousWorkspace },
-  Shortcut("⌘T", "New tab", CMD, listOf(KeyEvent.VK_T)) { Command.CreateTab },
-  Shortcut("⌘W", "Close tab", CMD, listOf(KeyEvent.VK_W)) { Command.CloseTab() },
-  Shortcut("⇧⌘]", "Next tab", SHIFT_CMD, listOf(KeyEvent.VK_CLOSE_BRACKET)) { Command.NextTab },
-  Shortcut("⇧⌘[", "Previous tab", SHIFT_CMD, listOf(KeyEvent.VK_OPEN_BRACKET)) { Command.PreviousTab },
-  Shortcut("⌘C", "Copy", CMD, listOf(KeyEvent.VK_C)) { Command.Copy },
-  Shortcut("⌘V", "Paste", CMD, listOf(KeyEvent.VK_V)) { Command.Paste },
-  Shortcut("⌘,", "Settings", CMD, listOf(KeyEvent.VK_COMMA)) { Command.OpenSettings },
-  Shortcut("⌘/", "Show shortcuts", CMD, listOf(KeyEvent.VK_SLASH)) { Command.ToggleShortcuts },
-  Shortcut("⌘Q", "Quit", CMD, listOf(KeyEvent.VK_Q)) { Command.Quit },
-)
-
-private const val MODIFIERS = InputEvent.META_DOWN_MASK or InputEvent.CTRL_DOWN_MASK or InputEvent.ALT_DOWN_MASK or InputEvent.SHIFT_DOWN_MASK
-
-fun shortcut(event: KeyEvent): Command? {
-  if (event.id != KeyEvent.KEY_PRESSED) return null
-  val modifiers = event.modifiersEx and MODIFIERS
-  return shortcuts.firstNotNullOfOrNull { shortcut ->
-    shortcut.keyCodes.indexOf(event.keyCode).takeIf { it >= 0 && modifiers == shortcut.modifiers }?.let(shortcut.command)
-  }
+private val KEY_CODES: Map<Int, String> = buildMap {
+  for (code in KeyEvent.VK_A..KeyEvent.VK_Z) put(code, ('a' + (code - KeyEvent.VK_A)).toString())
+  for (code in KeyEvent.VK_0..KeyEvent.VK_9) put(code, ('0' + (code - KeyEvent.VK_0)).toString())
+  for (code in KeyEvent.VK_F1..KeyEvent.VK_F12) put(code, "f${code - KeyEvent.VK_F1 + 1}")
+  put(KeyEvent.VK_MINUS, "-")
+  put(KeyEvent.VK_EQUALS, "=")
+  put(KeyEvent.VK_OPEN_BRACKET, "[")
+  put(KeyEvent.VK_CLOSE_BRACKET, "]")
+  put(KeyEvent.VK_BACK_SLASH, "\\")
+  put(KeyEvent.VK_SEMICOLON, ";")
+  put(KeyEvent.VK_QUOTE, "'")
+  put(KeyEvent.VK_COMMA, ",")
+  put(KeyEvent.VK_PERIOD, ".")
+  put(KeyEvent.VK_SLASH, "/")
+  put(KeyEvent.VK_BACK_QUOTE, "`")
+  put(KeyEvent.VK_UP, "up")
+  put(KeyEvent.VK_DOWN, "down")
+  put(KeyEvent.VK_LEFT, "left")
+  put(KeyEvent.VK_RIGHT, "right")
+  put(KeyEvent.VK_ENTER, "enter")
+  put(KeyEvent.VK_ESCAPE, "escape")
+  put(KeyEvent.VK_TAB, "tab")
+  put(KeyEvent.VK_SPACE, "space")
+  put(KeyEvent.VK_BACK_SPACE, "backspace")
+  put(KeyEvent.VK_DELETE, "delete")
+  put(KeyEvent.VK_HOME, "home")
+  put(KeyEvent.VK_END, "end")
+  put(KeyEvent.VK_PAGE_UP, "pageup")
+  put(KeyEvent.VK_PAGE_DOWN, "pagedown")
 }
+
+fun keyChordOf(event: KeyEvent): KeyChord? {
+  if (event.id != KeyEvent.KEY_PRESSED) return null
+  val modifiers = event.modifiersEx
+  return keyChordOf(
+    event.keyCode,
+    cmd = modifiers and InputEvent.META_DOWN_MASK != 0,
+    shift = modifiers and InputEvent.SHIFT_DOWN_MASK != 0,
+    alt = modifiers and InputEvent.ALT_DOWN_MASK != 0,
+    ctrl = modifiers and InputEvent.CTRL_DOWN_MASK != 0,
+  )
+}
+
+// Compose Desktop gives the AWT key code as a key's native code, so both kinds of event read through this one table.
+fun keyChordOf(keyCode: Int, cmd: Boolean, shift: Boolean, alt: Boolean, ctrl: Boolean): KeyChord? =
+  KEY_CODES[keyCode]?.let { KeyChord(it, cmd = cmd, shift = shift, alt = alt, ctrl = ctrl) }
+
+fun shortcut(event: KeyEvent, keys: KeyMap = KeyMap.DEFAULT): Command? = keyChordOf(event)?.let(keys::command)

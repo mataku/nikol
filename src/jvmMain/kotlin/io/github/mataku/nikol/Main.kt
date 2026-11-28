@@ -21,6 +21,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.DpSize
@@ -28,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.process.loginPath
+import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.mod.ModFiles
 import io.github.mataku.nikol.mod.ModLog
 import io.github.mataku.nikol.mod.defaultModLogPath
@@ -61,6 +68,7 @@ import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AboutWindow
 import io.github.mataku.nikol.ui.MOD_PANEL_WIDTH
 import io.github.mataku.nikol.ui.ModPanelView
+import io.github.mataku.nikol.ui.ModPopupView
 import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.CloseConfirmation
 import io.github.mataku.nikol.ui.LocalTitleBarRegions
@@ -83,7 +91,14 @@ import java.awt.Desktop
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 import java.nio.file.Path
 import javax.swing.SwingUtilities
 
@@ -115,26 +130,44 @@ fun main() {
   }
   routeAppMenuToCommands(run)
   val home = Path.of(System.getProperty("user.home"))
-  val mods = ModRuntime(
+  val modLog = ModLog(defaultModLogPath())
+  keyMap(settings.settings.keys).problems.forEach { modLog.write("settings.json keys: $it") }
+  // One copy of the state for every mod, since finding agents' sessions keeps a cache that is not shared across threads.
+  val modStateThread = Executors.newSingleThreadExecutor { Thread(it, "nikol-mod-state").apply { isDaemon = true } }
+  val modStates = ModSessions({ host.probe(it)?.foreground }, agentSessions).let { sessions ->
+    store.state.map { state ->
+      sessions.retain(state.terminals.keys)
+      modState(state, sessions::sessionOf)
+    }
+  }.shareIn(CoroutineScope(modStateThread.asCoroutineDispatcher()), SharingStarted.Eagerly, replay = 1)
+  val execEnvironment by lazy {
+    System.getenv() + ("PATH" to loginPath(loginShell(), System.getenv("PATH").orEmpty(), onFallback = { modLog.write("exec: $it") }))
+  }
+  // Read ahead of the first popup, whose first program would otherwise wait on the login shell.
+  thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
+  fun modRuntime(slot: String, selected: Flow<String?>? = null) = ModRuntime(
     modsDir = defaultConfigDirectory().resolve("mods"),
     files = ModFiles(home),
-    states = ModSessions({ host.probe(it)?.foreground }, agentSessions).let { sessions ->
-      store.state.map { state ->
-        sessions.retain(state.terminals.keys)
-        modState(state, sessions::sessionOf)
-      }
-    },
+    states = modStates,
     runCommand = { name, args -> modCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
-    log = ModLog(defaultModLogPath())::write,
+    log = modLog::write,
+    slot = slot,
+    selected = selected,
+    execEnvironment = { execEnvironment },
   )
-  mods.start()
+  val mods = modRuntime("right").apply { start() }
+  val popups = modRuntime("popup", store.state.map { it.popupMod }).apply { start() }
 
   application {
     val state by store.state.collectAsState()
     val modPanel by mods.panel.collectAsState()
+    val popupPanel by popups.panel.collectAsState()
+    val popupMods by popups.popupMods.collectAsState()
+    val keys = remember(state.settings.keys, popupMods) { keyMap(state.settings.keys, popupMods.map { PopupMod(it.id, it.name) }) }
     if (state.quitting) {
       LaunchedEffect(Unit) {
         mods.close()
+        popups.close()
         saver.close()
         layoutFile?.close()
         exitApplication()
@@ -154,6 +187,7 @@ fun main() {
         withFrameNanos {}
         trafficLightsWidth = installed.trafficLightsWidth()
       }
+      var popupBounds by remember { mutableStateOf<Rect?>(null) }
       val glyphs = rememberGlyphs(state.settings)
       val inset = terminalInset()
       var started by remember { mutableStateOf(false) }
@@ -168,7 +202,7 @@ fun main() {
         onDispose { window.removeWindowFocusListener(focus) }
       }
       CompositionLocalProvider(LocalTitleBarRegions provides installed.regions) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().closesPopupOnClickOutside(state.popupMod != null, { popupBounds }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
             Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -189,7 +223,7 @@ fun main() {
                 val session = active?.let(host::session)
                 if (session != null) {
                   key(active) {
-                    TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts)
+                    TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts && state.popupMod == null, keyMap = keys)
                   }
                 }
               }
@@ -199,7 +233,10 @@ fun main() {
             }
           }
           AppName(titleBar, trafficLightsWidth, theme)
-          if (state.showingShortcuts) ShortcutList(theme, run)
+          state.popupMod?.let { id ->
+            ModPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, popups::click, popups::key, { popupBounds = it }, titleBar)
+          }
+          if (state.showingShortcuts) ShortcutList(keys, theme, run)
         }
       }
       state.pendingPaste?.let { PasteConfirmation(it, theme, run) }
@@ -211,7 +248,7 @@ fun main() {
     }
     if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run)
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys)
     }
   }
 }
@@ -248,3 +285,15 @@ private fun newShell(command: String?, directory: String?): PtyProcess {
   val home = System.getProperty("user.home")
   return PtyProcess(argv, shellEnvironment(System.getenv(), shell), directory ?: home, fallbackDirectory = home)
 }
+
+// Watched before anything under it sees the press, and left unconsumed, so that a click outside the popup also does what it would have done.
+private fun Modifier.closesPopupOnClickOutside(open: Boolean, bounds: () -> Rect?, close: () -> Unit): Modifier =
+  if (!open) this else pointerInput(Unit) {
+    awaitPointerEventScope {
+      while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val position = event.changes.firstOrNull()?.position ?: continue
+        if (event.type == PointerEventType.Press && bounds()?.contains(position) == false) close()
+      }
+    }
+  }

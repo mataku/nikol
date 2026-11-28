@@ -1,6 +1,9 @@
 package io.github.mataku.nikol.settings
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 
 class SettingsCodecTest {
@@ -13,6 +16,17 @@ class SettingsCodecTest {
   fun readsEverySetting() {
     val text = """{"fontFamily": "Cica", "fontSize": 16, "copyOnSelect": true, "restoreWorkspaces": false}"""
     assertEquals(LoadedSettings(Settings("Cica", 16, true, restoreWorkspaces = false), SettingsLoad.OK), SettingsCodec.load(text))
+  }
+
+  @Test
+  fun keysSurviveASaveAndLoad() {
+    val keys = listOf(
+      KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers")))),
+      KeyBinding(null, "tab.close"),
+    )
+    val text = SettingsCodec.encode(Settings(keys = keys))
+    assertEquals(LoadedSettings(Settings(keys = keys), SettingsLoad.OK), SettingsCodec.load(text))
+    assertFalse("\"args\": null" in text, text)
   }
 
   @Test

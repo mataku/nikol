@@ -1,6 +1,9 @@
 package io.github.mataku.nikol.input
 
+import io.github.mataku.nikol.settings.KeyBinding
 import io.github.mataku.nikol.state.Command
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.awt.Canvas
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
@@ -45,11 +48,16 @@ class ShortcutsTest {
   }
 
   @Test
-  fun everyListedKeyRunsTheListedCommand() {
-    for (listed in shortcuts) {
-      listed.keyCodes.forEachIndexed { index, code ->
-        assertEquals(listed.command(index), shortcut(press(code, listed.modifiers)), listed.keys)
-      }
+  fun aKeySetInTheSettingsRunsItsCommand() {
+    val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))))
+    assertEquals(Command.TogglePopup("containers"), shortcut(press(KeyEvent.VK_C, shiftCmd), keys))
+  }
+
+  @Test
+  fun everyKeyANameIsGivenToReadsBackAsThatName() {
+    for (name in KEY_NAMES) {
+      val chord = (0..0xFFFF).asSequence().mapNotNull { code -> keyChordOf(press(code, cmd))?.takeIf { it.key == name } }.firstOrNull()
+      assertEquals(KeyChord(name, cmd = true), chord, name)
     }
   }
 

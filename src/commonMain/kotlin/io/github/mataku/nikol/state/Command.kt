@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.input.KeyAction
+import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -49,6 +51,10 @@ sealed class Command(val name: String) {
 
   data object CloseAbout : Command("app.about.close")
 
+  data class TogglePopup(val id: String) : Command("mod.popup.toggle")
+
+  data object ClosePopup : Command("mod.popup.close")
+
   /** A null [family] goes back to the default font. */
   data class SetFontFamily(val family: String?) : Command("settings.fontFamily.set")
 
@@ -57,6 +63,10 @@ sealed class Command(val name: String) {
   data class SetCopyOnSelect(val on: Boolean) : Command("settings.copyOnSelect.set")
 
   data class SetRestoreWorkspaces(val on: Boolean) : Command("settings.restoreWorkspaces.set")
+
+  data class SetKey(val action: KeyAction, val chord: KeyChord?) : Command("settings.keys.set")
+
+  data class ResetKey(val action: KeyAction) : Command("settings.keys.reset")
 
   data object Copy : Command("terminal.copy")
 

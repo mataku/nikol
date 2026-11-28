@@ -22,6 +22,7 @@ import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.mataku.nikol.input.KeyMap
 import java.awt.Desktop
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -35,6 +36,7 @@ fun SettingsWindow(
   frontRequests: Int,
   theme: Theme,
   onCommand: (Command) -> Unit,
+  keys: KeyMap = KeyMap.DEFAULT,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
@@ -56,6 +58,7 @@ fun SettingsWindow(
         onCommand,
         onReveal = { revealInFinder(settingsPath) },
         modifier = Modifier.fillMaxWidth().weight(1f),
+        keys = keys,
       )
     }
   }
