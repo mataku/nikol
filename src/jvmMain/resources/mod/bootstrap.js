@@ -46,13 +46,12 @@ globalThis.nikol = (() => {
       (id, program, args, options) =>
         host(
           "exec",
-          JSON.stringify({
-            id: String(id),
-            program: String(program),
-            args: (args || []).map(String),
-            timeout: options && options.timeout !== undefined ? Number(options.timeout) : null,
-            input: Boolean(options && options.input),
-          }),
+          JSON.stringify(
+            withOptions(
+              { id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null },
+              options && options.input ? { input: true } : null,
+            ),
+          ),
         ),
       {
         stop: (id) => host("stopExec", String(id)),
