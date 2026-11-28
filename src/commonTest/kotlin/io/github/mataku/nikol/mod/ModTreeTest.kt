@@ -126,4 +126,13 @@ class ModTreeTest {
       tree,
     )
   }
+
+  @Test
+  fun readsAFillAndTheBranchIcon() {
+    val reply = """{"tree":{"type":"row","children":[{"type":"icon","name":"branch"},{"type":"fill"},{"type":"text","text":"x"}]}}"""
+    assertEquals(
+      ModNode.Row(listOf(ModNode.Icon("branch"), ModNode.Fill, ModNode.Text("x"))),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
 }

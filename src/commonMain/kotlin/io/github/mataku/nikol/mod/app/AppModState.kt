@@ -2,7 +2,11 @@ package io.github.mataku.nikol.mod.app
 
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.input.KeyAction
+import io.github.mataku.nikol.input.KeyMap
+import io.github.mataku.nikol.input.KeyRow
 import io.github.mataku.nikol.mod.ModAgent
+import io.github.mataku.nikol.mod.ModKey
 import io.github.mataku.nikol.mod.ModState
 import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
@@ -22,7 +26,7 @@ import kotlinx.serialization.json.intOrNull
 
 // Terminal titles are left out: Claude Code turns a spinner in its title, and every turn would run every mod's render.
 /** [sessionOf] gives the session id of the agent running in a terminal, which agent-side mods use to name the files they write. */
-fun modState(state: AppState, sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null }): ModState = ModState(
+fun modState(state: AppState, keys: KeyMap = KeyMap.DEFAULT, sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null }): ModState = ModState(
   workspaces = state.workspaces.map { workspace ->
     ModWorkspace(
       id = workspace.id.value,
@@ -42,7 +46,13 @@ fun modState(state: AppState, sessionOf: (TerminalId, TerminalInfo) -> String? =
     )
   },
   focused = state.windowFocused,
+  keys = keys.rows.map(::modKey),
 )
+
+private fun modKey(row: KeyRow): ModKey = when (val action = row.action) {
+  is KeyAction.Builtin -> ModKey(action.command, row.description, row.label.ifEmpty { null })
+  is KeyAction.Popup -> ModKey("mod.popup.toggle", visibleText(row.description), row.label.ifEmpty { null }, id = action.id)
+}
 
 private fun modAgent(row: AgentRow): ModAgent = ModAgent(
   app = row.app,
@@ -70,6 +80,13 @@ fun modCommand(name: String, argsJson: String): Command? {
     "workspace.select" -> id?.let { Command.SelectWorkspace(WorkspaceId(it)) }
     "tab.select" -> id?.let { Command.SelectTab(TabId(it)) }
     "mod.popup.close" -> Command.ClosePopup
+    "mod.popup.toggle" -> (args["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.ifBlank { null }?.let(Command::TogglePopup)
+    "app.shortcuts.toggle" -> Command.ToggleShortcuts
+    "app.settings.open" -> Command.OpenSettings
+    "tab.create" -> Command.CreateTab
+    "workspace.create" -> Command.CreateWorkspace()
+    "workspace.next" -> Command.NextWorkspace
+    "workspace.previous" -> Command.PreviousWorkspace
     else -> null
   }
 }

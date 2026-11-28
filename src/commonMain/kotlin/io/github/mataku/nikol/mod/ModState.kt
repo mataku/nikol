@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.mod
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -12,7 +14,16 @@ data class ModTab(val id: Int, val name: String, val directory: String, val acti
 @Serializable
 data class ModWorkspace(val id: Int, val name: String, val active: Boolean, val tabs: List<ModTab>)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class ModState(val workspaces: List<ModWorkspace>, val focused: Boolean)
+data class ModKey(
+  val command: String,
+  val description: String,
+  val key: String?,
+  @EncodeDefault(EncodeDefault.Mode.NEVER) val id: String? = null,
+)
+
+@Serializable
+data class ModState(val workspaces: List<ModWorkspace>, val focused: Boolean, val keys: List<ModKey> = emptyList())
 
 fun modStateJson(state: ModState): String = Json.encodeToString(ModState.serializer(), state)

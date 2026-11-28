@@ -176,4 +176,51 @@ class ModRuntimeTest {
     write(target.resolve("main.js"), """nikol.register({ render() { return nikol.ui.button("7", [nikol.ui.text("second")]); } });""")
     awaitPanel { it.text() == "second" }
   }
+
+  private val bundled: Path = root.resolve("bundled").createDirectories()
+
+  private fun footerRuntime(): ModRuntime =
+    ModRuntime(mods, ModFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = "footer", bundledDir = bundled)
+
+  private fun footerMod(folder: Path, text: String, enabled: Boolean = true) {
+    write(folder.resolve("manifest.json"), """{ "name": "Footer", "slot": "footer", "enabled": $enabled }""")
+    write(folder.resolve("main.js"), """nikol.register({ render() { return nikol.ui.text("$text"); } });""")
+  }
+
+  private fun awaitText(runtime: ModRuntime, text: String?): ModPanel? = try {
+    runBlocking { withTimeout(10_000) { runtime.panel.first { (it?.tree as? ModNode.Text)?.text == text } } }
+  } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+    throw AssertionError("panel stayed ${runtime.panel.value}; logged ${synchronized(logged) { logged.toList() }}", e)
+  }
+
+  @Test
+  fun aBundledModRunsWhenTheUserHasNoneForItsSlot() {
+    footerMod(bundled.resolve("footer"), "bundled")
+    footerRuntime().use { footer ->
+      footer.start()
+      assertEquals("bundled", (awaitText(footer, "bundled")?.tree as ModNode.Text).text)
+    }
+  }
+
+  @Test
+  fun theUsersModForTheSlotComesBeforeTheBundledOne() {
+    footerMod(bundled.resolve("footer"), "bundled")
+    footerMod(mods.resolve("mine"), "mine")
+    footerRuntime().use { footer ->
+      footer.start()
+      awaitText(footer, "mine")
+    }
+  }
+
+  @Test
+  fun aDisabledFolderOfTheSameNameStopsTheBundledMod() {
+    footerMod(bundled.resolve("footer"), "bundled")
+    footerMod(mods.resolve("footer"), "off", enabled = false)
+    footerRuntime().use { footer ->
+      footer.start()
+      runBlocking { kotlinx.coroutines.delay(1_000) }
+      assertEquals(null, footer.panel.value)
+      assertEquals(0, footer.loadAttempts)
+    }
+  }
 }

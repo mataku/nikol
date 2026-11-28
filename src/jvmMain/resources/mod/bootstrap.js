@@ -22,6 +22,7 @@ globalThis.nikol = (() => {
     button: (id, children, options) => withOptions({ type: "button", id: String(id), children: children || [] }, options),
     item: (title, options) => withOptions({ type: "item", title: String(title) }, options),
     spacer: (size) => ({ type: "spacer", size: Number(size) || 0 }),
+    fill: () => ({ type: "fill" }),
     icon: (name, options) => withOptions({ type: "icon", name: String(name) }, options),
     spinner: (options) => withOptions({ type: "spinner" }, options),
     divider: () => ({ type: "divider" }),

@@ -106,6 +106,7 @@ class AppStore(
       is Command.CloseAbout -> mutableState.update { it.copy(showingAbout = false) }
       is Command.TogglePopup -> mutableState.update { it.copy(popupMod = togglePopup(it.popupMod, command.id)) }
       is Command.ClosePopup -> mutableState.update { it.copy(popupMod = null) }
+      is Command.TogglePanel -> mutableState.update { it.copy(panelHidden = !it.panelHidden) }
       is Command.SetFontFamily -> changeSettings { it.copy(fontFamily = command.family) }
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
       is Command.SetInterfaceFontFamily -> changeSettings { it.copy(interfaceFontFamily = command.family) }

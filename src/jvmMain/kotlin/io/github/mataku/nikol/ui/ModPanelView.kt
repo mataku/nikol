@@ -121,7 +121,7 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
       verticalAlignment = if (node.height > 0) Alignment.CenterVertically else Alignment.Top,
     ) {
       node.children.forEach { child ->
-        val grows = child is ModNode.Column || (child is ModNode.Text && child.width == 0 && child.grow)
+        val grows = child is ModNode.Column || child is ModNode.Fill || (child is ModNode.Text && child.width == 0 && child.grow)
         NodeView(child, colors, body, onClick, if (grows) Modifier.weight(1f) else Modifier)
       }
     }
@@ -153,6 +153,7 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
     }
     is ModNode.Button -> ButtonView(node, colors, body, onClick, modifier)
     is ModNode.Spacer -> Spacer(modifier.size(node.size.dp))
+    is ModNode.Fill -> Spacer(modifier)
     is ModNode.Icon -> IconView(node, colors, modifier)
     is ModNode.Spinner -> SpinnerView(node, colors, modifier)
     is ModNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
@@ -221,6 +222,24 @@ private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) 
         color,
       )
       "stop" -> drawRoundRect(color, Offset(w * 0.18f, h * 0.18f), Size(w * 0.64f, h * 0.64f), CornerRadius(w * 0.08f))
+      "branch" -> {
+        val stroke = w * 0.1f
+        val radius = w * 0.11f
+        val trunk = w * 0.3f
+        val top = Offset(trunk, h * 0.2f)
+        val bottom = Offset(trunk, h * 0.8f)
+        val tip = Offset(w * 0.72f, h * 0.3f)
+        drawLine(color, Offset(trunk, top.y + radius), Offset(trunk, bottom.y - radius), stroke, StrokeCap.Round)
+        drawPath(
+          Path().apply {
+            moveTo(tip.x, tip.y + radius)
+            cubicTo(tip.x, h * 0.6f, trunk, h * 0.5f, trunk, h * 0.68f)
+          },
+          color,
+          style = Stroke(stroke, cap = StrokeCap.Round),
+        )
+        for (center in listOf(top, bottom, tip)) drawCircle(color, radius, center, style = Stroke(stroke))
+      }
       "reload" -> {
         val stroke = w * 0.12f
         val inset = stroke / 2 + w * 0.08f

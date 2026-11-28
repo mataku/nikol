@@ -3,6 +3,7 @@ package io.github.mataku.nikol.ui
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -61,7 +62,14 @@ private val PROMPT_ARM = 3.dp
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
-fun TabBar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
+fun TabBar(
+  state: AppState,
+  theme: Theme,
+  onCommand: (Command) -> Unit,
+  modifier: Modifier = Modifier,
+  buttons: List<HeaderButton> = emptyList(),
+  onButtonBounds: (String, Rect?) -> Unit = { _, _ -> },
+) {
   val workspace = state.currentWorkspace
   val foreground = Color(opaque(theme.foreground))
   val type = LocalInterfaceText.current
@@ -70,6 +78,8 @@ fun TabBar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier
   Box(modifier.background(Color(opaque(theme.chrome)))) {
     if (workspace == null) return@Box
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+      // Not a spacer between the tabs and the buttons: with two weights the tabs would be held to half of the width.
+      Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
       Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
         workspace.tabs.forEachIndexed { index, tab ->
           key(tab.id.value) {
@@ -103,6 +113,8 @@ fun TabBar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifier
         drawLine(plus, center - Offset(arm, 0f), center + Offset(arm, 0f), stroke, StrokeCap.Round)
         drawLine(plus, center - Offset(0f, arm), center + Offset(0f, arm), stroke, StrokeCap.Round)
       }
+      }
+      if (buttons.isNotEmpty()) HeaderButtons(buttons, theme, text, TAB_HEIGHT, onCommand, onButtonBounds)
     }
   }
 }
