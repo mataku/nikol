@@ -27,7 +27,12 @@ class FontsTest {
   }
 
   @Test
-  fun theInterfaceUsesTheSystemFontByDefaultAndForAMissingFamily() {
+  fun theSystemFontCanBeChosenByName() {
+    assertEquals(SYSTEM_INTERFACE_FONT, resolvedInterfaceFamily(SYSTEM_INTERFACE_FONT))
+  }
+
+  @Test
+  fun theInterfaceUsesTheBundledFontByDefaultAndForAMissingFamily() {
     assertEquals(null, resolvedInterfaceFamily(null))
     assertEquals(null, resolvedInterfaceFamily("No Such Font 4f2a"))
     assertEquals("Helvetica", resolvedInterfaceFamily("helvetica"))

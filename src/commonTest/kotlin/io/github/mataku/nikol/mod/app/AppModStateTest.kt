@@ -1,6 +1,12 @@
 package io.github.mataku.nikol.mod.app
 
+import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.input.keyMap
+import io.github.mataku.nikol.mod.ModKey
 import io.github.mataku.nikol.mod.ModState
+import io.github.mataku.nikol.settings.KeyBinding
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
 
@@ -45,7 +51,7 @@ class AppModStateTest {
         ),
         focused = true,
       ),
-      modState(state),
+      modState(state).copy(keys = emptyList()),
     )
   }
 
@@ -81,7 +87,18 @@ class AppModStateTest {
     assertEquals(Command.SelectWorkspace(WorkspaceId(2)), modCommand("workspace.select", """{"id":2}"""))
     assertEquals(Command.SelectTab(TabId(5)), modCommand("tab.select", """{"id":5}"""))
     assertEquals(Command.ClosePopup, modCommand("mod.popup.close", "{}"))
-    assertNull(modCommand("mod.popup.toggle", """{"id":"containers"}"""))
+  }
+
+  @Test
+  fun aModMayRunWhatTheUserRunsByKeyWithoutLosingWork() {
+    assertEquals(Command.ToggleShortcuts, modCommand("app.shortcuts.toggle", "{}"))
+    assertEquals(Command.OpenSettings, modCommand("app.settings.open", "{}"))
+    assertEquals(Command.CreateTab, modCommand("tab.create", "{}"))
+    assertEquals(Command.CreateWorkspace(), modCommand("workspace.create", "{}"))
+    assertEquals(Command.NextWorkspace, modCommand("workspace.next", "{}"))
+    assertEquals(Command.PreviousWorkspace, modCommand("workspace.previous", "{}"))
+    assertEquals(Command.TogglePopup("containers"), modCommand("mod.popup.toggle", """{"id":"containers"}"""))
+    assertNull(modCommand("mod.popup.toggle", "{}"))
   }
 
   @Test
@@ -89,7 +106,21 @@ class AppModStateTest {
     assertNull(modCommand("terminal.paste.confirm", "{}"))
     assertNull(modCommand("app.quit", "{}"))
     assertNull(modCommand("tab.close.confirm", "{}"))
+    assertNull(modCommand("tab.close", "{}"))
+    assertNull(modCommand("terminal.paste", "{}"))
     assertNull(modCommand("tab.select", """{"id":"x"}"""))
     assertNull(modCommand("tab.select", "not json"))
+  }
+
+  @Test
+  fun listsTheShortcutsWithTheKeysTheUserSet() {
+    val keys = keyMap(
+      listOf(KeyBinding("cmd+k", "app.shortcuts.toggle"), KeyBinding(null, "tab.create"), KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))),
+      listOf(PopupMod("containers", "Containers")),
+    )
+    val listed = modState(state, keys).keys
+    assertEquals(ModKey("app.shortcuts.toggle", "Show shortcuts", "⌘K"), listed.single { it.command == "app.shortcuts.toggle" })
+    assertEquals(ModKey("tab.create", "New tab", null), listed.single { it.command == "tab.create" })
+    assertEquals(ModKey("mod.popup.toggle", "Open Containers", "⇧⌘C", id = "containers"), listed.single { it.command == "mod.popup.toggle" })
   }
 }

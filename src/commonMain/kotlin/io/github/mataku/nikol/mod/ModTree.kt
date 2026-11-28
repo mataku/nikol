@@ -16,7 +16,7 @@ enum class TextStyle { BODY, HEADING, DIM }
 enum class TextAlign { START, END }
 
 /** The icons nikol draws; a mod names one rather than handing over a picture, so that a mod never draws by itself. */
-val MOD_ICONS: Set<String> = setOf("play", "stop", "reload")
+val MOD_ICONS: Set<String> = setOf("play", "stop", "reload", "branch")
 
 sealed interface ModNode {
   data class Column(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
@@ -63,6 +63,9 @@ sealed interface ModNode {
   data class Button(val id: String, val children: List<ModNode>, val selected: Boolean = false, val tooltip: String? = null) : ModNode
 
   data class Spacer(val size: Int) : ModNode
+
+  /** Takes the width left in a row, so that what follows it sits at the right end; nothing in a column. */
+  data object Fill : ModNode
 
   data class Icon(val name: String, val size: Int = 14, val color: String? = null) : ModNode
 
@@ -152,6 +155,7 @@ private class Reader {
         fields.string("tooltip")?.let(::visibleText)?.ifBlank { null },
       )
       "spacer" -> ModNode.Spacer(fields.int("size", 0, 200))
+      "fill" -> ModNode.Fill
       "icon" -> ModNode.Icon(
         fields.string("name")?.takeIf { it in MOD_ICONS } ?: throw InvalidTree("unknown icon \"${fields.string("name").orEmpty().take(40)}\""),
         fields.int("size", 14, 48, min = 6),

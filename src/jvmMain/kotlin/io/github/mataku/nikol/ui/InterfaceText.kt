@@ -9,6 +9,7 @@ import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.text.platform.SystemFont
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.settings.DEFAULT_INTERFACE_FONT_SIZE
@@ -29,7 +30,16 @@ fun rememberInterfaceText(settings: Settings): InterfaceText =
     InterfaceText(interfaceFontFamily(resolvedInterfaceFamily(settings.interfaceFontFamily)), InterfaceType(settings.interfaceFontSize))
   }
 
-// Each weight is its own SystemFont: a family built from one typeface would draw SemiBold headings as synthesized bold.
+private val WEIGHTS = listOf(FontWeight.Normal to "Regular", FontWeight.SemiBold to "SemiBold", FontWeight.Bold to "Bold")
+
+// Each weight is its own font: a family built from one typeface would draw SemiBold headings as synthesized bold.
 @OptIn(ExperimentalTextApi::class)
-private fun interfaceFontFamily(name: String?): FontFamily =
-  if (name == null) FontFamily.Default else FontFamily(listOf(FontWeight.Normal, FontWeight.SemiBold, FontWeight.Bold).map { SystemFont(name, it) })
+internal fun interfaceFontFamily(name: String?): FontFamily = when (name) {
+  null -> BUNDLED_FAMILY
+  SYSTEM_INTERFACE_FONT -> FontFamily.Default
+  else -> FontFamily(WEIGHTS.map { (weight, _) -> SystemFont(name, weight) })
+}
+
+private val BUNDLED_FAMILY: FontFamily by lazy {
+  FontFamily(WEIGHTS.map { (weight, file) -> Font("fonts/$BUNDLED_INTERFACE_FONT-$file.ttf", weight) })
+}

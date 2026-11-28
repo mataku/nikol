@@ -11,8 +11,13 @@ private const val MEASURE_SIZE = 20f
 // The returned family name is compared because matchFamilyStyle may hand back a different, merely similar family.
 fun resolvedFamily(requested: String?): String = installedFamily(requested) ?: DEFAULT_FONT_FAMILY
 
-/** Null stands for the system font, which is also used when [requested] is not installed. */
-fun resolvedInterfaceFamily(requested: String?): String? = installedFamily(requested)
+const val SYSTEM_INTERFACE_FONT = "System"
+
+const val BUNDLED_INTERFACE_FONT = "Figtree"
+
+/** Null stands for the bundled font, which is also used when [requested] is not installed. */
+fun resolvedInterfaceFamily(requested: String?): String? =
+  if (requested == SYSTEM_INTERFACE_FONT) SYSTEM_INTERFACE_FONT else installedFamily(requested)
 
 private fun installedFamily(requested: String?): String? {
   if (requested == null) return null

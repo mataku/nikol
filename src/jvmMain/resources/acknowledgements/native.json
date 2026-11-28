@@ -83,5 +83,12 @@
     "url": "https://github.com/mbadolato/iTerm2-Color-Schemes",
     "licenses": ["MIT License"],
     "texts": ["native/iterm2-color-schemes.txt"]
+  },
+  {
+    "name": "Figtree",
+    "version": "2.001",
+    "url": "https://github.com/erikdkennedy/figtree",
+    "licenses": ["SIL Open Font License 1.1"],
+    "texts": ["native/figtree.txt"]
   }
 ]

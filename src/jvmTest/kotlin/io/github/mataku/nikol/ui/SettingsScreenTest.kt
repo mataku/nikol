@@ -113,8 +113,24 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(Settings(interfaceFontFamily = "Gone Sans"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = null)
     }
-    onNodeWithText("Gone Sans is not installed; using the system font.").assertExists()
+    onNodeWithText("Gone Sans is not installed; using Figtree.").assertExists()
     onNodeWithTag("interface-font-picker").assertTextEquals("Gone Sans")
+  }
+
+  @Test
+  fun theDefaultInterfaceFontIsFigtreeAndTheSystemFontIsAChoice() = runComposeUiTest {
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, interfaceFamilies = listOf("System", "Helvetica"))
+    }
+    onNodeWithTag("interface-font-picker").assertTextEquals("Default (Figtree)")
+  }
+
+  @Test
+  fun choosingSystemIsNotReportedAsMissing() = runComposeUiTest {
+    setContent {
+      SettingsScreen(Settings(interfaceFontFamily = "System"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = "System")
+    }
+    onNodeWithText("Font used in the sidebar, tabs, mod panels and notices").assertExists()
   }
 
   private fun keyScreen(keys: KeyMap): @Composable () -> Unit = {

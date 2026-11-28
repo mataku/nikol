@@ -33,11 +33,18 @@ import kotlin.io.path.name
 import kotlin.io.path.readText
 
 /** [error] shows under the tree only while there is a tree: opening the panel for an error would resize the terminal under the user. */
-data class ModPanel(val name: String, val tree: ModNode?, val error: String?, val id: String = "", val popup: ModPopup? = null) {
+data class ModPanel(
+  val name: String,
+  val tree: ModNode?,
+  val error: String?,
+  val id: String = "",
+  val popup: ModPopup? = null,
+  val button: ModButton? = null,
+) {
   val isShown: Boolean get() = tree != null
 }
 
-data class ListedMod(val id: String, val name: String)
+data class ListedMod(val id: String, val name: String, val button: ModButton? = null)
 
 /** Everything runs on one thread of its own, so the engine never sees two calls at once. */
 class ModRuntime(
@@ -51,6 +58,8 @@ class ModRuntime(
   private val slot: String = "right",
   private val selected: Flow<String?>? = null,
   private val execEnvironment: () -> Map<String, String> = { System.getenv() },
+  /** Mods shipped with nikol, each used only when the mods folder has no folder of the same name, enabled or not. */
+  private val bundledDir: Path? = null,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -71,6 +80,7 @@ class ModRuntime(
   private val pendingKeys = AtomicInteger()
   private var shownId = ""
   private var shownPopup: ModPopup? = null
+  private var shownButton: ModButton? = null
 
   private var loaded: Loaded? = null
 
@@ -155,7 +165,7 @@ class ModRuntime(
 
   private fun check() {
     val listed = listMods()
-    mutablePopupMods.value = listed.filter { it.manifest.slot == "popup" }.map { ListedMod(it.id, it.manifest.name) }
+    mutablePopupMods.value = listed.filter { it.manifest.slot == "popup" }.map { ListedMod(it.id, it.manifest.name, it.manifest.button) }
     val found = when (slot) {
       "popup" -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "popup" } }
       else -> listed.firstOrNull { it.manifest.slot == slot }
@@ -211,8 +221,14 @@ class ModRuntime(
   // Sorted by the names in the mods folder, then resolved: a mod linked in as a whole folder, as from a dotfiles repository,
   // would otherwise be walked and watched through the link, which reports no change made inside its target.
   // The name in the mods folder is the mod's id, which a link's target would not keep.
-  private fun modFolders(): List<Pair<String, Path>> = try {
-    Files.list(modsDir).use { entries -> entries.filter { it.isDirectory() }.sorted().toList() }
+  private fun modFolders(): List<Pair<String, Path>> {
+    val own = foldersOf(modsDir)
+    val names = own.map { it.first }.toSet()
+    return own + bundledDir?.let(::foldersOf).orEmpty().filter { it.first !in names }
+  }
+
+  private fun foldersOf(dir: Path): List<Pair<String, Path>> = try {
+    Files.list(dir).use { entries -> entries.filter { it.isDirectory() }.sorted().toList() }
       .map { folder -> folder.name to runCatching { folder.toRealPath() }.getOrDefault(folder) }
   } catch (e: IOException) {
     emptyList()
@@ -237,7 +253,8 @@ class ModRuntime(
     if (loaded?.folder != folder) {
       shownId = found.id
       shownPopup = manifest.popup
-      mutablePanel.value = if (slot == "popup") panel(manifest.name, null, null) else mutablePanel.value?.takeIf { it.id == found.id }
+      shownButton = manifest.button
+      mutablePanel.value = if (slot == "popup" || slot == "footer") panel(manifest.name, null, null) else mutablePanel.value?.takeIf { it.id == found.id }
     }
     loadAttempts++
     val source = try {
@@ -317,7 +334,7 @@ class ModRuntime(
   // The manifest's name and error texts come from the mod or its files, so they are shown only after invisible formatting is removed.
   private fun panel(name: String, tree: ModNode?, error: String?): ModPanel {
     if (error != null && error != mutablePanel.value?.error) log("$name: $error")
-    return ModPanel(visibleText(name), tree, error?.let(::visibleText), shownId, shownPopup)
+    return ModPanel(visibleText(name), tree, error?.let(::visibleText), shownId, shownPopup, shownButton)
   }
 
   private fun event(name: String, vararg payload: Pair<String, JsonElement>): String = eventJson(name, JsonObject(mapOf(*payload)))

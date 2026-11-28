@@ -14,6 +14,7 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.mod.ModButton
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.state.Command
@@ -38,9 +39,10 @@ class TabBarTest {
   private val commands = ArrayList<Command>()
   private val regions = TitleBarRegions()
   private var state by mutableStateOf(tabs(2))
+  private var buttons by mutableStateOf(emptyList<HeaderButton>())
   private val scene = ImageComposeScene(600, 40, Density(1f)) {
     CompositionLocalProvider(LocalTitleBarRegions provides regions) {
-      TabBar(state, Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize())
+      TabBar(state, Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize(), buttons = buttons)
     }
   }
   private var time = 0L
@@ -228,5 +230,23 @@ class TabBarTest {
     click(Offset(230f, 24f))
     assertEquals(listOf<Command>(Command.SelectTab(TabId(1)), Command.SelectTab(TabId(2))), commands)
     assertFalse(regions.isClientArea(340f, 24f))
+  }
+
+  @Test
+  fun aHeaderButtonSitsAtTheRightEndAndRunsItsCommand() {
+    buttons = listOf(HeaderButton("containers", ModButton(icon = "play", label = "Box"), selected = false, Command.TogglePopup("containers"), isPopup = true))
+    render()
+    click(Offset(570f, 20f))
+    assertEquals(listOf<Command>(Command.TogglePopup("containers")), commands)
+    commands.clear()
+    click(newTab)
+    assertEquals(listOf<Command>(Command.CreateTab), commands)
+  }
+
+  @Test
+  fun aHeaderButtonIsNotADragOfTheWindow() {
+    buttons = listOf(HeaderButton("timeline", ModButton(label = "Plan"), selected = true, Command.TogglePanel, isPopup = false))
+    render()
+    assertTrue(regions.isClientArea(570f, 20f))
   }
 }

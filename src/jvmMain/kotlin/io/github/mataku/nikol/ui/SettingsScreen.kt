@@ -105,13 +105,13 @@ fun SettingsScreen(
         val missing = requested != null && !requested.equals(usedInterfaceFamily, ignoreCase = true)
         SettingRow(
           "Font",
-          if (missing) "$requested is not installed; using the system font." else "Font used in the sidebar, tabs, mod panels and notices",
+          if (missing) "$requested is not installed; using $BUNDLED_INTERFACE_FONT." else "Font used in the sidebar, tabs, mod panels and notices",
           descriptionColor = if (missing) colors.warning else colors.mutedText,
         ) {
           FontFamilyPicker(
             requested,
             interfaceFamilies,
-            "Default (System)",
+            "Default ($BUNDLED_INTERFACE_FONT)",
             onSelect = { onCommand(Command.SetInterfaceFontFamily(it)) },
             tag = "interface-font-picker",
           )

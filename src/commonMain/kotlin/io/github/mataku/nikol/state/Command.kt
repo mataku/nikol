@@ -57,6 +57,8 @@ sealed class Command(val name: String) {
 
   data object ClosePopup : Command("mod.popup.close")
 
+  data object TogglePanel : Command("mod.panel.toggle")
+
   /** A null [family] goes back to the default font. */
   data class SetFontFamily(val family: String?) : Command("settings.fontFamily.set")
 

@@ -39,6 +39,8 @@ import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.mod.ModFiles
 import io.github.mataku.nikol.mod.ModLog
 import io.github.mataku.nikol.mod.defaultModLogPath
+import io.github.mataku.nikol.mod.defaultBundledModsPath
+import io.github.mataku.nikol.mod.installBundledMods
 import io.github.mataku.nikol.mod.ModRuntime
 import io.github.mataku.nikol.mod.app.ModSessions
 import io.github.mataku.nikol.mod.app.modCommand
@@ -69,6 +71,11 @@ import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AboutWindow
 import io.github.mataku.nikol.ui.WindowAppearance
+import io.github.mataku.nikol.ui.FooterView
+import io.github.mataku.nikol.ui.HeaderButton
+import io.github.mataku.nikol.mod.ListedMod
+import io.github.mataku.nikol.mod.ModPanel
+import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.ui.crossfadeOnChange
 import io.github.mataku.nikol.ui.NoticeStack
 import io.github.mataku.nikol.sound.platformSounds
@@ -104,6 +111,9 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -146,17 +156,21 @@ fun main() {
   keyMap(settings.settings.keys).problems.forEach { modLog.write("settings.json keys: $it") }
   // One copy of the state for every mod, since finding agents' sessions keeps a cache that is not shared across threads.
   val modStateThread = Executors.newSingleThreadExecutor { Thread(it, "nikol-mod-state").apply { isDaemon = true } }
+  val modStateScope = CoroutineScope(modStateThread.asCoroutineDispatcher())
+  // Filled once the popup runtime exists, which itself reads these states.
+  val popupList = MutableStateFlow<List<PopupMod>>(emptyList())
   val modStates = ModSessions({ host.probe(it)?.foreground }, agentSessions).let { sessions ->
-    store.state.map { state ->
+    combine(store.state, popupList) { state, popupMods ->
       sessions.retain(state.terminals.keys)
-      modState(state, sessions::sessionOf)
+      modState(state, keyMap(state.settings.keys, popupMods), sessions::sessionOf)
     }
-  }.shareIn(CoroutineScope(modStateThread.asCoroutineDispatcher()), SharingStarted.Eagerly, replay = 1)
+  }.shareIn(modStateScope, SharingStarted.Eagerly, replay = 1)
   val execEnvironment by lazy {
     System.getenv() + ("PATH" to loginPath(loginShell(), System.getenv("PATH").orEmpty(), onFallback = { modLog.write("exec: $it") }))
   }
   // Read ahead of the first popup, whose first program would otherwise wait on the login shell.
   thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
+  val bundledMods = defaultBundledModsPath().also { installBundledMods(it, modLog::write) }
   fun modRuntime(slot: String, selected: Flow<String?>? = null) = ModRuntime(
     modsDir = defaultConfigDirectory().resolve("mods"),
     files = ModFiles(home),
@@ -166,14 +180,18 @@ fun main() {
     slot = slot,
     selected = selected,
     execEnvironment = { execEnvironment },
+    bundledDir = bundledMods,
   )
   val mods = modRuntime("right").apply { start() }
   val popups = modRuntime("popup", store.state.map { it.popupMod }).apply { start() }
+  val footer = modRuntime("footer").apply { start() }
+  modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
 
   application {
     val state by store.state.collectAsState()
     val theme = state.theme
     val modPanel by mods.panel.collectAsState()
+    val footerPanel by footer.panel.collectAsState()
     val popupPanel by popups.panel.collectAsState()
     val popupMods by popups.popupMods.collectAsState()
     val keys = remember(state.settings.keys, popupMods) { keyMap(state.settings.keys, popupMods.map { PopupMod(it.id, it.name) }) }
@@ -181,6 +199,7 @@ fun main() {
       LaunchedEffect(Unit) {
         mods.close()
         popups.close()
+        footer.close()
         saver.close()
         layoutFile?.close()
         exitApplication()
@@ -205,6 +224,7 @@ fun main() {
         trafficLightsWidth = installed.trafficLightsWidth()
       }
       var popupBounds by remember { mutableStateOf<Rect?>(null) }
+      var popupButtons by remember { mutableStateOf(emptyMap<String, Rect>()) }
       val glyphs = rememberGlyphs(state.settings)
       val inset = terminalInset()
       var started by remember { mutableStateOf(false) }
@@ -219,11 +239,18 @@ fun main() {
         onDispose { window.removeWindowFocusListener(focus) }
       }
       CompositionLocalProvider(LocalTitleBarRegions provides installed.regions, LocalInterfaceText provides rememberInterfaceText(state.settings)) {
-        Box(Modifier.fillMaxSize().crossfadeOnChange(theme).closesPopupOnClickOutside(state.popupMod != null, { popupBounds }) { run(Command.ClosePopup) }) {
+        Box(Modifier.fillMaxSize().crossfadeOnChange(theme).closesPopupOnClickOutside(state.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
             Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
             Column(Modifier.weight(1f).fillMaxHeight()) {
-              TabBar(state, theme, run, Modifier.fillMaxWidth().height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT))
+              TabBar(
+                state,
+                theme,
+                run,
+                Modifier.fillMaxWidth().height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
+                buttons = headerButtons(popupMods, modPanel, state),
+                onButtonBounds = { id, rect -> popupButtons = if (rect == null) popupButtons - id else popupButtons + (id to rect) },
+              )
               Box(
                 Modifier
                   .fillMaxWidth()
@@ -245,8 +272,9 @@ fun main() {
                 }
                 NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))
               }
+              footerPanel?.let { panel -> FooterView(panel, theme, footer::click) }
             }
-            modPanel?.takeIf { it.isShown }?.let { panel ->
+            modPanel?.takeIf { it.isShown && !state.panelHidden }?.let { panel ->
               ModPanelView(panel, theme, mods::click, Modifier.width(MOD_PANEL_WIDTH).fillMaxHeight(), topInset = titleBar)
             }
           }
@@ -305,13 +333,20 @@ private fun newShell(command: String?, directory: String?): PtyProcess {
 }
 
 // Watched before anything under it sees the press, and left unconsumed, so that a click outside the popup also does what it would have done.
-private fun Modifier.closesPopupOnClickOutside(open: Boolean, bounds: () -> Rect?, close: () -> Unit): Modifier =
+// A popup's header button is left out too: closing on its press and then toggling on its click would open the popup again.
+private fun Modifier.closesPopupOnClickOutside(open: Boolean, bounds: () -> List<Rect>, close: () -> Unit): Modifier =
   if (!open) this else pointerInput(Unit) {
     awaitPointerEventScope {
       while (true) {
         val event = awaitPointerEvent(PointerEventPass.Initial)
         val position = event.changes.firstOrNull()?.position ?: continue
-        if (event.type == PointerEventType.Press && bounds()?.contains(position) == false) close()
+        if (event.type == PointerEventType.Press && bounds().none { it.contains(position) }) close()
       }
     }
   }
+
+// Ordered by the mods' folder names, as the mods folder lists them.
+private fun headerButtons(popups: List<ListedMod>, panel: ModPanel?, state: AppState): List<HeaderButton> = buildList {
+  popups.forEach { mod -> mod.button?.let { add(HeaderButton(mod.id, it, state.popupMod == mod.id, Command.TogglePopup(mod.id), isPopup = true)) } }
+  panel?.takeIf { it.id.isNotEmpty() }?.button?.let { add(HeaderButton(panel.id, it, !state.panelHidden && panel.isShown, Command.TogglePanel, isPopup = false)) }
+}.sortedBy { it.id }

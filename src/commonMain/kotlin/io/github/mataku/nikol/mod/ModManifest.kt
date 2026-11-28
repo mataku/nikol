@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -9,7 +10,18 @@ import kotlinx.serialization.json.intOrNull
 
 data class ModPopup(val width: Int = 640, val maxHeight: Double = 0.7)
 
-data class ModManifest(val name: String, val slot: String, val main: String, val enabled: Boolean, val popup: ModPopup? = null)
+private const val MAX_BUTTON_LABEL = 12
+
+data class ModButton(val icon: String? = null, val label: String? = null, val tooltip: String? = null)
+
+data class ModManifest(
+  val name: String,
+  val slot: String,
+  val main: String,
+  val enabled: Boolean,
+  val popup: ModPopup? = null,
+  val button: ModButton? = null,
+)
 
 /** Null when the text is not a manifest; a [main] that leaves the mod's folder is refused here. */
 fun modManifest(text: String, folderName: String): ModManifest? {
@@ -28,7 +40,16 @@ fun modManifest(text: String, folderName: String): ModManifest? {
     main = main,
     enabled = (fields["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
     popup = if (slot == "popup") modPopup(fields["popup"] as? JsonObject) else null,
+    button = if (slot == "popup" || slot == "right") modButton(fields["button"] as? JsonObject) else null,
   )
+}
+
+private fun modButton(fields: JsonObject?): ModButton? {
+  fun string(key: String): String? = (fields?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::visibleText)?.trim()?.ifEmpty { null }
+  val icon = string("icon")?.takeIf { it in MOD_ICONS }
+  val label = string("label")?.take(MAX_BUTTON_LABEL)
+  if (icon == null && label == null) return null
+  return ModButton(icon, label, string("tooltip"))
 }
 
 private fun modPopup(fields: JsonObject?): ModPopup {
