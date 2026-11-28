@@ -55,7 +55,7 @@ fun SettingsWindow(
     WindowAppearance(window, theme.isDark)
     LaunchedEffect(frontRequests) { window.toFront() }
     val families by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { monospaceFamilies() } }
-    val interfaceFamilies by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { installedFamilies() } }
+    val interfaceFamilies by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { listOf(SYSTEM_INTERFACE_FONT) + installedFamilies().filter { it != SYSTEM_INTERFACE_FONT } } }
     val soundChoices by produceState<SoundChoices?>(null) { value = withContext(Dispatchers.IO) { sounds.choices() } }
     val themeFiles by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { themeFolder?.names().orEmpty() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
