@@ -43,7 +43,7 @@ class SettingsCodecTest {
 
   @Test
   fun unknownKeysAreIgnored() {
-    assertEquals(LoadedSettings(Settings(fontSize = 12), SettingsLoad.OK), SettingsCodec.load("""{"fontSize": 12, "theme": "dark"}"""))
+    assertEquals(LoadedSettings(Settings(fontSize = 12), SettingsLoad.OK), SettingsCodec.load("""{"fontSize": 12, "cursorStyle": "bar"}"""))
   }
 
   @Test
