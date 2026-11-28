@@ -26,12 +26,14 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
       - id: vt-version
-        run: echo "version=$(sed -n 's/^VERSION=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(sed -n 's/^VERSION=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sed -n 's/^SHA256=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
       - id: vt-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: native/vt
-          key: libghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ steps.vt-version.outputs.version }}
+          key: libghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ steps.vt-version.outputs.version }}-${{ steps.vt-version.outputs.sha256 }}
       - run: scripts/build-native.sh
       - if: github.ref == 'refs/heads/develop' && steps.vt-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

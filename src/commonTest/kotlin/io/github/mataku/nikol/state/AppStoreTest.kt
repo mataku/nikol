@@ -12,6 +12,7 @@ import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
+import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -685,6 +686,23 @@ class AppStoreTest {
     send(id, TerminalEvent.ForegroundChanged("2.1.332", isShell = false))
     val workspace = state.workspaces.single()
     assertEquals(TabLabel.Agent("claude-code", "Claude Code"), state.tabLabel(workspace, workspace.tabs.single()))
+  }
+
+  @Test
+  fun aReportWhileTheShellIsInTheForegroundIsIgnored() {
+    val id = create()
+    host.probes[id] = TerminalProbe("/Users/me", Foreground(100, "fish", isShell = true))
+    send(id, report(ProgramStatus.State.BLOCKED))
+    assertTrue(state.terminals.getValue(id).agent.isEmpty)
+  }
+
+  @Test
+  fun aClearIsTakenEvenWhileTheShellIsInTheForeground() {
+    val id = create()
+    send(id, report(ProgramStatus.State.WORKING))
+    host.probes[id] = TerminalProbe("/Users/me", Foreground(100, "fish", isShell = true))
+    send(id, report(ProgramStatus.State.CLEAR))
+    assertTrue(state.terminals.getValue(id).agent.isEmpty)
   }
 
   @Test
