@@ -74,10 +74,9 @@ class PtyProcess(
     write(bytes)
   }
 
-  override fun resize(size: GridSize) = synchronized(lock) {
+  override fun resize(size: GridSize): Unit = synchronized(lock) {
     if (master < 0) return
     Arena.ofConfined().use { arena -> Libc.ioctl.invoke(master, platform.setWindowSize, winsize(arena, size)) as Int }
-    Unit
   }
 
   // The master must stay open here: on macOS close() blocks while another thread is reading it.

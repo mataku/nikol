@@ -159,11 +159,11 @@ class TerminalSession(
     changes.trySend(Unit)
   }
 
-  override fun resize(newSize: GridSize, cellWidth: Int, cellHeight: Int) {
-    val sizeChanged = synchronized(lock) { (newSize != size).also { size = newSize } }
-    engine.resize(newSize, cellWidth, cellHeight)
-    if (sizeChanged) process.resize(newSize)
-    onResized(newSize)
+  override fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) {
+    val sizeChanged = synchronized(lock) { (size != this.size).also { this.size = size } }
+    engine.resize(size, cellWidth, cellHeight)
+    if (sizeChanged) process.resize(size)
+    onResized(size)
     changes.trySend(Unit)
   }
 
