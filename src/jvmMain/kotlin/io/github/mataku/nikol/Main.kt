@@ -42,6 +42,8 @@ import io.github.mataku.nikol.mod.defaultModLogPath
 import io.github.mataku.nikol.mod.defaultBundledModsPath
 import io.github.mataku.nikol.mod.installBundledMods
 import io.github.mataku.nikol.mod.ModRuntime
+import io.github.mataku.nikol.mod.defaultModDataPath
+import io.github.mataku.nikol.mod.ModData
 import io.github.mataku.nikol.mod.SideModView
 import io.github.mataku.nikol.mod.SideMods
 import io.github.mataku.nikol.mod.app.ModSessions
@@ -173,6 +175,7 @@ fun main() {
   // Read ahead of the first popup, whose first program would otherwise wait on the login shell.
   thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
   val bundledMods = defaultBundledModsPath().also { installBundledMods(it, modLog::write) }
+  val modData = ModData(defaultModDataPath())
   fun modRuntime(slot: String, selected: Flow<String?>? = null, only: String? = null) = ModRuntime(
     modsDir = defaultConfigDirectory().resolve("mods"),
     files = ModFiles(home),
@@ -184,6 +187,7 @@ fun main() {
     execEnvironment = { execEnvironment },
     bundledDir = bundledMods,
     only = only,
+    data = modData,
   )
   val mods = modRuntime("right").apply { start() }
   val popups = modRuntime("popup", store.state.map { it.popupMod }).apply { start() }

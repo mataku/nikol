@@ -241,6 +241,12 @@ class AppStoreTest {
   }
 
   @Test
+  fun writesTextToTheClipboard() {
+    store.run(Command.WriteClipboard("https://example.com"))
+    assertEquals("https://example.com", clipboard.text)
+  }
+
+  @Test
   fun aSideModShowsGivesWayToAnotherAndHidesOnItsOwnButton() {
     create()
     store.run(Command.ToggleSide("inbox"))

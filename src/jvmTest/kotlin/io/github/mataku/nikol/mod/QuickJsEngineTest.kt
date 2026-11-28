@@ -33,6 +33,15 @@ class QuickJsEngineTest {
     override fun log(line: String) {
       logged += line
     }
+
+    val data = mutableMapOf<String, String>()
+
+    override fun readData(path: String): String? = data[path]
+
+    override fun writeData(path: String, text: String): Boolean {
+      data[path] = text
+      return true
+    }
   }
 
   private val host = RecordingHost()
@@ -209,6 +218,22 @@ class QuickJsEngineTest {
 
     repeat(5_000) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
     assertTrue(engine.memoryBytes() - settled < 64 * 1024, "${engine.memoryBytes() - settled} bytes over 5,000 calls")
+  }
+
+  @Test
+  fun aModWritesAndReadsItsDataAndCopiesText() {
+    val engine = engine()
+    engine.load(
+      """
+        import { register, ui, data, clipboard } from "nikol";
+        register({
+          start() { data.write("done.json", JSON.stringify({ a: 1 })); clipboard.write("https://example.com"); },
+          render() { return ui.text(String(data.write("x", "y")) + ":" + data.read("done.json") + ":" + data.read("none")); },
+        });
+      """,
+    ).reply()
+    assertEquals("""{"tree":{"type":"text","text":"true:{\"a\":1}:null"}}""", engine.dispatch("""{"start":true,"state":{}}""").reply())
+    assertEquals(listOf("clipboard.write" to """{"text":"https://example.com"}"""), host.commands)
   }
 
   @Test

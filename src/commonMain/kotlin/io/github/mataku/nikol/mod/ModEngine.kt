@@ -21,6 +21,10 @@ interface ModHost {
 
   fun exec(argsJson: String) {}
 
+  fun readData(path: String): String? = null
+
+  fun writeData(path: String, text: String): Boolean = false
+
   /** One line the mod printed with `console.log` and its kin. */
   fun log(line: String) {}
 }

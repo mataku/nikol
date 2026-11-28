@@ -62,6 +62,7 @@ class ModRuntime(
   /** Mods shipped with nikol, each used only when the mods folder has no folder of the same name, enabled or not. */
   private val bundledDir: Path? = null,
   private val only: String? = null,
+  private val data: ModData? = null,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -373,6 +374,10 @@ class ModRuntime(
     override fun readTextFile(path: String): String? = files.read(path)
 
     override fun listFolder(path: String): String? = files.list(path)
+
+    override fun readData(path: String): String? = data?.read(target().id, path)
+
+    override fun writeData(path: String, text: String): Boolean = data?.write(target().id, path, text) ?: false
 
     override fun watchFolder(path: String) {
       val folder = files.resolve(path)?.takeIf { it.isDirectory() } ?: return
