@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -44,7 +45,7 @@ data class ModPanel(
   val isShown: Boolean get() = tree != null
 }
 
-data class ListedMod(val id: String, val name: String, val button: ModButton? = null)
+data class ListedMod(val id: String, val name: String, val button: ModButton? = null, val side: ModSide? = null)
 
 /** Everything runs on one thread of its own, so the engine never sees two calls at once. */
 class ModRuntime(
@@ -60,6 +61,10 @@ class ModRuntime(
   private val execEnvironment: () -> Map<String, String> = { System.getenv() },
   /** Mods shipped with nikol, each used only when the mods folder has no folder of the same name, enabled or not. */
   private val bundledDir: Path? = null,
+  private val only: String? = null,
+  private val data: ModData? = null,
+  private val shown: Flow<Boolean>? = null,
+  private val terminals: TerminalHost? = null,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -75,14 +80,26 @@ class ModRuntime(
   private val mutablePopupMods = MutableStateFlow<List<ListedMod>>(emptyList())
 
   val popupMods: StateFlow<List<ListedMod>> = mutablePopupMods.asStateFlow()
+  private val mutableSideMods = MutableStateFlow<List<ListedMod>>(emptyList())
+
+  val sideMods: StateFlow<List<ListedMod>> = mutableSideMods.asStateFlow()
+  private val mutableBadge = MutableStateFlow(false)
+
+  val badge: StateFlow<Boolean> = mutableBadge.asStateFlow()
 
   private var wanted: String? = null
+  private var isShown = false
+
+  // A side mod without background that was hidden, kept loaded until the programs it started on hiding end, such as shutting down a device.
+  private var leaving: Loaded? = null
   private val pendingKeys = AtomicInteger()
   private var shownId = ""
   private var shownPopup: ModPopup? = null
   private var shownButton: ModButton? = null
 
   private var loaded: Loaded? = null
+  private val svgs = ModSvgFiles()
+  private val unreadButtonIcons = mutableSetOf<Pair<Path, String>>()
 
   // The folder and file times of a mod that failed to load, so that it is tried again only once its files change.
   private var failed: Pair<Path, Long>? = null
@@ -94,6 +111,11 @@ class ModRuntime(
     val watched = linkedMapOf<Path, Long>()
     val number = ++generation
     val processes = ModProcesses(files.home, execEnvironment)
+
+    // A change to any file of the mod loads it again, so the icons it read stay right for as long as it is loaded, without a look at the file on every render.
+    private val icons = HashMap<String, String?>()
+
+    fun svg(name: String): String? = if (name in icons) icons[name] else svgs.read(folder, name).also { icons[name] = it }
   }
 
   fun start() {
@@ -101,6 +123,23 @@ class ModRuntime(
       states.distinctUntilChanged().conflate().collect { state ->
         lastState = modStateJson(state)
         loaded?.let { send(it, """{"state":$lastState}""") }
+      }
+    }
+    shown?.let { flow ->
+      scope.launch {
+        flow.distinctUntilChanged().collect { now ->
+          isShown = now
+          val current = loaded
+          current?.let { send(it, event(if (now) "shown" else "hidden")) }
+          if (now) {
+            leaving = null
+            checkGuarded()
+          } else if (current != null && current.manifest.side?.background != true) {
+            leaving = current
+            current.processes.stopUnlimited()
+            leaveWhenIdle()
+          }
+        }
       }
     }
     selected?.let { selections ->
@@ -166,8 +205,11 @@ class ModRuntime(
   private fun check() {
     val listed = listMods()
     mutablePopupMods.value = listed.filter { it.manifest.slot == "popup" }.map { ListedMod(it.id, it.manifest.name, it.manifest.button) }
+    mutableSideMods.value = listed.filter { it.manifest.slot == "side" }.map { ListedMod(it.id, it.manifest.name, it.manifest.button, it.manifest.side) }
     val found = when (slot) {
       "popup" -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "popup" } }
+      "side" -> only?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "side" } }
+        ?.takeIf { it.manifest.side?.background == true || isShown || leaving != null }
       else -> listed.firstOrNull { it.manifest.slot == slot }
     }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }
     val current = loaded
@@ -244,11 +286,20 @@ class ModRuntime(
     } catch (e: IOException) {
       null
     }
-    manifest?.takeIf { it.enabled }?.let { Listed(id, folder, it) }
+    manifest?.takeIf { it.enabled }?.let { Listed(id, folder, it.copy(button = it.button?.withSvg { name -> buttonSvg(folder, name) })) }
+  }
+
+  // check() lists the mods again on every change, so a missing icon is logged once rather than on each listing.
+  private fun buttonSvg(folder: Path, name: String): String? {
+    val text = svgs.read(folder, name)
+    val key = folder to name
+    if (text != null) unreadButtonIcons -= key else if (unreadButtonIcons.add(key)) log("${folder.name}: cannot read the button icon \"${visibleText(name).take(80)}\" in the mod's folder")
+    return text
   }
 
   private fun load(found: Found) {
     val (folder, manifest, stamp) = Triple(found.folder, found.manifest, found.stamp)
+    mutableBadge.value = false
     // Another mod's tree must not show under this one's name while this one loads.
     if (loaded?.folder != folder) {
       shownId = found.id
@@ -295,26 +346,53 @@ class ModRuntime(
       is ModResult.Reply -> {
         previous?.processes?.close()
         previous?.engine?.close()
+        // A mod loaded again starts over, so it is given new terminals and hears their ttys rather than finding old ones it knows nothing of.
+        terminals?.retain(next.id, emptySet())
         loaded = next
         failed = null
         send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
+        if (isShown) send(next, event("shown"))
       }
     }
   }
 
+  private fun leaveWhenIdle() {
+    val target = leaving ?: return
+    if (loaded !== target) {
+      leaving = null
+      return
+    }
+    if (!target.processes.isIdle) return
+    leaving = null
+    unload(target)
+  }
+
+  private fun keepTerminals(target: Loaded, tree: ModTree) {
+    val ids = when (tree) {
+      is ModTree.Shown -> terminalIds(tree.node)
+      ModTree.Hidden -> emptySet()
+      else -> return
+    }
+    terminals?.retain(target.id, ids) { id, tty ->
+      scope.launch { if (loaded === target) send(target, event("terminal", "id" to JsonPrimitive(id), "tty" to JsonPrimitive(tty))) }
+    }
+  }
+
   private fun unload(current: Loaded) {
+    terminals?.retain(current.id, emptySet())
     current.processes.close()
     current.engine.close()
     loaded = null
     failed = null
     mutablePanel.value = null
+    mutableBadge.value = false
   }
 
   private fun send(target: Loaded, message: String, millis: Long? = null) {
     if (loaded !== target || target.engine.isStopped) return
     val name = target.manifest.name
     when (val result = target.engine.dispatch(message, millis)) {
-      is ModResult.Reply -> mutablePanel.value = when (val tree = modTree(result.json)) {
+      is ModResult.Reply -> mutablePanel.value = when (val tree = modTree(result.json, target::svg).also { keepTerminals(target, it) }) {
         ModTree.Hidden -> panel(name, null, null)
         ModTree.Unchanged -> mutablePanel.value?.copy(error = null)
         is ModTree.Shown -> panel(name, tree.node, null)
@@ -347,6 +425,10 @@ class ModRuntime(
 
     override fun listFolder(path: String): String? = files.list(path)
 
+    override fun readData(path: String): String? = data?.read(target().id, path)
+
+    override fun writeData(path: String, text: String): Boolean = data?.write(target().id, path, text) ?: false
+
     override fun watchFolder(path: String) {
       val folder = files.resolve(path)?.takeIf { it.isDirectory() } ?: return
       val watched = target().watched
@@ -374,14 +456,30 @@ class ModRuntime(
       val program = (fields["program"] as? JsonPrimitive)?.contentOrNull ?: return
       val args = (fields["args"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
       val id = (fields["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-      owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull) { result ->
-        scope.launch { if (loaded === owner) send(owner, eventJson("exec", result)) }
+      val input = (fields["input"] as? JsonPrimitive)?.booleanOrNull == true
+      owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input) { result ->
+        scope.launch {
+          if (loaded === owner) send(owner, eventJson("exec", result))
+          leaveWhenIdle()
+        }
       }
+    }
+
+    override fun writeExec(id: String, text: String) {
+      target().processes.write(id, text)
+    }
+
+    override fun stopExec(id: String) {
+      target().processes.stop(id)
     }
 
     override fun run(name: String, argsJson: String) {
       // A mod in another slot closing the popup would take it from under the user.
       if (name == CLOSE_POPUP && slot != "popup") return
+      if (name == BUTTON_BADGE) {
+        mutableBadge.value = (Json.parseToJsonElement(argsJson) as? JsonObject)?.get("on")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
+        return
+      }
       runCommand(name, argsJson)
     }
   }
@@ -395,5 +493,6 @@ class ModRuntime(
     const val MAX_WATCHED = 8
     const val MAX_PENDING_KEYS = 64
     const val CLOSE_POPUP = "mod.popup.close"
+    const val BUTTON_BADGE = "mod.button.badge"
   }
 }

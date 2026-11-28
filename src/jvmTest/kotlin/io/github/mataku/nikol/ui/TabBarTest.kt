@@ -249,4 +249,35 @@ class TabBarTest {
     render()
     assertTrue(regions.isClientArea(570f, 20f))
   }
+
+  @Test
+  fun aHeaderButtonDrawsItsSvgIconBeforeItsLabel() {
+    val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="currentColor"/></svg>"""
+    fun inkPerColumn(button: ModButton): List<Int> {
+      buttons = listOf(HeaderButton("inbox", button, selected = false, Command.TogglePopup("inbox"), isPopup = true))
+      time += 16_000_000
+      val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(scene.render(time))
+      val background = bitmap.getColor(400, 20)
+      return (0 until bitmap.width).map { x -> (0 until bitmap.height).count { y -> bitmap.getColor(x, y) != background } }
+    }
+    val labelOnly = inkPerColumn(ModButton(label = "Inbox"))
+    val withIcon = inkPerColumn(ModButton(icon = "inbox.svg", label = "Inbox", svg = svg))
+    // Past the tabs and the plus, so that only the button's columns count.
+    val iconStart = (300 until withIcon.size).first { withIcon[it] >= 14 }
+    val labelStart = (300 until labelOnly.size).first { labelOnly[it] > 0 }
+    assertTrue(iconStart < labelStart, "the icon starts at $iconStart, the label alone at $labelStart")
+  }
+
+  @Test
+  fun aHeaderButtonShowsTheDotItsModAsksFor() {
+    fun dotted(badge: Boolean): Boolean {
+      buttons = listOf(HeaderButton("inbox", ModButton(label = "Inbox"), selected = false, Command.ToggleSide("inbox"), isPopup = false, badge = badge))
+      time += 16_000_000
+      val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(scene.render(time))
+      val dot = opaque(Theme.DEFAULT.agentMarks.unread)
+      return (300 until bitmap.width).any { x -> (0 until bitmap.height).any { y -> bitmap.getColor(x, y) == dot } }
+    }
+    assertFalse(dotted(badge = false))
+    assertTrue(dotted(badge = true))
+  }
 }

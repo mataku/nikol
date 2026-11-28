@@ -467,4 +467,102 @@ class TerminalEngineTest {
     assertEquals("A", encode(KeyInput(GhosttyKey.A, mods = KeyMods.SHIFT, consumedMods = KeyMods.SHIFT, text = "A", unshifted = 'a'.code)))
     assertEquals("å", encode(KeyInput(GhosttyKey.A, mods = KeyMods.ALT, consumedMods = KeyMods.ALT, text = "å", unshifted = 'a'.code)))
   }
+
+  // The bytes the simulators mod's viewer sends for one frame: zlib-compressed RGB, in chunks, placed at the cursor without moving it.
+  private fun sendImage(id: Int, width: Int, height: Int, cols: Int, rows: Int, rgb: ByteArray, at: Pair<Int, Int> = 0 to 0) {
+    val deflater = java.util.zip.Deflater().apply { setInput(rgb); finish() }
+    val compressed = java.io.ByteArrayOutputStream().also { out -> val buffer = ByteArray(4096); while (!deflater.finished()) out.write(buffer, 0, deflater.deflate(buffer)) }.toByteArray()
+    val encoded = java.util.Base64.getEncoder().encodeToString(compressed)
+    val chunks = encoded.chunked(16)
+    val keys = "a=T,f=24,o=z,i=$id,p=1,C=1,s=$width,v=$height,c=$cols,r=$rows,"
+    feed("\u001b[${at.second + 1};${at.first + 1}H")
+    chunks.forEachIndexed { index, chunk ->
+      feed("\u001b_G${if (index == 0) keys else ""}m=${if (index < chunks.lastIndex) 1 else 0};$chunk\u001b\\")
+    }
+  }
+
+  private fun frame(all: Boolean = false): Frame = engine.readFrame(all) { _, _ -> }
+
+  private val twoByTwo = byteArrayOf(10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120)
+
+  @Test
+  fun readsAKittyImageAndWhereItIsPlaced() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    sendImage(id = 7, width = 2, height = 2, cols = 2, rows = 1, rgb = twoByTwo, at = 3 to 1)
+    val frame = frame()
+    val placement = frame.images.single()
+    assertEquals(7, placement.image)
+    assertEquals(ImageLayer.ABOVE_TEXT, placement.layer)
+    assertEquals(3 to 1, placement.col to placement.row)
+    assertEquals(20 to 20, placement.width to placement.height)
+    assertEquals(listOf(0, 0, 2, 2), listOf(placement.sourceX, placement.sourceY, placement.sourceWidth, placement.sourceHeight))
+    val pixels = frame.pixels.single()
+    assertEquals(Triple(7, 2, 2), Triple(pixels.image, pixels.width, pixels.height))
+    assertEquals(placement.generation, pixels.generation)
+    assertContentEquals(byteArrayOf(10, 20, 30, -1, 40, 50, 60, -1, 70, 80, 90, -1, 100, 110, 120, -1), pixels.rgba)
+  }
+
+  @Test
+  fun sendsAnImagesPixelsOnlyWhenTheyChange() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    sendImage(id = 7, width = 2, height = 2, cols = 2, rows = 1, rgb = twoByTwo)
+    assertEquals(1, frame().pixels.size)
+    feed("x")
+    val again = frame()
+    assertEquals(1, again.images.size)
+    assertEquals(0, again.pixels.size)
+    assertEquals(1, frame(all = true).pixels.size)
+    sendImage(id = 7, width = 2, height = 2, cols = 2, rows = 1, rgb = twoByTwo.reversedArray())
+    assertEquals(1, frame().pixels.size)
+  }
+
+  @Test
+  fun aDeletedImageIsNoLongerPlaced() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    sendImage(id = 1, width = 2, height = 2, cols = 2, rows = 1, rgb = twoByTwo)
+    assertEquals(listOf(1), frame().images.map { it.image })
+    // The viewer sends each frame under the other of two ids and then deletes the one shown before.
+    sendImage(id = 2, width = 2, height = 2, cols = 2, rows = 1, rgb = twoByTwo)
+    feed("\u001b_Ga=d,d=I,i=1,q=2\u001b\\")
+    assertEquals(listOf(2), frame().images.map { it.image })
+    feed("\u001b_Ga=d,d=A,q=2\u001b\\")
+    assertEquals(emptyList(), frame().images)
+  }
+
+  @Test
+  fun aTerminalWithoutImagesReadsNone() {
+    feed("hello")
+    val frame = frame()
+    assertEquals(emptyList(), frame.images)
+    assertEquals(emptyList(), frame.pixels)
+  }
+
+  // The viewer learns the size of its cells from these, and maps a click in pixels onto the device's screen.
+  @Test
+  fun reportsItsSizeInPixelsAndMousePositionsInPixelsWhenAsked() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    events.replies.clear()
+    feed("\u001b[?2048h")
+    assertEquals("\u001b[48;5;20;100;200t", events.replies.toString())
+    events.replies.clear()
+    feed("\u001b[18t")
+    assertEquals("\u001b[8;5;20t", events.replies.toString())
+    events.replies.clear()
+    engine.resize(GridSize(30, 6), 10, 20)
+    assertEquals("\u001b[48;6;30;120;300t", events.replies.toString())
+    feed("\u001b[?1002h\u001b[?1006h\u001b[?1016h")
+    val pressed = engine.encodeMouse(MouseAction.PRESS, MouseButton.LEFT, 0, GridPoint(3, 2, 35.0, 47.0), anyButtonPressed = false)
+    assertEquals("\u001b[<0;35;47M", String(pressed))
+  }
+
+  @Test
+  fun keepsTwoFramesOfAScreenTheSizeOfAWindow() {
+    engine.resize(GridSize(200, 50), 10, 30)
+    val width = 2000
+    val height = 1500
+    val frame = ByteArray(width * height * 3)
+    sendImage(id = 1, width = width, height = height, cols = 200, rows = 50, rgb = frame)
+    sendImage(id = 2, width = width, height = height, cols = 200, rows = 50, rgb = frame)
+    assertEquals(listOf(1, 2), frame().images.map { it.image }.sorted())
+  }
 }

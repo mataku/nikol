@@ -20,6 +20,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -37,8 +41,9 @@ import io.github.mataku.nikol.terminal.Theme
 
 private val BUTTON_HEIGHT = Spacing.grid(6)
 private const val ICON_SIZE = 14
+private val BADGE_SIZE = 6.dp
 
-data class HeaderButton(val id: String, val button: ModButton, val selected: Boolean, val command: Command, val isPopup: Boolean)
+data class HeaderButton(val id: String, val button: ModButton, val selected: Boolean, val command: Command, val isPopup: Boolean, val badge: Boolean = false)
 
 @Composable
 fun HeaderButtons(
@@ -74,12 +79,13 @@ private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle
         .background(fill, Corners.controlShape)
         .hoverable(hover)
         .pointerInput(button.command) { detectTapGestures { onCommand(button.command) } }
+        .then(if (button.badge) Modifier.drawWithContent { drawContent(); drawBadge(colors.of("status.done")) } else Modifier)
         .padding(horizontal = Spacing.s)
         .testTag("header-button-${button.id}"),
       horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      button.button.icon?.let { NodeView(ModNode.Icon(it, size = ICON_SIZE, color = "dim"), colors, text, {}) }
+      button.button.icon?.let { NodeView(ModNode.Icon(it, size = ICON_SIZE, color = "dim", svg = button.button.svg), colors, text, {}) }
       button.button.label?.let { BasicText(it, style = text.copy(color = text.color.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
   }
@@ -98,4 +104,9 @@ private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle
       delayMillis = 500,
     ) { content() }
   }
+}
+
+private fun DrawScope.drawBadge(color: Color) {
+  val radius = BADGE_SIZE.toPx() / 2
+  drawCircle(color, radius, Offset(size.width - radius - 1.dp.toPx(), radius + Spacing.xs.toPx()))
 }

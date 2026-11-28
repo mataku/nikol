@@ -5,6 +5,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
 import io.github.mataku.nikol.mod.ModHost
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModPanel
@@ -20,6 +21,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class ModPanelViewTest {
   private val done = ModNode.Dot("status.done", size = 10)
@@ -105,5 +107,53 @@ class ModPanelViewTest {
     val directory = System.getProperty("nikol.shots") ?: return
     File(directory).mkdirs()
     File(directory, "mod-tree.png").writeBytes(Image.makeFromBitmap(draw(plan, 560, 900, 2f)).encodeToData()!!.bytes)
+  }
+
+  // The inbox icon of the user's herdr mod as it is: only a viewBox, drawn in currentColor.
+  private val inboxSvg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13.5 6.2 5.5h11.6L21 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/><path d="M3 13.5h5.2l1.3 2.5h5l1.3-2.5H21"/></svg>"""
+
+  private fun changedPixels(tree: ModNode): List<Pair<Int, Int>> {
+    val blank = draw(ModNode.Spacer(24), density = 2f)
+    val drawn = draw(tree, density = 2f)
+    return (0 until drawn.height).flatMap { y -> (0 until drawn.width).filter { x -> drawn.getColor(x, y) != blank.getColor(x, y) }.map { x -> x to y } }
+  }
+
+  @Test
+  fun anSvgIconIsDrawnAtItsSizeInTheThemesColor() {
+    val icon = ModNode.Icon("inbox.svg", size = 24, color = "status.done", svg = inboxSvg)
+    val changed = changedPixels(icon)
+    val bitmap = draw(icon, density = 2f)
+    val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
+    assertTrue(changed.any { (x, y) -> bitmap.getColor(x, y) == doneColor }, "no pixel in the done colour")
+    val width = changed.maxOf { it.first } - changed.minOf { it.first } + 1
+    val height = changed.maxOf { it.second } - changed.minOf { it.second } + 1
+    assertTrue(width in 30..48 && height in 20..48, "drawn ${width}x$height px for a 24dp icon at 2x")
+  }
+
+  @Test
+  fun anSvgIconLoadsNoOtherFile() {
+    val picture = File("src/jvmMain/resources/icon/nikol.png").absoluteFile
+    assertTrue(picture.isFile)
+    val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><image href="${picture.toURI()}" xlink:href="${picture.toURI()}" width="24" height="24"/></svg>"""
+    assertEquals(emptyList(), changedPixels(ModNode.Icon("x.svg", size = 24, svg = svg)))
+  }
+
+  @Test
+  fun aTerminalTakesTheHeightLeftUnderTheRestOfTheTree() {
+    var drawn = androidx.compose.ui.unit.IntSize.Zero
+    val tree = ModNode.Column(listOf(ModNode.Text("iPhone 17"), ModNode.Terminal("screen"), ModNode.Text("Home · Lock")), gap = 8)
+    val scene = ImageComposeScene(280, 500, Density(1f)) {
+      androidx.compose.runtime.CompositionLocalProvider(
+        LocalModTerminal provides { id, modifier ->
+          androidx.compose.foundation.layout.Box(modifier.then(androidx.compose.ui.Modifier.onSizeChanged { if (id == "screen") drawn = it }))
+        },
+      ) {
+        ModPanelView(ModPanel("Simulators", tree, error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize(), topInset = 28.dp)
+      }
+    }
+    scene.render()
+    scene.close()
+    assertTrue(drawn.height > 350, "the terminal got ${drawn.height} px of 500")
+    assertTrue(drawn.width > 200, "the terminal got ${drawn.width} px of 280")
   }
 }

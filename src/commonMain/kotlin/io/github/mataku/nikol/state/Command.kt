@@ -59,6 +59,10 @@ sealed class Command(val name: String) {
 
   data object TogglePanel : Command("mod.panel.toggle")
 
+  data class ToggleSide(val id: String) : Command("mod.side.toggle")
+
+  data class WriteClipboard(val text: String) : Command("clipboard.write")
+
   /** A null [family] goes back to the default font. */
   data class SetFontFamily(val family: String?) : Command("settings.fontFamily.set")
 

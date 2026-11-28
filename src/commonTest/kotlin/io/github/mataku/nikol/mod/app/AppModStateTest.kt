@@ -102,6 +102,13 @@ class AppModStateTest {
   }
 
   @Test
+  fun aModMayPutTextOnTheClipboard() {
+    assertEquals(Command.WriteClipboard("https://github.com/o/r/pull/1"), modCommand("clipboard.write", """{"text":"https://github.com/o/r/pull/1"}"""))
+    assertNull(modCommand("clipboard.write", """{"text":3}"""))
+    assertNull(modCommand("clipboard.write", "{}"))
+  }
+
+  @Test
   fun anyOtherCommandIsRefused() {
     assertNull(modCommand("terminal.paste.confirm", "{}"))
     assertNull(modCommand("app.quit", "{}"))

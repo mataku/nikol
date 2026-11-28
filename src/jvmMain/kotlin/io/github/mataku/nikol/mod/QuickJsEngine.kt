@@ -10,6 +10,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -102,6 +104,23 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
           }
         }
         function("exec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::exec) } }
+        function("writeExec") { args ->
+          guarded(Unit) {
+            val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded).jsonObject
+            val id = (fields["id"] as? JsonPrimitive)?.contentOrNull ?: return@guarded
+            host.writeExec(id, (fields["text"] as? JsonPrimitive)?.contentOrNull ?: return@guarded)
+          }
+        }
+        function("stopExec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::stopExec) } }
+        function("readData") { args -> guarded(null) { (args.getOrNull(0) as? String)?.let(host::readData) } }
+        function("writeData") { args ->
+          guarded(false) {
+            val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded false).jsonObject
+            val path = (fields["path"] as? JsonPrimitive)?.contentOrNull ?: return@guarded false
+            val text = (fields["text"] as? JsonPrimitive)?.contentOrNull ?: return@guarded false
+            host.writeData(path, text)
+          }
+        }
         function("run") { args ->
           guarded(Unit) {
             val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded).jsonObject
@@ -205,7 +224,7 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
     val BOOTSTRAP: String = QuickJsEngine::class.java.getResource("/mod/bootstrap.js")!!.readText()
     const val NIKOL_EXPORTS = """
       const nikol = globalThis.nikol;
-      export const { ui, register, readTextFile, listFolder, watchFolder, timer, run, popup, exec } = nikol;
+      export const { ui, register, readTextFile, listFolder, watchFolder, timer, run, popup, button, exec, data, clipboard } = nikol;
       export default nikol;
     """
   }

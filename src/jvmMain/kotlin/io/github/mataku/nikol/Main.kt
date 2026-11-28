@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -42,6 +43,12 @@ import io.github.mataku.nikol.mod.defaultModLogPath
 import io.github.mataku.nikol.mod.defaultBundledModsPath
 import io.github.mataku.nikol.mod.installBundledMods
 import io.github.mataku.nikol.mod.ModRuntime
+import io.github.mataku.nikol.ui.LocalModTerminal
+import io.github.mataku.nikol.mod.app.ModTerminals
+import io.github.mataku.nikol.mod.defaultModDataPath
+import io.github.mataku.nikol.mod.ModData
+import io.github.mataku.nikol.mod.SideModView
+import io.github.mataku.nikol.mod.SideMods
 import io.github.mataku.nikol.mod.app.ModSessions
 import io.github.mataku.nikol.mod.app.modCommand
 import io.github.mataku.nikol.mod.app.modState
@@ -171,7 +178,9 @@ fun main() {
   // Read ahead of the first popup, whose first program would otherwise wait on the login shell.
   thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
   val bundledMods = defaultBundledModsPath().also { installBundledMods(it, modLog::write) }
-  fun modRuntime(slot: String, selected: Flow<String?>? = null) = ModRuntime(
+  val modData = ModData(defaultModDataPath())
+  val modTerminals = ModTerminals { store.state.value.theme }
+  fun modRuntime(slot: String, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null) = ModRuntime(
     modsDir = defaultConfigDirectory().resolve("mods"),
     files = ModFiles(home),
     states = modStates,
@@ -181,10 +190,15 @@ fun main() {
     selected = selected,
     execEnvironment = { execEnvironment },
     bundledDir = bundledMods,
+    only = only,
+    data = modData,
+    shown = shown,
+    terminals = modTerminals,
   )
   val mods = modRuntime("right").apply { start() }
   val popups = modRuntime("popup", store.state.map { it.popupMod }).apply { start() }
   val footer = modRuntime("footer").apply { start() }
+  val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
 
   application {
@@ -194,12 +208,15 @@ fun main() {
     val footerPanel by footer.panel.collectAsState()
     val popupPanel by popups.panel.collectAsState()
     val popupMods by popups.popupMods.collectAsState()
+    val sideMods by sides.views.collectAsState()
     val keys = remember(state.settings.keys, popupMods) { keyMap(state.settings.keys, popupMods.map { PopupMod(it.id, it.name) }) }
     if (state.quitting) {
       LaunchedEffect(Unit) {
         mods.close()
         popups.close()
         footer.close()
+        sides.close()
+        modTerminals.close()
         saver.close()
         layoutFile?.close()
         exitApplication()
@@ -248,31 +265,47 @@ fun main() {
                 theme,
                 run,
                 Modifier.fillMaxWidth().height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
-                buttons = headerButtons(popupMods, modPanel, state),
+                buttons = headerButtons(popupMods, modPanel, sideMods, state),
                 onButtonBounds = { id, rect -> popupButtons = if (rect == null) popupButtons - id else popupButtons + (id to rect) },
               )
-              Box(
-                Modifier
-                  .fillMaxWidth()
-                  .weight(1f)
-                  .onSizeChanged {
-                    if (!started) {
-                      started = true
-                      val size = glyphs.cells(inset).gridFor(it.width, it.height)
-                      run(if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size))
+              Row(Modifier.fillMaxWidth().weight(1f)) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                  Box(
+                    Modifier
+                      .fillMaxWidth()
+                      .weight(1f)
+                      .onSizeChanged {
+                        if (!started) {
+                          started = true
+                          val size = glyphs.cells(inset).gridFor(it.width, it.height)
+                          run(if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size))
+                        }
+                      },
+                  ) {
+                    val active = state.active
+                    val session = active?.let(host::session)
+                    if (session != null) {
+                      key(active) {
+                        TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts && state.popupMod == null, keyMap = keys)
+                      }
                     }
-                  },
-              ) {
-                val active = state.active
-                val session = active?.let(host::session)
-                if (session != null) {
-                  key(active) {
-                    TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts && state.popupMod == null, keyMap = keys)
+                    NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))
+                  }
+                  footerPanel?.let { panel -> FooterView(panel, theme, footer::click) }
+                }
+                sideMods.firstOrNull { it.id == state.sideMod }?.let { side ->
+                  side.panel?.takeIf { it.isShown }?.let { panel ->
+                    val terminal: @Composable (String, Modifier) -> Unit = { id, modifier ->
+                    modTerminals.session(side.id, id)?.let { session ->
+                      key(session) { TerminalView(session, glyphs, theme, null, run, modifier, takesFocus = false, keyMap = keys) }
+                    }
+                  }
+                  CompositionLocalProvider(LocalModTerminal provides terminal) {
+                    ModPanelView(panel, theme, { id -> sides.click(side.id, id) }, Modifier.width(side.width.dp).fillMaxHeight())
+                  }
                   }
                 }
-                NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))
               }
-              footerPanel?.let { panel -> FooterView(panel, theme, footer::click) }
             }
             modPanel?.takeIf { it.isShown && !state.panelHidden }?.let { panel ->
               ModPanelView(panel, theme, mods::click, Modifier.width(MOD_PANEL_WIDTH).fillMaxHeight(), topInset = titleBar)
@@ -346,7 +379,8 @@ private fun Modifier.closesPopupOnClickOutside(open: Boolean, bounds: () -> List
   }
 
 // Ordered by the mods' folder names, as the mods folder lists them.
-private fun headerButtons(popups: List<ListedMod>, panel: ModPanel?, state: AppState): List<HeaderButton> = buildList {
+private fun headerButtons(popups: List<ListedMod>, panel: ModPanel?, sides: List<SideModView>, state: AppState): List<HeaderButton> = buildList {
   popups.forEach { mod -> mod.button?.let { add(HeaderButton(mod.id, it, state.popupMod == mod.id, Command.TogglePopup(mod.id), isPopup = true)) } }
   panel?.takeIf { it.id.isNotEmpty() }?.button?.let { add(HeaderButton(panel.id, it, !state.panelHidden && panel.isShown, Command.TogglePanel, isPopup = false)) }
+  sides.forEach { side -> side.button?.let { add(HeaderButton(side.id, it, state.sideMod == side.id, Command.ToggleSide(side.id), isPopup = false, badge = side.badge)) } }
 }.sortedBy { it.id }

@@ -87,6 +87,7 @@ fun modCommand(name: String, argsJson: String): Command? {
     "workspace.create" -> Command.CreateWorkspace()
     "workspace.next" -> Command.NextWorkspace
     "workspace.previous" -> Command.PreviousWorkspace
+    "clipboard.write" -> (args["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(Command::WriteClipboard)
     else -> null
   }
 }

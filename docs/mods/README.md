@@ -29,12 +29,14 @@ nikol watches the mods folder. Saving a file of the running mod loads it again w
 | Field | Meaning | Default |
 |---|---|---|
 | `name` | The title of the panel and the name in error messages | the folder name |
-| `slot` | Where the mod is shown: `right` for the panel, `footer` for the footer, `popup` for a popup | `right` |
+| `slot` | Where the mod is shown: `right` for the panel, `side` for the side of the terminal, `footer` for the footer, `popup` for a popup | `right` |
 | `main` | The file to load, inside the mod's folder | `main.js` |
 | `enabled` | `false` keeps the mod from loading | `true` |
 | `popup.width` | For a popup, its width in dp, from 320 to 1200 | `640` |
 | `popup.maxHeight` | For a popup, the most of the window's height it may take, from 0.2 to 0.9 | `0.7` |
-| `button` | For a panel or popup, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
+| `side.width` | For a side mod, its width in dp, from 280 to 640 | `360` |
+| `side.background` | For a side mod, `true` keeps it running while it is not shown | `false` |
+| `button` | For a panel, side or popup mod, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon` or an SVG file of the mod, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
 
 ## Your first mod
 
@@ -181,6 +183,18 @@ The footer is the bar under the terminal. nikol ships a footer mod that shows th
 
 A footer mod draws one line in a bar 32 dp high: return a `ui.row`, and use `ui.fill()` between what goes on the left and what goes on the right. The bar stays while the mod returns `null`, since the terminal would change height each time it came and went. Unlike a popup mod, a footer mod runs as long as the window is open. The shipped footer reads the branch from `.git/HEAD` with `readTextFile` and follows it with `watchFolder`, so it shows nothing for a repository outside your home folder.
 
+## Side mods
+
+A side mod is shown under the tab bar, to the right of the terminal, down to the bottom of the window; the footer stays under the terminal alone. Only one is shown at a time. A side mod runs while it is shown, like a popup; one with `"background": true` runs as long as nikol is open, shown or not, so it can keep working, such as an inbox that loads every few minutes and puts a dot on its button. Give it a `button` to show it from the tab bar:
+
+```json
+{ "name": "Inbox", "slot": "side", "side": { "width": 360, "background": true }, "button": { "icon": "inbox.svg", "label": "Inbox" } }
+```
+
+A click on its button shows it in place of the side mod shown before, and a click on the button of the one shown hides it. nikol does not remember which was shown when it opens again. A side mod that returns `null` from `render` shows nothing even when it is chosen.
+
+A side mod hears `"shown"` when its button shows it, and `"hidden"` when it is hidden again or another side mod takes its place; a mod loaded while it is shown hears `"shown"` right after `start`. Use them to start and stop what only matters on screen, such as a program that streams a picture, which `exec.stop` ends. A side mod without `background` is dropped once it is hidden: nikol stops its programs started with `timeout: 0`, waits for the others to end, such as one it started on `"hidden"` to tidy up, and then drops it, so it starts over the next time it is shown.
+
 ## Header buttons
 
 A panel or popup mod with `button` in its manifest gets a button at the right end of the tab bar:
@@ -189,12 +203,18 @@ A panel or popup mod with `button` in its manifest gets a button at the right en
 { "name": "Containers", "slot": "popup", "button": { "icon": "play", "label": "Containers", "tooltip": "Docker containers" } }
 ```
 
+The icon can be an SVG file of your own, next to the manifest:
+
+```json
+{ "name": "Inbox", "slot": "popup", "button": { "icon": "inbox.svg", "label": "Inbox" } }
+```
+
 A click opens the popup, where its key opens it, and closes it again; for the panel, a click hides it and shows it again while the mod keeps running. A hidden panel comes back when nikol opens again.
 
 ## How a mod runs
 
 - `start(state)` runs once after the mod is loaded, `event(name, payload, state)` when something happens, and `render(state)` after `start`, after every `event`, and whenever nikol's state changes. Each is optional.
-- `event` receives `"click"` with `{ id }`, `"folder"` with `{ path }` from `watchFolder`, `"timer"` with `{ id }` from `timer.after`, `"exec"` from `exec` (below), and, in a popup, `"key"` with `{ key, shift, cmd, alt, ctrl }`. `key` is a lowercase letter or digit, a symbol such as `/`, or a name: `up`, `down`, `left`, `right`, `enter`, `tab`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `f1` to `f12`.
+- `event` receives `"terminal"` with `{ id, tty }` when a `ui.terminal` starts, `"click"` with `{ id }`, `"folder"` with `{ path }` from `watchFolder`, `"timer"` with `{ id }` from `timer.after`, `"exec"` from `exec` (below), and, in a popup, `"key"` with `{ key, shift, cmd, alt, ctrl }`. `key` is a lowercase letter or digit, a symbol such as `/`, or a name: `up`, `down`, `left`, `right`, `enter`, `tab`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `f1` to `f12`.
 - The panel opens when `render` returns a tree and closes when it returns `null`. Each opening and closing resizes the terminal next to it, so keep showing the last tree rather than switching between a tree and `null` often.
 - `render` runs often, so it should only build the view. Returning the very same object as last time tells nikol nothing changed, and it skips copying and reading the tree: build a new tree when your data changes, keep it in a variable, and return it.
 - The whole API is also on the global `nikol` (`nikol.ui.text(...)`), which is handy for tests.
@@ -249,8 +269,13 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `listFolder(path)` | `[{ name, modified }]` (modified in milliseconds since 1970), or `null`; up to 1,000 entries; home folder only |
 | `watchFolder(path)` | Sends a `"folder"` event when an entry of the folder is added, removed or written. Not recursive; up to 8 folders per mod; home folder only |
 | `timer.after(millis, id)` | Sends a `"timer"` event with `id` once, after at least 125 ms. To repeat, call it again from the event |
-| `run(name, args)` | Runs a nikol command. Mods may run `workspace.select` and `tab.select`, both with `{ id }` from the state, `mod.popup.toggle` with the popup mod's folder name as `{ id }`, and `app.shortcuts.toggle`, `app.settings.open`, `tab.create`, `workspace.create`, `workspace.next` and `workspace.previous` with `{}`; others are ignored |
-| `exec(id, program, args, { timeout })` | Runs `program` with `args` (an array of strings) and sends an `"exec"` event when it ends: `{ id, code, stdout, stderr, truncated, error }`. `error` is null, or `"not-found"`, `"timeout"`, `"busy"` (four programs of the mod are already running) or another reason, and `code` is null then. `timeout` is in milliseconds, 15,000 when left out and at most 120,000 |
+| `run(name, args)` | Runs a nikol command. Mods may run `workspace.select` and `tab.select`, both with `{ id }` from the state, `mod.popup.toggle` with the popup mod's folder name as `{ id }`, `clipboard.write` with `{ text }`, and `app.shortcuts.toggle`, `app.settings.open`, `tab.create`, `workspace.create`, `workspace.next` and `workspace.previous` with `{}`; others are ignored |
+| `exec(id, program, args, { timeout, input })` | Runs `program` with `args` (an array of strings) and sends an `"exec"` event when it ends: `{ id, code, stdout, stderr, truncated, error }`. `error` is null, or `"not-found"`, `"timeout"`, `"busy"` (four programs of the mod are already running), `"stopped"` (by `exec.stop`) or another reason, and `code` is null then. `timeout` is in milliseconds, 15,000 when left out and at most 120,000; `0` lets the program run until the mod stops it or is unloaded, such as a viewer that keeps streaming. The program reads nothing from its input unless `input` is true, which lets `exec.write` send it text |
+| `exec.write(id, text)` | Writes `text` to the input of the programs started under `id` with `input: true`, such as a key a viewer reads |
+| `exec.stop(id)` | Ends the programs started under `id`, with their children; each sends its `"exec"` event with the error `"stopped"` |
+| `data.read(path)`, `data.write(path, text)` | Read and write the mod's own files, in `~/Library/Application Support/nikol/mod-data/` under a folder named like the mod's folder, such as which items were marked done. `path` is relative to that folder; `write` replaces the file whole, makes the folders it needs, and returns whether it worked; `read` returns the text or `null`. Up to 1 MB per file |
+| `clipboard.write(text)` | Puts `text` on the clipboard |
+| `button.badge(on)` | Shows a dot on the mod's header button while `on` is true, such as for unread items; it goes when the mod is loaded again |
 | `popup.close()` | Closes the popup the mod is drawing; a panel mod cannot close a popup |
 | `console.log(...)` | Writes a line to the log (see Errors and logs), as do `info`, `warn`, `error` and `debug`; up to 100 lines of 1,000 characters per call |
 
@@ -270,10 +295,15 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | `ui.button(id, children, options)` | Its children, clickable; a click sends `"click"` with `{ id }`. `selected` marks it, `tooltip` shows a short text under the mouse. A button inside another takes its own clicks |
 | `ui.spacer(size)` | Empty space of `size` dp |
 | `ui.fill()` | Takes the width left in a row, so that what follows it sits at the right end; nothing in a column |
-| `ui.icon(name, options)` | One of nikol's icons: `play`, `stop`, `reload`, `branch`; `size` (dp), `color` |
+| `ui.icon(name, options)` | One of nikol's icons, `play`, `stop`, `reload`, `branch`, or an SVG file in the mod's folder, named by a path from the folder ending in `.svg` (`icons/inbox.svg`); `size` (dp), `color` |
 | `ui.spinner(options)` | A turning mark for work in progress; `size`, `color`. nikol turns it, so the mod does not render to animate it |
 | `ui.divider()` | A thin line across |
+| `ui.terminal(id)` | A terminal that takes the height left in its column, for a panel or side mod. nikol starts it with nothing running in it and sends `"terminal"` with `{ id, tty }`; hand the tty to a program you run with `exec`, which draws into it and reads clicks and keys from it. The terminal ends when the tree no longer holds it, and a mod loaded again gets new ones |
 | `ui.rail(rails, options)` | Tree lines on their own; `branch`. Prefer `ui.item` |
+
+### SVG icons
+
+A mod's own icons are SVG files in its folder. nikol draws only the shape of an SVG, in the icon's `color` (`dim` on a header button), so that the icon follows the theme as nikol's own do; the colors in the file are not used, and an icon drawn in `currentColor` works as it is. A file must sit inside the mod's folder, also after symbolic links are followed, and be at most 64 KiB; images inside an SVG are not drawn. A tree with an icon that cannot be read shows an error, and a header button whose icon cannot be read keeps only its label, or is not shown without one. nikol reads the file again when it changes.
 
 Colors are names, not values, so that a mod follows nikol's theme: `fg`, `dim`, `status.pending`, `status.inProgress`, `status.blocked`, `status.done` and `status.error`. An unknown name draws as `fg`.
 
@@ -299,7 +329,7 @@ A mod that runs into a limit comes back as an error; it never stops nikol.
 | Each `render` and `event` | 500 ms | the mod is stopped |
 | Memory | 64 MB | the call fails with an out-of-memory error |
 | Tree | 16 levels, 2,000 nodes, 1 MB of JSON | the tree is refused and the last one stays |
-| Programs from `exec` | 4 at once, 120 s each, 1 MB of `stdout` and of `stderr` | `"busy"` or `"timeout"`, or the output is cut and `truncated` is true |
+| Programs from `exec` | 4 at once, 120 s each unless `timeout` is `0`, 1 MB of `stdout` and of `stderr` | `"busy"` or `"timeout"`, or the output is cut and `truncated` is true |
 
 A stopped mod is loaded again when one of its files changes.
 

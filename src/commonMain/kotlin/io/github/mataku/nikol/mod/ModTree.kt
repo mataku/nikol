@@ -15,7 +15,7 @@ enum class TextStyle { BODY, HEADING, DIM }
 
 enum class TextAlign { START, END }
 
-/** The icons nikol draws; a mod names one rather than handing over a picture, so that a mod never draws by itself. */
+/** The icons nikol draws; a mod may instead name an SVG file in its own folder, see [isSvgIcon]. */
 val MOD_ICONS: Set<String> = setOf("play", "stop", "reload", "branch")
 
 sealed interface ModNode {
@@ -67,12 +67,29 @@ sealed interface ModNode {
   /** Takes the width left in a row, so that what follows it sits at the right end; nothing in a column. */
   data object Fill : ModNode
 
-  data class Icon(val name: String, val size: Int = 14, val color: String? = null) : ModNode
+  data class Icon(val name: String, val size: Int = 14, val color: String? = null, val svg: String? = null) : ModNode
 
   /** Turns in steps on a timer that nikol runs, so that a mod never redraws to animate it. */
   data class Spinner(val size: Int = 14, val color: String? = null) : ModNode
 
   data object Divider : ModNode
+
+  /** A terminal nikol runs for the mod, which learns its tty from a `"terminal"` event and hands it to a program of its own. */
+  data class Terminal(val id: String) : ModNode
+}
+
+fun terminalIds(node: ModNode): Set<String> = buildSet {
+  fun visit(node: ModNode) {
+    when (node) {
+      is ModNode.Terminal -> add(node.id)
+      is ModNode.Column -> node.children.forEach(::visit)
+      is ModNode.Row -> node.children.forEach(::visit)
+      is ModNode.Scroll -> node.children.forEach(::visit)
+      is ModNode.Button -> node.children.forEach(::visit)
+      else -> Unit
+    }
+  }
+  visit(node)
 }
 
 sealed interface ModTree {
@@ -88,8 +105,9 @@ sealed interface ModTree {
 
 const val MAX_MOD_DEPTH = 16
 const val MAX_MOD_NODES = 2_000
+private const val MAX_TERMINAL_ID = 100
 
-fun modTree(reply: String): ModTree {
+fun modTree(reply: String, svg: (String) -> String? = { null }): ModTree {
   val root = try {
     Json.parseToJsonElement(reply) as? JsonObject
   } catch (e: IllegalArgumentException) {
@@ -99,7 +117,7 @@ fun modTree(reply: String): ModTree {
   val tree = root["tree"] ?: JsonNull
   if (tree is JsonNull) return ModTree.Hidden
   return try {
-    ModTree.Shown(Reader().node(tree, depth = 1))
+    ModTree.Shown(Reader(svg).node(tree, depth = 1))
   } catch (e: InvalidTree) {
     ModTree.Invalid(e.message ?: "invalid tree")
   }
@@ -107,7 +125,7 @@ fun modTree(reply: String): ModTree {
 
 private class InvalidTree(message: String) : Exception(message)
 
-private class Reader {
+private class Reader(private val svg: (String) -> String?) {
   private var nodes = 0
 
   fun node(element: JsonElement, depth: Int): ModNode {
@@ -156,13 +174,18 @@ private class Reader {
       )
       "spacer" -> ModNode.Spacer(fields.int("size", 0, 200))
       "fill" -> ModNode.Fill
-      "icon" -> ModNode.Icon(
-        fields.string("name")?.takeIf { it in MOD_ICONS } ?: throw InvalidTree("unknown icon \"${fields.string("name").orEmpty().take(40)}\""),
-        fields.int("size", 14, 48, min = 6),
-        fields.string("color"),
-      )
+      "icon" -> {
+        val name = fields.string("name").orEmpty()
+        val text = when {
+          name in MOD_ICONS -> null
+          isSvgIcon(name) -> svg(name) ?: throw InvalidTree("cannot read the icon \"${name.take(80)}\" in the mod's folder")
+          else -> throw InvalidTree("unknown icon \"${name.take(40)}\"")
+        }
+        ModNode.Icon(name, fields.int("size", 14, 48, min = 6), fields.string("color"), text)
+      }
       "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"))
       "divider" -> ModNode.Divider
+      "terminal" -> ModNode.Terminal(fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a terminal needs an id"))
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
   }

@@ -26,6 +26,7 @@ globalThis.nikol = (() => {
     icon: (name, options) => withOptions({ type: "icon", name: String(name) }, options),
     spinner: (options) => withOptions({ type: "spinner" }, options),
     divider: () => ({ type: "divider" }),
+    terminal: (id) => ({ type: "terminal", id: String(id) }),
   };
 
   return {
@@ -41,12 +42,29 @@ globalThis.nikol = (() => {
     watchFolder: (path) => host("watchFolder", String(path)),
     timer: { after: (millis, id) => host("timerAfter", JSON.stringify({ millis: Number(millis), id: String(id) })) },
     run: (name, args) => host("run", JSON.stringify({ name: String(name), args: args || {} })),
-    exec: (id, program, args, options) =>
-      host(
-        "exec",
-        JSON.stringify({ id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null }),
-      ),
+    exec: Object.assign(
+      (id, program, args, options) =>
+        host(
+          "exec",
+          JSON.stringify(
+            withOptions(
+              { id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null },
+              options && options.input ? { input: true } : null,
+            ),
+          ),
+        ),
+      {
+        stop: (id) => host("stopExec", String(id)),
+        write: (id, text) => host("writeExec", JSON.stringify({ id: String(id), text: String(text) })),
+      },
+    ),
     popup: { close: () => host("run", JSON.stringify({ name: "mod.popup.close", args: {} })) },
+    data: {
+      read: (path) => host("readData", String(path)),
+      write: (path, text) => host("writeData", JSON.stringify({ path: String(path), text: String(text) })),
+    },
+    clipboard: { write: (text) => host("run", JSON.stringify({ name: "clipboard.write", args: { text: String(text) } })) },
+    button: { badge: (on) => host("run", JSON.stringify({ name: "mod.button.badge", args: { on: Boolean(on) } })) },
     __dispatch(raw) {
       try {
         if (mod === null) throw new Error("the mod did not call nikol.register");

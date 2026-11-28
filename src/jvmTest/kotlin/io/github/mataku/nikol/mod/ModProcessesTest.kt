@@ -27,8 +27,8 @@ class ModProcessesTest {
 
   private fun next(): JsonObject = results.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no result arrived")
 
-  private fun run(id: String, program: String, vararg args: String, timeout: Long? = null) =
-    processes.start(id, program, args.toList(), timeout) { results += it }
+  private fun run(id: String, program: String, vararg args: String, timeout: Long? = null, input: Boolean = false) =
+    processes.start(id, program, args.toList(), timeout, input) { results += it }
 
   private fun JsonObject.text(key: String) = get(key)?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
 
@@ -127,5 +127,43 @@ class ModProcessesTest {
     assertNull(results.poll(500, TimeUnit.MILLISECONDS))
     run("b", "echo", "again")
     assertEquals("again\n", next().text("stdout"))
+  }
+
+  @Test
+  fun aTimeoutOfZeroLetsTheProgramRunPastEveryLimit() {
+    run("a", "sleep", "2.5", timeout = 0)
+    val result = next()
+    assertEquals(0, result["code"]?.jsonPrimitive?.intOrNull)
+    assertNull(result.text("error"))
+  }
+
+  @Test
+  fun aModStopsItsProgramByIdWithItsChildren() {
+    val marker = home.resolve("child.pid")
+    run("viewer", "sh", "-c", "sleep 30 & echo \$! > '$marker'; wait", timeout = 0)
+    run("other", "sleep", "0.2")
+    val deadline = System.currentTimeMillis() + 5_000
+    while (!Files.exists(marker) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    processes.stop("viewer")
+    val results = listOf(next(), next()).associateBy { it.text("id") }
+    assertEquals("stopped", results.getValue("viewer").text("error"))
+    assertEquals(0, results.getValue("other")["code"]?.jsonPrimitive?.intOrNull)
+    val child = Files.readString(marker).trim().toLong()
+    while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the stop")
+  }
+
+  @Test
+  fun aModWritesToTheInputOfAProgramStartedWithInput() {
+    run("viewer", "sh", "-c", "read line; echo got \$line", timeout = 0, input = true)
+    Thread.sleep(200)
+    processes.write("viewer", "h\n")
+    assertEquals("got h", next().text("stdout")?.trim())
+  }
+
+  @Test
+  fun aProgramStartedWithoutInputReadsNothing() {
+    run("a", "cat")
+    assertEquals("", next().text("stdout"))
   }
 }

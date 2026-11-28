@@ -135,4 +135,29 @@ class ModTreeTest {
       assertIs<ModTree.Shown>(modTree(reply)).node,
     )
   }
+
+  @Test
+  fun anSvgIconCarriesTheTextOfItsFile() {
+    val reply = """{"tree":{"type":"icon","name":"icons/check.svg","size":16,"color":"dim"}}"""
+    assertEquals(
+      ModNode.Icon("icons/check.svg", 16, "dim", svg = "<svg/>"),
+      assertIs<ModTree.Shown>(modTree(reply) { if (it == "icons/check.svg") "<svg/>" else null }).node,
+    )
+  }
+
+  @Test
+  fun anSvgIconThatCannotBeReadIsRefused() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"icon","name":"missing.svg"}}""") { null })
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"icon","name":"../other/check.svg"}}""") { error("a path out of the folder is not read") })
+  }
+
+  @Test
+  fun readsATerminalByItsId() {
+    assertEquals(
+      ModNode.Column(listOf(ModNode.Text("bar"), ModNode.Terminal("screen"))),
+      assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"column","children":[{"type":"text","text":"bar"},{"type":"terminal","id":"screen"}]}}""")).node,
+    )
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"terminal"}}"""))
+    assertEquals(setOf("a", "b"), terminalIds(ModNode.Column(listOf(ModNode.Terminal("a"), ModNode.Row(listOf(ModNode.Terminal("b")))))))
+  }
 }
