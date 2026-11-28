@@ -114,7 +114,7 @@ private class TitleBarClientRegionNode(private var key: String) :
 @Composable
 fun AppName(height: Dp, leadingInset: Dp, theme: Theme, modifier: Modifier = Modifier) {
   if (height == 0.dp) return
-  Box(modifier.height(height).padding(start = leadingInset + 4.dp), contentAlignment = Alignment.CenterStart) {
+  Box(modifier.height(height).padding(start = leadingInset + Spacing.xs), contentAlignment = Alignment.CenterStart) {
     BasicText(
       "Nikol",
       style = LocalInterfaceText.current.let { it.style(it.type.body, Color(opaque(theme.foreground)).copy(alpha = 0.85f), FontWeight.SemiBold) },

@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.ui.mac
 
+import io.github.mataku.nikol.ui.Corners
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -40,8 +40,8 @@ class MacColors(
 
 val LocalMacColors = staticCompositionLocalOf { MacColors.from(Theme.DEFAULT) }
 
-internal val ControlShape = RoundedCornerShape(6.dp)
-internal val PopupShape = RoundedCornerShape(8.dp)
+internal val ControlShape = Corners.controlShape
+internal val PopupShape = Corners.surfaceShape
 private val LightBorder = Color(0x26000000)
 
 internal fun MacColors.buttonFill(pressed: Boolean): Color = when {

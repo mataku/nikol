@@ -55,15 +55,15 @@ class ModPanelViewTest {
   fun theProgressBarStartsWithTheFirstSegmentsColor() {
     val bitmap = draw(plan)
     val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
-    val bar = (0 until bitmap.height).first { y -> bitmap.getColor(14, y) == doneColor }
-    assertEquals(doneColor, bitmap.getColor(15, bar))
+    val bar = (0 until bitmap.height).first { y -> bitmap.getColor(16, y) == doneColor }
+    assertEquals(doneColor, bitmap.getColor(17, bar))
   }
 
   // Rows sit with no gap between them, so the line joining two done tasks has no break where one row ends and the next begins.
   @Test
   fun theLineBetweenTwoDotsHasNoBreak() {
     val bitmap = draw(plan)
-    val x = 21
+    val x = 24
     val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
     // Runs of the done colour down that column; the progress bar is 4 px tall, a top-level dot 10 px.
     val runs = (0 until bitmap.height).filter { bitmap.getColor(x, it) == doneColor }

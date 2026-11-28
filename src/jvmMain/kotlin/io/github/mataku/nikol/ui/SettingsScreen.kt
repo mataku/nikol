@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -150,7 +149,7 @@ private fun loadWarning(load: SettingsLoad): String? = when (load) {
 private fun LoadBanner(message: String, onReveal: () -> Unit) {
   val colors = LocalMacColors.current
   Row(
-    Modifier.fillMaxWidth().background(colors.warning.copy(alpha = 0.15f), RoundedCornerShape(6.dp)).padding(10.dp),
+    Modifier.fillMaxWidth().background(colors.warning.copy(alpha = 0.15f), Corners.controlShape).padding(Spacing.m),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -161,7 +160,7 @@ private fun LoadBanner(message: String, onReveal: () -> Unit) {
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-  Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
     BasicText(title, style = TextStyle(color = LocalMacColors.current.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
     content()
   }
@@ -176,7 +175,7 @@ private fun SettingRow(
 ) {
   val colors = LocalMacColors.current
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
       BasicText(label, style = TextStyle(color = colors.text, fontSize = 13.sp))
       if (description != null) BasicText(description, style = TextStyle(color = descriptionColor, fontSize = 12.sp))
     }
@@ -231,12 +230,12 @@ private fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
   val colors = LocalMacColors.current
   var recording by remember { mutableStateOf<KeyAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
     for (row in keys.rows) {
       val action = row.action
       val isRecording = recording == action
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
           BasicText(row.description, style = TextStyle(color = colors.text, fontSize = 13.sp))
           val note = if (isRecording) notice else row.problem
           if (note != null) BasicText(note, style = TextStyle(color = colors.warning, fontSize = 12.sp))

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,11 +33,10 @@ import kotlinx.coroutines.delay
 const val NOTICE_MILLIS = 3000L
 
 // Taps go through pointerInput rather than clickable: clickable is focusable, and a notice for the tab on screen would keep typing away from its terminal.
-private val NOTICE_SHAPE = RoundedCornerShape(8.dp)
 
 @Composable
 fun NoticeStack(notices: List<Notice>, windowFocused: Boolean, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
-  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.s), horizontalAlignment = Alignment.End) {
     for (notice in notices) {
       key(notice.id) {
         // Counted only while the window has focus, so that a notice that came while another app was in front is still there on return.
@@ -63,16 +61,16 @@ private fun NoticeCard(notice: Notice, theme: Theme, onCommand: (Command) -> Uni
     Modifier
       .testTag("notice-${notice.id.value}")
       .width(280.dp)
-      .shadow(10.dp, NOTICE_SHAPE, clip = false)
-      .background(Color(opaque(theme.chrome)), NOTICE_SHAPE)
-      .border(0.5.dp, foreground.copy(alpha = 0.18f), NOTICE_SHAPE)
+      .shadow(12.dp, Corners.surfaceShape, clip = false)
+      .background(Color(opaque(theme.chrome)), Corners.surfaceShape)
+      .border(0.5.dp, foreground.copy(alpha = 0.18f), Corners.surfaceShape)
       .pointerInput(notice.id) { detectTapGestures { onCommand(Command.OpenNotice(notice.id)) } }
-      .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+      .padding(start = Spacing.m, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
   ) {
-    Box(Modifier.size(8.dp).background(Color(opaque(markColor(notice.kind, theme))), CircleShape))
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Box(Modifier.size(Spacing.s).background(Color(opaque(markColor(notice.kind, theme))), CircleShape))
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
       BasicText(
         notice.agent,
         style = type.style(type.type.body, foreground, FontWeight.SemiBold),
@@ -92,7 +90,7 @@ private fun NoticeCard(notice: Notice, theme: Theme, onCommand: (Command) -> Uni
       modifier = Modifier
         .testTag("notice-close-${notice.id.value}")
         .pointerInput(notice.id) { detectTapGestures { onCommand(Command.DismissNotice(notice.id)) } }
-        .padding(horizontal = 6.dp, vertical = 2.dp),
+        .padding(horizontal = Spacing.s, vertical = Spacing.xs),
     )
   }
 }

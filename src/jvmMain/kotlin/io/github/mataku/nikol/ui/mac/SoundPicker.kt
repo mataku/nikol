@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
+import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,7 +91,7 @@ private fun SoundPopupContent(selected: SoundRef?, entries: List<SoundEntry>, on
   ) {
     items(entries, key = { if (it is SoundEntry.Choice) it.tag else (it as SoundEntry.Divider).key }) { entry ->
       when (entry) {
-        is SoundEntry.Divider -> Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).height(1.dp).background(colors.border))
+        is SoundEntry.Divider -> Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs).height(1.dp).background(colors.border))
         is SoundEntry.Choice -> {
           val isSelected = entry.sound == selected
           BasicText(

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -52,17 +53,17 @@ fun PasteConfirmation(pending: PendingPaste, theme: Theme, onCommand: (Command) 
       }
     },
   ) {
-    Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(Spacing.l)) {
       BasicText("This text may run a command as soon as it is pasted.", style = text)
-      Spacer(Modifier.padding(6.dp))
+      Spacer(Modifier.height(Spacing.m))
       BasicText(
         pending.text.lines().take(PREVIEW_LINES).joinToString("\n"),
-        modifier = Modifier.fillMaxWidth().weight(1f).border(1.dp, foreground.copy(alpha = 0.3f)).padding(8.dp),
+        modifier = Modifier.fillMaxWidth().weight(1f).border(1.dp, foreground.copy(alpha = 0.3f)).padding(Spacing.s),
         style = text.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
         overflow = TextOverflow.Ellipsis,
       )
-      Spacer(Modifier.padding(6.dp))
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+      Spacer(Modifier.height(Spacing.m))
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
         DialogButton("Cancel", text) { onCommand(Command.CancelPaste) }
         DialogButton("Paste", text) { onCommand(Command.ConfirmPaste) }
       }
@@ -72,7 +73,7 @@ fun PasteConfirmation(pending: PendingPaste, theme: Theme, onCommand: (Command) 
 
 @Composable
 internal fun DialogButton(label: String, style: TextStyle, onClick: () -> Unit) {
-  Box(Modifier.border(1.dp, style.color.copy(alpha = 0.5f)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp)) {
+  Box(Modifier.border(1.dp, style.color.copy(alpha = 0.5f)).clickable(onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.s)) {
     BasicText(label, style = style)
   }
 }

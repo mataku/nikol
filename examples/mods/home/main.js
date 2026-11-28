@@ -36,7 +36,7 @@ export function createHome(nikol) {
         `entry:${entry.name}`,
         [
           ui.row([ui.dot(entry.folder ? "status.done" : "dim", { size: 7, filled: entry.folder }), ui.text(entry.name, { maxLines: 1 })], {
-            height: 26,
+            height: 28,
             gap: 8,
             padding: 4,
           }),
@@ -47,11 +47,11 @@ export function createHome(nikol) {
     const status = model.loading ? ui.spinner({ size: 12, color: "dim" }) : ui.text(`${model.entries.length} entries`, { style: "dim", grow: false });
     return ui.column(
       [
-        ui.row([ui.text("Home", { style: "heading" }), status], { height: 32, gap: 8, padding: 6 }),
+        ui.row([ui.text("Home", { style: "heading" }), status], { height: 32, gap: 8, padding: 8 }),
         ui.divider(),
         model.error === null ? ui.scroll(rows, { reveal: model.cursor === null ? undefined : `entry:${model.cursor}` }) : ui.text(model.error, { color: "status.blocked" }),
         ui.divider(),
-        ui.row(["↑↓  select", "⏎  open", "r  reload", "esc  close"].map((hint) => ui.text(hint, { style: "dim", grow: false })), { height: 26, gap: 16, padding: 6 }),
+        ui.row(["↑↓  select", "⏎  open", "r  reload", "esc  close"].map((hint) => ui.text(hint, { style: "dim", grow: false })), { height: 28, gap: 16, padding: 8 }),
       ],
       { padding: 4 },
     );

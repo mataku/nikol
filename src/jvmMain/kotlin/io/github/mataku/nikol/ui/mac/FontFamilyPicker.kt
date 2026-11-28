@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
+import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,7 +75,7 @@ private fun FontPopupContent(selected: String?, families: List<String>?, default
       .background(colors.popupFill())
       .border(0.5.dp, colors.border, PopupShape),
   ) {
-    Box(Modifier.fillMaxWidth().background(colors.text.copy(alpha = 0.06f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+    Box(Modifier.fillMaxWidth().background(colors.text.copy(alpha = 0.06f)).padding(horizontal = Spacing.m, vertical = Spacing.s)) {
       if (query.isEmpty()) BasicText("Search", style = text.copy(color = colors.mutedText))
       BasicTextField(
         query,
@@ -86,7 +87,7 @@ private fun FontPopupContent(selected: String?, families: List<String>?, default
       )
     }
     if (choices == null) {
-      BasicText("Loading fonts…", style = text.copy(color = colors.mutedText), modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+      BasicText("Loading fonts…", style = text.copy(color = colors.mutedText), modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s))
       return@Column
     }
     LazyColumn(Modifier.heightIn(max = 320.dp).padding(vertical = 4.dp)) {

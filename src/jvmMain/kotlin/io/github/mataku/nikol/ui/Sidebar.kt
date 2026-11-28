@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
@@ -49,10 +48,9 @@ import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
 
 val SIDEBAR_WIDTH = 200.dp
-private val HEADER_BUTTON_SIZE = 22.dp
-private val AGENT_INDENT = 14.dp
-private val MARK_SIZE = 8.dp
-private val ROW_SHAPE = RoundedCornerShape(6.dp)
+private val HEADER_BUTTON_SIZE = Spacing.xl
+private val AGENT_INDENT = AGENT_LOGO_SIZE + Spacing.s
+private val MARK_SIZE = Spacing.s
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 
@@ -67,7 +65,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
   Column(modifier.background(Color(opaque(theme.chrome))).padding(top = topInset)) {
     Column(Modifier.weight(1f).fillMaxWidth()) {
       Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         BasicText("Workspaces", style = heading, modifier = Modifier.weight(1f))
@@ -78,16 +76,16 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
           BasicText("+", style = text.copy(color = foreground.copy(alpha = 0.8f), fontSize = type.type.symbol.sp))
         }
       }
-      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp)) {
+      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = Spacing.xs)) {
         items(state.workspaces, key = { it.id.value }) { workspace ->
           ContextMenuArea(items = { listOf(ContextMenuItem("Close Workspace") { onCommand(Command.CloseWorkspace(workspace.id)) }) }) {
             Box(
               Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp)
+                .padding(horizontal = Spacing.xs)
                 .highlighted(workspace.id == state.activeWorkspace, foreground)
                 .runs(Command.SelectWorkspace(workspace.id), onCommand)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = Spacing.m, vertical = Spacing.s),
             ) {
               BasicText(state.workspaceName(workspace), style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -106,9 +104,9 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
       }
     }
     Column(Modifier.weight(1f).fillMaxWidth()) {
-      Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(foreground.copy(alpha = 0.12f)))
-      BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
-      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
+      Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).height(1.dp).background(foreground.copy(alpha = 0.12f)))
+      BasicText("Agents", style = heading, modifier = Modifier.padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs))
+      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = Spacing.s)) {
         items(agentLines(groups, state::isShown)) { line -> AgentLineView(line, theme, text, groupName, spin, onCommand) }
       }
     }
@@ -140,21 +138,21 @@ private fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): L
 
 @Composable
 private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupName: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
-  val row = Modifier.fillMaxWidth().padding(horizontal = 6.dp)
+  val row = Modifier.fillMaxWidth().padding(horizontal = Spacing.xs)
   when (line) {
     is AgentLine.Group -> BasicText(
       line.name,
       style = groupName,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = row.runs(line.select, onCommand).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp),
+      modifier = row.runs(line.select, onCommand).padding(start = Spacing.m, end = Spacing.m, top = Spacing.s, bottom = Spacing.xs),
     )
 
     is AgentLine.Agent -> Row(
-      row.highlighted(line.shown, text.color).runs(line.select, onCommand).padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 6.dp, bottom = 6.dp),
+      row.highlighted(line.shown, text.color).runs(line.select, onCommand).padding(start = Spacing.m + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      AgentLogo(line.row.app, Modifier.padding(end = 6.dp))
+      AgentLogo(line.row.app, Modifier.padding(end = Spacing.s))
       Column(Modifier.weight(1f)) {
         BasicText(line.row.name, style = if (line.shown) text else text.copy(color = groupName.color), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (line.row.message.isNotEmpty()) {
@@ -167,7 +165,7 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupN
         }
       }
       val mark = Color(opaque(markColor(line.row.mark, theme)))
-      val markModifier = Modifier.padding(start = 6.dp).size(MARK_SIZE)
+      val markModifier = Modifier.padding(start = Spacing.s).size(MARK_SIZE)
       when (line.row.mark) {
         AgentMark.IDLE -> Spacer(markModifier)
 
@@ -204,4 +202,4 @@ private fun Modifier.runs(command: Command, onCommand: (Command) -> Unit): Modif
   pointerInput(command) { detectTapGestures { onCommand(command) } }
 
 private fun Modifier.highlighted(on: Boolean, foreground: Color): Modifier =
-  background(if (on) foreground.copy(alpha = 0.14f) else Color.Transparent, ROW_SHAPE)
+  background(if (on) foreground.copy(alpha = 0.14f) else Color.Transparent, Corners.controlShape)

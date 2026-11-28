@@ -93,11 +93,11 @@ private fun Trademarks() {
 private fun EntryRow(entry: Acknowledgement, open: Boolean, onToggle: () -> Unit) {
   val colors = LocalMacColors.current
   Row(
-    Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 6.dp).testTag("acknowledgement-${entry.name}"),
+    Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = Spacing.s).testTag("acknowledgement-${entry.name}"),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    BasicText(if (open) "▾" else "▸", style = TextStyle(color = colors.mutedText, fontSize = 11.sp), modifier = Modifier.width(10.dp))
+    BasicText(if (open) "▾" else "▸", style = TextStyle(color = colors.mutedText, fontSize = 11.sp), modifier = Modifier.width(Spacing.m))
     BasicText(entry.name, style = TextStyle(color = colors.text, fontSize = 13.sp))
     entry.version?.let { BasicText(it, style = TextStyle(color = colors.mutedText, fontSize = 12.sp)) }
     BasicText(
@@ -112,7 +112,7 @@ private fun EntryRow(entry: Acknowledgement, open: Boolean, onToggle: () -> Unit
 private fun LicenseTexts(entry: Acknowledgement, text: (String) -> String?) {
   val colors = LocalMacColors.current
   val body = remember(entry) { entry.texts.mapNotNull(text).joinToString("\n\n") { it.trimEnd() } }
-  Column(Modifier.fillMaxWidth().padding(start = 18.dp, top = 2.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(Modifier.fillMaxWidth().padding(start = Spacing.grid(5), top = Spacing.xs, bottom = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
     entry.url?.let { BasicText(it, style = TextStyle(color = colors.mutedText, fontSize = 12.sp)) }
     SelectionContainer {
       BasicText(

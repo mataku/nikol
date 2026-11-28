@@ -48,9 +48,9 @@ import io.github.mataku.nikol.terminal.Theme
 private val TAB_MIN_WIDTH = 80.dp
 private val TAB_MAX_WIDTH = 200.dp
 private val TAB_HEIGHT = TITLE_BAR_HEIGHT
-private val TAB_SHAPE = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
-private val NEW_TAB_WIDTH = 32.dp
-private val CLOSE_SIZE = 16.dp
+private val TAB_SHAPE = RoundedCornerShape(topStart = Corners.control, topEnd = Corners.control)
+private val NEW_TAB_WIDTH = Spacing.xxl
+private val CLOSE_SIZE = Spacing.l
 private val CLOSE_ARM = 3.5.dp
 private val PLUS_ARM = 5.dp
 
@@ -121,7 +121,7 @@ private fun TabItem(
         .background(if (active) background else Color.Transparent, TAB_SHAPE)
         .hoverable(hover)
         .pointerInput(onSelect) { detectTapGestures { onSelect() } }
-        .padding(start = 10.dp, end = 4.dp),
+        .padding(start = Spacing.m, end = Spacing.xs),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -136,7 +136,7 @@ private fun TabItem(
       val cross = text.color.copy(alpha = 0.45f)
       Canvas(
         Modifier
-          .padding(start = 6.dp)
+          .padding(start = Spacing.s)
           .width(CLOSE_SIZE)
           .height(TAB_HEIGHT)
           .then(if (shown) Modifier.pointerInput(onClose) { detectTapGestures { onClose() } } else Modifier),

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
+import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,7 +42,7 @@ fun MacPushButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
       .height(24.dp)
       .buttonSurface(colors, colors.buttonFill(pressed))
       .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
-      .padding(horizontal = 10.dp),
+      .padding(horizontal = Spacing.m),
     contentAlignment = Alignment.Center,
   ) {
     BasicText(text = text, maxLines = 1, style = TextStyle(color = colors.text, fontSize = 13.sp))
@@ -59,7 +60,7 @@ fun MacPopupButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
       .height(24.dp)
       .buttonSurface(colors, colors.buttonFill(pressed))
       .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
-      .padding(start = 10.dp, end = 8.dp),
+      .padding(start = Spacing.m, end = Spacing.s),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
@@ -76,7 +77,7 @@ fun MacPopupButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
 
 @Composable
 private fun PopupChevrons(color: Color) {
-  Canvas(Modifier.padding(start = 6.dp).size(width = ChevronWidth, height = ChevronHeight * 2 + 2.dp)) {
+  Canvas(Modifier.padding(start = Spacing.s).size(width = ChevronWidth, height = ChevronHeight * 2 + 2.dp)) {
     val height = ChevronHeight.toPx()
     chevron(color, top = 0f, bottom = height, pointsDown = false)
     chevron(color, top = size.height - height, bottom = size.height, pointsDown = true)
