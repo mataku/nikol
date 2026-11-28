@@ -91,6 +91,12 @@ internal object Vt {
   @JvmField val eventSetUtf8 = library.function("ghostty_key_event_set_utf8", JAVA_INT, ADDRESS, string)
   @JvmField val eventSetUnshifted = library.function("ghostty_key_event_set_unshifted_codepoint", JAVA_INT, ADDRESS, JAVA_INT)
   @JvmField val typeJson = library.function("ghostty_type_json", ADDRESS)
+  @JvmField val imageIteratorNew = library.function("ghostty_render_state_image_iterator_new", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val imageIteratorFree = library.function("ghostty_render_state_image_iterator_free", null, ADDRESS)
+  @JvmField val imageIteratorNext = library.function("ghostty_render_state_image_iterator_next", JAVA_BOOLEAN, ADDRESS)
+  @JvmField val imageGetMulti = library.function("ghostty_render_state_image_get_multi", JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS)
+  @JvmField val kittyImage = library.function("ghostty_kitty_graphics_image", ADDRESS, ADDRESS, JAVA_INT)
+  @JvmField val kittyImageGet = library.function("ghostty_kitty_graphics_image_get", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
 
   const val OPT_WRITE_PTY = 2
   const val OPT_TITLE_CHANGED = 6
@@ -99,6 +105,7 @@ internal object Vt {
   const val OPT_CURSOR = 14
   const val OPT_PALETTE = 15
   const val OPT_SCROLLBACK_MAX_BYTES = 28
+  const val OPT_KITTY_IMAGE_STORAGE_LIMIT = 16
   const val OPT_MODE_DEFAULT = 34
   const val OPT_PROGRAM_STATUS = 47
   const val OPT_PWD_CHANGED = 26
@@ -125,6 +132,20 @@ internal object Vt {
   const val STATE_ROW_ITERATOR = 4
   const val STATE_CURSOR = 18
   const val STATE_COLORS = 19
+  const val STATE_IMAGE_ITERATOR = 22
+  const val STATE_IMAGE_PLACEMENTS_GENERATION = 23
+  const val DATA_KITTY_GRAPHICS = 30
+  const val IMAGE_PROTOCOL_KITTY = 0
+  const val KITTY_IMAGE_WIDTH = 3
+  const val KITTY_IMAGE_HEIGHT = 4
+  const val KITTY_IMAGE_FORMAT = 5
+  const val KITTY_IMAGE_PIXELS = 7
+  const val KITTY_IMAGE_GENERATION = 9
+  const val KITTY_FORMAT_RGB = 0
+  const val KITTY_FORMAT_RGBA = 1
+  const val KITTY_FORMAT_GRAY_ALPHA = 3
+  const val KITTY_FORMAT_GRAY = 4
+  const val RESULT_SUCCESS = 0
   const val ROW_CELLS = 3
   const val ROW_SELECTION = 4
   const val ROW_CELLS_RAW = 5

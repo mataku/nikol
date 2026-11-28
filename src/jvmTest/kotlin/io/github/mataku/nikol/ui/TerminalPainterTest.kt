@@ -159,4 +159,32 @@ class TerminalPainterTest {
     light.paint(surface.canvas, width.toFloat(), height.toFloat(), screen, "にほん", true)
     File(directory, "painter-light-review.png").writeBytes(surface.makeImageSnapshot().encodeToData()!!.bytes)
   }
+
+  // A solid image sent as the simulators mod's viewer sends a frame: raw RGB, placed at the cursor.
+  private fun image(id: Int, cols: Int, rows: Int, rgb: Int): String {
+    val width = cols * glyphs.cellWidth.toInt()
+    val height = rows * glyphs.cellHeight.toInt()
+    val pixels = ByteArray(width * height * 3) { index -> (rgb shr (16 - 8 * (index % 3)) and 0xFF).toByte() }
+    val encoded = java.util.Base64.getEncoder().encodeToString(pixels)
+    val chunks = encoded.chunked(4096)
+    return chunks.mapIndexed { index, chunk ->
+      val keys = if (index == 0) "a=T,f=24,i=$id,p=1,C=1,s=$width,v=$height,c=$cols,r=$rows," else ""
+      "\u001b_G${keys}m=${if (index < chunks.lastIndex) 1 else 0};$chunk\u001b\\"
+    }.joinToString("")
+  }
+
+  @Test
+  fun drawsAKittyImageOverItsCellsAboveTheText() {
+    engine.resize(size, glyphs.cellWidth.toInt(), glyphs.cellHeight.toInt())
+    val red = 0xE02020
+    // The cursor hidden, as the viewer hides it, since a cursor is drawn over images.
+    val drawn = render("\u001b[?25l\u001b[2;3HXXXX\u001b[2;3H" + image(1, cols = 2, rows = 2, rgb = red))
+    assertEquals(setOf(red), drawn.cell(2, 1))
+    assertEquals(setOf(red), drawn.cell(3, 2))
+    assertEquals(setOf(theme.background), drawn.cell(6, 1))
+    assertEquals(setOf(theme.background), drawn.cell(2, 4))
+    val cleared = render("\u001b_Ga=d,d=A,q=2\u001b\\")
+    assertTrue(theme.foreground in cleared.cell(2, 1))
+    assertEquals(setOf(theme.background), cleared.cell(3, 2))
+  }
 }

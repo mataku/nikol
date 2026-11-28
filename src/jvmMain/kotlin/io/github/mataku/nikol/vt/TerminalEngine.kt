@@ -105,6 +105,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   private var cellWidth = 1
   private var cellHeight = 1
   private val iteratorRef = arena.allocate(ADDRESS)
+  private val images = KittyImages(arena)
   private val cellsRef = arena.allocate(ADDRESS)
 
   // Filled by callbacks under the lock, delivered by feed and resize after they release it.
@@ -120,6 +121,8 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     checkOk(Vt.terminalNew.invoke(MemorySegment.NULL, out, size.cols.toShort(), size.rows.toShort()) as Int, "terminal_new")
     terminal = out.get(ADDRESS, 0)
     set(Vt.OPT_SCROLLBACK_MAX_BYTES, arena.allocateFrom(JAVA_LONG, SCROLLBACK_BYTES))
+    // Not the 10 MB default: a program that streams frames, such as a device screen, keeps the shown frame while the next arrives, and two window-sized frames pass 10 MB, so the shown one would be dropped and the screen would blink.
+    set(Vt.OPT_KITTY_IMAGE_STORAGE_LIMIT, arena.allocateFrom(JAVA_LONG, IMAGE_STORAGE_BYTES))
     val mode = arena.allocate(4, 2)
     mode.set(JAVA_SHORT, 0, Vt.MODE_GRAPHEME_CLUSTER.toShort())
     mode.set(JAVA_BOOLEAN, 2, true)
@@ -372,8 +375,10 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
       val y = if (readAll) next++ else out.get(JAVA_SHORT, 0).toInt() and 0xFFFF
       onRow(y, readRow())
     }
+    val placed = images.placements(state)
+    val pixels = if (placed.isEmpty()) images.pixels(terminal, placed, readAll) else lock.withLock { if (closed) emptyList() else images.pixels(terminal, placed, readAll) }
     checkOk(Vt.stateClean.invoke(state) as Int, "clean")
-    readFrameInfo()
+    readFrameInfo().copy(images = placed, pixels = pixels)
   }
 
   // Not a new terminal per theme: libghostty-vt keeps the colors a program set (OSC 4, 10 and 11) apart from these defaults, so setting them again keeps those.
@@ -403,6 +408,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
       Vt.gestureFree.invoke(gesture, terminal)
       Vt.eventFree.invoke(keyEvent)
       Vt.encoderFree.invoke(encoder)
+      images.close()
       Vt.cellsFree.invoke(cells)
       Vt.rowIteratorFree.invoke(rowIterator)
       Vt.stateFree.invoke(state)
@@ -678,5 +684,6 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     const val MIME_TEXT = "text/plain;charset=utf-8"
     const val REPEAT_INTERVAL_NANOS = 500_000_000L
     const val SELECTION_SIZE = 40L
+    const val IMAGE_STORAGE_BYTES = 64L * 1024 * 1024
   }
 }

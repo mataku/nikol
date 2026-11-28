@@ -3,7 +3,11 @@ package io.github.mataku.nikol.ui
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.RowData
 import io.github.mataku.nikol.vt.StyleFlags
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Font
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.TextBlob
 import org.jetbrains.skia.TextBlobBuilder
 import org.jetbrains.skia.TextLine
@@ -34,6 +38,10 @@ class ScreenRows(private val glyphs: Glyphs) : AutoCloseable {
     private set
   var frame: Frame? = null
     private set
+  private val drawnImages = HashMap<Int, Image>()
+
+  /** The images by id, kept until the terminal places them no more; one that has not arrived yet is missing. */
+  val images: Map<Int, Image> get() = drawnImages
 
   fun update(read: (onRow: (Int, RowData) -> Unit) -> Frame): Int {
     val changed = ArrayList<Pair<Int, RowData>>()
@@ -47,13 +55,26 @@ class ScreenRows(private val glyphs: Glyphs) : AutoCloseable {
       rows[y]?.close()
       rows[y] = build(row, next)
     }
+    updateImages(next)
     frame = next
     return changed.size
+  }
+
+  private fun updateImages(next: Frame) {
+    for (pixels in next.pixels) {
+      val image = Image.makeRaster(ImageInfo(pixels.width, pixels.height, ColorType.RGBA_8888, ColorAlphaType.UNPREMUL), pixels.rgba, pixels.width * 4)
+      drawnImages.put(pixels.image, image)?.close()
+    }
+    if (drawnImages.isEmpty()) return
+    val placed = next.images.mapTo(HashSet()) { it.image }
+    drawnImages.keys.filter { it !in placed }.forEach { drawnImages.remove(it)?.close() }
   }
 
   override fun close() {
     rows.forEach { it?.close() }
     rows = emptyArray()
+    drawnImages.values.forEach { it.close() }
+    drawnImages.clear()
     frame = null
   }
 

@@ -2,10 +2,12 @@ package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.vt.Frame
+import io.github.mataku.nikol.vt.ImageLayer
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
 
 class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, private val density: Float) {
   private val paint = Paint()
@@ -16,7 +18,16 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
     if (frame == null) return
     canvas.save()
     canvas.translate(inset, inset)
-    screen.rows.forEachIndexed { y, row -> if (row != null) drawRow(canvas, row, y * glyphs.cellHeight) }
+    if (frame.images.isEmpty()) {
+      screen.rows.forEachIndexed { y, row -> if (row != null) drawRow(canvas, row, y * glyphs.cellHeight) }
+    } else {
+      // Images go between the passes that libghostty-vt's layers name: under the cell colors, between them and the text, and over the text.
+      drawImages(canvas, frame, screen, ImageLayer.BELOW_BACKGROUND)
+      screen.rows.forEachIndexed { y, row -> if (row != null) drawFills(canvas, row, y * glyphs.cellHeight) }
+      drawImages(canvas, frame, screen, ImageLayer.BELOW_TEXT)
+      screen.rows.forEachIndexed { y, row -> if (row != null) drawText(canvas, row, y * glyphs.cellHeight) }
+      drawImages(canvas, frame, screen, ImageLayer.ABOVE_TEXT)
+    }
     if (composing.isNotEmpty()) {
       drawComposing(canvas, frame, composing)
     } else if (frame.cursorVisible) {
@@ -26,9 +37,33 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
   }
 
   private fun drawRow(canvas: Canvas, row: DrawnRow, top: Float) {
+    drawFills(canvas, row, top)
+    drawText(canvas, row, top)
+  }
+
+  private fun drawFills(canvas: Canvas, row: DrawnRow, top: Float) {
     for (fill in row.fills) {
       fill(canvas, Rect.makeLTRB(fill.from * glyphs.cellWidth, top, fill.to * glyphs.cellWidth, top + glyphs.cellHeight), fill.color)
     }
+  }
+
+  // Sized in the pixels libghostty-vt gives, not stretched to the cells, so that an image sent at its cells' size stays sharp.
+  private fun drawImages(canvas: Canvas, frame: Frame, screen: ScreenRows, layer: ImageLayer) {
+    val placed = frame.images.filter { it.layer == layer }
+    if (placed.isEmpty()) return
+    canvas.save()
+    canvas.clipRect(Rect.makeWH(frame.cols * glyphs.cellWidth, frame.rows * glyphs.cellHeight))
+    for (placement in placed) {
+      val image = screen.images[placement.image] ?: continue
+      val source = Rect.makeXYWH(placement.sourceX.toFloat(), placement.sourceY.toFloat(), placement.sourceWidth.toFloat(), placement.sourceHeight.toFloat())
+      val left = placement.col * glyphs.cellWidth + placement.offsetX
+      val top = placement.row * glyphs.cellHeight + placement.offsetY
+      canvas.drawImageRect(image, source, Rect.makeXYWH(left, top, placement.width.toFloat(), placement.height.toFloat()), SamplingMode.LINEAR, null, true)
+    }
+    canvas.restore()
+  }
+
+  private fun drawText(canvas: Canvas, row: DrawnRow, top: Float) {
     for ((blob, color) in row.texts) canvas.drawTextBlob(blob, 0f, top, colored(color))
     for (cluster in row.clusters) {
       canvas.drawTextLine(cluster.line, cluster.x * glyphs.cellWidth, top + glyphs.ascent, colored(cluster.color))

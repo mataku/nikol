@@ -34,6 +34,28 @@ data class GridPoint(val col: Int, val row: Int, val x: Double, val y: Double)
 
 enum class Autoscroll { NONE, UP, DOWN }
 
+enum class ImageLayer { BELOW_BACKGROUND, BELOW_TEXT, ABOVE_TEXT }
+
+/** Where to draw an image: [col] and [row] are cells of the viewport and may be negative; sizes and offsets are in device pixels, sources in image pixels. */
+data class ImagePlacement(
+  val image: Int,
+  val generation: Long,
+  val layer: ImageLayer,
+  val z: Int,
+  val col: Int,
+  val row: Int,
+  val offsetX: Int,
+  val offsetY: Int,
+  val width: Int,
+  val height: Int,
+  val sourceX: Int,
+  val sourceY: Int,
+  val sourceWidth: Int,
+  val sourceHeight: Int,
+)
+
+class ImagePixels(val image: Int, val generation: Long, val width: Int, val height: Int, val rgba: ByteArray)
+
 data class Frame(
   val cols: Int,
   val rows: Int,
@@ -42,4 +64,6 @@ data class Frame(
   val cursorVisible: Boolean,
   val foreground: Int,
   val background: Int,
+  val images: List<ImagePlacement> = emptyList(),
+  val pixels: List<ImagePixels> = emptyList(),
 )
