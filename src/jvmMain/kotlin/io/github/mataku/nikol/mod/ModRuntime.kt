@@ -327,7 +327,8 @@ class ModRuntime(
     next = Loaded(found.id, folder, manifest, source, stamp, engine)
     val base = folder.resolve(manifest.main).parent.normalize()
     val imported = { name: String ->
-      base.resolve(name).normalize().takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { runCatching { it.readText() }.getOrNull() }
+      // Resolved after links, as the files a mod reads are, so that a link in the mod's folder cannot lead out of it.
+      runCatching { base.resolve(name).toRealPath() }.getOrNull()?.takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { runCatching { it.readText() }.getOrNull() }
     }
     when (val result = engine.load(source, imported)) {
       is ModResult.Failed -> {

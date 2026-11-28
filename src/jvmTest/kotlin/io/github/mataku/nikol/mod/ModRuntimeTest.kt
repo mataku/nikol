@@ -148,6 +148,23 @@ class ModRuntimeTest {
   }
 
   @Test
+  fun anImportThroughALinkOutOfTheModsFolderFails() {
+    write(root.resolve("outside/text.js"), """export const text = "outside";""")
+    mods.resolve("note").createDirectories()
+    Files.createSymbolicLink(mods.resolve("note/text.js"), root.resolve("outside/text.js"))
+    mod(
+      """
+      import { register, ui } from "nikol";
+      import { text } from "./text.js";
+      register({ render() { return ui.button("7", [ui.text(text)]); } });
+      """,
+    )
+    runtime.start()
+    runBlocking { withTimeout(10_000) { while (synchronized(logged) { logged.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    assertTrue(runtime.panel.value.text() != "outside")
+  }
+
+  @Test
   fun consoleLinesGoToTheLogWithTheModsName() {
     mod("""nikol.register({ render() { console.log("hello from the mod"); return null; } });""")
     runtime.start()
