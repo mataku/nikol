@@ -3,7 +3,9 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -23,7 +25,11 @@ sealed class Command(val name: String) {
 
   data class CloseWorkspace(val id: WorkspaceId) : Command("workspace.close")
 
-  data object CreateTab : Command("tab.create")
+  data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
+
+  data object OpenNewTabMenu : Command("tab.menu.open")
+
+  data object CloseNewTabMenu : Command("tab.menu.close")
 
   data class SelectTab(val id: TabId) : Command("tab.select")
 
@@ -53,6 +59,17 @@ sealed class Command(val name: String) {
 
   data object CloseAbout : Command("app.about.close")
 
+  data class StartRun(
+    val id: RunId,
+    val caller: TerminalId,
+    val agent: String,
+    val reportsStatus: Boolean,
+    val folder: String,
+    val directory: String,
+  ) : Command("agent.run.start")
+
+  data class SendToRun(val id: RunId, val text: String) : Command("agent.run.send")
+
   data class TogglePopup(val id: String) : Command("mod.popup.toggle")
 
   data object ClosePopup : Command("mod.popup.close")
@@ -76,6 +93,8 @@ sealed class Command(val name: String) {
   data class SetTheme(val theme: String?) : Command("settings.theme.set")
 
   data class SetCopyOnSelect(val on: Boolean) : Command("settings.copyOnSelect.set")
+
+  data class SetOrchestrator(val app: AgentApp) : Command("settings.orchestrator.set")
 
   data class SetRestoreWorkspaces(val on: Boolean) : Command("settings.restoreWorkspaces.set")
 

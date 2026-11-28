@@ -29,6 +29,9 @@ interface TerminalProcess {
   /** May be called from any thread. */
   fun directory(): String?
 
+  /** Null before the process starts and after it ends. May be called from any thread. */
+  fun processId(): Int?
+
   interface Listener {
     /** [buffer] is only valid during the call. */
     fun onOutput(buffer: ByteArray, length: Int)

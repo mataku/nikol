@@ -73,7 +73,7 @@ class TerminalSession(
     events(TerminalEvent.ForegroundChanged(current.name, current.isShell))
   }
 
-  fun probe(): TerminalProbe = TerminalProbe(process.directory(), process.foreground())
+  fun probe(): TerminalProbe = TerminalProbe(process.directory(), process.foreground(), process.processId())
 
   @Volatile
   var isReleased = false

@@ -1,0 +1,65 @@
+package io.github.mataku.nikol.protocol
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+const val PROTOCOL_VERSION = 1
+
+@Serializable
+data class Request(val version: Int, val method: String, val params: JsonObject = JsonObject(emptyMap()))
+
+@Serializable
+data class ErrorBody(val code: String, val message: String)
+
+@Serializable
+data class Response(val ok: Boolean, val result: JsonElement? = null, val error: ErrorBody? = null)
+
+object Methods {
+  const val START = "agent.start"
+  const val WAIT = "agent.wait"
+  const val SEND = "agent.send"
+  const val LIST = "agent.list"
+}
+
+object ErrorCodes {
+  const val BAD_REQUEST = "bad-request"
+  const val VERSION = "version"
+  const val NOT_IN_NIKOL = "not-in-nikol"
+  const val UNKNOWN_AGENT = "unknown-agent"
+  const val NO_AGENT = "no-agent"
+  const val NO_DIRECTORY = "no-directory"
+  const val UNKNOWN_RUN = "unknown-run"
+  const val NOT_RUNNING = "not-running"
+  const val FAILED = "failed"
+}
+
+@Serializable
+data class StartParams(val agent: String? = null, val directory: String, val prompt: String)
+
+@Serializable
+data class StartResult(val run: Int, val tab: Int)
+
+@Serializable
+data class WaitParams(val run: Int, val timeoutSeconds: Int)
+
+@Serializable
+enum class WaitOutcome(val exitCode: Int) {
+  RESULT(0),
+  TIMEOUT(3),
+  ATTENTION(4),
+  NO_RESULT(5),
+  ENDED(6),
+}
+
+@Serializable
+data class WaitResult(val outcome: WaitOutcome, val result: String? = null)
+
+@Serializable
+data class SendParams(val run: Int, val text: String)
+
+@Serializable
+data class RunSummary(val run: Int, val agent: String, val tab: Int, val state: String)
+
+@Serializable
+data class ListResult(val runs: List<RunSummary>)

@@ -6,6 +6,7 @@ import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.settings.KeyBinding
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
@@ -44,7 +45,7 @@ class AppStoreTest {
   private fun tabOf(terminal: TerminalId) = state.workspaces.flatMap { it.tabs }.single { it.terminal == terminal }.id
 
   private fun createTab(): TerminalId {
-    store.run(Command.CreateTab)
+    store.run(Command.CreateTab())
     return state.active!!
   }
 
@@ -61,6 +62,50 @@ class AppStoreTest {
   fun createWithoutAHintLetsTheHostChooseTheSize() {
     val id = create()
     assertNull(host.created.getValue(id))
+  }
+
+  @Test
+  fun aNewTabForAnAgentTypesItsCommandIntoTheShell() {
+    create()
+    store.run(Command.CreateTab(NewTab.Agent(AgentApp.CLAUDE_CODE)))
+    assertEquals("claude\r", host.inputs[state.active])
+    store.run(Command.CreateTab(NewTab.Agent(AgentApp.CODEX)))
+    assertEquals("codex\r", host.inputs[state.active])
+    assertEquals(3, state.currentWorkspace!!.tabs.size)
+  }
+
+  @Test
+  fun theOrchestratorTabStartsTheChosenAgentWithTheGuide() {
+    create()
+    store.run(Command.SetOrchestrator(AgentApp.CODEX))
+    assertEquals("codex", state.settings.orchestrator)
+    store.run(Command.CreateTab(NewTab.Orchestrator))
+    assertTrue(host.inputs[state.active]!!.startsWith("codex 'Run `nikol agent-guide`"))
+  }
+
+  @Test
+  fun aNewShellTabTypesNothing() {
+    create()
+    val tab = createTab()
+    assertNull(host.inputs[tab])
+  }
+
+  @Test
+  fun theNewTabMenuClosesWhenATabIsOpened() {
+    create()
+    store.run(Command.OpenNewTabMenu)
+    assertTrue(state.showingNewTabMenu)
+    store.run(Command.CreateTab(NewTab.Agent(AgentApp.CODEX)))
+    assertFalse(state.showingNewTabMenu)
+  }
+
+  @Test
+  fun theNewTabMenuClosesWithoutOpeningATab() {
+    create()
+    store.run(Command.OpenNewTabMenu)
+    store.run(Command.CloseNewTabMenu)
+    assertFalse(state.showingNewTabMenu)
+    assertEquals(1, state.currentWorkspace!!.tabs.size)
   }
 
   @Test
@@ -448,7 +493,7 @@ class AppStoreTest {
 
   @Test
   fun aTabNeedsAWorkspace() {
-    store.run(Command.CreateTab)
+    store.run(Command.CreateTab())
     assertTrue(host.created.isEmpty())
   }
 
@@ -757,7 +802,7 @@ class AppStoreTest {
         Command.PreviousWorkspace, Command.CloseWorkspace(WorkspaceId(1)), Command.CloseTerminal(TerminalId(1)), Command.Quit,
         Command.ToggleShortcuts, Command.HideShortcuts, Command.WindowFocus(true),
         Command.OpenSettings, Command.CloseSettings, Command.SetFontFamily(null), Command.SetFontSize(14), Command.SetCopyOnSelect(true),
-        Command.SelectionFinished, Command.CreateTab, Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab,
+        Command.SelectionFinished, Command.CreateTab(), Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab,
         Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab, Command.RestoreWorkspaces(SavedLayout()),
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),

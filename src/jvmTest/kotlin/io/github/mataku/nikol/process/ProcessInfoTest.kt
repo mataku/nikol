@@ -44,12 +44,19 @@ class ProcessInfoTest {
   }
 
   @Test
+  fun readsTheParentOfAChild() {
+    val process = startSleep()
+    assertEquals(ProcessHandle.current().pid().toInt(), ProcessInfo.parent(process.pid().toInt()))
+  }
+
+  @Test
   fun aProcessThatIsGoneHasNothing() {
     val process = startSleep()
     val pid = process.pid().toInt()
     process.destroyForcibly().waitFor()
     assertNull(ProcessInfo.directory(pid))
     assertNull(ProcessInfo.startMillis(pid))
+    assertNull(ProcessInfo.parent(pid))
   }
 
   @Test

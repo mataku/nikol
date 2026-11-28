@@ -22,14 +22,15 @@ libghostty-vt provides parsing, screen state, scrollback, selection, search, key
 Run `scripts/build-native.sh` once after cloning. It downloads the pinned libghostty-vt release, checks its SHA-256, and builds the files in `native/` that the app and the tests load. It needs the Xcode command line tools.
 
 - `./gradlew run` starts the app.
-- `./gradlew jvmTest` runs all tests.
-- `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code.
+- `./gradlew jvmTest` runs all JVM tests, including the `protocol` module; it builds the `nikol` command first, since one test runs it inside a terminal.
+- `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code. It also runs the tests of the `nikol` command in `cli/`.
+- `make install` builds the app, puts it in `/Applications` and links the `nikol` command inside it (`Contents/app/resources/nikol`) into `~/.local/bin`, as kDiffViewer does with `kdv`.
 - `scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size, and into `src/jvmMain/resources/icon/nikol.png`, the image the About window shows. Run it after changing the SVG and commit the results with it. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
 
 ## Boundaries
 
 - **Terminal state is separate from terminal views.** A terminal keeps reading output while no view shows it.
-- **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, exit, the program in the foreground (its name is a tab's label, its process group finds an agent's session), and the shell's working directory as the system sees it, so it can move from inside the app to a separate process that outlives the window.
+- **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, exit, the program in the foreground (its name is a tab's label, its process group finds an agent's session), the shell's working directory as the system sees it, and the shell's process id (a `nikol agent` call is matched to its tab by walking up its parent processes to a tab's shell), so it can move from inside the app to a separate process that outlives the window.
 - **App state is independent of UI.** Every change goes through a named command such as `workspace.create`. Sidebars and other chrome only subscribe to state and run commands. Mods will use the same two paths.
 - **The UI layer keeps only what needs the UI toolkit.** Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
 
@@ -48,6 +49,14 @@ A composable that needs more than toolkit state gets a plain state holder: a cla
 - Its lifetime differs from the composable's, for example when a view is detached and attached again as workspaces switch.
 
 A holder only assembles and decides for its view. Terminal rules stay in the session and input rules in the routers; the holder calls them. Drawing caches that hold Skia objects, such as `ScreenRows`, stay with the view, so that the holder can be tested without a renderer. State that only changes how something looks, such as whether the view has focus, stays in the composable.
+
+## Agent runs
+
+A coding agent in a tab can hand work to another agent, which runs in a new tab next to it, through the `nikol agent` command (`nikol agent-guide` explains it to agents). The command is the Kotlin/Native program in `cli/` and talks to the app over a Unix socket at `~/Library/Application Support/nikol/nikol.sock`, in the shapes of the `protocol` module, which both sides share. The app's side is `control.UnixSocketServer`, through FFM since the JDK's Unix-domain channels give no peer process id on macOS, and `control.AgentRunService`. The rules are plain functions in `run/`: how an agent is started (`startScript`), how a caller finds its tab (`callerTerminal`), which agent a run gets when the caller names none (`callerAgent`, the agent in the caller's tab), and when a wait ends (`runOutcome`).
+
+- A worker's report comes only from the file the worker is asked to write (`result.md` in its run folder), never from its screen or its transcript, so that any agent works and a change to an agent's transcript format cannot break it.
+- A run moves on terminal events in `AppStore` (`AgentRun.foreground`, `AgentRun.reported`), not from reading `AgentRecords` later, whose records `seen()` and prompt starts rewrite. A run follows the first record its agent reports, which for Claude Code and Codex is the program itself (an empty id), so that a subagent's `done` does not end it.
+- Workers run as TUIs in tabs, never headless: the TUI asks before it uses an API key in the environment, while `claude -p` uses one without asking.
 
 ## Spacing and corners
 

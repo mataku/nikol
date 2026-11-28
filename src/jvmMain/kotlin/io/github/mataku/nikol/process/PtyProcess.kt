@@ -97,6 +97,8 @@ class PtyProcess(
     if (pid < 0) null else ProcessInfo.directory(pid)
   }
 
+  override fun processId(): Int? = synchronized(lock) { pid.takeIf { it >= 0 } }
+
   private fun signal(number: Int) {
     if (pid < 0) return
     Libc.kill.invoke(-pid, number) as Int

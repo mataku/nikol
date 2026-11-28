@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.settings
 
 import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.run.AgentDefinition
 import io.github.mataku.nikol.sound.SoundRef
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -26,6 +27,9 @@ data class Settings(
   val interfaceFontFamily: String? = null,
   val interfaceFontSize: Int = DEFAULT_INTERFACE_FONT_SIZE,
   val theme: String? = null,
+  /** Only the agents added or changed, so that a later change of a default reaches everyone who never touched it. */
+  val agents: Map<String, AgentDefinition>? = null,
+  val orchestrator: String? = null,
 )
 
 @Serializable

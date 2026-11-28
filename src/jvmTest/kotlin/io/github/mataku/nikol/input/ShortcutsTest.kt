@@ -36,7 +36,7 @@ class ShortcutsTest {
 
   @Test
   fun tabsAreCreatedSwitchedAndClosedFromTheKeyboard() {
-    assertEquals(Command.CreateTab, shortcut(press(KeyEvent.VK_T, cmd)))
+    assertEquals(Command.CreateTab(), shortcut(press(KeyEvent.VK_T, cmd)))
     assertEquals(Command.CloseTab(), shortcut(press(KeyEvent.VK_W, cmd)))
     assertEquals(Command.NextTab, shortcut(press(KeyEvent.VK_CLOSE_BRACKET, shiftCmd)))
     assertEquals(Command.PreviousTab, shortcut(press(KeyEvent.VK_OPEN_BRACKET, shiftCmd)))

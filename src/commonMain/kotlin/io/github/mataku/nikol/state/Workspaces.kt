@@ -18,6 +18,11 @@ fun Workspace.withTab(tab: Tab): Workspace {
   return copy(tabs = tabs.take(at) + tab + tabs.drop(at), activeTab = tab.id)
 }
 
+fun Workspace.withTabAfter(tab: Tab, after: TabId): Workspace {
+  val at = tabs.indexOfFirst { it.id == after } + 1
+  return copy(tabs = tabs.take(at) + tab + tabs.drop(at))
+}
+
 fun Workspace.withoutTab(tab: TabId): Workspace? {
   if (tabs.none { it.id == tab }) return this
   val ids = tabs.map { it.id }

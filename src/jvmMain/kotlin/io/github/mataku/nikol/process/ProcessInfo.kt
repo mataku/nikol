@@ -1,10 +1,12 @@
 package io.github.mataku.nikol.process
 
 import java.lang.foreign.Arena
+import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 
 private const val PROC_PIDTBSDINFO = 3
 private const val PROC_BSDINFO_SIZE = 136
+private const val PARENT_OFFSET = 16L
 private const val START_SECONDS_OFFSET = 120L
 private const val START_MICROS_OFFSET = 128L
 
@@ -26,5 +28,12 @@ object ProcessInfo {
     val length = Libc.procPidInfo.invoke(pid, PROC_PIDTBSDINFO, 0L, info, PROC_BSDINFO_SIZE) as Int
     if (length < PROC_BSDINFO_SIZE) return null
     info.get(JAVA_LONG, START_SECONDS_OFFSET) * 1000 + info.get(JAVA_LONG, START_MICROS_OFFSET) / 1000
+  }
+
+  fun parent(pid: Int): Int? = Arena.ofConfined().use { arena ->
+    val info = arena.allocate(PROC_BSDINFO_SIZE.toLong())
+    val length = Libc.procPidInfo.invoke(pid, PROC_PIDTBSDINFO, 0L, info, PROC_BSDINFO_SIZE) as Int
+    if (length < PROC_BSDINFO_SIZE) return null
+    info.get(JAVA_INT, PARENT_OFFSET)
   }
 }

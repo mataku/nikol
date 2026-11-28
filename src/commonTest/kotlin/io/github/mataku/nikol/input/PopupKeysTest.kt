@@ -19,7 +19,7 @@ class PopupKeysTest {
   fun thePopupsOwnKeyOnlyClosesIt() = assertEquals(PopupKey.Run(listOf(Command.TogglePopup("containers"))), press("cmd+shift+c"))
 
   @Test
-  fun aShortcutClosesThePopupBeforeItRuns() = assertEquals(PopupKey.Run(listOf(Command.ClosePopup, Command.CreateTab)), press("cmd+t"))
+  fun aShortcutClosesThePopupBeforeItRuns() = assertEquals(PopupKey.Run(listOf(Command.ClosePopup, Command.CreateTab())), press("cmd+t"))
 
   @Test
   fun otherKeysGoToTheMod() {

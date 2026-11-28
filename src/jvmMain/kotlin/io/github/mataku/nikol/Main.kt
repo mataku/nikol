@@ -111,6 +111,10 @@ import io.github.mataku.nikol.ui.rememberGlyphs
 import io.github.mataku.nikol.ui.AppName
 import io.github.mataku.nikol.ui.installTitleBar
 import io.github.mataku.nikol.ui.terminalInset
+import io.github.mataku.nikol.control.AgentRunService
+import io.github.mataku.nikol.control.UnixSocketServer
+import io.github.mataku.nikol.process.ProcessInfo
+import io.github.mataku.nikol.run.MonotonicClock
 import java.awt.Desktop
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
@@ -200,6 +204,7 @@ fun main() {
   val footer = modRuntime("footer").apply { start() }
   val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
+  val control = if (command == null && probe == null) agentRunControl(store, host, run) else null
 
   application {
     val state by store.state.collectAsState()
@@ -217,6 +222,7 @@ fun main() {
         footer.close()
         sides.close()
         modTerminals.close()
+        control?.close()
         saver.close()
         layoutFile?.close()
         exitApplication()
@@ -286,7 +292,7 @@ fun main() {
                     val session = active?.let(host::session)
                     if (session != null) {
                       key(active) {
-                        TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts && state.popupMod == null, keyMap = keys)
+                        TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts && !state.showingNewTabMenu && state.popupMod == null, keyMap = keys)
                       }
                     }
                     NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))
@@ -356,6 +362,29 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
   if (desktop.isSupported(Desktop.Action.APP_PREFERENCES)) {
     desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings) } }
   }
+}
+
+// Left to the first window only: a throwaway window for a benchmark or a test command must not take the socket of the one in use.
+private fun agentRunControl(store: AppStore, host: SessionHost, run: (Command) -> Unit): UnixSocketServer {
+  val folder = defaultLayoutPath().parent
+  val service = AgentRunService(
+    runsDir = folder.resolve("runs"),
+    state = { store.state.value },
+    run = { command -> SwingUtilities.invokeLater { run(command) } },
+    probe = host::probe,
+    parentOf = ProcessInfo::parent,
+    clock = MonotonicClock::millis,
+  )
+  val server = UnixSocketServer(folder.resolve("nikol.sock"), service::handle)
+  thread(name = "nikol-control-start", isDaemon = true) {
+    try {
+      service.removeOldRunFolders()
+      if (!server.start()) System.err.println("nikol: another nikol answers on ${folder.resolve("nikol.sock")}; nikol agent goes to that one")
+    } catch (e: IOException) {
+      System.err.println("nikol: cannot open the socket for nikol agent: ${e.message}")
+    }
+  }
+  return server
 }
 
 private fun newShell(command: String?, directory: String?): PtyProcess {

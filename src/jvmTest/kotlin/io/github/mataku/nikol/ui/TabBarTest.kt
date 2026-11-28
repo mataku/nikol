@@ -15,6 +15,15 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.mod.ModButton
+import io.github.mataku.nikol.persist.AgentApp
+import io.github.mataku.nikol.state.NewTab
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.state.Command
@@ -34,7 +43,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalTestApi::class)
 class TabBarTest {
   private val commands = ArrayList<Command>()
   private val regions = TitleBarRegions()
@@ -91,10 +100,21 @@ class TabBarTest {
   }
 
   @Test
-  fun thePlusOpensATab() {
+  fun thePlusOpensTheNewTabMenu() {
     render()
     click(newTab)
-    assertEquals(listOf<Command>(Command.CreateTab), commands)
+    assertEquals(listOf<Command>(Command.OpenNewTabMenu), commands)
+  }
+
+  @Test
+  fun anItemOfTheOpenMenuOpensATabForIt() = runComposeUiTest {
+    setContent {
+      CompositionLocalProvider(LocalTitleBarRegions provides regions) {
+        TabBar(tabs(2).copy(showingNewTabMenu = true), Theme.DEFAULT, { commands += it }, Modifier.fillMaxWidth().height(40.dp))
+      }
+    }
+    onNodeWithTag("new-tab-item-codex").performClick()
+    assertEquals(listOf<Command>(Command.CreateTab(NewTab.Agent(AgentApp.CODEX))), commands)
   }
 
   @Test
@@ -240,7 +260,7 @@ class TabBarTest {
     assertEquals(listOf<Command>(Command.TogglePopup("containers")), commands)
     commands.clear()
     click(newTab)
-    assertEquals(listOf<Command>(Command.CreateTab), commands)
+    assertEquals(listOf<Command>(Command.OpenNewTabMenu), commands)
   }
 
   @Test

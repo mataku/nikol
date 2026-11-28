@@ -173,6 +173,8 @@ class TerminalSessionTest {
     override fun foreground(): Foreground? = foreground?.let { Foreground(1, it, foregroundIsShell) }
 
     override fun directory(): String? = shellDirectory
+
+    override fun processId(): Int? = 42
   }
 
   private val point = GridPoint(2, 1, 25.0, 25.0)

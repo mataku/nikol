@@ -97,7 +97,7 @@ class AppStoreLayoutTest {
   fun aNewTabIsAChange() {
     restore()
     val before = saver.changes
-    store.run(Command.CreateTab)
+    store.run(Command.CreateTab())
     assertTrue(saver.changes > before)
   }
 
@@ -197,7 +197,7 @@ class AppStoreLayoutTest {
     assertEquals(1, saver.discarded)
     assertEquals(false, savedSettings.last().restoreWorkspaces)
     val changes = saver.changes
-    store.run(Command.CreateTab)
+    store.run(Command.CreateTab())
     assertEquals(changes, saver.changes)
     assertNull(store.snapshot())
     store.run(Command.Quit)

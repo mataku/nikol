@@ -93,7 +93,7 @@ class AppModStateTest {
   fun aModMayRunWhatTheUserRunsByKeyWithoutLosingWork() {
     assertEquals(Command.ToggleShortcuts, modCommand("app.shortcuts.toggle", "{}"))
     assertEquals(Command.OpenSettings, modCommand("app.settings.open", "{}"))
-    assertEquals(Command.CreateTab, modCommand("tab.create", "{}"))
+    assertEquals(Command.CreateTab(), modCommand("tab.create", "{}"))
     assertEquals(Command.CreateWorkspace(), modCommand("workspace.create", "{}"))
     assertEquals(Command.NextWorkspace, modCommand("workspace.next", "{}"))
     assertEquals(Command.PreviousWorkspace, modCommand("workspace.previous", "{}"))

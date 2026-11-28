@@ -10,6 +10,8 @@ import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 class SessionHost(
@@ -17,6 +19,7 @@ class SessionHost(
   private val newProcess: (directory: String?) -> TerminalProcess,
 ) : TerminalHost {
   private val sessions = ConcurrentHashMap<TerminalId, TerminalSession>()
+  private val submits = Executors.newSingleThreadScheduledExecutor { Thread(it, "terminal-submit").apply { isDaemon = true } }
 
   @Volatile
   private var lastSize: GridSize? = null
@@ -42,6 +45,13 @@ class SessionHost(
   override fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult =
     sessions[id]?.paste(text, allowUnsafe) ?: PasteResult.NOTHING
 
+  // Return goes in a moment after the paste: a TUI that tells pastes from typing by timing, as Codex does, could take it as part of the paste.
+  override fun submit(id: TerminalId, text: String) {
+    val session = sessions[id] ?: return
+    session.paste(text, allowUnsafe = true)
+    submits.schedule({ if (sessions[id] === session) session.input("\r".encodeToByteArray()) }, SUBMIT_DELAY_MILLIS, TimeUnit.MILLISECONDS)
+  }
+
   override fun probe(id: TerminalId): TerminalProbe? = sessions[id]?.probe()
 
   override fun setTheme(theme: Theme) {
@@ -61,6 +71,10 @@ class SessionHost(
         checkForegrounds()
       }
     }
+  }
+
+  private companion object {
+    const val SUBMIT_DELAY_MILLIS = 300L
   }
 
   private fun isDirectory(path: String): Boolean {

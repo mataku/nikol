@@ -50,6 +50,12 @@ internal class FakeHost : TerminalHost {
 
   override fun selectedText(id: TerminalId): String? = selections[id]
 
+  val submitted = ArrayList<Pair<TerminalId, String>>()
+
+  override fun submit(id: TerminalId, text: String) {
+    submitted += id to text
+  }
+
   override fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult {
     if (unsafe && !allowUnsafe) return PasteResult.REJECTED
     pasted += Triple(id, text, allowUnsafe)
