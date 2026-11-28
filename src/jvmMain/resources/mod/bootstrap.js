@@ -22,6 +22,9 @@ globalThis.nikol = (() => {
     button: (id, children, options) => withOptions({ type: "button", id: String(id), children: children || [] }, options),
     item: (title, options) => withOptions({ type: "item", title: String(title) }, options),
     spacer: (size) => ({ type: "spacer", size: Number(size) || 0 }),
+    icon: (name, options) => withOptions({ type: "icon", name: String(name) }, options),
+    spinner: (options) => withOptions({ type: "spinner" }, options),
+    divider: () => ({ type: "divider" }),
   };
 
   return {
@@ -37,6 +40,12 @@ globalThis.nikol = (() => {
     watchFolder: (path) => host("watchFolder", String(path)),
     timer: { after: (millis, id) => host("timerAfter", JSON.stringify({ millis: Number(millis), id: String(id) })) },
     run: (name, args) => host("run", JSON.stringify({ name: String(name), args: args || {} })),
+    exec: (id, program, args, options) =>
+      host(
+        "exec",
+        JSON.stringify({ id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null }),
+      ),
+    popup: { close: () => host("run", JSON.stringify({ name: "mod.popup.close", args: {} })) },
     __dispatch(raw) {
       try {
         if (mod === null) throw new Error("the mod did not call nikol.register");

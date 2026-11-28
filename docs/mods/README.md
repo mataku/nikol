@@ -1,8 +1,10 @@
 # Mods
 
-A mod is a small JavaScript program that draws a panel on the right of the nikol window. It reads what nikol knows (workspaces, tabs, the agents in them) and files under your home folder, and builds its view from nikol's own components. nikol draws those components; a mod never draws by itself.
+A mod is a small JavaScript program that draws a panel on the right of the nikol window, or a popup that a key opens over the window, like a command palette. It reads what nikol knows (workspaces, tabs, the agents in them) and files under your home folder, and builds its view from nikol's own components. nikol draws those components; a mod never draws by itself.
 
-Two examples work with nikol alone: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, and `examples/mods/hello` shows the state a mod receives, clicks and timers. Copy one into the mods folder below and set `"enabled": true` in its manifest.
+A mod runs with your rights: it can read any file under your home folder and run any program, such as `docker` or `rm`. Put in the mods folder only mods whose code you have read or whose author you trust.
+
+Three examples work with nikol alone: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, and `examples/mods/home` is a popup that lists your home folder with `ls` and opens the entry you pick. Copy one into the mods folder below and set `"enabled": true` in its manifest.
 
 ## Where mods live
 
@@ -14,7 +16,7 @@ Each mod is a folder in `~/.config/nikol/mods/` (`$XDG_CONFIG_HOME/nikol/mods/` 
   main.js
 ```
 
-nikol runs one mod for now: the first folder, in name order, whose manifest is enabled and whose slot is `right`. To try another mod, set `"enabled": false` in the others.
+nikol runs one panel mod: the first folder, in name order, whose manifest is enabled and whose slot is `right`. To try another one, set `"enabled": false` in the others. Popup mods, whose slot is `popup`, run only while their popup is open, one at a time (see [A popup mod](#a-popup-mod)).
 
 nikol watches the mods folder. Saving a file of the running mod loads it again within about a second, without restarting nikol. If the new version fails to load, the old one keeps running and the error is logged.
 
@@ -27,9 +29,11 @@ nikol watches the mods folder. Saving a file of the running mod loads it again w
 | Field | Meaning | Default |
 |---|---|---|
 | `name` | The title of the panel and the name in error messages | the folder name |
-| `slot` | Where the mod is shown; only `right` exists | `right` |
+| `slot` | Where the mod is shown: `right` for the panel, `popup` for a popup | `right` |
 | `main` | The file to load, inside the mod's folder | `main.js` |
 | `enabled` | `false` keeps the mod from loading | `true` |
+| `popup.width` | For a popup, its width in dp, from 320 to 1200 | `640` |
+| `popup.maxHeight` | For a popup, the most of the window's height it may take, from 0.2 to 0.9 | `0.7` |
 
 ## Your first mod
 
@@ -122,10 +126,55 @@ register({
 
 Returning `null` shows nothing, and the panel stays closed until the file exists. Run `mkdir -p ~/notes && echo hi > ~/notes/today.txt` and the panel opens; edit the file and the panel follows.
 
+## A popup mod
+
+A popup opens over the top of the window when you press its key, and closes on Esc, on its key again, on a click outside it, on any nikol shortcut, and when another tab comes on screen. It is as tall as what it holds, up to `popup.maxHeight`; a `ui.scroll` in it shrinks so that what follows the list stays inside.
+
+A popup mod is loaded each time its popup opens and dropped when it closes, so its variables start over and its timers and programs stop. A program still running when the popup closes is stopped, so a popup that runs something and then closes itself, such as `examples/mods/home` opening a file, calls `popup.close()` from the program's `"exec"` event rather than right after `exec`. While it is open, the keys you press reach it as `"key"` events, except Esc and nikol's shortcuts.
+
+### Give it a key
+
+The key that opens a popup is set in nikol, not in the mod, so that nikol can tell when two keys clash. Open Settings (⌘,), find the popup under Keyboard Shortcuts as "Open" and the mod's name, click its key and press the new one. The key goes into `settings.json`, next to the mods folder (`~/.config/nikol/settings.json`):
+
+```json
+{
+  "keys": [
+    { "key": "cmd+shift+c", "command": "mod.popup.toggle", "args": { "id": "containers" } }
+  ]
+}
+```
+
+`id` is the name of the mod's folder. A key needs ⌘ (`cmd`), ⌥ (`alt`) or ⌃ (`ctrl`), with `shift` if you like. A key already in use is left out, and Settings says why; a change made by hand to `settings.json` takes effect when nikol starts.
+
+### Run a program
+
+`exec` runs a program and returns at once; when the program ends, an `"exec"` event brings what it printed. This popup shows the date and runs `date` again on `r`:
+
+```js
+import { register, ui, exec } from "nikol";
+
+let now = "…";
+
+register({
+  start() {
+    exec("date", "date", []);
+  },
+  event(name, payload) {
+    if (name === "exec") now = payload.error ?? payload.stdout.trim();
+    if (name === "key" && payload.key === "r") exec("date", "date", []);
+  },
+  render() {
+    return ui.column([ui.text(now), ui.text("r  run again · esc  close", { style: "dim" })], { padding: 12, gap: 6 });
+  },
+});
+```
+
+with `"slot": "popup"` in its manifest. The program gets its arguments as they are, with no shell between: `exec("e", "echo", ["a; b"])` prints `a; b`. To use a shell, run it yourself: `exec("e", "sh", ["-c", "ls | wc -l"])`. Programs run in your home folder and are found through the PATH your login shell sets up, so those from Homebrew or Docker are found even when nikol was opened from the Dock.
+
 ## How a mod runs
 
 - `start(state)` runs once after the mod is loaded, `event(name, payload, state)` when something happens, and `render(state)` after `start`, after every `event`, and whenever nikol's state changes. Each is optional.
-- `event` receives `"click"` with `{ id }`, `"folder"` with `{ path }` from `watchFolder`, and `"timer"` with `{ id }` from `timer.after`.
+- `event` receives `"click"` with `{ id }`, `"folder"` with `{ path }` from `watchFolder`, `"timer"` with `{ id }` from `timer.after`, `"exec"` from `exec` (below), and, in a popup, `"key"` with `{ key, shift, cmd, alt, ctrl }`. `key` is a lowercase letter or digit, a symbol such as `/`, or a name: `up`, `down`, `left`, `right`, `enter`, `tab`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `f1` to `f12`.
 - The panel opens when `render` returns a tree and closes when it returns `null`. Each opening and closing resizes the terminal next to it, so keep showing the last tree rather than switching between a tree and `null` often.
 - `render` runs often, so it should only build the view. Returning the very same object as last time tells nikol nothing changed, and it skips copying and reading the tree: build a new tree when your data changes, keep it in a variable, and return it.
 - The whole API is also on the global `nikol` (`nikol.ui.text(...)`), which is handy for tests.
@@ -180,6 +229,8 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `watchFolder(path)` | Sends a `"folder"` event when an entry of the folder is added, removed or written. Not recursive; up to 8 folders per mod; home folder only |
 | `timer.after(millis, id)` | Sends a `"timer"` event with `id` once, after at least 125 ms. To repeat, call it again from the event |
 | `run(name, args)` | Runs a nikol command. Mods may run `workspace.select` and `tab.select`, both with `{ id }` from the state; others are ignored |
+| `exec(id, program, args, { timeout })` | Runs `program` with `args` (an array of strings) and sends an `"exec"` event when it ends: `{ id, code, stdout, stderr, truncated, error }`. `error` is null, or `"not-found"`, `"timeout"`, `"busy"` (four programs of the mod are already running) or another reason, and `code` is null then. `timeout` is in milliseconds, 15,000 when left out and at most 120,000 |
+| `popup.close()` | Closes the popup the mod is drawing; a panel mod cannot close a popup |
 | `console.log(...)` | Writes a line to the log (see Errors and logs), as do `info`, `warn`, `error` and `debug`; up to 100 lines of 1,000 characters per call |
 
 ## Components
@@ -189,14 +240,17 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | Component | Options |
 |---|---|
 | `ui.column(children, options)` | `gap`, `padding` (dp, 0 to 64) |
-| `ui.row(children, options)` | `gap`, `padding` |
-| `ui.text(text, options)` | `style` (`body`, `heading`, `dim`), `maxLines`, `color` |
+| `ui.row(children, options)` | `gap`, `padding`, `height` (dp; a row with a height centres its children in it) |
+| `ui.text(text, options)` | `style` (`body`, `heading`, `dim`), `maxLines`, `color`, `width` (dp; longer text ends in "…"), `align` (`start`, `end`), `grow`. In a row, a text without `width` shares the width left with the others unless `grow` is `false` |
 | `ui.dot(color, options)` | `size` (dp, 2 to 24), `filled` |
 | `ui.progress(segments)` | `segments`: `[{ color, share }]`, drawn left to right with widths in proportion to `share` |
 | `ui.item(title, options)` | One row of a list or tree: `note`, `dot` (a color), `size`, `filled`, `titleColor`, and its lines: `rails`, `branch`, `up`, `down` (below) |
-| `ui.scroll(children, options)` | A list that scrolls vertically; `gap` |
-| `ui.button(id, children)` | Its children, clickable; a click sends `"click"` with `{ id }` |
+| `ui.scroll(children, options)` | A list that scrolls vertically; `gap`, and `reveal`, the id of a button inside to scroll into view, such as the selected row |
+| `ui.button(id, children, options)` | Its children, clickable; a click sends `"click"` with `{ id }`. `selected` marks it, `tooltip` shows a short text under the mouse. A button inside another takes its own clicks |
 | `ui.spacer(size)` | Empty space of `size` dp |
+| `ui.icon(name, options)` | One of nikol's icons: `play`, `stop`, `reload`; `size` (dp), `color` |
+| `ui.spinner(options)` | A turning mark for work in progress; `size`, `color`. nikol turns it, so the mod does not render to animate it |
+| `ui.divider()` | A thin line across |
 | `ui.rail(rails, options)` | Tree lines on their own; `branch`. Prefer `ui.item` |
 
 Colors are names, not values, so that a mod follows nikol's theme: `fg`, `dim`, `status.pending`, `status.inProgress`, `status.blocked`, `status.done` and `status.error`. An unknown name draws as `fg`.
@@ -223,6 +277,7 @@ A mod that runs into a limit comes back as an error; it never stops nikol.
 | Each `render` and `event` | 500 ms | the mod is stopped |
 | Memory | 64 MB | the call fails with an out-of-memory error |
 | Tree | 16 levels, 2,000 nodes, 1 MB of JSON | the tree is refused and the last one stays |
+| Programs from `exec` | 4 at once, 120 s each, 1 MB of `stdout` and of `stderr` | `"busy"` or `"timeout"`, or the output is cut and `truncated` is true |
 
 A stopped mod is loaded again when one of its files changes.
 

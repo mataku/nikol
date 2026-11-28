@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.view
 
+import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.KeyRouter
 import io.github.mataku.nikol.input.PointerRouter
 import io.github.mataku.nikol.state.Command
@@ -13,13 +14,14 @@ class TerminalViewState(
   onCommand: (Command) -> Unit,
   onKeySent: () -> Unit = {},
   onCompositionChanged: () -> Unit = {},
+  keyMap: () -> KeyMap = { KeyMap.DEFAULT },
 ) {
   private var attached = true
   private var readEveryRow = true
   private var cursorX = 0
   private var cursorY = 0
 
-  val keys = KeyRouter(onCommand) {
+  val keys = KeyRouter(onCommand, keyMap) {
     onKeySent()
     terminal.key(it)
   }

@@ -35,6 +35,47 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsWhatAPopupDrawsWith() {
+    val reply = """
+      {"tree":{"type":"column","children":[
+        {"type":"row","height":30,"children":[
+          {"type":"text","text":"web","width":150,"align":"end"},
+          {"type":"text","text":"3 running","grow":false},
+          {"type":"icon","name":"play","size":11,"color":"dim"},
+          {"type":"spinner","size":12}
+        ]},
+        {"type":"divider"},
+        {"type":"scroll","reveal":"row-2","children":[
+          {"type":"button","id":"row-2","selected":true,"tooltip":"Start\u202e","children":[]}
+        ]}
+      ]}}
+    """
+    assertEquals(
+      ModNode.Column(
+        listOf(
+          ModNode.Row(
+            listOf(
+              ModNode.Text("web", width = 150, align = TextAlign.END),
+              ModNode.Text("3 running", grow = false),
+              ModNode.Icon("play", size = 11, color = "dim"),
+              ModNode.Spinner(size = 12),
+            ),
+            height = 30,
+          ),
+          ModNode.Divider,
+          ModNode.Scroll(listOf(ModNode.Button("row-2", emptyList(), selected = true, tooltip = "Start")), reveal = "row-2"),
+        ),
+      ),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  @Test
+  fun anUnknownIconIsRefused() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"icon","name":"rocket"}}"""))
+  }
+
+  @Test
   fun readsAnItem() {
     val reply = """{"tree":{"type":"item","title":"Build","note":"half way","dot":"status.inProgress","size":7,"filled":true,"rails":[true],"branch":true,"up":true,"down":false,"titleColor":"dim"}}"""
     assertEquals(

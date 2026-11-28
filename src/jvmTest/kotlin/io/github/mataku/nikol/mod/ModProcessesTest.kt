@@ -1,0 +1,131 @@
+package io.github.mataku.nikol.mod
+
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import java.nio.file.Files
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ModProcessesTest {
+  private val home = Files.createTempDirectory("nikol-mod-exec").toRealPath()
+  private val results = LinkedBlockingQueue<JsonObject>()
+  private val processes = ModProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 2_000)
+
+  @AfterTest
+  fun cleanUp() {
+    processes.close()
+    home.toFile().deleteRecursively()
+  }
+
+  private fun next(): JsonObject = results.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no result arrived")
+
+  private fun run(id: String, program: String, vararg args: String, timeout: Long? = null) =
+    processes.start(id, program, args.toList(), timeout) { results += it }
+
+  private fun JsonObject.text(key: String) = get(key)?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+
+  @Test
+  fun givesTheExitCodeAndTheOutput() {
+    run("a", "sh", "-c", "echo out; echo err >&2; exit 3")
+    val result = next()
+    assertEquals("a", result.text("id"))
+    assertEquals(3, result["code"]?.jsonPrimitive?.intOrNull)
+    assertEquals("out\n", result.text("stdout"))
+    assertEquals("err\n", result.text("stderr"))
+    assertEquals(false, result["truncated"]?.jsonPrimitive?.booleanOrNull)
+    assertNull(result.text("error"))
+  }
+
+  @Test
+  fun passesArgumentsWithoutAShell() {
+    run("a", "echo", "one; echo two", "\$HOME")
+    assertEquals("one; echo two \$HOME\n", next().text("stdout"))
+  }
+
+  @Test
+  fun runsInTheHomeFolder() {
+    run("a", "pwd")
+    assertEquals("$home\n", next().text("stdout"))
+  }
+
+  @Test
+  fun aProgramThatIsNotFoundSaysSo() {
+    run("a", "nikol-no-such-program")
+    assertEquals("not-found", next().text("error"))
+    run("b", "/no/such/program")
+    assertEquals("not-found", next().text("error"))
+  }
+
+  @Test
+  fun aProgramThatRunsTooLongIsStoppedWithItsChildren() {
+    val marker = home.resolve("child.pid")
+    run("a", "sh", "-c", "sleep 30 & echo \$! > '$marker'; wait", timeout = 300)
+    val result = next()
+    assertEquals("timeout", result.text("error"))
+    val child = Files.readString(marker).trim().toLong()
+    val deadline = System.currentTimeMillis() + 5_000
+    while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the timeout")
+  }
+
+  @Test
+  fun outputPastTheLimitIsLeftOut() {
+    run("a", "sh", "-c", "head -c 3000000 /dev/zero | tr '\\0' x")
+    val result = next()
+    assertEquals(ModProcesses.MAX_OUTPUT_BYTES, result.text("stdout")?.length)
+    assertEquals(true, result["truncated"]?.jsonPrimitive?.booleanOrNull)
+  }
+
+  @Test
+  fun aFifthProgramAtOnceIsRefused() {
+    repeat(4) { run("slow$it", "sleep", "5") }
+    run("fifth", "echo", "hi")
+    val refused = next()
+    assertEquals("fifth", refused.text("id"))
+    assertEquals("busy", refused.text("error"))
+  }
+
+  // The mod's call that asks for a program has a time limit, and reading the login shell's PATH can take seconds.
+  @Test
+  fun aSlowEnvironmentDoesNotHoldTheCaller() {
+    val slow = ModProcesses(home, environment = { Thread.sleep(1_500); mapOf("PATH" to "/bin") })
+    try {
+      val started = System.nanoTime()
+      slow.start("a", "echo", listOf("late"), null) { results += it }
+      assertTrue(System.nanoTime() - started < 300_000_000, "start waited for the environment")
+      assertEquals("late\n", next().text("stdout"))
+    } finally {
+      slow.close()
+    }
+  }
+
+  @Test
+  fun programsStillStartingCountTowardsTheLimit() {
+    val slow = ModProcesses(home, environment = { Thread.sleep(500); mapOf("PATH" to "/bin") })
+    try {
+      repeat(4) { slow.start("slow$it", "sleep", listOf("5"), null) { results += it } }
+      slow.start("fifth", "echo", listOf("hi"), null) { results += it }
+      assertEquals("busy", next().text("error"))
+    } finally {
+      slow.close()
+    }
+  }
+
+  @Test
+  fun stoppingEndsTheProgramsAndSendsNothing() {
+    run("a", "sleep", "30")
+    Thread.sleep(200)
+    processes.stopAll()
+    assertNull(results.poll(500, TimeUnit.MILLISECONDS))
+    run("b", "echo", "again")
+    assertEquals("again\n", next().text("stdout"))
+  }
+}

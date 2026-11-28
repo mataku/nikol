@@ -19,6 +19,8 @@ interface ModHost {
 
   fun run(name: String, argsJson: String)
 
+  fun exec(argsJson: String) {}
+
   /** One line the mod printed with `console.log` and its kin. */
   fun log(line: String) {}
 }

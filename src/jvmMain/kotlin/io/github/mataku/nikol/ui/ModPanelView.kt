@@ -1,6 +1,26 @@
 package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +79,7 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
       BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-      panel.tree?.let { NodeView(it, colors, body, onClick) }
+      panel.tree?.let { NodeView(it, colors, body, onClick, stacked(it)) }
     }
     panel.error?.let { error ->
       BasicText(
@@ -74,7 +94,7 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
 }
 
 /** Mods name colors instead of giving values, so that a theme change reaches them and they cannot pick unreadable pairs. */
-private class ModColors(private val theme: Theme) {
+internal class ModColors(private val theme: Theme) {
   val background: Color get() = Color(opaque(theme.chrome))
 
   fun of(name: String?): Color = when (name) {
@@ -89,18 +109,19 @@ private class ModColors(private val theme: Theme) {
 }
 
 @Composable
-private fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier = Modifier) {
   when (node) {
     is ModNode.Column -> Column(modifier.padding(node.padding.dp), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
-      node.children.forEach { NodeView(it, colors, body, onClick) }
+      // A list shrinks to the height left, so that what comes after it stays inside a panel or popup of bounded height.
+      node.children.forEach { NodeView(it, colors, body, onClick, if (it is ModNode.Scroll) Modifier.weight(1f, fill = false) else stacked(it)) }
     }
     is ModNode.Row -> Row(
-      modifier.height(IntrinsicSize.Min).padding(node.padding.dp),
+      (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min)).padding(node.padding.dp),
       horizontalArrangement = Arrangement.spacedBy(node.gap.dp),
-      verticalAlignment = Alignment.Top,
+      verticalAlignment = if (node.height > 0) Alignment.CenterVertically else Alignment.Top,
     ) {
       node.children.forEach { child ->
-        val grows = child is ModNode.Column || child is ModNode.Text
+        val grows = child is ModNode.Column || (child is ModNode.Text && child.width == 0 && child.grow)
         NodeView(child, colors, body, onClick, if (grows) Modifier.weight(1f) else Modifier)
       }
     }
@@ -110,10 +131,11 @@ private fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick:
         io.github.mataku.nikol.mod.TextStyle.HEADING -> body.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         io.github.mataku.nikol.mod.TextStyle.DIM -> body.copy(color = colors.of("dim"), fontSize = 12.sp)
         io.github.mataku.nikol.mod.TextStyle.BODY -> body
-      }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style },
+      }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style }
+        .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style },
       maxLines = if (node.maxLines > 0) node.maxLines else Int.MAX_VALUE,
       overflow = TextOverflow.Ellipsis,
-      modifier = modifier,
+      modifier = if (node.width > 0) modifier.width(node.width.dp) else modifier,
     )
     is ModNode.Dot -> Box(modifier.height(18.dp).width(node.size.dp), contentAlignment = Alignment.Center) {
       val color = colors.of(node.color)
@@ -124,18 +146,119 @@ private fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick:
     is ModNode.Progress -> ProgressView(node, colors, modifier)
     is ModNode.Rail -> RailView(node, colors, modifier)
     is ModNode.Item -> ItemView(node, colors, body, modifier)
-    is ModNode.Scroll -> Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
-      node.children.forEach { NodeView(it, colors, body, onClick) }
+    is ModNode.Scroll -> CompositionLocalProvider(LocalReveal provides node.reveal) {
+      Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
+        node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+      }
     }
-    is ModNode.Button -> Column(
+    is ModNode.Button -> ButtonView(node, colors, body, onClick, modifier)
+    is ModNode.Spacer -> Spacer(modifier.size(node.size.dp))
+    is ModNode.Icon -> IconView(node, colors, modifier)
+    is ModNode.Spinner -> SpinnerView(node, colors, modifier)
+    is ModNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
+  }
+}
+
+// A button in a list is as wide as the list, so that the whole row takes the click; in a row it is as wide as what it holds.
+internal fun stacked(node: ModNode): Modifier = if (node is ModNode.Button) Modifier.fillMaxWidth() else Modifier
+
+private val LocalReveal = compositionLocalOf<String?> { null }
+private val BUTTON_SHAPE = RoundedCornerShape(6.dp)
+private const val SPIN_STEP_MS = 125L
+private const val SPIN_STEP_DEGREES = 45f
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  val hover = remember { MutableInteractionSource() }
+  val hovered by hover.collectIsHoveredAsState()
+  val reveal = remember { BringIntoViewRequester() }
+  val revealed = LocalReveal.current == node.id
+  LaunchedEffect(revealed) { if (revealed) reveal.bringIntoView() }
+  val fill = colors.of("fg").copy(alpha = if (node.selected) 0.12f else if (hovered) 0.06f else 0f)
+  val content: @Composable () -> Unit = {
+    // A button inside another takes its own clicks: the inner tap detector consumes the press before the outer one sees it.
+    Column(
       modifier
-        .fillMaxWidth()
-        .background(Color.Transparent, RoundedCornerShape(6.dp))
+        .bringIntoViewRequester(reveal)
+        .background(fill, BUTTON_SHAPE)
+        .hoverable(hover)
         .pointerInput(node.id) { detectTapGestures { onClick(node.id) } },
     ) {
-      node.children.forEach { NodeView(it, colors, body, onClick) }
+      node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
     }
-    is ModNode.Spacer -> Spacer(modifier.size(node.size.dp))
+  }
+  val tooltip = node.tooltip
+  if (tooltip == null) {
+    content()
+  } else {
+    TooltipArea(
+      tooltip = {
+        BasicText(
+          tooltip,
+          style = body.copy(fontSize = 11.sp),
+          modifier = Modifier.background(colors.background, BUTTON_SHAPE).border(1.dp, colors.of("fg").copy(alpha = 0.18f), BUTTON_SHAPE).padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+      },
+      delayMillis = 500,
+    ) { content() }
+  }
+}
+
+@Composable
+private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) {
+  val color = colors.of(node.color)
+  Canvas(modifier.size(node.size.dp)) {
+    val w = size.width
+    val h = size.height
+    when (node.name) {
+      "play" -> drawPath(
+        Path().apply {
+          moveTo(w * 0.22f, h * 0.12f)
+          lineTo(w * 0.88f, h * 0.5f)
+          lineTo(w * 0.22f, h * 0.88f)
+          close()
+        },
+        color,
+      )
+      "stop" -> drawRoundRect(color, Offset(w * 0.18f, h * 0.18f), Size(w * 0.64f, h * 0.64f), CornerRadius(w * 0.08f))
+      "reload" -> {
+        val stroke = w * 0.12f
+        val inset = stroke / 2 + w * 0.08f
+        drawArc(color, -60f, 300f, false, Offset(inset, inset), Size(w - inset * 2, h - inset * 2), style = Stroke(stroke, cap = StrokeCap.Round))
+        val tip = Offset(w * 0.5f + (w / 2 - inset) * 0.5f, h * 0.5f - (h / 2 - inset) * 0.866f)
+        drawPath(
+          Path().apply {
+            moveTo(tip.x + w * 0.2f, tip.y - h * 0.08f)
+            lineTo(tip.x + w * 0.06f, tip.y + h * 0.22f)
+            lineTo(tip.x - w * 0.16f, tip.y - h * 0.02f)
+            close()
+          },
+          color,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SpinnerView(node: ModNode.Spinner, colors: ModColors, modifier: Modifier) {
+  val color = colors.of(node.color ?: "status.inProgress")
+  val track = colors.of("dim").copy(alpha = 0.4f)
+  val spin = remember { mutableIntStateOf(0) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      delay(SPIN_STEP_MS)
+      spin.intValue++
+    }
+  }
+  // Turned by the layer, which reads spin only while drawing, so that the arc is not redrawn and the tree is not recomposed on each step.
+  Canvas(modifier.size(node.size.dp).graphicsLayer { rotationZ = spin.intValue * SPIN_STEP_DEGREES }) {
+    val stroke = size.minDimension * 0.16f
+    val topLeft = Offset(stroke / 2, stroke / 2)
+    val ring = Size(size.width - stroke, size.height - stroke)
+    drawArc(track, 0f, 360f, false, topLeft, ring, style = Stroke(stroke))
+    drawArc(color, -90f, 90f, false, topLeft, ring, style = Stroke(stroke, cap = StrokeCap.Round))
   }
 }
 

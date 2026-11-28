@@ -31,14 +31,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.shortcut
-import io.github.mataku.nikol.input.shortcuts
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun ShortcutList(theme: Theme, onCommand: (Command) -> Unit) {
+fun ShortcutList(keys: KeyMap, theme: Theme, onCommand: (Command) -> Unit) {
   val foreground = Color(opaque(theme.foreground))
   val text = TextStyle(color = foreground, fontSize = 13.sp)
   val focusRequester = remember { FocusRequester() }
@@ -53,7 +53,7 @@ fun ShortcutList(theme: Theme, onCommand: (Command) -> Unit) {
       .onKeyEvent { event ->
         when {
           event.type == KeyEventType.KeyDown && event.key == Key.Escape -> onCommand(Command.HideShortcuts)
-          else -> event.awtEventOrNull?.let(::shortcut)?.let(onCommand) ?: return@onKeyEvent false
+          else -> event.awtEventOrNull?.let { shortcut(it, keys) }?.let(onCommand) ?: return@onKeyEvent false
         }
         true
       },
@@ -67,9 +67,9 @@ fun ShortcutList(theme: Theme, onCommand: (Command) -> Unit) {
         .padding(20.dp),
     ) {
       BasicText("Keyboard Shortcuts", style = text.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 12.dp))
-      for (listed in shortcuts) {
+      for (listed in keys.rows.filter { it.keys.isNotEmpty() }) {
         Row(Modifier.padding(vertical = 3.dp)) {
-          BasicText(listed.keys, style = text, modifier = Modifier.width(110.dp))
+          BasicText(listed.label, style = text, modifier = Modifier.width(110.dp))
           BasicText(listed.description, style = text.copy(color = foreground.copy(alpha = 0.8f)))
         }
       }

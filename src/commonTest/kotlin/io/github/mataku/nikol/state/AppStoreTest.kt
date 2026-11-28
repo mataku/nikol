@@ -1,6 +1,11 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentMark
+import io.github.mataku.nikol.input.KeyAction
+import io.github.mataku.nikol.input.KeyChord
+import io.github.mataku.nikol.settings.KeyBinding
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
@@ -207,6 +212,64 @@ class AppStoreTest {
     store.run(Command.ToggleShortcuts)
     store.run(Command.HideShortcuts)
     assertFalse(state.showingShortcuts)
+  }
+
+  @Test
+  fun aShortcutKeyIsSavedWithTheSettings() {
+    val saved = mutableListOf<Settings>()
+    val store = AppStore(host, clipboard, saveSettings = { saved += it }) { posted += it }
+    val chord = KeyChord("c", cmd = true, shift = true)
+    store.run(Command.SetKey(KeyAction.Popup("containers"), chord))
+    assertEquals(listOf(KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))), store.state.value.settings.keys)
+    store.run(Command.ResetKey(KeyAction.Popup("containers")))
+    assertEquals(emptyList(), store.state.value.settings.keys)
+    assertEquals(2, saved.size)
+  }
+
+  @Test
+  fun aPopupOpensClosesAndGivesWayToAnother() {
+    create()
+    store.run(Command.TogglePopup("containers"))
+    assertEquals("containers", state.popupMod)
+    store.run(Command.TogglePopup("launcher"))
+    assertEquals("launcher", state.popupMod)
+    store.run(Command.TogglePopup("launcher"))
+    assertNull(state.popupMod)
+    store.run(Command.TogglePopup("containers"))
+    store.run(Command.ClosePopup)
+    assertNull(state.popupMod)
+  }
+
+  @Test
+  fun aPopupClosesWhenTheTabOnScreenChanges() {
+    val first = create()
+    store.run(Command.TogglePopup("containers"))
+    createTab()
+    assertNull(state.popupMod)
+
+    store.run(Command.TogglePopup("containers"))
+    store.run(Command.SelectTab(tabOf(first)))
+    assertNull(state.popupMod)
+
+    val other = create()
+    store.run(Command.TogglePopup("containers"))
+    store.run(Command.SelectWorkspace(workspaceOf(first)))
+    assertNull(state.popupMod)
+    store.run(Command.SelectWorkspace(workspaceOf(other)))
+
+    store.run(Command.TogglePopup("containers"))
+    store.run(Command.CloseWorkspace(workspaceOf(other)))
+    assertNull(state.popupMod)
+  }
+
+  @Test
+  fun aPopupStaysWhileTheTabOnScreenStays() {
+    val id = create()
+    store.run(Command.TogglePopup("containers"))
+    send(id, TerminalEvent.TitleChanged("vim"))
+    store.run(Command.WindowFocus(false))
+    store.run(Command.SelectTab(tabOf(id)))
+    assertEquals("containers", state.popupMod)
   }
 
   @Test
@@ -623,6 +686,7 @@ class AppStoreTest {
         "app.settings.open", "app.settings.close", "settings.fontFamily.set", "settings.fontSize.set", "settings.copyOnSelect.set",
         "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.close", "tab.close.confirm",
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
+        "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -632,6 +696,7 @@ class AppStoreTest {
         Command.SelectionFinished, Command.CreateTab, Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab,
         Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab, Command.RestoreWorkspaces(SavedLayout()),
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
+        Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
       ).map { it.name },
     )
   }

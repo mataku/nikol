@@ -14,26 +14,32 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 import kotlin.io.path.readText
 
 /** [error] shows under the tree only while there is a tree: opening the panel for an error would resize the terminal under the user. */
-data class ModPanel(val name: String, val tree: ModNode?, val error: String?) {
+data class ModPanel(val name: String, val tree: ModNode?, val error: String?, val id: String = "", val popup: ModPopup? = null) {
   val isShown: Boolean get() = tree != null
 }
 
-/**
- * Runs the first enabled mod in [modsDir] whose slot is `right`, and publishes what it draws as [panel].
- * Everything runs on one thread of its own, so the engine never sees two calls at once.
- */
+data class ListedMod(val id: String, val name: String)
+
+/** Everything runs on one thread of its own, so the engine never sees two calls at once. */
 class ModRuntime(
   private val modsDir: Path,
   private val files: ModFiles,
@@ -42,6 +48,9 @@ class ModRuntime(
   private val runCommand: (name: String, argsJson: String) -> Unit,
   private val limits: ModLimits = ModLimits(),
   private val log: (String) -> Unit = System.err::println,
+  private val slot: String = "right",
+  private val selected: Flow<String?>? = null,
+  private val execEnvironment: () -> Map<String, String> = { System.getenv() },
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -54,6 +63,14 @@ class ModRuntime(
   private val watcher = FolderWatcher { changes.trySend(Unit) }
   private val mutablePanel = MutableStateFlow<ModPanel?>(null)
   val panel: StateFlow<ModPanel?> = mutablePanel.asStateFlow()
+  private val mutablePopupMods = MutableStateFlow<List<ListedMod>>(emptyList())
+
+  val popupMods: StateFlow<List<ListedMod>> = mutablePopupMods.asStateFlow()
+
+  private var wanted: String? = null
+  private val pendingKeys = AtomicInteger()
+  private var shownId = ""
+  private var shownPopup: ModPopup? = null
 
   private var loaded: Loaded? = null
 
@@ -63,9 +80,10 @@ class ModRuntime(
   private var lastState: String = modStateJson(ModState(emptyList(), focused = true))
   private var generation = 0
 
-  private inner class Loaded(val folder: Path, val manifest: ModManifest, val source: String, var stamp: Long, val engine: QuickJsEngine) {
+  private inner class Loaded(val id: String, val folder: Path, val manifest: ModManifest, val source: String, var stamp: Long, val engine: QuickJsEngine) {
     val watched = linkedMapOf<Path, Long>()
     val number = ++generation
+    val processes = ModProcesses(files.home, execEnvironment)
   }
 
   fun start() {
@@ -75,53 +93,95 @@ class ModRuntime(
         loaded?.let { send(it, """{"state":$lastState}""") }
       }
     }
+    selected?.let { selections ->
+      scope.launch {
+        selections.distinctUntilChanged().collect { id ->
+          wanted = id
+          // A popup opened again after a failed load is tried again, since opening it is the user asking for it.
+          failed = null
+          checkGuarded()
+        }
+      }
+    }
     changes.trySend(Unit)
     scope.launch {
       for (change in changes) {
         // Editors write a file more than once on a save, so changes that arrive together are handled once.
         delay(SETTLE_MILLIS)
-        // An exception here would end the loop, and with it every later reload, without a word.
-        try {
-          check()
-          watcher.watch(foldersToWatch())
-        } catch (e: Exception) {
-          mutablePanel.value = panel(loaded?.manifest?.name ?: "Mods", mutablePanel.value?.tree, "nikol could not run the mod: $e")
-        }
+        checkGuarded()
       }
     }
   }
 
+  // An exception here would end the loop, and with it every later reload, without a word.
+  private fun checkGuarded() {
+    try {
+      check()
+      watcher.watch(foldersToWatch())
+    } catch (e: Exception) {
+      mutablePanel.value = panel(loaded?.manifest?.name ?: "Mods", mutablePanel.value?.tree, "nikol could not run the mod: $e")
+    }
+  }
+
   fun click(id: String) {
-    scope.launch { loaded?.let { send(it, event("click", id)) } }
+    scope.launch { loaded?.let { send(it, event("click", "id" to JsonPrimitive(id))) } }
+  }
+
+  // Keys are never merged as states are, since three presses of a key mean three moves.
+  fun key(key: JsonObject) {
+    // A mod that stopped answering would otherwise keep every key pressed at it.
+    if (pendingKeys.incrementAndGet() > MAX_PENDING_KEYS) {
+      pendingKeys.decrementAndGet()
+      return
+    }
+    scope.launch {
+      pendingKeys.decrementAndGet()
+      loaded?.let { send(it, eventJson("key", key)) }
+    }
   }
 
   override fun close() {
     watcher.close()
     changes.close()
     scope.launch {
+      loaded?.processes?.close()
       loaded?.engine?.close()
       loaded = null
     }.invokeOnCompletion { scope.cancel() }
     thread.shutdown()
   }
 
+  private class Found(val id: String, val folder: Path, val manifest: ModManifest, val stamp: Long)
+
   private fun check() {
-    val found = findMod()
+    val listed = listMods()
+    mutablePopupMods.value = listed.filter { it.manifest.slot == "popup" }.map { ListedMod(it.id, it.manifest.name) }
+    val found = when (slot) {
+      "popup" -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "popup" } }
+      else -> listed.firstOrNull { it.manifest.slot == slot }
+    }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }
     val current = loaded
     if (found == null) {
       if (current != null) unload(current)
+      wanted?.let { id ->
+        if (mutablePanel.value?.id != id || mutablePanel.value?.error == null) {
+          shownId = id
+          shownPopup = ModPopup()
+          mutablePanel.value = panel(id, null, "there is no enabled popup mod in a folder named $id")
+        }
+      }
       return
     }
-    if (current == null || found.first != current.folder || found.third != current.stamp) {
-      if (current == null && failed == (found.first to found.third)) return
-      load(found.first, found.second, found.third)
+    if (current == null || found.folder != current.folder || found.stamp != current.stamp) {
+      if (current == null && failed == (found.folder to found.stamp)) return
+      load(found)
       return
     }
     for ((folder, signature) in current.watched.toList()) {
       val now = files.signature(folder)
       if (now != signature) {
         current.watched[folder] = now
-        send(current, event("folder", folder.toString()))
+        send(current, event("folder", "path" to JsonPrimitive(folder.toString())))
       }
     }
   }
@@ -129,7 +189,7 @@ class ModRuntime(
   // The mods folder, or its parent until it exists; every folder of every mod, since a mod imports its own files; and the folders the mod asked for.
   private fun foldersToWatch(): Set<Path> = buildSet {
     add(if (modsDir.isDirectory()) modsDir else modsDir.parent)
-    modFolders().forEach { addAll(foldersIn(it)) }
+    modFolders().forEach { (_, folder) -> addAll(foldersIn(folder)) }
     loaded?.watched?.keys?.let(::addAll)
   }
 
@@ -150,29 +210,35 @@ class ModRuntime(
 
   // Sorted by the names in the mods folder, then resolved: a mod linked in as a whole folder, as from a dotfiles repository,
   // would otherwise be walked and watched through the link, which reports no change made inside its target.
-  private fun modFolders(): List<Path> = try {
+  // The name in the mods folder is the mod's id, which a link's target would not keep.
+  private fun modFolders(): List<Pair<String, Path>> = try {
     Files.list(modsDir).use { entries -> entries.filter { it.isDirectory() }.sorted().toList() }
-      .map { folder -> runCatching { folder.toRealPath() }.getOrDefault(folder) }
+      .map { folder -> folder.name to runCatching { folder.toRealPath() }.getOrDefault(folder) }
   } catch (e: IOException) {
     emptyList()
   }
 
-  private fun findMod(): Triple<Path, ModManifest, Long>? {
-    for (folder in modFolders()) {
-      val manifestFile = folder.resolve("manifest.json")
-      if (!manifestFile.isRegularFile()) continue
-      val manifest = try {
-        modManifest(manifestFile.readText(), folder.name)
-      } catch (e: IOException) {
-        null
-      } ?: continue
-      if (!manifest.enabled || manifest.slot != "right") continue
-      return Triple(folder, manifest, stampOf(folder))
+  private class Listed(val id: String, val folder: Path, val manifest: ModManifest)
+
+  private fun listMods(): List<Listed> = modFolders().mapNotNull { (id, folder) ->
+    val manifestFile = folder.resolve("manifest.json")
+    if (!manifestFile.isRegularFile()) return@mapNotNull null
+    val manifest = try {
+      modManifest(manifestFile.readText(), folder.name)
+    } catch (e: IOException) {
+      null
     }
-    return null
+    manifest?.takeIf { it.enabled }?.let { Listed(id, folder, it) }
   }
 
-  private fun load(folder: Path, manifest: ModManifest, stamp: Long, keepTree: Boolean = true) {
+  private fun load(found: Found) {
+    val (folder, manifest, stamp) = Triple(found.folder, found.manifest, found.stamp)
+    // Another mod's tree must not show under this one's name while this one loads.
+    if (loaded?.folder != folder) {
+      shownId = found.id
+      shownPopup = manifest.popup
+      mutablePanel.value = if (slot == "popup") panel(manifest.name, null, null) else mutablePanel.value?.takeIf { it.id == found.id }
+    }
     loadAttempts++
     val source = try {
       folder.resolve(manifest.main).readText()
@@ -190,13 +256,14 @@ class ModRuntime(
       mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, "could not start the engine: $e")
       return
     }
-    next = Loaded(folder, manifest, source, stamp, engine)
+    next = Loaded(found.id, folder, manifest, source, stamp, engine)
     val base = folder.resolve(manifest.main).parent.normalize()
     val imported = { name: String ->
       base.resolve(name).normalize().takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { runCatching { it.readText() }.getOrNull() }
     }
     when (val result = engine.load(source, imported)) {
       is ModResult.Failed -> {
+        next.processes.close()
         engine.close()
         // A failed reload keeps the old version running, so a save in the middle of an edit does not take the panel away.
         if (previous != null && previous.folder == folder) {
@@ -206,9 +273,10 @@ class ModRuntime(
           loaded = null
           failed = folder to stamp
         }
-        mutablePanel.value = panel(manifest.name, if (keepTree) mutablePanel.value?.tree else null, result.message)
+        mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, result.message)
       }
       is ModResult.Reply -> {
+        previous?.processes?.close()
         previous?.engine?.close()
         loaded = next
         failed = null
@@ -218,8 +286,10 @@ class ModRuntime(
   }
 
   private fun unload(current: Loaded) {
+    current.processes.close()
     current.engine.close()
     loaded = null
+    failed = null
     mutablePanel.value = null
   }
 
@@ -236,7 +306,10 @@ class ModRuntime(
       is ModResult.Failed -> {
         mutablePanel.value = panel(name, mutablePanel.value?.tree, result.message)
         // A stopped engine stays loaded, so the mod is tried again only when its files change.
-        if (result.stopped) target.engine.close()
+        if (result.stopped) {
+          target.processes.close()
+          target.engine.close()
+        }
       }
     }
   }
@@ -244,11 +317,13 @@ class ModRuntime(
   // The manifest's name and error texts come from the mod or its files, so they are shown only after invisible formatting is removed.
   private fun panel(name: String, tree: ModNode?, error: String?): ModPanel {
     if (error != null && error != mutablePanel.value?.error) log("$name: $error")
-    return ModPanel(visibleText(name), tree, error?.let(::visibleText))
+    return ModPanel(visibleText(name), tree, error?.let(::visibleText), shownId, shownPopup)
   }
 
-  private fun event(name: String, id: String): String =
-    """{"event":{"name":"$name","payload":${JsonObject(mapOf(if (name == "folder") "path" to JsonPrimitive(id) else "id" to JsonPrimitive(id)))}}}"""
+  private fun event(name: String, vararg payload: Pair<String, JsonElement>): String = eventJson(name, JsonObject(mapOf(*payload)))
+
+  private fun eventJson(name: String, payload: JsonObject): String =
+    JsonObject(mapOf("event" to JsonObject(mapOf("name" to JsonPrimitive(name), "payload" to payload)))).toString()
 
   private inner class Host(private val target: () -> Loaded) : ModHost {
     override fun readTextFile(path: String): String? = files.read(path)
@@ -268,7 +343,7 @@ class ModRuntime(
       val owner = target()
       scope.launch {
         delay(millis.coerceAtLeast(MIN_TIMER_MILLIS))
-        if (loaded === owner) send(owner, event("timer", id))
+        if (loaded === owner) send(owner, event("timer", "id" to JsonPrimitive(id)))
       }
     }
 
@@ -276,7 +351,20 @@ class ModRuntime(
       this@ModRuntime.log("${target().manifest.name}: console: $line")
     }
 
+    override fun exec(argsJson: String) {
+      val owner = target()
+      val fields = Json.parseToJsonElement(argsJson).jsonObject
+      val program = (fields["program"] as? JsonPrimitive)?.contentOrNull ?: return
+      val args = (fields["args"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+      val id = (fields["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+      owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull) { result ->
+        scope.launch { if (loaded === owner) send(owner, eventJson("exec", result)) }
+      }
+    }
+
     override fun run(name: String, argsJson: String) {
+      // A mod in another slot closing the popup would take it from under the user.
+      if (name == CLOSE_POPUP && slot != "popup") return
       runCommand(name, argsJson)
     }
   }
@@ -288,5 +376,7 @@ class ModRuntime(
     const val MAX_MOD_FILES = 500L
     const val MIN_TIMER_MILLIS = 125L
     const val MAX_WATCHED = 8
+    const val MAX_PENDING_KEYS = 64
+    const val CLOSE_POPUP = "mod.popup.close"
   }
 }

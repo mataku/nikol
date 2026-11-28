@@ -80,6 +80,8 @@ class AppModStateTest {
   fun aModMaySelectAWorkspaceOrATab() {
     assertEquals(Command.SelectWorkspace(WorkspaceId(2)), modCommand("workspace.select", """{"id":2}"""))
     assertEquals(Command.SelectTab(TabId(5)), modCommand("tab.select", """{"id":5}"""))
+    assertEquals(Command.ClosePopup, modCommand("mod.popup.close", "{}"))
+    assertNull(modCommand("mod.popup.toggle", """{"id":"containers"}"""))
   }
 
   @Test

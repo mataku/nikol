@@ -13,7 +13,11 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +28,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.mataku.nikol.input.KeyAction
+import io.github.mataku.nikol.input.KeyMap
+import io.github.mataku.nikol.input.Recorded
+import io.github.mataku.nikol.input.recordKey
 import io.github.mataku.nikol.settings.FONT_SIZES
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
@@ -33,6 +41,7 @@ import io.github.mataku.nikol.ui.mac.FontFamilyPicker
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacColors
 import io.github.mataku.nikol.ui.mac.MacPushButton
+import io.github.mataku.nikol.ui.mac.MacShortcutRecorder
 import io.github.mataku.nikol.ui.mac.MacSlider
 import io.github.mataku.nikol.ui.mac.MacSwitch
 
@@ -47,6 +56,7 @@ fun SettingsScreen(
   onCommand: (Command) -> Unit,
   onReveal: () -> Unit,
   modifier: Modifier = Modifier,
+  keys: KeyMap = KeyMap.DEFAULT,
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   CompositionLocalProvider(LocalMacColors provides colors) {
@@ -83,6 +93,7 @@ fun SettingsScreen(
           MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
         }
       }
+      Section("Keyboard Shortcuts") { ShortcutRows(keys, onCommand) }
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BasicText(
           "Settings are stored in $settingsPath",
@@ -138,6 +149,61 @@ private fun SettingRow(
       if (description != null) BasicText(description, style = TextStyle(color = descriptionColor, fontSize = 12.sp))
     }
     control()
+  }
+}
+
+@Composable
+private fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
+  val colors = LocalMacColors.current
+  var recording by remember { mutableStateOf<KeyAction?>(null) }
+  var notice by remember { mutableStateOf<String?>(null) }
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    for (row in keys.rows) {
+      val action = row.action
+      val isRecording = recording == action
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          BasicText(row.description, style = TextStyle(color = colors.text, fontSize = 13.sp))
+          val note = if (isRecording) notice else row.problem
+          if (note != null) BasicText(note, style = TextStyle(color = colors.warning, fontSize = 12.sp))
+        }
+        // A key refused in settings.json leaves the shortcut on its default, and the link is the only way to take that entry out.
+        if ((row.changed || row.problem != null) && !row.fixed && !isRecording) {
+          BasicText(
+            if (action is KeyAction.Popup) "Remove" else "Default",
+            style = TextStyle(color = colors.accent, fontSize = 12.sp),
+            modifier = Modifier.clickable { onCommand(Command.ResetKey(action)) }.testTag("shortcut-reset-${row.description}"),
+          )
+        }
+        MacShortcutRecorder(
+          row.label,
+          recording = isRecording,
+          enabled = !row.fixed,
+          onStartRecording = {
+            recording = action
+            notice = "Type the new key; Esc cancels, Delete removes it"
+          },
+          onKey = onKey@{ event ->
+            val chord = event.chord() ?: return@onKey true
+            when (val recorded = recordKey(keys, action, chord)) {
+              Recorded.Cancel -> recording = null
+              Recorded.Clear -> {
+                onCommand(Command.SetKey(action, null))
+                recording = null
+              }
+              is Recorded.Wait -> notice = recorded.reason
+              is Recorded.Set -> {
+                onCommand(Command.SetKey(action, recorded.chord))
+                recording = null
+              }
+            }
+            true
+          },
+          onCancel = { if (recording == action) recording = null },
+          modifier = Modifier.testTag("shortcut-${row.description}"),
+        )
+      }
+    }
   }
 }
 

@@ -17,6 +17,8 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,6 +27,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import io.github.mataku.nikol.input.KeyAction
+import io.github.mataku.nikol.input.KeyChord
+import io.github.mataku.nikol.input.KeyMap
+import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.input.keyMap
+import io.github.mataku.nikol.settings.KeyBinding
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
@@ -84,6 +92,44 @@ class SettingsScreenTest {
     setContent(screen(Settings(fontSize = 14)))
     onNodeWithTag("font-size-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(20f) }
     assertEquals(listOf<Command>(Command.SetFontSize(20)), commands)
+  }
+
+  private fun keyScreen(keys: KeyMap): @Composable () -> Unit = {
+    SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, keys = keys)
+  }
+
+  @Test
+  fun everyShortcutAndPopupModIsListedWithItsKey() = runComposeUiTest {
+    setContent(keyScreen(keyMap(emptyList(), listOf(PopupMod("containers", "Containers")))))
+    onNodeWithTag("shortcut-New tab").assertTextEquals("⌘T")
+    onNodeWithTag("shortcut-Go to workspace 1 – 9").assertTextEquals("⌘1 – ⌘9")
+    onNodeWithTag("shortcut-Open Containers").assertTextEquals("None")
+  }
+
+  @Test
+  fun aRecordedKeyIsSetAndAKeyInUseIsRefused() = runComposeUiTest {
+    setContent(keyScreen(keyMap(emptyList(), listOf(PopupMod("containers", "Containers")))))
+    onNodeWithTag("shortcut-Open Containers").performClick()
+    onNodeWithTag("shortcut-Open Containers").performKeyInput { withKeyDown(Key.MetaLeft) { pressKey(Key.T) } }
+    onNodeWithText("⌘T is used by New tab").assertExists()
+    onNodeWithTag("shortcut-Open Containers").performKeyInput { withKeyDown(Key.MetaLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.C) } } }
+    assertEquals(listOf<Command>(Command.SetKey(KeyAction.Popup("containers"), KeyChord("c", cmd = true, shift = true))), commands)
+  }
+
+  @Test
+  fun aChangedShortcutGoesBackToItsDefault() = runComposeUiTest {
+    setContent(keyScreen(keyMap(listOf(KeyBinding("cmd+shift+t", "tab.create")))))
+    onNodeWithTag("shortcut-New tab").assertTextEquals("⇧⌘T")
+    onNodeWithTag("shortcut-reset-New tab").performClick()
+    assertEquals(listOf<Command>(Command.ResetKey(KeyAction.Builtin("tab.create"))), commands)
+  }
+
+  @Test
+  fun quitCannotBeRecorded() = runComposeUiTest {
+    setContent(keyScreen(KeyMap.DEFAULT))
+    onNodeWithTag("shortcut-Quit").performClick()
+    onNodeWithTag("shortcut-Quit").assertTextEquals("⌘Q")
+    onAllNodesWithText("Type the new key; Esc cancels, Delete removes it").assertCountEquals(0)
   }
 
   @Test
@@ -148,7 +194,7 @@ class SettingsScreenTest {
   @Test
   fun theFooterRevealsTheFile() = runComposeUiTest {
     setContent(screen())
-    onNodeWithText("Show in Finder").performClick()
+    onNodeWithText("Show in Finder").performScrollTo().performClick()
     assertEquals(1, revealed)
   }
 

@@ -12,7 +12,7 @@ import kotlin.io.path.name
 
 /** Reads for mods, limited to files under [home] after `..` and symbolic links are resolved. */
 class ModFiles(home: Path, private val maxBytes: Long = 1024 * 1024) {
-  private val home: Path = home.toRealPath()
+  val home: Path = home.toRealPath()
 
   fun resolve(path: String): Path? = try {
     val expanded = if (path == "~" || path.startsWith("~/")) home.resolve(path.removePrefix("~").removePrefix("/")) else Path.of(path)

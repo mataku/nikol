@@ -69,6 +69,7 @@ fun modCommand(name: String, argsJson: String): Command? {
   return when (name) {
     "workspace.select" -> id?.let { Command.SelectWorkspace(WorkspaceId(it)) }
     "tab.select" -> id?.let { Command.SelectTab(TabId(it)) }
+    "mod.popup.close" -> Command.ClosePopup
     else -> null
   }
 }

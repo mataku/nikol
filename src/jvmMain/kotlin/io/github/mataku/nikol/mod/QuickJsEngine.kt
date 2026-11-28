@@ -101,6 +101,7 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
             host.timerAfter(millis, fields["id"]?.jsonPrimitive?.content ?: "")
           }
         }
+        function("exec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::exec) } }
         function("run") { args ->
           guarded(Unit) {
             val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded).jsonObject
@@ -204,7 +205,7 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
     val BOOTSTRAP: String = QuickJsEngine::class.java.getResource("/mod/bootstrap.js")!!.readText()
     const val NIKOL_EXPORTS = """
       const nikol = globalThis.nikol;
-      export const { ui, register, readTextFile, listFolder, watchFolder, timer, run } = nikol;
+      export const { ui, register, readTextFile, listFolder, watchFolder, timer, run, popup, exec } = nikol;
       export default nikol;
     """
   }

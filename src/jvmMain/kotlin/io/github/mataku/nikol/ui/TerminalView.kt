@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -35,6 +36,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.session.TerminalSession
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.state.Command
@@ -85,14 +87,16 @@ fun TerminalView(
   onCommand: (Command) -> Unit,
   modifier: Modifier = Modifier,
   takesFocus: Boolean = true,
+  keyMap: KeyMap = KeyMap.DEFAULT,
 ) {
+  val currentKeyMap by rememberUpdatedState(keyMap)
   val density = LocalDensity.current.density
   val cells = glyphs.cells(terminalInset())
   val screen = remember(session, glyphs) { ScreenRows(glyphs) }
   val painter = remember(glyphs, theme, density) { TerminalPainter(glyphs, theme, density) }
   var frames by remember { mutableLongStateOf(0L) }
   val state = remember(session, cells, onCommand) {
-    TerminalViewState(session, cells, onCommand, onKeySent = { probe?.keyArrived() }, onCompositionChanged = { frames++ })
+    TerminalViewState(session, cells, onCommand, onKeySent = { probe?.keyArrived() }, onCompositionChanged = { frames++ }, keyMap = { currentKeyMap })
   }
   val focusRequester = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }

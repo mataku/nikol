@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.input.resetKey
+import io.github.mataku.nikol.input.setKey
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
@@ -48,7 +50,9 @@ class AppStore(
 
   fun run(command: Command) {
     val before = if (savesLayout()) layoutInputs(state.value) else null
+    val previous = state.value
     handle(command)
+    popupAfter(previous, state.value).let { popup -> if (popup != state.value.popupMod) mutableState.update { it.copy(popupMod = popup) } }
     markActiveSeen()
     if (savesLayout() && layoutInputs(state.value) != before) layoutSaver.changed()
   }
@@ -83,10 +87,14 @@ class AppStore(
       is Command.CloseSettings -> mutableState.update { it.copy(showingSettings = false) }
       is Command.OpenAbout -> mutableState.update { it.copy(showingAbout = true) }
       is Command.CloseAbout -> mutableState.update { it.copy(showingAbout = false) }
+      is Command.TogglePopup -> mutableState.update { it.copy(popupMod = togglePopup(it.popupMod, command.id)) }
+      is Command.ClosePopup -> mutableState.update { it.copy(popupMod = null) }
       is Command.SetFontFamily -> changeSettings { it.copy(fontFamily = command.family) }
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
+      is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
+      is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }
       is Command.Copy -> state.value.active?.let(host::selectedText)?.let(clipboard::write)
       is Command.SelectionFinished -> if (state.value.settings.copyOnSelect) copySelection()
       is Command.Paste -> paste()

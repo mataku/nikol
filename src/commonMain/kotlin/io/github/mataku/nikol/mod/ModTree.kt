@@ -13,12 +13,25 @@ import kotlinx.serialization.json.intOrNull
 
 enum class TextStyle { BODY, HEADING, DIM }
 
+enum class TextAlign { START, END }
+
+/** The icons nikol draws; a mod names one rather than handing over a picture, so that a mod never draws by itself. */
+val MOD_ICONS: Set<String> = setOf("play", "stop", "reload")
+
 sealed interface ModNode {
   data class Column(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
 
-  data class Row(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
+  data class Row(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0, val height: Int = 0) : ModNode
 
-  data class Text(val text: String, val style: TextStyle = TextStyle.BODY, val maxLines: Int = 0, val color: String? = null) : ModNode
+  data class Text(
+    val text: String,
+    val style: TextStyle = TextStyle.BODY,
+    val maxLines: Int = 0,
+    val color: String? = null,
+    val width: Int = 0,
+    val align: TextAlign = TextAlign.START,
+    val grow: Boolean = true,
+  ) : ModNode
 
   data class Dot(val color: String, val size: Int = 8, val filled: Boolean = true) : ModNode
 
@@ -29,7 +42,7 @@ sealed interface ModNode {
   /** [rails] holds, for each depth, whether a line runs down through this row. */
   data class Rail(val rails: List<Boolean>, val branch: Boolean = false) : ModNode
 
-  data class Scroll(val children: List<ModNode>, val gap: Int = 0) : ModNode
+  data class Scroll(val children: List<ModNode>, val gap: Int = 0, val reveal: String? = null) : ModNode
 
   /**
    * One line of a list or tree: its lines, a dot, a title and a note, drawn as one so that lines meet across rows.
@@ -47,9 +60,16 @@ sealed interface ModNode {
     val titleColor: String? = null,
   ) : ModNode
 
-  data class Button(val id: String, val children: List<ModNode>) : ModNode
+  data class Button(val id: String, val children: List<ModNode>, val selected: Boolean = false, val tooltip: String? = null) : ModNode
 
   data class Spacer(val size: Int) : ModNode
+
+  data class Icon(val name: String, val size: Int = 14, val color: String? = null) : ModNode
+
+  /** Turns in steps on a timer that nikol runs, so that a mod never redraws to animate it. */
+  data class Spinner(val size: Int = 14, val color: String? = null) : ModNode
+
+  data object Divider : ModNode
 }
 
 sealed interface ModTree {
@@ -93,7 +113,7 @@ private class Reader {
     val fields = element as? JsonObject ?: throw InvalidTree("a node is not an object")
     return when (val type = fields.string("type")) {
       "column" -> ModNode.Column(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64))
-      "row" -> ModNode.Row(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64))
+      "row" -> ModNode.Row(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64), fields.int("height", 0, 200))
       "text" -> ModNode.Text(
         visibleText(fields.string("text").orEmpty()),
         when (fields.string("style")) {
@@ -103,6 +123,9 @@ private class Reader {
         },
         fields.int("maxLines", 0, 100),
         fields.string("color"),
+        fields.int("width", 0, 2000),
+        if (fields.string("align") == "end") TextAlign.END else TextAlign.START,
+        fields.boolean("grow") ?: true,
       )
       "dot" -> ModNode.Dot(fields.string("color") ?: "fg", fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true)
       "progress" -> ModNode.Progress(
@@ -111,7 +134,7 @@ private class Reader {
         },
       )
       "rail" -> ModNode.Rail(rails(fields), fields.boolean("branch") ?: false)
-      "scroll" -> ModNode.Scroll(children(fields, depth), fields.int("gap", 0, 64))
+      "scroll" -> ModNode.Scroll(children(fields, depth), fields.int("gap", 0, 64), fields.string("reveal"))
       "item" -> ModNode.Item(
         title = visibleText(fields.string("title").orEmpty()),
         note = visibleText(fields.string("note").orEmpty()),
@@ -122,8 +145,20 @@ private class Reader {
         down = fields.boolean("down") ?: false,
         titleColor = fields.string("titleColor"),
       )
-      "button" -> ModNode.Button(fields.string("id") ?: "", children(fields, depth))
+      "button" -> ModNode.Button(
+        fields.string("id") ?: "",
+        children(fields, depth),
+        fields.boolean("selected") ?: false,
+        fields.string("tooltip")?.let(::visibleText)?.ifBlank { null },
+      )
       "spacer" -> ModNode.Spacer(fields.int("size", 0, 200))
+      "icon" -> ModNode.Icon(
+        fields.string("name")?.takeIf { it in MOD_ICONS } ?: throw InvalidTree("unknown icon \"${fields.string("name").orEmpty().take(40)}\""),
+        fields.int("size", 14, 48, min = 6),
+        fields.string("color"),
+      )
+      "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"))
+      "divider" -> ModNode.Divider
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
   }

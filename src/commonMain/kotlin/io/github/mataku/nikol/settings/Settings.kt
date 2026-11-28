@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.settings
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -16,6 +18,16 @@ data class Settings(
   val fontSize: Int = 14,
   val copyOnSelect: Boolean = false,
   val restoreWorkspaces: Boolean = true,
+  /** Only the shortcuts changed from their defaults, so that a later change of a default reaches everyone who never touched it. */
+  val keys: List<KeyBinding> = emptyList(),
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class KeyBinding(
+  val key: String? = null,
+  val command: String = "",
+  @EncodeDefault(EncodeDefault.Mode.NEVER) val args: JsonObject? = null,
 )
 
 fun Settings.normalized(): Settings = copy(
