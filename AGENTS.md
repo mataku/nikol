@@ -37,7 +37,7 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 
 `state.AppStore` turns commands into state changes. The workspace and agent rules it applies are plain functions over immutable values in `commonMain`, each with its own tests, and the store calls them and stores the result. For example, `agent.AgentRecords` keeps a terminal's program status records (OSC 7501) by the rules in libghostty-vt's `terminal.h`, and `state/Workspaces.kt` decides which workspace becomes active after a step or a removal. Values that only combine state for display, such as `AppState.agentGroups` and `AppState.workspaceName`, are computed from `AppState` so that the sidebar and later mods read the same answer. When the store needs a new rule, add it this way rather than as a private method of the store. Paste, quit and exit handling still live in the store and can move out the same way when they grow.
 
-Agent status comes only from OSC 7501 reports, never from screen text. When the shell reports a new prompt (OSC 133 `A`), only unread `done` and `error` records stay, and they go once seen. A shell without that integration, such as zsh without a config for it, leaves a killed agent's last record until the next report.
+Agent status comes only from OSC 7501 reports, never from screen text, and only while a program other than the shell is in the foreground, since any output can carry a report; a clear is taken from anyone. When the shell reports a new prompt (OSC 133 `A`), only unread `done` and `error` records stay, and they go once seen. A shell without that integration, such as zsh without a config for it, leaves a killed agent's last record until the next report.
 
 ### State holders
 
