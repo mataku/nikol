@@ -53,6 +53,14 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
 
   val isRunning: Boolean get() = records.values.any { !it.ended }
 
+  // Built once per value rather than per row: the rows are read on every change of state, a title spinner's included, and a
+  // terminal may hold up to [LIMIT] records, so finding each record's children by a scan of all of them grew with the square.
+  private val parents: Map<String, String?> by lazy { records.keys.associateWith(::findParent) }
+
+  private val children: Map<String, List<StatusRecord>> by lazy {
+    records.values.filter { it.id.isNotEmpty() }.groupBy { parents[it.id] ?: "" }
+  }
+
   /** [order] must grow with every report; it decides which record is the oldest. */
   fun report(status: ProgramStatus, order: Long): AgentRecords {
     if (status.state == State.CLEAR) return clear(status.id)
@@ -80,13 +88,13 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
   }
 
   val rowIds: List<String>
-    get() = if ("" in records) listOf("") else records.values.filter { it.id.isNotEmpty() && parentOf(it.id) == null }.map { it.id }
+    get() = if ("" in records) listOf("") else children[""].orEmpty().map { it.id }
 
   val agents: List<AgentRow> get() = agents("")
 
   fun agents(terminalTitle: String, directoryName: String = ""): List<AgentRow> {
     val root = records[""]
-    val tops = records.values.filter { it.id.isNotEmpty() && parentOf(it.id) == null }
+    val tops = children[""].orEmpty()
     if (root == null) return sorted(tops.map { row(it, "") })
     val topic = sessionTopic(terminalTitle, directoryName)
     return listOf(row(if (root.title.isEmpty() && topic.isNotEmpty()) root.copy(title = topic) else root, ""))
@@ -95,7 +103,7 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
   private fun clear(id: String): AgentRecords =
     if (id.isEmpty()) AgentRecords() else AgentRecords(records.filterKeys { it != id && !it.startsWith("$id/") })
 
-  private fun parentOf(id: String): String? {
+  private fun findParent(id: String): String? {
     var at = id.lastIndexOf('/')
     while (at > 0) {
       val candidate = id.substring(0, at)
@@ -107,7 +115,6 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
 
   private fun row(record: StatusRecord, inheritedApp: String): AgentRow {
     val app = record.app.ifEmpty { inheritedApp }
-    val children = records.values.filter { it.id.isNotEmpty() && it.id != record.id && (parentOf(it.id) ?: "") == record.id }
     return AgentRow(
       id = record.id,
       name = nameOf(record, app),
@@ -115,7 +122,7 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
       mark = record.mark,
       message = if (record.state == State.BLOCKED) record.message else "",
       progress = record.progress,
-      children = sorted(children.map { row(it, app) }),
+      children = sorted(children[record.id].orEmpty().map { row(it, app) }),
     )
   }
 
