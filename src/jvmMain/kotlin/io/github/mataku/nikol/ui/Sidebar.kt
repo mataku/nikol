@@ -83,7 +83,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
               Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp)
-                .background(if (workspace.id == state.activeWorkspace) foreground.copy(alpha = 0.14f) else Color.Transparent, ROW_SHAPE)
+                .highlighted(workspace.id == state.activeWorkspace, foreground)
                 .runs(Command.SelectWorkspace(workspace.id), onCommand)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {
@@ -107,7 +107,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
       Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(foreground.copy(alpha = 0.12f)))
       BasicText("Agents", style = heading, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
       LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp)) {
-        items(agentLines(groups)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
+        items(agentLines(groups, state::isShown)) { line -> AgentLineView(line, theme, text, heading, spin, onCommand) }
       }
     }
   }
@@ -120,14 +120,14 @@ private sealed interface AgentLine {
     override val select: Command get() = Command.SelectWorkspace(workspace)
   }
 
-  data class Agent(val tab: TabId, val row: AgentRow, val depth: Int) : AgentLine {
+  data class Agent(val tab: TabId, val row: AgentRow, val depth: Int, val shown: Boolean) : AgentLine {
     override val select: Command get() = Command.SelectTab(tab)
   }
 }
 
-private fun agentLines(groups: List<AgentGroup>): List<AgentLine> = buildList {
+private fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): List<AgentLine> = buildList {
   fun add(tab: TabId, row: AgentRow, depth: Int) {
-    add(AgentLine.Agent(tab, row, depth))
+    add(AgentLine.Agent(tab, row, depth, isShown(tab)))
     row.children.forEach { add(tab, it, depth + 1) }
   }
   for (group in groups) {
@@ -138,18 +138,18 @@ private fun agentLines(groups: List<AgentGroup>): List<AgentLine> = buildList {
 
 @Composable
 private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, heading: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
-  val row = Modifier.fillMaxWidth().padding(horizontal = 6.dp).runs(line.select, onCommand)
+  val row = Modifier.fillMaxWidth().padding(horizontal = 6.dp)
   when (line) {
     is AgentLine.Group -> BasicText(
       line.name,
       style = heading,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = row.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 3.dp),
+      modifier = row.runs(line.select, onCommand).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 3.dp),
     )
 
     is AgentLine.Agent -> Row(
-      row.padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 3.dp, bottom = 3.dp),
+      row.highlighted(line.shown, text.color).runs(line.select, onCommand).padding(start = 10.dp + AGENT_INDENT * line.depth, end = 10.dp, top = 3.dp, bottom = 3.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       AgentLogo(line.row.app, Modifier.padding(end = 6.dp))
@@ -200,3 +200,6 @@ private fun markColor(mark: AgentMark, theme: Theme): Int = when (mark) {
 
 private fun Modifier.runs(command: Command, onCommand: (Command) -> Unit): Modifier =
   pointerInput(command) { detectTapGestures { onCommand(command) } }
+
+private fun Modifier.highlighted(on: Boolean, foreground: Color): Modifier =
+  background(if (on) foreground.copy(alpha = 0.14f) else Color.Transparent, ROW_SHAPE)

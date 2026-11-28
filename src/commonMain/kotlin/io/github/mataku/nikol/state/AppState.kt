@@ -75,6 +75,8 @@ data class AppState(
 
   val active: TerminalId? get() = currentWorkspace?.activeTerminal
 
+  fun isShown(tab: TabId): Boolean = currentWorkspace?.activeTab == tab
+
   fun workspaceOf(tab: TabId): Workspace? = workspaces.firstOrNull { workspace -> workspace.tabs.any { it.id == tab } }
 
   fun workspaceName(workspace: Workspace): String {

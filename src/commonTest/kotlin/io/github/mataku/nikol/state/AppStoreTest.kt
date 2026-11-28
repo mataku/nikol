@@ -657,6 +657,19 @@ class AppStoreTest {
   }
 
   @Test
+  fun onlyTheActiveTabOfTheActiveWorkspaceIsShown() {
+    val first = create()
+    val second = createTab()
+    send(first, report(ProgramStatus.State.WORKING))
+    send(second, report(ProgramStatus.State.WORKING))
+    assertEquals(listOf(false, true), state.agentGroups.single().agents.map { state.isShown(it.tab) })
+
+    create()
+    assertFalse(state.isShown(tabOf(first)))
+    assertFalse(state.isShown(tabOf(second)))
+  }
+
+  @Test
   fun closeAsksTheHostAndWaitsForTheExit() {
     val id = create()
     store.run(Command.CloseTerminal(id))
