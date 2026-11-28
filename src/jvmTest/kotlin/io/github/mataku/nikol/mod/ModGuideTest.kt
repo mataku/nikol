@@ -19,7 +19,12 @@ class ModGuideTest {
     override fun timerAfter(millis: Long, id: String) {}
 
     override fun run(name: String, argsJson: String) {}
+
+    override fun exec(argsJson: String) {
+      execs += argsJson
+    }
   }
+  private val execs = mutableListOf<String>()
   private val engines = mutableListOf<QuickJsEngine>()
 
   @AfterTest
@@ -57,6 +62,22 @@ class ModGuideTest {
   fun step3CountsAClick() {
     val tree = run(2, """{"event":{"name":"click","payload":{"id":"count"}},"state":$state}""")
     assertEquals(ModTree.Shown(ModNode.Button("count", listOf(ModNode.Text("Clicked 1 times")))), tree)
+  }
+
+  // The popup in "Run a program" asks for `date` and shows what it printed.
+  @Test
+  fun thePopupShowsWhatTheProgramPrinted() {
+    val source = Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL)
+      .find(File("docs/mods/README.md").readText().substringAfter("### Run a program"))!!.groupValues[1]
+    val engine = QuickJsEngine(host).also { engines += it }
+    assertIs<ModResult.Reply>(engine.load(source))
+    engine.dispatch("""{"start":true,"state":$state}""")
+    assertEquals(listOf("""{"id":"date","program":"date","args":[],"timeout":null}"""), execs)
+    val ended = """{"event":{"name":"exec","payload":{"id":"date","code":0,"stdout":"Sat Nov 28\n","stderr":"","truncated":false,"error":null}}}"""
+    val tree = assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch(ended)).json)).node
+    assertEquals(ModNode.Text("Sat Nov 28"), assertIs<ModNode.Column>(tree).children.first())
+    engine.dispatch("""{"event":{"name":"key","payload":{"key":"r","shift":false,"cmd":false,"alt":false,"ctrl":false}}}""")
+    assertEquals(2, execs.size)
   }
 
   @Test
