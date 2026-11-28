@@ -213,7 +213,7 @@ A click opens the popup, where its key opens it, and closes it again; for the pa
 ## How a mod runs
 
 - `start(state)` runs once after the mod is loaded, `event(name, payload, state)` when something happens, and `render(state)` after `start`, after every `event`, and whenever nikol's state changes. Each is optional.
-- `event` receives `"click"` with `{ id }`, `"folder"` with `{ path }` from `watchFolder`, `"timer"` with `{ id }` from `timer.after`, `"exec"` from `exec` (below), and, in a popup, `"key"` with `{ key, shift, cmd, alt, ctrl }`. `key` is a lowercase letter or digit, a symbol such as `/`, or a name: `up`, `down`, `left`, `right`, `enter`, `tab`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `f1` to `f12`.
+- `event` receives `"terminal"` with `{ id, tty }` when a `ui.terminal` starts, `"click"` with `{ id }`, `"folder"` with `{ path }` from `watchFolder`, `"timer"` with `{ id }` from `timer.after`, `"exec"` from `exec` (below), and, in a popup, `"key"` with `{ key, shift, cmd, alt, ctrl }`. `key` is a lowercase letter or digit, a symbol such as `/`, or a name: `up`, `down`, `left`, `right`, `enter`, `tab`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `f1` to `f12`.
 - The panel opens when `render` returns a tree and closes when it returns `null`. Each opening and closing resizes the terminal next to it, so keep showing the last tree rather than switching between a tree and `null` often.
 - `render` runs often, so it should only build the view. Returning the very same object as last time tells nikol nothing changed, and it skips copying and reading the tree: build a new tree when your data changes, keep it in a variable, and return it.
 - The whole API is also on the global `nikol` (`nikol.ui.text(...)`), which is handy for tests.
@@ -296,6 +296,7 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | `ui.icon(name, options)` | One of nikol's icons, `play`, `stop`, `reload`, `branch`, or an SVG file in the mod's folder, named by a path from the folder ending in `.svg` (`icons/inbox.svg`); `size` (dp), `color` |
 | `ui.spinner(options)` | A turning mark for work in progress; `size`, `color`. nikol turns it, so the mod does not render to animate it |
 | `ui.divider()` | A thin line across |
+| `ui.terminal(id)` | A terminal that takes the height left in its column, for a panel or side mod. nikol starts it with nothing running in it and sends `"terminal"` with `{ id, tty }`; hand the tty to a program you run with `exec`, which draws into it and reads clicks and keys from it. The terminal ends when the tree no longer holds it, and a mod loaded again gets new ones |
 | `ui.rail(rails, options)` | Tree lines on their own; `branch`. Prefer `ui.item` |
 
 ### SVG icons
