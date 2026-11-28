@@ -44,6 +44,27 @@ class ModProcessesTest {
     assertNull(result.text("error"))
   }
 
+  // Waiting for the child to close the output would hold the program's place among the four until the child ends.
+  @Test
+  fun aChildLeftRunningInTheBackgroundDoesNotHoldTheResult() {
+    val before = System.nanoTime()
+    run("a", "sh", "-c", "echo started; sleep 5 &", timeout = 0)
+    val result = next()
+    assertTrue(System.nanoTime() - before < 3_000_000_000)
+    assertEquals(0, result["code"]?.jsonPrimitive?.intOrNull)
+    assertEquals("started\n", result.text("stdout"))
+    assertTrue(processes.isIdle)
+  }
+
+  @Test
+  fun writingToAProgramThatReadsNothingDoesNotBlock() {
+    run("a", "sleep", "5", input = true)
+    Thread.sleep(200)
+    val before = System.nanoTime()
+    repeat(1_000) { processes.write("a", "x".repeat(64 * 1024)) }
+    assertTrue(System.nanoTime() - before < 1_000_000_000)
+  }
+
   @Test
   fun passesArgumentsWithoutAShell() {
     run("a", "echo", "one; echo two", "\$HOME")
