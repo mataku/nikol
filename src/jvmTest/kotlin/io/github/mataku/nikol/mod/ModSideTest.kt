@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.mod.app.ModTerminals
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -13,6 +14,7 @@ import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ModSideTest {
   private val root: Path = Files.createTempDirectory("nikol-mod-side")
@@ -24,6 +26,9 @@ class ModSideTest {
   private var tick = 1_000_000L
 
   private val shown = MutableStateFlow<String?>(null)
+  private val terminals = ModTerminals().also { closing += it }
+
+  private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) kotlinx.coroutines.delay(10) } }
 
   private fun runtime(slot: String, only: String? = null): ModRuntime = ModRuntime(
     mods,
@@ -35,6 +40,7 @@ class ModSideTest {
     only = only,
     data = ModData(root.resolve("mod-data")),
     shown = only?.let { id -> shown.map { it == id } },
+    terminals = terminals,
   ).also { closing += it }
 
   @AfterTest
@@ -149,5 +155,32 @@ class ModSideTest {
     awaitValue(side.views) { text(it) == "shown" }
     shown.value = "inbox"
     awaitValue(side.views) { text(it) == "shown,hidden" }
+  }
+
+  @Test
+  fun aSideModGetsTheTtyOfItsTerminalAndLosesItWithTheTree() {
+    mod(
+      "simulators",
+      """{ "slot": "side" }""",
+      """
+        let tty = null;
+        let open = true;
+        nikol.register({
+          event(name, payload) {
+            if (name === "terminal") tty = payload.tty;
+            if (name === "click") open = false;
+          },
+          render() { return open ? nikol.ui.column([nikol.ui.text(tty ?? "waiting"), nikol.ui.terminal("screen")]) : nikol.ui.text("list"); },
+        });
+      """,
+    )
+    val side = sideMods()
+    val first = { views: List<SideModView> -> ((views.singleOrNull()?.panel?.tree as? ModNode.Column)?.children?.first() as? ModNode.Text)?.text }
+    val tty = first(awaitValue(side.views) { first(it)?.startsWith("/dev/tty") == true })!!
+    val session = terminals.session("simulators", "screen")!!
+    assertTrue(java.io.File(tty).exists())
+    side.click("simulators", "x")
+    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "list" }
+    waitFor { terminals.session("simulators", "screen") == null && session.isReleased }
   }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -42,6 +43,8 @@ import io.github.mataku.nikol.mod.defaultModLogPath
 import io.github.mataku.nikol.mod.defaultBundledModsPath
 import io.github.mataku.nikol.mod.installBundledMods
 import io.github.mataku.nikol.mod.ModRuntime
+import io.github.mataku.nikol.ui.LocalModTerminal
+import io.github.mataku.nikol.mod.app.ModTerminals
 import io.github.mataku.nikol.mod.defaultModDataPath
 import io.github.mataku.nikol.mod.ModData
 import io.github.mataku.nikol.mod.SideModView
@@ -176,6 +179,7 @@ fun main() {
   thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
   val bundledMods = defaultBundledModsPath().also { installBundledMods(it, modLog::write) }
   val modData = ModData(defaultModDataPath())
+  val modTerminals = ModTerminals { store.state.value.theme }
   fun modRuntime(slot: String, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null) = ModRuntime(
     modsDir = defaultConfigDirectory().resolve("mods"),
     files = ModFiles(home),
@@ -189,6 +193,7 @@ fun main() {
     only = only,
     data = modData,
     shown = shown,
+    terminals = modTerminals,
   )
   val mods = modRuntime("right").apply { start() }
   val popups = modRuntime("popup", store.state.map { it.popupMod }).apply { start() }
@@ -211,6 +216,7 @@ fun main() {
         popups.close()
         footer.close()
         sides.close()
+        modTerminals.close()
         saver.close()
         layoutFile?.close()
         exitApplication()
@@ -289,7 +295,14 @@ fun main() {
                 }
                 sideMods.firstOrNull { it.id == state.sideMod }?.let { side ->
                   side.panel?.takeIf { it.isShown }?.let { panel ->
+                    val terminal: @Composable (String, Modifier) -> Unit = { id, modifier ->
+                    modTerminals.session(side.id, id)?.let { session ->
+                      key(session) { TerminalView(session, glyphs, theme, null, run, modifier, takesFocus = false, keyMap = keys) }
+                    }
+                  }
+                  CompositionLocalProvider(LocalModTerminal provides terminal) {
                     ModPanelView(panel, theme, { id -> sides.click(side.id, id) }, Modifier.width(side.width.dp).fillMaxHeight())
+                  }
                   }
                 }
               }

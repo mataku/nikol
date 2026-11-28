@@ -64,6 +64,7 @@ class ModRuntime(
   private val only: String? = null,
   private val data: ModData? = null,
   private val shown: Flow<Boolean>? = null,
+  private val terminals: TerminalHost? = null,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -332,6 +333,8 @@ class ModRuntime(
       is ModResult.Reply -> {
         previous?.processes?.close()
         previous?.engine?.close()
+        // A mod loaded again starts over, so it is given new terminals and hears their ttys rather than finding old ones it knows nothing of.
+        terminals?.retain(next.id, emptySet())
         loaded = next
         failed = null
         send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
@@ -340,7 +343,19 @@ class ModRuntime(
     }
   }
 
+  private fun keepTerminals(target: Loaded, tree: ModTree) {
+    val ids = when (tree) {
+      is ModTree.Shown -> terminalIds(tree.node)
+      ModTree.Hidden -> emptySet()
+      else -> return
+    }
+    terminals?.retain(target.id, ids) { id, tty ->
+      scope.launch { if (loaded === target) send(target, event("terminal", "id" to JsonPrimitive(id), "tty" to JsonPrimitive(tty))) }
+    }
+  }
+
   private fun unload(current: Loaded) {
+    terminals?.retain(current.id, emptySet())
     current.processes.close()
     current.engine.close()
     loaded = null
@@ -353,7 +368,7 @@ class ModRuntime(
     if (loaded !== target || target.engine.isStopped) return
     val name = target.manifest.name
     when (val result = target.engine.dispatch(message, millis)) {
-      is ModResult.Reply -> mutablePanel.value = when (val tree = modTree(result.json, target::svg)) {
+      is ModResult.Reply -> mutablePanel.value = when (val tree = modTree(result.json, target::svg).also { keepTerminals(target, it) }) {
         ModTree.Hidden -> panel(name, null, null)
         ModTree.Unchanged -> mutablePanel.value?.copy(error = null)
         is ModTree.Shown -> panel(name, tree.node, null)

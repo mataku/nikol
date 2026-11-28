@@ -34,6 +34,10 @@ class PtyProcess(
   private var pid = -1
   private var closing = false
 
+  /** The path of the terminal's tty, known once [start] returns, for a program that draws into it from outside. */
+  @Volatile var ttyName: String? = null
+    private set
+
   override fun start(size: GridSize, listener: TerminalProcess.Listener) {
     // The directory was checked before, but it can be removed before the shell starts, and a failed chdir fails the whole spawn.
     val spawned = runCatching { spawn(size, directory) }
@@ -104,6 +108,7 @@ class PtyProcess(
     val slaveName = arena.allocate(128)
     checkOk(Libc.openpty.invoke(fds, fds.asSlice(4), slaveName, MemorySegment.NULL, winsize(arena, size)) as Int, "openpty")
     val masterFd = fds.get(JAVA_INT, 0)
+    ttyName = slaveName.getString(0)
     val slaveFd = fds.get(JAVA_INT, 4)
     val actions = arena.allocate(8, 8)
     val attributes = arena.allocate(8, 8)

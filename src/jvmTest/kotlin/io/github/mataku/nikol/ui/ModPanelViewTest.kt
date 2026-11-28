@@ -5,6 +5,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
 import io.github.mataku.nikol.mod.ModHost
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModPanel
@@ -135,5 +136,24 @@ class ModPanelViewTest {
     assertTrue(picture.isFile)
     val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><image href="${picture.toURI()}" xlink:href="${picture.toURI()}" width="24" height="24"/></svg>"""
     assertEquals(emptyList(), changedPixels(ModNode.Icon("x.svg", size = 24, svg = svg)))
+  }
+
+  @Test
+  fun aTerminalTakesTheHeightLeftUnderTheRestOfTheTree() {
+    var drawn = androidx.compose.ui.unit.IntSize.Zero
+    val tree = ModNode.Column(listOf(ModNode.Text("iPhone 17"), ModNode.Terminal("screen"), ModNode.Text("Home · Lock")), gap = 8)
+    val scene = ImageComposeScene(280, 500, Density(1f)) {
+      androidx.compose.runtime.CompositionLocalProvider(
+        LocalModTerminal provides { id, modifier ->
+          androidx.compose.foundation.layout.Box(modifier.then(androidx.compose.ui.Modifier.onSizeChanged { if (id == "screen") drawn = it }))
+        },
+      ) {
+        ModPanelView(ModPanel("Simulators", tree, error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize(), topInset = 28.dp)
+      }
+    }
+    scene.render()
+    scene.close()
+    assertTrue(drawn.height > 350, "the terminal got ${drawn.height} px of 500")
+    assertTrue(drawn.width > 200, "the terminal got ${drawn.width} px of 280")
   }
 }

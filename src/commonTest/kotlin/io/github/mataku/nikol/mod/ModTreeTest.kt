@@ -150,4 +150,14 @@ class ModTreeTest {
     assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"icon","name":"missing.svg"}}""") { null })
     assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"icon","name":"../other/check.svg"}}""") { error("a path out of the folder is not read") })
   }
+
+  @Test
+  fun readsATerminalByItsId() {
+    assertEquals(
+      ModNode.Column(listOf(ModNode.Text("bar"), ModNode.Terminal("screen"))),
+      assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"column","children":[{"type":"text","text":"bar"},{"type":"terminal","id":"screen"}]}}""")).node,
+    )
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"terminal"}}"""))
+    assertEquals(setOf("a", "b"), terminalIds(ModNode.Column(listOf(ModNode.Terminal("a"), ModNode.Row(listOf(ModNode.Terminal("b")))))))
+  }
 }

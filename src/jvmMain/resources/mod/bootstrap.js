@@ -26,6 +26,7 @@ globalThis.nikol = (() => {
     icon: (name, options) => withOptions({ type: "icon", name: String(name) }, options),
     spinner: (options) => withOptions({ type: "spinner" }, options),
     divider: () => ({ type: "divider" }),
+    terminal: (id) => ({ type: "terminal", id: String(id) }),
   };
 
   return {

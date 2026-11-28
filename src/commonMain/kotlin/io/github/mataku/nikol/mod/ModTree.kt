@@ -73,6 +73,23 @@ sealed interface ModNode {
   data class Spinner(val size: Int = 14, val color: String? = null) : ModNode
 
   data object Divider : ModNode
+
+  /** A terminal nikol runs for the mod, which learns its tty from a `"terminal"` event and hands it to a program of its own. */
+  data class Terminal(val id: String) : ModNode
+}
+
+fun terminalIds(node: ModNode): Set<String> = buildSet {
+  fun visit(node: ModNode) {
+    when (node) {
+      is ModNode.Terminal -> add(node.id)
+      is ModNode.Column -> node.children.forEach(::visit)
+      is ModNode.Row -> node.children.forEach(::visit)
+      is ModNode.Scroll -> node.children.forEach(::visit)
+      is ModNode.Button -> node.children.forEach(::visit)
+      else -> Unit
+    }
+  }
+  visit(node)
 }
 
 sealed interface ModTree {
@@ -88,6 +105,7 @@ sealed interface ModTree {
 
 const val MAX_MOD_DEPTH = 16
 const val MAX_MOD_NODES = 2_000
+private const val MAX_TERMINAL_ID = 100
 
 fun modTree(reply: String, svg: (String) -> String? = { null }): ModTree {
   val root = try {
@@ -167,6 +185,7 @@ private class Reader(private val svg: (String) -> String?) {
       }
       "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"))
       "divider" -> ModNode.Divider
+      "terminal" -> ModNode.Terminal(fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a terminal needs an id"))
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
   }

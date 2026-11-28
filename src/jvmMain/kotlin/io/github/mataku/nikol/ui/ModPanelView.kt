@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import io.github.mataku.nikol.mod.terminalIds
 import androidx.compose.ui.res.loadSvgPainter
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
@@ -82,7 +84,8 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
       BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
-      panel.tree?.let { NodeView(it, colors, body, onClick, stacked(it)) }
+      // A terminal takes the height left, which it can only do when the tree above it is as tall as the panel.
+      panel.tree?.let { NodeView(it, colors, body, onClick, if (terminalIds(it).isEmpty()) stacked(it) else Modifier.fillMaxSize()) }
     }
     panel.error?.let { error ->
       BasicText(
@@ -116,7 +119,14 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
   when (node) {
     is ModNode.Column -> Column(modifier.padding(node.padding.dp), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
       // A list shrinks to the height left, so that what comes after it stays inside a panel or popup of bounded height.
-      node.children.forEach { NodeView(it, colors, body, onClick, if (it is ModNode.Scroll) Modifier.weight(1f, fill = false) else stacked(it)) }
+      node.children.forEach {
+        val child = when (it) {
+          is ModNode.Scroll -> Modifier.weight(1f, fill = false)
+          is ModNode.Terminal -> Modifier.weight(1f).fillMaxWidth()
+          else -> stacked(it)
+        }
+        NodeView(it, colors, body, onClick, child)
+      }
     }
     is ModNode.Row -> Row(
       (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min)).padding(node.padding.dp),
@@ -160,6 +170,7 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
     is ModNode.Icon -> IconView(node, colors, modifier)
     is ModNode.Spinner -> SpinnerView(node, colors, modifier)
     is ModNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
+    is ModNode.Terminal -> LocalModTerminal.current(node.id, modifier)
   }
 }
 
@@ -167,6 +178,9 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
 internal fun stacked(node: ModNode): Modifier = if (node is ModNode.Button) Modifier.fillMaxWidth() else Modifier
 
 private val LocalReveal = compositionLocalOf<String?> { null }
+
+/** Draws a mod's terminal by its id; the place that shows the mod provides it, since only it knows which mod's terminals to look up. */
+val LocalModTerminal = compositionLocalOf<@Composable (id: String, modifier: Modifier) -> Unit> { { _, _ -> } }
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 
