@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -21,6 +22,7 @@ class ModProcesses(
   private val names = HashMap<Process, String>()
   private val stopped = HashSet<Process>()
   private val unlimited = HashSet<Process>()
+  private val inputs = HashMap<Process, Input>()
 
   val isIdle: Boolean get() = synchronized(running) { running.isEmpty() && starting == 0 }
   private var starting = 0
@@ -47,11 +49,14 @@ class ModProcesses(
         process.waitFor(limit, TimeUnit.MILLISECONDS)
       }
       if (!finished) stop(process)
-      stdout.join()
-      stderr.join()
+      // A child the program left running, such as a device it started in the background, keeps the output open after the program ends;
+      // waiting for it would hold the program's place and its event until the child ends, and stopping it would end what it started.
+      stdout.join(OUTPUT_GRACE_MILLIS)
+      stderr.join(OUTPUT_GRACE_MILLIS)
       val (reported, wasStopped) = synchronized(running) {
         names.remove(process)
         unlimited.remove(process)
+        inputs.remove(process)?.close()
         (running.remove(process) && owner == generation) to stopped.remove(process)
       }
       if (!reported) return@thread
@@ -99,23 +104,15 @@ class ModProcesses(
       running += process
       names[process] = name
       if (isUnlimited) unlimited += process
+      if (input) inputs[process] = Input(process)
       return process
     }
   }
 
   fun write(id: String, text: String) {
     val name = id.take(MAX_ID_CHARS)
-    val chosen = synchronized(running) { running.filter { names[it] == name } }
-    for (process in chosen) {
-      try {
-        process.outputStream.apply {
-          write(text.toByteArray())
-          flush()
-        }
-      } catch (e: IOException) {
-        // The program ended or closed its input.
-      }
-    }
+    val chosen = synchronized(running) { running.filter { names[it] == name }.mapNotNull { inputs[it] } }
+    chosen.forEach { it.write(text.toByteArray()) }
   }
 
   fun stop(id: String) {
@@ -135,6 +132,8 @@ class ModProcesses(
     val stopped = synchronized(running) {
       generation++
       names.clear()
+      inputs.values.forEach(Input::close)
+      inputs.clear()
       stopped.clear()
       unlimited.clear()
       running.toList().also { running.clear() }
@@ -168,10 +167,45 @@ class ModProcesses(
     ),
   )
 
+  // Written on a thread of its own: the caller is the mod's call, which a program that reads its input slowly would hold past its time limit.
+  private class Input(process: Process) {
+    private val pending = LinkedBlockingQueue<ByteArray>(MAX_PENDING_WRITES)
+    private val end = ByteArray(0)
+
+    init {
+      thread(name = "nikol-mod-exec-input", isDaemon = true) {
+        try {
+          process.outputStream.use { stream ->
+            while (true) {
+              val bytes = pending.take()
+              if (bytes === end) break
+              stream.write(bytes)
+              stream.flush()
+            }
+          }
+        } catch (e: IOException) {
+          // The program ended or closed its input.
+        } catch (e: InterruptedException) {
+          // Closed.
+        }
+      }
+    }
+
+    // A program that reads nothing loses what it was sent beyond the queue, rather than holding it all in memory.
+    fun write(bytes: ByteArray) {
+      pending.offer(bytes)
+    }
+
+    fun close() {
+      pending.clear()
+      pending.offer(end)
+    }
+  }
+
   // Read to the end even past the limit, since a program whose pipe fills up would block and never exit.
   private class Capture(stream: InputStream) {
     private val bytes = ByteArrayOutputStream()
-    var truncated = false
+    @Volatile var truncated = false
       private set
     private val reader = thread(name = "nikol-mod-exec-output", isDaemon = true) {
       val buffer = ByteArray(8192)
@@ -190,7 +224,7 @@ class ModProcesses(
       }
     }
 
-    fun join() = reader.join()
+    fun join(millis: Long) = reader.join(millis)
 
     val text: String
       get() = Charsets.UTF_8.newDecoder()
@@ -202,10 +236,12 @@ class ModProcesses(
 
   companion object {
     const val MAX_RUNNING = 4
+    const val MAX_PENDING_WRITES = 256
     const val MAX_OUTPUT_BYTES = 1024 * 1024
     const val MAX_ID_CHARS = 200
     const val DEFAULT_TIMEOUT_MILLIS = 15_000L
     const val MIN_TIMEOUT_MILLIS = 100L
     const val MAX_TIMEOUT_MILLIS = 120_000L
+    const val OUTPUT_GRACE_MILLIS = 1_000L
   }
 }

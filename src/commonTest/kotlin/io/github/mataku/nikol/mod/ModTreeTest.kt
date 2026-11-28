@@ -160,4 +160,11 @@ class ModTreeTest {
     assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"terminal"}}"""))
     assertEquals(setOf("a", "b"), terminalIds(ModNode.Column(listOf(ModNode.Terminal("a"), ModNode.Row(listOf(ModNode.Terminal("b")))))))
   }
+
+  @Test
+  fun aTreeWithMoreThanFourTerminalsIsRefused() {
+    fun tree(vararg ids: String) = modTree("""{"tree":{"type":"column","children":[${ids.joinToString(",") { """{"type":"terminal","id":"$it"}""" }}]}}""")
+    assertIs<ModTree.Shown>(tree("a", "b", "c", "d", "a"))
+    assertIs<ModTree.Invalid>(tree("a", "b", "c", "d", "e"))
+  }
 }
