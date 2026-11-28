@@ -69,6 +69,7 @@ import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AboutWindow
 import io.github.mataku.nikol.ui.WindowAppearance
+import io.github.mataku.nikol.ui.crossfadeOnChange
 import io.github.mataku.nikol.ui.NoticeStack
 import io.github.mataku.nikol.sound.platformSounds
 import androidx.compose.ui.Alignment
@@ -218,7 +219,7 @@ fun main() {
         onDispose { window.removeWindowFocusListener(focus) }
       }
       CompositionLocalProvider(LocalTitleBarRegions provides installed.regions, LocalInterfaceText provides rememberInterfaceText(state.settings)) {
-        Box(Modifier.fillMaxSize().closesPopupOnClickOutside(state.popupMod != null, { popupBounds }) { run(Command.ClosePopup) }) {
+        Box(Modifier.fillMaxSize().crossfadeOnChange(theme).closesPopupOnClickOutside(state.popupMod != null, { popupBounds }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
             Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
             Column(Modifier.weight(1f).fillMaxHeight()) {

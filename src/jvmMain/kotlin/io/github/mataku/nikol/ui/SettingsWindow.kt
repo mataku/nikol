@@ -60,7 +60,7 @@ fun SettingsWindow(
     val themeFiles by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { themeFolder?.names().orEmpty() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
     val usedInterfaceFamily = remember(settings.interfaceFontFamily) { resolvedInterfaceFamily(settings.interfaceFontFamily) }
-    Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(top = inset)) {
+    Column(Modifier.fillMaxSize().crossfadeOnChange(theme).background(Color(opaque(theme.background))).padding(top = inset)) {
       SettingsScreen(
         settings,
         load,
