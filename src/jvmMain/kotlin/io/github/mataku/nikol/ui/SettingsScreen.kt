@@ -42,6 +42,8 @@ import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminal.ThemeProblem
+import io.github.mataku.nikol.ui.mac.ThemePicker
 import io.github.mataku.nikol.ui.mac.FontFamilyPicker
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacColors
@@ -67,6 +69,10 @@ fun SettingsScreen(
   onRevealSounds: () -> Unit = {},
   interfaceFamilies: List<String>? = null,
   usedInterfaceFamily: String? = null,
+  themeFiles: List<String>? = null,
+  themeProblem: ThemeProblem? = null,
+  themeFolder: String = "",
+  onRevealThemes: () -> Unit = {},
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   CompositionLocalProvider(LocalMacColors provides colors) {
@@ -93,6 +99,7 @@ fun SettingsScreen(
           FontSizeSlider(settings.fontSize, FONT_SIZES, "font-size") { onCommand(Command.SetFontSize(it)) }
         }
       }
+      Section("Appearance") { ThemeRows(settings.theme, themeFiles, themeProblem, themeFolder, onCommand, onRevealThemes) }
       Section("Interface") {
         val requested = settings.interfaceFontFamily
         val missing = requested != null && !requested.equals(usedInterfaceFamily, ignoreCase = true)
@@ -216,6 +223,45 @@ private fun NoticeRows(
       modifier = Modifier.weight(1f),
     )
     MacPushButton("Show in Finder", onRevealSounds, Modifier.testTag("reveal-sounds"))
+  }
+}
+
+@Composable
+private fun ThemeRows(
+  selected: String?,
+  files: List<String>?,
+  problem: ThemeProblem?,
+  folder: String,
+  onCommand: (Command) -> Unit,
+  onReveal: () -> Unit,
+) {
+  val colors = LocalMacColors.current
+  val warning = problem?.takeIf { it.name == selected }?.let(::themeWarning)
+  SettingRow(
+    "Theme",
+    warning ?: "Colors of the terminal, sidebar and tabs; System follows the macOS appearance",
+    descriptionColor = if (warning != null) colors.warning else colors.mutedText,
+  ) {
+    ThemePicker(selected, files, onSelect = { onCommand(Command.SetTheme(it)) })
+  }
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    BasicText(
+      "Add Ghostty themes to $folder",
+      style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
+      maxLines = 1,
+      overflow = TextOverflow.MiddleEllipsis,
+      modifier = Modifier.weight(1f),
+    )
+    MacPushButton("Show in Finder", onReveal, Modifier.testTag("reveal-themes"))
+  }
+}
+
+private fun themeWarning(problem: ThemeProblem): String = when (problem) {
+  is ThemeProblem.Unreadable -> "${problem.name} could not be read, so the default theme is in use."
+  is ThemeProblem.BadLines -> {
+    val lines = problem.lines
+    val shown = lines.take(5).joinToString(", ") + if (lines.size > 5) ", …" else ""
+    "${if (lines.size == 1) "Line" else "Lines"} $shown of ${problem.name} could not be used and were skipped."
   }
 }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import io.github.mataku.nikol.settings.SettingsCodec
 import io.github.mataku.nikol.settings.SettingsFile
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.settings.SettingsSaver
+import io.github.mataku.nikol.settings.ThemeFolder
 import io.github.mataku.nikol.settings.defaultConfigDirectory
 import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.AppStore
@@ -66,6 +68,7 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AboutWindow
+import io.github.mataku.nikol.ui.WindowAppearance
 import io.github.mataku.nikol.ui.NoticeStack
 import io.github.mataku.nikol.sound.platformSounds
 import androidx.compose.ui.Alignment
@@ -111,9 +114,8 @@ import javax.swing.SwingUtilities
 private const val FOREGROUND_WATCH_MILLIS = 1000L
 
 fun main() {
-  val theme = Theme.DEFAULT
   val command = System.getenv("NIKOL_COMMAND")
-  val host = SessionHost(theme) { directory -> newShell(command, directory) }
+  val host = SessionHost(Theme.DEFAULT) { directory -> newShell(command, directory) }
   host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
   val settingsFile = SettingsFile(defaultSettingsPath())
   val settings = loadSettings(settingsFile)
@@ -125,7 +127,8 @@ fun main() {
   val agentSessions = FileAgentSessions()
   val soundFolder = defaultConfigDirectory().resolve("sounds")
   val sounds = platformSounds(soundFolder)
-  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, agentSessions, localHostName(), sounds) {
+  val themeFolder = ThemeFolder(defaultConfigDirectory().resolve("themes"))
+  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, agentSessions, localHostName(), sounds, themeFolder) {
     SwingUtilities.invokeLater(it)
   }
   layoutFile?.source = store::snapshot
@@ -168,6 +171,7 @@ fun main() {
 
   application {
     val state by store.state.collectAsState()
+    val theme = state.theme
     val modPanel by mods.panel.collectAsState()
     val popupPanel by popups.panel.collectAsState()
     val popupMods by popups.popupMods.collectAsState()
@@ -189,6 +193,10 @@ fun main() {
       alwaysOnTop = probe != null || command != null,
     ) {
       val installed = remember { installTitleBar(window) }
+      WindowAppearance(window, theme.isDark)
+      // Read inside the window: Compose provides the system theme to each window's content and not to the application scope.
+      val systemDark = isSystemInDarkTheme()
+      LaunchedEffect(systemDark) { run(Command.SystemAppearance(systemDark)) }
       val titleBar = installed.height
       var trafficLightsWidth by remember { mutableStateOf(0.dp) }
       LaunchedEffect(installed) {
@@ -257,7 +265,7 @@ fun main() {
     }
     if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder)
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem)
     }
   }
 }

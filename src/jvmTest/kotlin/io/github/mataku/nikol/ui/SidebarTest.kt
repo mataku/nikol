@@ -159,11 +159,13 @@ class SidebarTest {
       workspaces = agents.indices.map { Workspace(WorkspaceId(it + 1), listOf(Tab(TabId(it + 1), TerminalId(it + 1))), TabId(it + 1)) },
       activeWorkspace = WorkspaceId(1),
     )
-    val shot = ImageComposeScene(400, 1200, Density(2f)) { Sidebar(review, Theme.DEFAULT, {}, Modifier.fillMaxSize()) }
-    try {
-      File(directory, "sidebar.png").writeBytes(shot.render().encodeToData()!!.bytes)
-    } finally {
-      shot.close()
+    for ((name, theme) in listOf("sidebar" to Theme.DEFAULT, "sidebar-light" to Theme.LIGHT, "sidebar-dark" to Theme.DARK)) {
+      val shot = ImageComposeScene(400, 1200, Density(2f)) { Sidebar(review, theme, {}, Modifier.fillMaxSize()) }
+      try {
+        File(directory, "$name.png").writeBytes(shot.render().encodeToData()!!.bytes)
+      } finally {
+        shot.close()
+      }
     }
   }
 
