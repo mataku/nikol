@@ -8,7 +8,9 @@ Usage:
   nikol agent list [--json]
   nikol agent roles [--json]
   nikol agent-guide
+  nikol mod lint [<folder>]
   nikol --help
 
-Run these from a tab in nikol. "nikol agent-guide" explains how a coding agent uses them.
+Run the agent commands from a tab in nikol. "nikol agent-guide" explains how a coding agent uses them.
+"nikol mod lint" checks the mods in a folder, by default the one nikol reads, or a single mod's folder, without nikol running.
 """.trim()

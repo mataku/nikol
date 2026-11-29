@@ -15,9 +15,6 @@ enum class TextStyle { BODY, HEADING, DIM }
 
 enum class TextAlign { START, END }
 
-/** The icons nikol draws; a mod may instead name an SVG file in its own folder, see [isSvgIcon]. */
-val MOD_ICONS: Set<String> = setOf("play", "stop", "reload", "branch")
-
 sealed interface ModNode {
   data class Column(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
 

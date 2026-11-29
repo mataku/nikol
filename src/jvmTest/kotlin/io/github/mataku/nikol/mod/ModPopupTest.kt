@@ -222,6 +222,15 @@ class ModPopupTest {
   }
 
   @Test
+  fun aManifestLargerThanTheLimitIsSkipped() {
+    mod("big", """{ "slot": "popup", "name": "Big" """ + " ".repeat(MAX_MANIFEST_BYTES.toInt()) + "}", textMod("x"))
+    mod("containers", """{ "name": "Containers", "slot": "popup" }""", textMod("x"))
+    val popup = runtime("popup").apply { start() }
+    runBlocking { withTimeout(10_000) { popup.popupMods.first { it.isNotEmpty() } } }
+    assertEquals(listOf(ListedMod("containers", "Containers")), popup.popupMods.value)
+  }
+
+  @Test
   fun aButtonsSvgIconIsReadFromTheModsFolderAndFollowsItsChanges() {
     mod("inbox", """{ "slot": "popup", "button": { "icon": "inbox.svg", "label": "Inbox" } }""", textMod("x"))
     write(mods.resolve("inbox/inbox.svg"), "<svg/>")

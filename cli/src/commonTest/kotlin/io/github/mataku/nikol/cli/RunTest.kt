@@ -1,5 +1,9 @@
 package io.github.mataku.nikol.cli
 
+import io.github.mataku.nikol.mod.FileInfo
+import io.github.mataku.nikol.mod.FileState
+import io.github.mataku.nikol.mod.ModLintFiles
+import io.github.mataku.nikol.mod.ModLoader
 import io.github.mataku.nikol.protocol.AGENT_GUIDE
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
@@ -26,10 +30,36 @@ class RunTest {
     val files = HashMap<String, String>()
     var stdin = ""
     var reachable = true
+    val env = HashMap<String, String>()
+    val modTexts = HashMap<String, String>()
+    val modFolders = HashSet<String>()
 
     override fun cwd() = "/Users/me/src/app"
 
     override fun home() = "/Users/me"
+
+    override fun env(name: String): String? = env[name]
+
+    override val modFiles = object : ModLintFiles {
+      override fun folders(folder: String): List<String>? =
+        if (folder in modFolders) modFolders.filter { it.substringBeforeLast('/') == folder }.map { it.substringAfterLast('/') } else null
+
+      override fun info(path: String, root: String) =
+        if (path in modTexts) FileInfo(FileState.REGULAR, modTexts.getValue(path).length.toLong()) else FileInfo(FileState.MISSING)
+
+      override fun read(path: String, maxBytes: Long): String? = modTexts[path]
+    }
+
+    var loadProblem: String? = null
+
+    override val modLoader = ModLoader { _, _ -> loadProblem }
+
+    fun mod(folder: String, manifest: String, main: Boolean = true) {
+      modFolders += folder.substringBeforeLast('/')
+      modFolders += folder
+      modTexts["$folder/manifest.json"] = manifest
+      if (main) modTexts["$folder/main.js"] = ""
+    }
 
     override fun realpath(path: String): String? = path.takeIf { it.startsWith("/") && it != "/missing" }
 
@@ -251,5 +281,54 @@ class RunTest {
   fun helpPrintsUsage() {
     assertEquals(0, run("--help"))
     assertTrue(out.single().contains("nikol agent wait"))
+  }
+
+  @Test
+  fun modLintReadsTheModsFolderNikolReadsByDefault() {
+    platform.mod("/Users/me/.config/nikol/mods/inbox", """{"slot":"side"}""", main = false)
+    assertEquals(1, run("mod", "lint"))
+    assertEquals(listOf("/Users/me/.config/nikol/mods/inbox/main.js: does not exist"), out)
+  }
+
+  @Test
+  fun modLintFollowsXdgConfigHome() {
+    platform.env["XDG_CONFIG_HOME"] = "/Users/me/dotfiles"
+    platform.mod("/Users/me/dotfiles/nikol/mods/inbox", "{}")
+    assertEquals(0, run("mod", "lint"))
+    assertEquals(emptyList(), out)
+  }
+
+  @Test
+  fun modLintShowsPathsAsTheyWereGiven() {
+    platform.mod("/Users/me/src/app/nikol/mods/inbox", """{"slot":"left"}""")
+    assertEquals(1, run("mod", "lint", "nikol/mods/"))
+    assertEquals(listOf("nikol/mods/inbox/manifest.json: \"slot\" must be one of right, side, footer, popup"), out)
+  }
+
+  @Test
+  fun modLintEscapesWhatWouldActOnTheTerminal() {
+    platform.mod("/Users/me/src/app/mods/a", "{\"\\u001b]0;pwned\\u0007\u202e\":1}")
+    assertEquals(1, run("mod", "lint", "mods"))
+    assertEquals(listOf("mods/a/manifest.json: unknown field \"\\u001b]0;pwned\\u0007\\u202e\""), out)
+  }
+
+  @Test
+  fun printableEscapesTagCharactersOutsideTheBasicPlane() {
+    assertEquals("a\\u{e0041}b\uD83D\uDE00", printable("a\uDB40\uDC41b\uD83D\uDE00"))
+  }
+
+  @Test
+  fun modLintOfAFolderThatIsNotThereIsAnError() {
+    assertEquals(1, run("mod", "lint", "nowhere"))
+    assertEquals(listOf("nikol: no folder at nowhere"), err)
+  }
+
+  @Test
+  fun modLintTakesOneFolder() {
+    assertEquals(2, run("mod", "lint", "a", "b"))
+    assertEquals(2, run("mod", "lint", "--json"))
+    assertEquals(2, run("mod", "lint", "--dir", "mods"))
+    assertEquals(2, run("mod", "dance"))
+    assertEquals(2, run("mod"))
   }
 }

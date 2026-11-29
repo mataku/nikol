@@ -6,7 +6,7 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import kotlin.io.path.isRegularFile
 
-class ModSvgFiles(private val maxBytes: Long = 64 * 1024) {
+class ModSvgFiles(private val maxBytes: Long = MAX_SVG_BYTES) {
   private data class Stamp(val modified: Long, val size: Long)
 
   private class Read(val stamp: Stamp, val text: String)

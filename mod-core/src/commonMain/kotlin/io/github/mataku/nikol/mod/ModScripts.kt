@@ -1,0 +1,141 @@
+package io.github.mataku.nikol.mod
+
+/** The global through which the bootstrap reaches the host's functions. */
+const val MOD_HOST_GLOBAL = "nikol_host"
+
+/** The host functions [MOD_BOOTSTRAP] calls, each taking at most one string. */
+val MOD_HOST_FUNCTIONS: List<String> =
+  listOf("message", "log", "readTextFile", "listFolder", "watchFolder", "timerAfter", "exec", "writeExec", "stopExec", "readData", "writeData", "run")
+
+const val NIKOL_MODULE = "nikol"
+
+/** The most stack a mod's JavaScript may use, below the stack of the thread that runs it. */
+const val MOD_JS_STACK_BYTES = 4L * 1024 * 1024
+
+/** The file name a mod's main file is evaluated under, against which its imports resolve. */
+const val MOD_MAIN_NAME = "main.js"
+
+/** The source of the `nikol` module, which hands out the global the bootstrap made. */
+const val NIKOL_EXPORTS = """
+  const nikol = globalThis.nikol;
+  export const { ui, register, readTextFile, listFolder, watchFolder, timer, run, popup, button, dock, exec, data, clipboard } = nikol;
+  export default nikol;
+"""
+
+private const val REFUSED = "refused:"
+
+/** Whether [name], as [modModuleName] gave it, is one a mod may not import. */
+fun isRefusedModule(name: String): Boolean = name.startsWith(REFUSED)
+
+// Imports resolve inside the mod's folder only; a name that leaves it is marked, so that loading it fails with the name in the message.
+fun modModuleName(baseName: String, requested: String): String {
+  if (requested == NIKOL_MODULE) return NIKOL_MODULE
+  if (!requested.startsWith("./") && !requested.startsWith("../")) return "$REFUSED$requested"
+  val parts = baseName.split('/').dropLast(1).toMutableList()
+  for (part in requested.split('/')) {
+    when (part) {
+      "", "." -> Unit
+      ".." -> if (parts.isEmpty()) return "$REFUSED$requested" else parts.removeAt(parts.lastIndex)
+      else -> parts += part
+    }
+  }
+  return parts.joinToString("/")
+}
+
+// A Kotlin string rather than a resource file: Kotlin/Native, which the nikol command is built with, has no resources.
+/** Evaluated before a mod's main file, it makes the `nikol` global the mod calls. */
+const val MOD_BOOTSTRAP = """
+  globalThis.nikol = (() => {
+    const host = (name, arg) => (arg === undefined ? globalThis.nikol_host[name]() : globalThis.nikol_host[name](arg));
+    const print = (...values) => globalThis.nikol_host.log(values.map(String).join(" "));
+    globalThis.console = { log: print, info: print, warn: print, error: print, debug: print };
+    let mod = null;
+    let lastState = {};
+    let lastTree;
+
+    // Plain literals rather than Object.assign: the engine runs slowly enough that a few objects per node show up in render times.
+    const withOptions = (node, options) => {
+      if (options) for (const key in options) node[key] = options[key];
+      return node;
+    };
+    const ui = {
+      column: (children, options) => withOptions({ type: "column", children: children || [] }, options),
+      row: (children, options) => withOptions({ type: "row", children: children || [] }, options),
+      text: (text, options) => withOptions({ type: "text", text: String(text) }, options),
+      dot: (color, options) => withOptions({ type: "dot", color: String(color) }, options),
+      progress: (segments, options) => withOptions({ type: "progress", segments: segments || [] }, options),
+      rail: (rails, options) => withOptions({ type: "rail", rails: rails || [] }, options),
+      scroll: (children, options) => withOptions({ type: "scroll", children: children || [] }, options),
+      button: (id, children, options) => withOptions({ type: "button", id: String(id), children: children || [] }, options),
+      item: (title, options) => withOptions({ type: "item", title: String(title) }, options),
+      spacer: (size) => ({ type: "spacer", size: Number(size) || 0 }),
+      fill: () => ({ type: "fill" }),
+      icon: (name, options) => withOptions({ type: "icon", name: String(name) }, options),
+      spinner: (options) => withOptions({ type: "spinner" }, options),
+      divider: () => ({ type: "divider" }),
+      terminal: (id) => ({ type: "terminal", id: String(id) }),
+    };
+
+    return {
+      ui,
+      register(definition) {
+        mod = definition;
+      },
+      readTextFile: (path) => host("readTextFile", String(path)),
+      listFolder: (path) => {
+        const listed = host("listFolder", String(path));
+        return listed === null ? null : JSON.parse(listed);
+      },
+      watchFolder: (path) => host("watchFolder", String(path)),
+      timer: { after: (millis, id) => host("timerAfter", JSON.stringify({ millis: Number(millis), id: String(id) })) },
+      run: (name, args) => host("run", JSON.stringify({ name: String(name), args: args || {} })),
+      exec: Object.assign(
+        (id, program, args, options) =>
+          host(
+            "exec",
+            JSON.stringify(
+              withOptions(
+                { id: String(id), program: String(program), args: (args || []).map(String), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null },
+                options && options.input ? { input: true } : null,
+              ),
+            ),
+          ),
+        {
+          stop: (id) => host("stopExec", String(id)),
+          write: (id, text) => host("writeExec", JSON.stringify({ id: String(id), text: String(text) })),
+        },
+      ),
+      popup: { close: () => host("run", JSON.stringify({ name: "mod.popup.close", args: {} })) },
+      data: {
+        read: (path) => host("readData", String(path)),
+        write: (path, text) => host("writeData", JSON.stringify({ path: String(path), text: String(text) })),
+      },
+      clipboard: { write: (text) => host("run", JSON.stringify({ name: "clipboard.write", args: { text: String(text) } })) },
+      button: { badge: (on) => host("run", JSON.stringify({ name: "mod.button.badge", args: { on: Boolean(on) } })) },
+      dock: {
+        badge: (count) => {
+          const shown = Number.isInteger(count) && count > 0 ? Math.min(count, 99999) : 0;
+          host("run", JSON.stringify({ name: "mod.dock.badge", args: { count: shown } }));
+        },
+      },
+      __registered: () => mod !== null,
+      __dispatch(raw) {
+        try {
+          if (mod === null) throw new Error("the mod did not call nikol.register");
+          const message = JSON.parse(raw);
+          if ("state" in message) lastState = message.state;
+          if (message.start && mod.start) mod.start(lastState);
+          if (message.event && mod.event) mod.event(message.event.name, message.event.payload || {}, lastState);
+          const rendered = mod.render ? mod.render(lastState) : null;
+          const tree = rendered === undefined ? null : rendered;
+          // A mod that returns the tree it returned last time skips the copy to nikol and nikol's reading of it.
+          if (tree === lastTree) return '{"same":true}';
+          lastTree = tree;
+          return JSON.stringify({ tree });
+        } catch (e) {
+          return JSON.stringify({ error: e && e.stack ? String(e) + "\n" + e.stack : String(e) });
+        }
+      },
+    };
+  })();
+"""

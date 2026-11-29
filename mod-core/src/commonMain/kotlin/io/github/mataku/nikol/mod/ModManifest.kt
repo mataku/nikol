@@ -12,7 +12,24 @@ data class ModPopup(val width: Int = 640, val maxHeight: Double = 0.7)
 
 data class ModSide(val width: Int = 360, val background: Boolean = false)
 
-private const val MAX_BUTTON_LABEL = 12
+const val MAX_BUTTON_LABEL = 12
+
+val MOD_SLOTS: List<String> = listOf("right", "side", "footer", "popup")
+
+/** The slots whose mods may have a button in the tab bar. */
+val BUTTON_SLOTS: Set<String> = setOf("popup", "right", "side")
+
+val POPUP_WIDTHS = 320..1200
+
+val POPUP_MAX_HEIGHTS = 0.2..0.9
+
+val SIDE_WIDTHS = 280..640
+
+/** The largest manifest.json nikol reads; a manifest of every field is a few hundred bytes. */
+const val MAX_MANIFEST_BYTES = 64 * 1024L
+
+/** The largest SVG file nikol reads for an icon. */
+const val MAX_SVG_BYTES = 64 * 1024L
 
 data class ModButton(val icon: String? = null, val label: String? = null, val tooltip: String? = null, val svg: String? = null) {
   fun withSvg(read: (String) -> String?): ModButton? {
@@ -54,7 +71,7 @@ fun modManifest(text: String, folderName: String): ModManifest? {
     main = main,
     enabled = (fields["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
     popup = if (slot == "popup") modPopup(fields["popup"] as? JsonObject) else null,
-    button = if (slot == "popup" || slot == "right" || slot == "side") modButton(fields["button"] as? JsonObject) else null,
+    button = if (slot in BUTTON_SLOTS) modButton(fields["button"] as? JsonObject) else null,
     side = if (slot == "side") modSide(fields["side"] as? JsonObject) else null,
   )
 }
@@ -70,14 +87,14 @@ private fun modButton(fields: JsonObject?): ModButton? {
 private fun modSide(fields: JsonObject?): ModSide {
   val width = (fields?.get("width") as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
   val background = (fields?.get("background") as? JsonPrimitive)?.booleanOrNull ?: false
-  return ModSide(width = width?.coerceIn(280, 640) ?: ModSide().width, background = background)
+  return ModSide(width = width?.coerceIn(SIDE_WIDTHS) ?: ModSide().width, background = background)
 }
 
 private fun modPopup(fields: JsonObject?): ModPopup {
   val default = ModPopup()
   fun number(key: String): JsonPrimitive? = (fields?.get(key) as? JsonPrimitive)?.takeIf { !it.isString }
   return ModPopup(
-    width = number("width")?.intOrNull?.coerceIn(320, 1200) ?: default.width,
-    maxHeight = number("maxHeight")?.doubleOrNull?.coerceIn(0.2, 0.9) ?: default.maxHeight,
+    width = number("width")?.intOrNull?.coerceIn(POPUP_WIDTHS) ?: default.width,
+    maxHeight = number("maxHeight")?.doubleOrNull?.coerceIn(POPUP_MAX_HEIGHTS) ?: default.maxHeight,
   )
 }

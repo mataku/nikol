@@ -103,6 +103,7 @@ class ModRuntime(
   private var loaded: Loaded? = null
   private val svgs = ModSvgFiles()
   private val unreadButtonIcons = mutableSetOf<Pair<Path, String>>()
+  private val oversizedManifests = mutableSetOf<Path>()
 
   // The folder and file times of a mod that failed to load, so that it is tried again only once its files change.
   private var failed: Pair<Path, Long>? = null
@@ -289,6 +290,11 @@ class ModRuntime(
     val manifestFile = folder.resolve("manifest.json")
     if (!manifestFile.isRegularFile()) return@mapNotNull null
     val manifest = try {
+      if (Files.size(manifestFile) > MAX_MANIFEST_BYTES) {
+        if (oversizedManifests.add(folder)) log("${folder.name}: manifest.json is larger than ${MAX_MANIFEST_BYTES / 1024} KiB, so the mod is not loaded")
+        return@mapNotNull null
+      }
+      oversizedManifests.remove(folder)
       modManifest(manifestFile.readText(), folder.name)
     } catch (e: IOException) {
       null

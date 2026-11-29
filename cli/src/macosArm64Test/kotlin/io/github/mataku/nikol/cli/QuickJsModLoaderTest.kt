@@ -1,0 +1,94 @@
+package io.github.mataku.nikol.cli
+
+import io.github.mataku.nikol.mod.ModLimits
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class QuickJsModLoaderTest {
+  private val loader = QuickJsModLoader(ModLimits(loadMillis = 500))
+
+  private fun problem(source: String, modules: Map<String, String> = emptyMap()) = loader.problem(source) { modules[it] }
+
+  @Test
+  fun aModThatRegistersHasNoProblem() {
+    assertNull(problem("nikol.register({ render: () => nikol.ui.text('hi') });"))
+  }
+
+  @Test
+  fun theNikolModuleAndImportsBesideTheMainFileLoad() {
+    val main = """
+      import { register, ui } from "nikol";
+      import { greeting } from "./lib/greeting.js";
+      register({ render: () => ui.text(greeting) });
+    """
+    assertNull(problem(main, mapOf("lib/greeting.js" to "export const greeting = 'hi';")))
+  }
+
+  @Test
+  fun aModThatNeverRegistersIsReported() {
+    assertEquals("loads but does not call nikol.register", problem("const x = 1;"))
+  }
+
+  @Test
+  fun aSyntaxErrorIsReportedWithItsMessage() {
+    val problem = problem("nikol.register({ render: () => ( });")!!
+    assertTrue(problem.startsWith("does not load: SyntaxError"), problem)
+  }
+
+  @Test
+  fun aMissingImportOrOneOutsideTheFolderIsReported() {
+    assertEquals("does not load: could not load module 'missing.js'", problem("import './missing.js'; nikol.register({});"))
+    val outside = problem("import '../secret.js'; nikol.register({});")!!
+    assertTrue(outside.startsWith("does not load") && "secret.js" in outside, outside)
+  }
+
+  @Test
+  fun hostFunctionsDoNothingAtLoad() {
+    assertNull(problem("nikol.exec('e', 'rm', ['-rf', '/tmp/x']); if (nikol.readTextFile('~/.ssh/id_rsa') !== null) throw 1; nikol.register({});"))
+  }
+
+  @Test
+  fun theEngineHasNoWayToTheNetworkOrTheSystem() {
+    val globals = listOf("fetch", "XMLHttpRequest", "WebSocket", "require", "process", "std", "os", "Deno", "Bun")
+    assertNull(problem(globals.joinToString("") { "if (typeof $it !== 'undefined') throw new Error('$it');" } + "nikol.register({});"))
+    for (name in listOf("https://example.com/x.js", "std", "os", "/etc/hosts", "node:http")) {
+      assertTrue(problem("import '$name'; nikol.register({});")!!.startsWith("does not load"), name)
+    }
+  }
+
+  @Test
+  fun aModThatReplacesTheRegisteredCheckDoesNotCrashTheCommand() {
+    assertEquals("loads but does not call nikol.register", problem("nikol.register({}); nikol.__registered = () => undefined;"))
+    assertEquals("loads but does not call nikol.register", problem("nikol.register({}); nikol.__registered = () => 'yes';"))
+  }
+
+  @Test
+  fun aHugeErrorIsCutBeforeItIsWorkedOn() {
+    val problem = problem("throw ' a'.repeat(8000000);")!!
+    assertTrue(problem.length < 4096, problem.length.toString())
+  }
+
+  @Test
+  fun anEndlessLoopAtLoadIsStopped() {
+    assertEquals("took longer than 500 ms to load, so nikol would stop it", problem("while (true) {}"))
+  }
+
+  @Test
+  fun aTopLevelAwaitThatNeverSettlesIsStopped() {
+    assertEquals("took longer than 500 ms to load, so nikol would stop it", problem("await new Promise(() => {}); nikol.register({});"))
+  }
+
+  @Test
+  fun deepRecursionAtLoadFailsWithoutEndingTheCommand() {
+    val problem = problem("const deeper = (n) => deeper(n + 1) + 1; deeper(0);")!!
+    assertTrue(problem.startsWith("does not load"), problem)
+  }
+
+  @Test
+  fun aThrowAtTheTopLevelIsReported() {
+    val problem = problem("throw new Error('boom');")!!
+    assertTrue(problem.startsWith("does not load") && "boom" in problem, problem)
+  }
+}

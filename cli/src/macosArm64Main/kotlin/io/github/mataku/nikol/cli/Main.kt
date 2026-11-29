@@ -2,6 +2,8 @@
 
 package io.github.mataku.nikol.cli
 
+import io.github.mataku.nikol.mod.ModLintFiles
+import io.github.mataku.nikol.mod.ModLoader
 import io.github.mataku.nikol.protocol.MAX_PROMPT_KIB
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -31,7 +33,7 @@ fun main(args: Array<String>) {
 }
 
 private const val READ_CHUNK = 65536
-private const val MAX_FILE_BYTES = MAX_PROMPT_KIB * 1024
+private const val MAX_FILE_BYTES = MAX_PROMPT_KIB * 1024L
 
 object PosixPlatform : CliPlatform {
   override fun cwd(): String = memScoped {
@@ -40,6 +42,12 @@ object PosixPlatform : CliPlatform {
   }
 
   override fun home(): String = getenv("HOME")?.toKString().orEmpty()
+
+  override fun env(name: String): String? = getenv(name)?.toKString()
+
+  override val modFiles: ModLintFiles get() = PosixModFiles
+
+  override val modLoader: ModLoader = QuickJsModLoader()
 
   override fun realpath(path: String): String? = memScoped {
     val buffer = allocArray<ByteVar>(PATH_MAX)
@@ -50,13 +58,13 @@ object PosixPlatform : CliPlatform {
     val fd = open(path, O_RDONLY)
     if (fd < 0) return null
     return try {
-      readAll(fd)?.decodeToString()
+      readAll(fd, MAX_FILE_BYTES)?.decodeToString()
     } finally {
       close(fd)
     }
   }
 
-  override fun readStdin(): String? = readAll(0)?.decodeToString()
+  override fun readStdin(): String? = readAll(0, MAX_FILE_BYTES)?.decodeToString()
 
   override fun request(line: String): String {
     val fd = connectSocket(socketPath(home()))
@@ -68,7 +76,7 @@ object PosixPlatform : CliPlatform {
     }
   }
 
-  private fun readAll(fd: Int): ByteArray? {
+  internal fun readAll(fd: Int, maxBytes: Long): ByteArray? {
     val result = Bytes()
     val chunk = ByteArray(READ_CHUNK)
     while (true) {
@@ -79,7 +87,7 @@ object PosixPlatform : CliPlatform {
       }
       if (count == 0) return result.toByteArray()
       result.add(chunk, count)
-      if (result.size > MAX_FILE_BYTES) return null
+      if (result.size > maxBytes) return null
     }
   }
 

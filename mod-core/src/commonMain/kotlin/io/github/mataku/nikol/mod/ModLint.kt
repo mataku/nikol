@@ -1,0 +1,198 @@
+package io.github.mataku.nikol.mod
+
+import io.github.mataku.nikol.terminal.visibleText
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+
+/** A problem with [path], which is relative to the folder the lint was given. */
+data class LintProblem(val path: String, val message: String)
+
+enum class FileState { REGULAR, MISSING, NOT_A_FILE, OUTSIDE }
+
+data class FileInfo(val state: FileState, val size: Long = 0)
+
+/** What the lint reads; every path is absolute. */
+interface ModLintFiles {
+  /** The names of the entries of [folder] that are folders, links to folders included; null when [folder] is not a folder. */
+  fun folders(folder: String): List<String>?
+
+  /** What [path] is once links are resolved; [FileState.OUTSIDE] when that leaves [root]. */
+  fun info(path: String, root: String): FileInfo
+
+  /** Null when [path] is not a regular file or is longer than [maxBytes]. */
+  fun read(path: String, maxBytes: Long): String?
+}
+
+/** Loads a mod's main file as nikol does, without starting it. */
+fun interface ModLoader {
+  /** Null when [source] loads and calls `nikol.register`; otherwise what went wrong. [imported] reads a module by the name [modModuleName] gave. */
+  fun problem(source: String, imported: (String) -> String?): String?
+}
+
+/** The most a mod's main file and its modules may hold together for the lint to load them; nikol itself loads any size. */
+const val MAX_SCRIPT_BYTES = 8 * 1024 * 1024L
+
+private const val MAX_LOAD_MESSAGE = 400
+
+private const val MANIFEST = "manifest.json"
+
+/** The slots that load only the first enabled mod in name order. */
+private val SINGLE_SLOTS = setOf("right", "footer")
+
+private val TOP_FIELDS = setOf("name", "slot", "main", "enabled", "popup", "button", "side")
+private val POPUP_FIELDS = setOf("width", "maxHeight")
+private val SIDE_FIELDS = setOf("width", "background")
+private val BUTTON_FIELDS = setOf("icon", "label", "tooltip")
+
+/**
+ * Lints [folder], which is either one mod's folder (it holds a manifest.json) or a mods folder; null when it is not a folder.
+ * With a [loader], the main file of each enabled mod is loaded too.
+ */
+fun lintMods(folder: String, files: ModLintFiles, loader: ModLoader? = null): List<LintProblem>? {
+  val root = folder.trimEnd('/').ifEmpty { "/" }
+  if (files.info("$root/$MANIFEST", root).state != FileState.MISSING) return lintMod(root, "", files, loader).problems
+  val names = files.folders(root)?.sorted() ?: return null
+  val problems = ArrayList<LintProblem>()
+  val firstInSlot = HashMap<String, String>()
+  for (name in names) {
+    val linted = lintMod("$root/$name", "$name/", files, loader)
+    problems += linted.problems
+    val manifest = linted.manifest?.takeIf { it.enabled && it.slot in SINGLE_SLOTS } ?: continue
+    val first = firstInSlot.getOrPut(manifest.slot) { name }
+    if (first != name) problems += LintProblem("$name/$MANIFEST", "never loaded: nikol loads only the first enabled mod with slot \"${manifest.slot}\" in name order, which is $first")
+  }
+  return problems
+}
+
+private class Linted(val manifest: ModManifest?, val problems: List<LintProblem>)
+
+private fun lintMod(folder: String, prefix: String, files: ModLintFiles, loader: ModLoader?): Linted {
+  val manifestPath = "$prefix$MANIFEST"
+  val info = files.info("$folder/$MANIFEST", folder)
+  val text = when (info.state) {
+    FileState.MISSING -> return Linted(null, listOf(LintProblem(prefix.ifEmpty { "." }, "no $MANIFEST, so nikol skips this folder")))
+    FileState.NOT_A_FILE -> return Linted(null, listOf(LintProblem(manifestPath, "not a regular file")))
+    FileState.OUTSIDE -> return Linted(null, listOf(LintProblem(manifestPath, "leads outside the mod's folder")))
+    FileState.REGULAR -> if (info.size > MAX_MANIFEST_BYTES) null else files.read("$folder/$MANIFEST", MAX_MANIFEST_BYTES)
+  } ?: return Linted(null, listOf(LintProblem(manifestPath, "cannot be read or is larger than ${MAX_MANIFEST_BYTES / 1024} KiB")))
+  val problems = manifestProblems(text).mapTo(ArrayList()) { LintProblem(manifestPath, it) }
+  val manifest = modManifest(text, folder.substringAfterLast('/'))
+  // A disabled mod is how the shipped footer is hidden, with a manifest and nothing else.
+  if (manifest != null && manifest.enabled) {
+    val mainProblems = fileProblems(folder, prefix, manifest.main, null, files)
+    problems += mainProblems
+    if (mainProblems.isEmpty() && loader != null) loadProblem(folder, manifest.main, files, loader)?.let { problems += LintProblem("$prefix${manifest.main}", it) }
+    manifest.button?.icon?.takeIf(::isSvgIcon)?.let { problems += fileProblems(folder, prefix, it, MAX_SVG_BYTES, files) }
+  }
+  return Linted(manifest, problems)
+}
+
+private fun loadProblem(folder: String, main: String, files: ModLintFiles, loader: ModLoader): String? {
+  val base = main.substringBeforeLast('/', "")
+  var left = MAX_SCRIPT_BYTES
+  // Modules are read and compiled outside the engine's time limit, so their sum is bounded here.
+  fun script(name: String): String? {
+    val path = if (base.isEmpty()) "$folder/$name" else "$folder/$base/$name"
+    val info = files.info(path, folder)
+    if (info.state != FileState.REGULAR || info.size > left) return null
+    return files.read(path, left)?.also { left -= info.size }
+  }
+  val source = script(main.substringAfterLast('/')) ?: return "larger than ${MAX_SCRIPT_BYTES / 1024 / 1024} MiB or unreadable, so the lint did not load it"
+  val problem = loader.problem(source, ::script) ?: return null
+  return problem.take(MAX_LOAD_MESSAGE * 2).split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(MAX_LOAD_MESSAGE)
+}
+
+private fun fileProblems(folder: String, prefix: String, name: String, maxBytes: Long?, files: ModLintFiles): List<LintProblem> {
+  val info = files.info("$folder/$name", folder)
+  val message = when (info.state) {
+    FileState.REGULAR -> if (maxBytes != null && info.size > maxBytes) "larger than ${maxBytes / 1024} KiB, so nikol does not draw it" else null
+    FileState.MISSING -> "does not exist"
+    FileState.NOT_A_FILE -> "not a regular file"
+    FileState.OUTSIDE -> "leads outside the mod's folder"
+  }
+  return listOfNotNull(message?.let { LintProblem("$prefix$name", it) })
+}
+
+/** The problems of a manifest's text alone, each as a message. */
+fun manifestProblems(text: String): List<String> {
+  val fields = try {
+    Json.parseToJsonElement(text) as? JsonObject
+  } catch (e: IllegalArgumentException) {
+    return listOf("not valid JSON: ${e.message?.lineSequence()?.firstOrNull().orEmpty()}")
+  } ?: return listOf("not a JSON object")
+  val problems = ArrayList<String>()
+  unknownFields(fields, TOP_FIELDS, "", problems)
+  stringField(fields, "name", problems)?.let { if (it.isBlank()) problems += "\"name\" is empty" }
+  val slot = stringField(fields, "slot", problems)
+  if (slot != null && slot !in MOD_SLOTS) problems += "\"slot\" must be one of ${MOD_SLOTS.joinToString(", ")}"
+  stringField(fields, "main", problems)?.let { if (!isModFilePath(it)) problems += "\"main\" must be a path inside the mod's folder" }
+  if (fields["enabled"] != null && (fields["enabled"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"enabled\" must be true or false"
+  val effectiveSlot = slot ?: "right"
+  section(fields, "popup", effectiveSlot == "popup", "is read only when \"slot\" is \"popup\"", problems)?.let { popupProblems(it, problems) }
+  section(fields, "side", effectiveSlot == "side", "is read only when \"slot\" is \"side\"", problems)?.let { sideProblems(it, problems) }
+  section(fields, "button", effectiveSlot in BUTTON_SLOTS, "is read only when \"slot\" is ${BUTTON_SLOTS.sorted().joinToString(" or ") { "\"$it\"" }}", problems)
+    ?.let { buttonProblems(it, problems) }
+  return problems
+}
+
+private fun popupProblems(popup: JsonObject, problems: MutableList<String>) {
+  unknownFields(popup, POPUP_FIELDS, "popup.", problems)
+  wholeNumber(popup, "width", POPUP_WIDTHS, "popup.", problems)
+  popup["maxHeight"]?.let { value ->
+    val number = (value as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+    if (number == null || number !in POPUP_MAX_HEIGHTS) problems += "\"popup.maxHeight\" must be a number from ${POPUP_MAX_HEIGHTS.start} to ${POPUP_MAX_HEIGHTS.endInclusive}"
+  }
+}
+
+private fun sideProblems(side: JsonObject, problems: MutableList<String>) {
+  unknownFields(side, SIDE_FIELDS, "side.", problems)
+  wholeNumber(side, "width", SIDE_WIDTHS, "side.", problems)
+  if (side["background"] != null && (side["background"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"side.background\" must be true or false"
+}
+
+private fun buttonProblems(button: JsonObject, problems: MutableList<String>) {
+  unknownFields(button, BUTTON_FIELDS, "button.", problems)
+  val icon = buttonText(button, "icon", problems)
+  val label = buttonText(button, "label", problems)
+  buttonText(button, "tooltip", problems)
+  if (icon != null && icon !in MOD_ICONS && !isSvgIcon(icon)) {
+    problems += "\"button.icon\" must be one of ${MOD_ICONS.joinToString(", ")}, or an SVG file in the mod's folder"
+  }
+  if (label != null && label.length > MAX_BUTTON_LABEL) problems += "\"button.label\" is longer than $MAX_BUTTON_LABEL characters"
+  if (icon == null && label == null) problems += "\"button\" needs \"icon\" or \"label\""
+}
+
+// Null for an empty text too, as modManifest reads it.
+private fun buttonText(button: JsonObject, key: String, problems: MutableList<String>): String? =
+  stringField(button, key, problems, "button.")?.let(::visibleText)?.trim()?.ifEmpty { null }
+
+private fun section(fields: JsonObject, key: String, read: Boolean, unread: String, problems: MutableList<String>): JsonObject? {
+  val value = fields[key] ?: return null
+  if (!read) {
+    problems += "\"$key\" $unread"
+    return null
+  }
+  return (value as? JsonObject) ?: null.also { problems += "\"$key\" must be an object" }
+}
+
+private fun unknownFields(fields: JsonObject, known: Set<String>, prefix: String, problems: MutableList<String>) {
+  fields.keys.filter { it !in known }.forEach { problems += "unknown field \"$prefix$it\"" }
+}
+
+private fun stringField(fields: JsonObject, key: String, problems: MutableList<String>, prefix: String = ""): String? {
+  val value: JsonElement = fields[key] ?: return null
+  val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+  if (text == null) problems += "\"$prefix$key\" must be a string"
+  return text
+}
+
+private fun wholeNumber(fields: JsonObject, key: String, range: IntRange, prefix: String, problems: MutableList<String>) {
+  val value = fields[key] ?: return
+  val number = (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+  if (number == null || number !in range) problems += "\"$prefix$key\" must be a whole number from ${range.first} to ${range.last}"
+}
