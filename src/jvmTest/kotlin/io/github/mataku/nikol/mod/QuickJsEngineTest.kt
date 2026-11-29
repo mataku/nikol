@@ -261,6 +261,15 @@ class QuickJsEngineTest {
   }
 
   @Test
+  fun aModSetsItsDockBadge() {
+    engine().load("""import { register, dock } from "nikol"; dock.badge(3); dock.badge(2.5); dock.badge("4"); dock.badge(-1); dock.badge(1e30); dock.badge(); register({});""").reply()
+    assertEquals(
+      listOf(3, 0, 0, 0, 99999, 0).map { "mod.dock.badge" to """{"count":$it}""" },
+      host.commands,
+    )
+  }
+
+  @Test
   fun aModImportsNikolAndItsOwnFiles() {
     val files = mapOf("lib/label.js" to """export const label = (n) => "n=" + n;""")
     val engine = engine()

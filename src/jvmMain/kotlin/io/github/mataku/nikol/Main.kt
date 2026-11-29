@@ -37,7 +37,9 @@ import androidx.compose.ui.window.rememberWindowState
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.process.loginPath
 import io.github.mataku.nikol.input.keyMap
+import io.github.mataku.nikol.mod.DockBadges
 import io.github.mataku.nikol.mod.ModFiles
+import io.github.mataku.nikol.mod.taskbarDockBadge
 import io.github.mataku.nikol.mod.ModLog
 import io.github.mataku.nikol.mod.defaultModLogPath
 import io.github.mataku.nikol.mod.defaultBundledModsPath
@@ -235,6 +237,10 @@ fun main() {
   val popups = modRuntime("popup", store.state.map { it.overlays.popupMod }).apply { start() }
   val footer = modRuntime("footer").apply { start() }
   val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
+  val dockBadges = DockBadges(
+    combine(mods.dockBadge, popups.dockBadge, footer.dockBadge, sides.dockBadges) { right, popup, foot, side -> listOf(right, popup, foot) + side },
+    taskbarDockBadge(),
+  )
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
   val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, answersAgents, run) else null
 
@@ -253,6 +259,7 @@ fun main() {
         popups.close()
         footer.close()
         sides.close()
+        dockBadges.close()
         modTerminals.close()
         control?.close()
         saver.close()

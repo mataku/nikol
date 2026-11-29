@@ -65,6 +65,12 @@ globalThis.nikol = (() => {
     },
     clipboard: { write: (text) => host("run", JSON.stringify({ name: "clipboard.write", args: { text: String(text) } })) },
     button: { badge: (on) => host("run", JSON.stringify({ name: "mod.button.badge", args: { on: Boolean(on) } })) },
+    dock: {
+      badge: (count) => {
+        const shown = Number.isInteger(count) && count > 0 ? Math.min(count, 99999) : 0;
+        host("run", JSON.stringify({ name: "mod.dock.badge", args: { count: shown } }));
+      },
+    },
     __dispatch(raw) {
       try {
         if (mod === null) throw new Error("the mod did not call nikol.register");

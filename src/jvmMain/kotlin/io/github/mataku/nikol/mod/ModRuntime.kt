@@ -86,6 +86,9 @@ class ModRuntime(
   private val mutableBadge = MutableStateFlow(false)
 
   val badge: StateFlow<Boolean> = mutableBadge.asStateFlow()
+  private val mutableDockBadge = MutableStateFlow(0)
+
+  val dockBadge: StateFlow<Int> = mutableDockBadge.asStateFlow()
 
   private var wanted: String? = null
   private var isShown = false
@@ -112,6 +115,9 @@ class ModRuntime(
     val number = ++generation
     val processes = ModProcesses(files.home, execEnvironment)
     val timers = AtomicInteger()
+
+    // Kept per version rather than in the flow, since a version that fails to load must not show its count while the one before keeps running.
+    @Volatile var dockBadge = 0
 
     // A change to any file of the mod loads it again, so the icons it read stay right for as long as it is loaded, without a look at the file on every render.
     private val icons = HashMap<String, String?>()
@@ -352,6 +358,7 @@ class ModRuntime(
         terminals?.retain(next.id, emptySet())
         loaded = next
         failed = null
+        mutableDockBadge.value = next.dockBadge
         send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
         if (isShown) send(next, event("shown"))
       }
@@ -388,6 +395,7 @@ class ModRuntime(
     failed = null
     mutablePanel.value = null
     mutableBadge.value = false
+    mutableDockBadge.value = 0
   }
 
   private fun send(target: Loaded, message: String, millis: Long? = null) {
@@ -406,6 +414,7 @@ class ModRuntime(
         if (result.stopped) {
           target.processes.close()
           target.engine.close()
+          mutableDockBadge.value = 0
         }
       }
     }
@@ -488,6 +497,12 @@ class ModRuntime(
         mutableBadge.value = (Json.parseToJsonElement(argsJson) as? JsonObject)?.get("on")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
         return
       }
+      if (name == DOCK_BADGE) {
+        val owner = target()
+        owner.dockBadge = dockBadgeCount(argsJson)
+        if (loaded === owner) mutableDockBadge.value = owner.dockBadge
+        return
+      }
       runCommand(name, argsJson)
     }
   }
@@ -503,5 +518,9 @@ class ModRuntime(
     const val MAX_PENDING_KEYS = 64
     const val CLOSE_POPUP = "mod.popup.close"
     const val BUTTON_BADGE = "mod.button.badge"
+    const val DOCK_BADGE = "mod.dock.badge"
+
+    fun dockBadgeCount(argsJson: String): Int =
+      ((Json.parseToJsonElement(argsJson) as? JsonObject)?.get("count") as? JsonPrimitive)?.longOrNull?.coerceIn(0, MAX_DOCK_BADGE_COUNT.toLong())?.toInt() ?: 0
   }
 }

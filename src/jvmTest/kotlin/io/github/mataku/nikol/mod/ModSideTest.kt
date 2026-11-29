@@ -60,6 +60,16 @@ class ModSideTest {
     write(mods.resolve("$folder/main.js"), source)
   }
 
+  // A write right after a load can land before the folder's watch has started, so it is repeated until the runtime sees it.
+  private fun rewriteUntil(file: Path, text: String, seen: () -> Boolean) = runBlocking {
+    withTimeout(10_000) {
+      while (!seen()) {
+        write(file, text)
+        kotlinx.coroutines.delay(500)
+      }
+    }
+  }
+
   private fun textMod(text: String) = """nikol.register({ render() { return nikol.ui.text("$text"); } });"""
 
   private fun <T> awaitValue(flow: kotlinx.coroutines.flow.Flow<T>, predicate: (T) -> Boolean): T = try {
@@ -113,6 +123,64 @@ class ModSideTest {
     awaitValue(side.views) { it.singleOrNull()?.badge == true }
     side.click("inbox", "read")
     awaitValue(side.views) { it.singleOrNull()?.badge == false }
+  }
+
+  @Test
+  fun aModShowsACountOnTheDock() {
+    val source = """
+      nikol.register({
+        start() { nikol.dock.badge(3); },
+        event(name) { if (name === "click") nikol.dock.badge(0); },
+        render() { return nikol.ui.text("mail"); },
+      });
+    """
+    mod("inbox", """{ "slot": "side", "side": { "background": true } }""", source)
+    mod("builds", """{ "slot": "side", "side": { "background": true } }""", source.replace("badge(3)", "badge(4)"))
+    val side = sideMods()
+    awaitValue(side.dockBadges) { it.sorted() == listOf(3, 4) }
+    side.click("inbox", "read")
+    awaitValue(side.dockBadges) { it.sorted() == listOf(0, 4) }
+  }
+
+  @Test
+  fun aModsDockCountGoesWhenItIsLoadedAgainOrTakenAway() {
+    val source = """nikol.register({ start() { nikol.dock.badge(3); }, event(name) { if (name === "click") nikol.dock.badge(5); }, render() { return nikol.ui.text("mail"); } });"""
+    mod("inbox", """{ "slot": "side", "side": { "background": true } }""", source)
+    val side = sideMods()
+    awaitValue(side.dockBadges) { it == listOf(3) }
+    side.click("inbox", "x")
+    awaitValue(side.dockBadges) { it == listOf(5) }
+    write(mods.resolve("inbox/main.js"), source + "\n")
+    awaitValue(side.dockBadges) { it == listOf(3) }
+    write(mods.resolve("inbox/manifest.json"), """{ "slot": "side", "side": { "background": true }, "enabled": false }""")
+    awaitValue(side.dockBadges) { it.isEmpty() }
+  }
+
+  @Test
+  fun aModThatFailsToLoadHasNoDockCount() {
+    mod("inbox", """{ "slot": "side", "side": { "background": true } }""", "nikol.dock.badge(3); throw new Error('broken');")
+    val side = sideMods()
+    awaitValue(side.views) { it.singleOrNull()?.panel?.error != null }
+    assertEquals(listOf(0), side.dockBadges.value)
+  }
+
+  @Test
+  fun aFailedReloadKeepsTheCountOfTheVersionStillRunning() {
+    mod("inbox", """{ "slot": "side", "side": { "background": true } }""", """nikol.register({ start() { nikol.dock.badge(3); }, render() { return nikol.ui.text("mail"); } });""")
+    val side = sideMods()
+    awaitValue(side.dockBadges) { it == listOf(3) }
+    rewriteUntil(mods.resolve("inbox/main.js"), "nikol.dock.badge(7); throw new Error('broken');") { side.views.value.singleOrNull()?.panel?.error != null }
+    assertEquals(listOf(3), side.dockBadges.value)
+  }
+
+  @Test
+  fun aModStoppedForRunningTooLongHasNoDockCount() {
+    val source = """nikol.register({ start() { nikol.dock.badge(3); }, event(name) { if (name === "click") while (true) {} }, render() { return nikol.ui.text("mail"); } });"""
+    mod("inbox", """{ "slot": "side", "side": { "background": true } }""", source)
+    val side = sideMods()
+    awaitValue(side.dockBadges) { it == listOf(3) }
+    side.click("inbox", "x")
+    awaitValue(side.dockBadges) { it == listOf(0) }
   }
 
   @Test
