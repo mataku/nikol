@@ -6,6 +6,12 @@ const val THEME_SYSTEM = "System"
 
 val BUILTIN_THEMES = listOf(THEME_LIGHT, THEME_DARK, THEME_SYSTEM)
 
+/** The largest theme file nikol reads. */
+const val MAX_THEME_BYTES = 256 * 1024L
+
+// A name from settings.json is never taken as a path, so that "../settings.json" or an absolute path cannot be read as a theme.
+fun isThemeFileName(name: String): Boolean = name.isNotBlank() && !name.startsWith(".") && '/' !in name && '\u0000' !in name
+
 sealed interface ThemeProblem {
   val name: String
 

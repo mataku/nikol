@@ -39,6 +39,7 @@ kotlin {
       implementation(libs.kotlinx.serialization.json)
       implementation(project(":protocol"))
       implementation(project(":mod-core"))
+      implementation(project(":settings-core"))
     }
     commonTest.dependencies {
       implementation(libs.kotlin.test)

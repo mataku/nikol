@@ -176,4 +176,9 @@ class KeyRecordingTest {
     assertEquals(Recorded.Set(KeyChord("c", cmd = true, shift = true)), record("cmd+shift+c"))
     assertEquals(Recorded.Set(KeyChord("t", cmd = true)), recordKey(keys, KeyAction.Builtin("tab.create"), KeyChord("t", cmd = true)))
   }
+
+  @Test
+  fun everyBuiltInShortcutRunsACommand() {
+    assertEquals(KEY_COMMANDS.toSet(), COMMAND_NAMES)
+  }
 }

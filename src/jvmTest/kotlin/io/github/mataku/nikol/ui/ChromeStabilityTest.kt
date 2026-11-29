@@ -2,6 +2,18 @@ package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.chrome.SidebarModel
 import io.github.mataku.nikol.chrome.TabBarModel
+import io.github.mataku.nikol.input.KeyAction
+import io.github.mataku.nikol.input.KeyChord
+import io.github.mataku.nikol.input.KeyRow
+import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.mod.ModButton
+import io.github.mataku.nikol.run.AgentDefinition
+import io.github.mataku.nikol.settings.InterfaceType
+import io.github.mataku.nikol.settings.KeyBinding
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.sound.SoundChoices
+import io.github.mataku.nikol.sound.SoundRef
+import io.github.mataku.nikol.terminal.ResolvedTheme
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.reflect.KClass
 import kotlin.test.Test
@@ -13,6 +25,28 @@ class ChromeStabilityTest {
 
   @Test
   fun whatTheSidebarAndTheTabBarTakeIsStable() {
-    listOf(SidebarModel::class, TabBarModel::class, HeaderButton::class, Theme::class).forEach { assertEquals(0, stability(it), "${it.simpleName} is not stable") }
+    listOf(SidebarModel::class, TabBarModel::class, HeaderButton::class).forEach { assertEquals(0, stability(it), "${it.simpleName} is not stable") }
+  }
+
+  // Classes from mod-core and settings-core carry no stability of their own, so one compiled here that holds them shows what compose-stability.conf makes of them.
+  data class FromOtherModules(
+    val theme: Theme,
+    val resolved: ResolvedTheme,
+    val settings: Settings,
+    val binding: KeyBinding,
+    val chord: KeyChord,
+    val row: KeyRow,
+    val action: KeyAction,
+    val popup: PopupMod,
+    val sound: SoundRef,
+    val sounds: SoundChoices,
+    val type: InterfaceType,
+    val agent: AgentDefinition,
+    val button: ModButton,
+  )
+
+  @Test
+  fun valuesFromTheSharedModulesAreStable() {
+    assertEquals(0, stability(FromOtherModules::class))
   }
 }
