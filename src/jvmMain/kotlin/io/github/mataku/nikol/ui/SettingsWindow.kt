@@ -147,10 +147,15 @@ private class RoleFileEditor(private val files: RoleFiles) : RoleEditor {
   // An md file may have no app of its own, and then it opens in the default text editor.
   override fun edit(name: String) {
     val file = files.path(name).toFile()
+    if (!file.exists()) return
     try {
       Desktop.getDesktop().open(file)
     } catch (_: IOException) {
-      ProcessBuilder("open", "-t", file.path).start()
+      try {
+        ProcessBuilder("open", "-t", file.path).start()
+      } catch (_: IOException) {
+      }
+    } catch (_: IllegalArgumentException) {
     }
   }
 }

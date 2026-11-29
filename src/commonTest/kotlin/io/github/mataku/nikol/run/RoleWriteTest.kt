@@ -28,6 +28,12 @@ class RoleWriteTest {
   }
 
   @Test
+  fun aFileWithWindowsLineEndsKeepsThem() {
+    assertEquals("---\r\nagent: codex\r\n---\r\nReview.\r\n", withFields("---\r\nagent: claude\r\n---\r\nReview.\r\n", RoleFields(agent = "codex")))
+    assertEquals("---\r\nagent: codex\r\n---\r\nReview.\r\n", withFields("Review.\r\n", RoleFields(agent = "codex")))
+  }
+
+  @Test
   fun aKeyGivenTwiceIsWrittenOnce() {
     assertEquals("---\nagent: codex\n---\n", withFields("---\nagent: a\nagent: b\n---\n", RoleFields(agent = "codex")))
   }

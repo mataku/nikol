@@ -70,10 +70,11 @@ fun withFields(text: String, fields: RoleFields): String {
   val values = mapOf("agent" to fields.agent, "model" to fields.model, "effort" to fields.effort, "description" to fields.description)
     .mapValues { (_, value) -> value?.trim()?.ifEmpty { null } }
   val lines = text.lines()
+  val newline = if ("\r\n" in text) "\r\n" else "\n"
   val close = if (lines.firstOrNull()?.trim() == "---") lines.drop(1).indexOfFirst { it.trim() == "---" } else -1
   if (close < 0 && values.values.all { it == null }) return text
   val front = if (close < 0) emptyList() else lines.subList(1, close + 1)
-  val body = if (close < 0) text else lines.drop(close + 2).joinToString("\n")
+  val body = if (close < 0) text else lines.drop(close + 2).joinToString(newline)
   val written = HashSet<String>()
   val kept = front.mapNotNull { line ->
     val key = line.substringBefore(':', "").trim()
@@ -88,7 +89,7 @@ fun withFields(text: String, fields: RoleFields): String {
   }
   val added = FIELD_KEYS.filter { it !in written }.mapNotNull { key -> values[key]?.let { "$key: ${quoted(it)}" } }
   val all = kept + added
-  return "---\n" + (if (all.isEmpty()) "" else all.joinToString("\n") + "\n") + "---\n" + body
+  return "---$newline" + (if (all.isEmpty()) "" else all.joinToString(newline) + newline) + "---$newline" + body
 }
 
 // parseRole takes off one pair of matching quotes, so a value that is itself quoted gets the other kind around it to come back whole.

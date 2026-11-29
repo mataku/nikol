@@ -105,6 +105,18 @@ class SettingsFileTest {
   }
 
   @Test
+  fun aRelativeLinkInsideALinkedFolderIsFollowedFromWhereTheFolderReallyIs() {
+    val dotfiles = directory.resolve("dotfiles").createDirectories()
+    val real = dotfiles.resolve("config").createDirectories()
+    dotfiles.resolve("shared").createDirectories().resolve("settings.json").writeText("{}")
+    Files.createSymbolicLink(directory.resolve("nested"), real)
+    Files.createSymbolicLink(real.resolve("settings.json"), Path.of("../shared/settings.json"))
+    file.write("{\"fontSize\": 16}")
+    assertEquals("{\"fontSize\": 16}", dotfiles.resolve("shared/settings.json").readText())
+    assertTrue(real.resolve("settings.json").isSymbolicLink())
+  }
+
+  @Test
   fun backUpOfALinkedFileMovesTheTargetAsideAndKeepsTheLink() {
     val dotfiles = directory.resolve("dotfiles").createDirectories()
     dotfiles.resolve("settings.json").writeText("{\"fontSize\": \"big\"}")

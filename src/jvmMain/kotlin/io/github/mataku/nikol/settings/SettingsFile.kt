@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.settings
 
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
@@ -49,9 +50,16 @@ class SettingsFile(val path: Path) {
     var current = path.toAbsolutePath()
     repeat(MAX_LINKS) {
       if (!Files.isSymbolicLink(current)) return current
-      current = current.parent.resolve(Files.readSymbolicLink(current)).normalize()
+      // From the folder's real path, as the system does: inside a linked folder, "../x" means next to the folder the link points at.
+      current = realFolder(current.parent).resolve(Files.readSymbolicLink(current)).normalize()
     }
     return current
+  }
+
+  private fun realFolder(folder: Path): Path = try {
+    folder.toRealPath()
+  } catch (_: IOException) {
+    folder
   }
 
   private companion object {
