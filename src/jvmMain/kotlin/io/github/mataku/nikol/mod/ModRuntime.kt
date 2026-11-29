@@ -111,6 +111,7 @@ class ModRuntime(
     val watched = linkedMapOf<Path, Long>()
     val number = ++generation
     val processes = ModProcesses(files.home, execEnvironment)
+    val timers = AtomicInteger()
 
     // A change to any file of the mod loads it again, so the icons it read stay right for as long as it is loaded, without a look at the file on every render.
     private val icons = HashMap<String, String?>()
@@ -327,7 +328,8 @@ class ModRuntime(
     next = Loaded(found.id, folder, manifest, source, stamp, engine)
     val base = folder.resolve(manifest.main).parent.normalize()
     val imported = { name: String ->
-      base.resolve(name).normalize().takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { runCatching { it.readText() }.getOrNull() }
+      // Resolved after links, as the files a mod reads are, so that a link in the mod's folder cannot lead out of it.
+      runCatching { base.resolve(name).toRealPath() }.getOrNull()?.takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { runCatching { it.readText() }.getOrNull() }
     }
     when (val result = engine.load(source, imported)) {
       is ModResult.Failed -> {
@@ -440,8 +442,14 @@ class ModRuntime(
 
     override fun timerAfter(millis: Long, id: String) {
       val owner = target()
+      // A mod that sets timers in a loop would otherwise keep one waiting coroutine for each, without end.
+      if (owner.timers.incrementAndGet() > MAX_TIMERS) {
+        owner.timers.decrementAndGet()
+        return
+      }
       scope.launch {
         delay(millis.coerceAtLeast(MIN_TIMER_MILLIS))
+        owner.timers.decrementAndGet()
         if (loaded === owner) send(owner, event("timer", "id" to JsonPrimitive(id)))
       }
     }
@@ -491,6 +499,7 @@ class ModRuntime(
     const val MAX_MOD_FILES = 500L
     const val MIN_TIMER_MILLIS = 125L
     const val MAX_WATCHED = 8
+    const val MAX_TIMERS = 64
     const val MAX_PENDING_KEYS = 64
     const val CLOSE_POPUP = "mod.popup.close"
     const val BUTTON_BADGE = "mod.button.badge"

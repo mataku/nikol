@@ -394,7 +394,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   }
 
   // Not a new terminal per theme: libghostty-vt keeps the colors a program set (OSC 4, 10 and 11) apart from these defaults, so setting them again keeps those.
-  fun setTheme(theme: Theme) = lock.withLock {
+  fun setTheme(theme: Theme): Unit = lock.withLock {
     if (closed) return
     setThemeColors(theme)
     themeChanged = true
@@ -407,7 +407,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     setColors(Vt.OPT_PALETTE, *theme.palette())
   }
 
-  override fun close() = frameLock.withLock {
+  override fun close(): Unit = frameLock.withLock {
     lock.withLock {
       if (closed) return
       closed = true

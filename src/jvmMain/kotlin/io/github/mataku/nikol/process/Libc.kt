@@ -7,6 +7,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.foreign.ValueLayout.JAVA_SHORT
 
+/** The calls and values that are the same on every POSIX system; the rest is [ProcessPlatform]'s. */
 internal object Libc {
   private val libc = linker.defaultLookup()
 
@@ -30,20 +31,13 @@ internal object Libc {
   @JvmField val actionsAddChdir = libc.function("posix_spawn_file_actions_addchdir_np", JAVA_INT, ADDRESS, ADDRESS)
 
   @JvmField val tcgetpgrp = libc.function("tcgetpgrp", JAVA_INT, JAVA_INT)
-  @JvmField val procName = libc.function("proc_name", JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT)
-  @JvmField val procPidInfo = libc.function("proc_pidinfo", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG, ADDRESS, JAVA_INT)
 
   @JvmField val gethostname = libc.function("gethostname", JAVA_INT, ADDRESS, JAVA_LONG)
 
   @JvmField val getuid = libc.function("getuid", JAVA_INT)
   @JvmField val getpwuid = libc.function("getpwuid", ADDRESS, JAVA_INT)
 
-  const val TIOCSWINSZ = 0x80087467L
   const val O_RDWR = 2
   const val SIGHUP = 1
   const val SIGKILL = 9
-  const val SPAWN_SETSIGDEF = 0x04
-  const val SPAWN_SETSIGMASK = 0x08
-  const val SPAWN_SETSID = 0x400
-  const val SPAWN_CLOEXEC_DEFAULT = 0x4000
 }

@@ -101,7 +101,7 @@ class TerminalSessionTest {
   private fun scrolledShell(): TerminalSession {
     val session = shell("i=0; while [ \$i -lt 60 ]; do echo line\$i; i=\$((i+1)); done; echo ready; sleep 5")
     await("ready") { screen(session).any { it == "ready" } }
-    while (session.changed.tryReceive().isSuccess) Unit
+    while (session.changed.tryReceive().isSuccess) continue
     session.scroll(-10)
     assertFalse(screen(session).any { it == "ready" })
     return session

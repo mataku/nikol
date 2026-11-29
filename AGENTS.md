@@ -31,6 +31,7 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 
 - **Terminal state is separate from terminal views.** A terminal keeps reading output while no view shows it.
 - **The owner of the terminal process is replaceable.** It sits behind an interface limited to output, input, resize, exit, the program in the foreground (its name is a tab's label, its process group finds an agent's session), the shell's working directory as the system sees it, and the shell's process id (a `nikol agent` call is matched to its tab by walking up its parent processes to a tab's shell), so it can move from inside the app to a separate process that outlives the window.
+- **Calls that differ by OS sit behind an interface chosen at run time.** `process.Libc` holds only what every POSIX system has; the rest, such as reading another process's name or working directory, belongs to a `process.ProcessPlatform`, picked by `os.name` as sounds are.
 - **App state is independent of UI.** Every change goes through a named command such as `workspace.create`. Sidebars and other chrome only subscribe to state and run commands. Mods will use the same two paths.
 - **The UI layer keeps only what needs the UI toolkit.** Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
 
@@ -38,7 +39,7 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 
 `state.AppStore` turns commands into state changes. The workspace and agent rules it applies are plain functions over immutable values in `commonMain`, each with its own tests, and the store calls them and stores the result. For example, `agent.AgentRecords` keeps a terminal's program status records (OSC 7501) by the rules in libghostty-vt's `terminal.h`, and `state/Workspaces.kt` decides which workspace becomes active after a step or a removal. Values that only combine state for display, such as `AppState.agentGroups` and `AppState.workspaceName`, are computed from `AppState` so that the sidebar and later mods read the same answer. When the store needs a new rule, add it this way rather than as a private method of the store. Paste, quit and exit handling still live in the store and can move out the same way when they grow.
 
-Agent status comes only from OSC 7501 reports, never from screen text. When the shell reports a new prompt (OSC 133 `A`), only unread `done` and `error` records stay, and they go once seen. A shell without that integration, such as zsh without a config for it, leaves a killed agent's last record until the next report.
+Agent status comes only from OSC 7501 reports, never from screen text, and only while a program other than the shell is in the foreground, since any output can carry a report; a clear is taken from anyone. When the shell reports a new prompt (OSC 133 `A`), only unread `done` and `error` records stay, and they go once seen. A shell without that integration, such as zsh without a config for it, leaves a killed agent's last record until the next report.
 
 ### State holders
 
@@ -66,6 +67,8 @@ Paddings, gaps and layout sizes are multiples of 4dp, taken from `Spacing` in `u
 
 - After changing how output is read or how the screen is drawn, measure with `scripts/bench/` and `NIKOL_PROBE`, and stay within the limits in the design: `cat` of the generated files in 0.48 s (ASCII), 0.25 s (Japanese) and 0.37 s (256 colors) at 122x40, and key to drawn at p50 3 ms and p95 5 ms.
 - Do not animate continuously. Each frame rebuilds the drawing of the whole window, so an animation that runs every vsync costs CPU for as long as it shows and competes with the terminal for frames. When something must move, step it on a timer (the working mark turns every 125 ms), change only layer properties such as `graphicsLayer { rotationZ }` so the content is not redrawn or recomposed, and stop the timer when nothing needs it.
+- Treat a change of `AppState` as frequent: coding agents turn a spinner in their terminal title, so the state changes several times a second for each agent's tab. Work on a change should follow what changed, not the whole state. Recompute a value only when the inputs it depends on change, and keep system calls and file reads out of that path.
+- Keep work over a collection at most linear in its size. Build a lookup once rather than scanning the whole collection for each element.
 
 ## Third-party licenses
 
@@ -78,4 +81,5 @@ The About window (the app menu's About Nikol) lists every library in the app wit
 ## Untrusted input
 
 - Treat text that programs send as untrusted: terminal titles (OSC 0 and 2), the working directory (OSC 7), and the `title` and `message` of program status reports (OSC 7501). Before showing it outside the terminal, such as in the sidebar, remove invisible formatting characters like direction overrides and zero-width characters, and never interpret it as markup.
+- Leave libghostty-vt's Kitty image media other than direct data off (file, temporary file and shared memory, all off by default): with them, output from any program, one over ssh included, could make nikol read local files and learn from the reply whether they exist.
 - Check pasted text with `ghostty_paste_is_safe` and ask before sending text that could run a command at once, as `terminal.paste` does today.

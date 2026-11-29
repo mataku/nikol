@@ -105,6 +105,9 @@ sealed interface ModTree {
 
 const val MAX_MOD_DEPTH = 16
 const val MAX_MOD_NODES = 2_000
+
+// Each is a pseudo-terminal, of which the system has a few hundred for every program: a mod naming a new one on each render would use them up.
+const val MAX_MOD_TERMINALS = 4
 private const val MAX_TERMINAL_ID = 100
 
 fun modTree(reply: String, svg: (String) -> String? = { null }): ModTree {
@@ -127,6 +130,7 @@ private class InvalidTree(message: String) : Exception(message)
 
 private class Reader(private val svg: (String) -> String?) {
   private var nodes = 0
+  private val terminals = HashSet<String>()
 
   fun node(element: JsonElement, depth: Int): ModNode {
     if (depth > MAX_MOD_DEPTH) throw InvalidTree("the tree is deeper than $MAX_MOD_DEPTH")
@@ -185,7 +189,11 @@ private class Reader(private val svg: (String) -> String?) {
       }
       "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"))
       "divider" -> ModNode.Divider
-      "terminal" -> ModNode.Terminal(fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a terminal needs an id"))
+      "terminal" -> {
+        val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a terminal needs an id")
+        if (terminals.add(id) && terminals.size > MAX_MOD_TERMINALS) throw InvalidTree("the tree has more than $MAX_MOD_TERMINALS terminals")
+        ModNode.Terminal(id)
+      }
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
   }

@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.control
 
-import io.github.mataku.nikol.process.ProcessInfo
+import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.run.AgentDefinition
 import io.github.mataku.nikol.run.MonotonicClock
@@ -57,7 +57,7 @@ class AgentRunEndToEndTest {
     state = { store.state.value },
     run = { command -> storeThread.execute { store.run(command) } },
     probe = host::probe,
-    parentOf = ProcessInfo::parent,
+    parentOf = ProcessPlatform.current::parent,
     clock = MonotonicClock::millis,
   )
   private val server = UnixSocketServer(support.resolve("nikol.sock"), service::handle)

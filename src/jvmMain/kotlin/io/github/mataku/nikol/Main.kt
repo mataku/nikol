@@ -113,7 +113,7 @@ import io.github.mataku.nikol.ui.installTitleBar
 import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.UnixSocketServer
-import io.github.mataku.nikol.process.ProcessInfo
+import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.run.MonotonicClock
 import java.awt.Desktop
 import java.awt.event.WindowAdapter
@@ -124,6 +124,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -170,10 +171,12 @@ fun main() {
   val modStateScope = CoroutineScope(modStateThread.asCoroutineDispatcher())
   // Filled once the popup runtime exists, which itself reads these states.
   val popupList = MutableStateFlow<List<PopupMod>>(emptyList())
+  // Built apart from the state, which changes with every turn of a title spinner while the keys rarely do.
+  val modKeys = combine(store.state.map { it.settings.keys }.distinctUntilChanged(), popupList) { keys, popupMods -> keyMap(keys, popupMods) }
   val modStates = ModSessions({ host.probe(it)?.foreground }, agentSessions).let { sessions ->
-    combine(store.state, popupList) { state, popupMods ->
+    combine(store.state, modKeys) { state, keys ->
       sessions.retain(state.terminals.keys)
-      modState(state, keyMap(state.settings.keys, popupMods), sessions::sessionOf)
+      modState(state, keys, sessions::sessionOf)
     }
   }.shareIn(modStateScope, SharingStarted.Eagerly, replay = 1)
   val execEnvironment by lazy {
@@ -372,7 +375,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, run: (Command) -
     state = { store.state.value },
     run = { command -> SwingUtilities.invokeLater { run(command) } },
     probe = host::probe,
-    parentOf = ProcessInfo::parent,
+    parentOf = ProcessPlatform.current::parent,
     clock = MonotonicClock::millis,
   )
   val server = UnixSocketServer(folder.resolve("nikol.sock"), service::handle)

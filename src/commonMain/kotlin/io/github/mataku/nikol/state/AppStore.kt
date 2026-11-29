@@ -263,6 +263,9 @@ class AppStore(
 
   private fun reportStatus(id: TerminalId, status: ProgramStatus) {
     val before = state.value.terminals[id]?.agent ?: return
+    // Any output can carry a report, such as a file shown with cat or a server's over ssh, so one is taken only while a program other than the shell
+    // is in the foreground. The system is asked rather than the state, which learns of a new foreground up to a second late. A clear only removes, so it is taken from anyone.
+    if (status.state != ProgramStatus.State.CLEAR && host.probe(id)?.foreground?.isShell == true) return
     val order = nextReport++
     change(id) { it.copy(agent = it.agent.report(status, order), restoredAgent = null) }
     changeRuns(id) { it.reported(status, order, clock()) }

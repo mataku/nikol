@@ -10,9 +10,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.loadSvgPainter
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.decodeToSvgPainter
 
 internal val AGENT_LOGO_SIZE = Spacing.m
 
@@ -32,7 +32,7 @@ internal object AgentLogos {
   fun load(app: String, density: Density, onDark: Boolean = true): LoadedLogo? {
     val source = sources[app] ?: return null
     val path = if (onDark) source.onDark else source.onLight
-    val painter = AgentLogos::class.java.classLoader.getResourceAsStream(path)?.use { loadSvgPainter(it, density) } ?: return null
+    val painter = AgentLogos::class.java.classLoader.getResourceAsStream(path)?.use { it.readBytes().decodeToSvgPainter(density) } ?: return null
     return LoadedLogo(painter, source.scale)
   }
 }
