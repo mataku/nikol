@@ -1,0 +1,9 @@
+# Third-party licenses
+
+The About window (the app menu's About Nikol) lists every library in the app with its license text, as their licenses require. Read this before adding or upgrading a dependency, a native library, a font or a theme.
+
+- Jars come from cashapp/licensee: `licenseeJvm` writes `build/reports/licensee/jvm/artifacts.json`, which the build copies into the app. The `licensee` block in `build.gradle.kts` allows only the licenses whose text is in `src/jvmMain/resources/acknowledgements/texts/`, named by SPDX id. A dependency under another license fails the build; read its terms, then add the text there and the id to `allow`.
+- Native code is listed by hand in `src/jvmMain/resources/acknowledgements/native.json`, with each project's own license file under `native/`, since MIT and BSD need its copyright line: libghostty-vt and what it links in (Ghostty lists it in `deps/libghostty-vt-third-party.json`), and Skia inside Skiko's dylib. The jar of quickjs-kt carries its own native library, QuickJS and c-vector (header only), which licensee cannot see, so they are listed there too, with the QuickJS version from `quickjs/native/quickjs/VERSION` in quickjs-kt's repository. Update it when `scripts/build-native.sh` pins another libghostty-vt, quickjs-kt is upgraded, or a native library is added.
+- The built-in Light and Dark themes' colors are listed in `native.json` too, with their MIT licenses: Primer Primitives for the interface colors (taken through kDiffViewer), and the GitHub VS Code Theme as converted by iTerm2-Color-Schemes for the terminal colors.
+- The Figtree font that the interface uses by default (`src/jvmMain/resources/fonts/`) is listed in `native.json` too, with its SIL Open Font License, which asks for the copyright line and license text to travel with the font.
+- `AcknowledgementResourcesTest` fails when an entry points at a text that is missing.

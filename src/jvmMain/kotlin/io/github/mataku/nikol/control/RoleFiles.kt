@@ -1,6 +1,14 @@
 package io.github.mataku.nikol.control
 
 import io.github.mataku.nikol.run.MAX_ROLE_BYTES
+import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.run.RoleFields
+import io.github.mataku.nikol.run.roleFieldsProblem
+import io.github.mataku.nikol.run.withFields
+import io.github.mataku.nikol.run.fields
+import io.github.mataku.nikol.settings.SettingsFile
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.StandardOpenOption
 import io.github.mataku.nikol.run.ROLE_EXTENSION
 import io.github.mataku.nikol.run.Role
 import io.github.mataku.nikol.run.isRoleName
@@ -36,15 +44,95 @@ class RoleFiles(val folder: Path) {
   }
 
   // Links are followed, since a dotfiles setup may link the folder or each file; the name check keeps the path inside the folder.
-  fun read(name: String): Read {
-    if (!isRoleName(name)) return Read.Missing
-    val path = folder.resolve("$name$ROLE_EXTENSION")
-    if (!Files.isRegularFile(path)) return Read.Missing
-    return try {
-      val bytes = Files.newInputStream(path).use { it.readNBytes(MAX_ROLE_BYTES + 1) }
-      if (bytes.size > MAX_ROLE_BYTES) Read.TooLong else Read.Found(parseRole(name, bytes.decodeToString()))
-    } catch (e: IOException) {
-      Read.Unreadable(e.message)
+  fun read(name: String): Read = when (val text = text(name)) {
+    is Text.Found -> Read.Found(parseRole(name, text.text))
+    Text.Missing -> Read.Missing
+    Text.TooLong -> Read.TooLong
+    is Text.Unreadable -> Read.Unreadable(text.reason)
+  }
+
+  /** The orchestrator's role first, also while it has no file, then the workers' by name, for the settings. */
+  fun entries(): List<RoleEntry> = (listOf(ORCHESTRATOR_ROLE) + workerNames().take(MAX_SHOWN_ROLES)).map { name ->
+    when (val read = read(name)) {
+      is Read.Found -> RoleEntry(name, read.role, null)
+      Read.Missing -> RoleEntry(name, null, null)
+      Read.TooLong -> RoleEntry(name, null, "longer than ${MAX_ROLE_BYTES / 1024} KiB")
+      is Read.Unreadable -> RoleEntry(name, null, "cannot be read (${read.reason})")
     }
   }
+
+  /** Null when the frontmatter was written, or else why not. The file is read again first and [change] applied to its fields as they are then, so a body or a field edited elsewhere stays. */
+  fun save(name: String, change: (RoleFields) -> RoleFields): String? {
+    if (!isRoleName(name)) return "$name is not a role's name"
+    val text = when (val read = text(name)) {
+      is Text.Found -> read.text
+      Text.Missing -> return "$name$ROLE_EXTENSION is gone"
+      Text.TooLong -> return "$name$ROLE_EXTENSION is longer than ${MAX_ROLE_BYTES / 1024} KiB"
+      is Text.Unreadable -> return "$name$ROLE_EXTENSION cannot be read (${read.reason})"
+    }
+    val fields = change(parseRole(name, text).fields)
+    roleFieldsProblem(fields)?.let { return it }
+    return try {
+      SettingsFile(path(name)).write(withFields(text, fields))
+      null
+    } catch (e: IOException) {
+      "$name$ROLE_EXTENSION cannot be written (${e.message})"
+    }
+  }
+
+  /** Null when an empty role was made; an existing file is never replaced. Only for the user's own click in the settings. */
+  fun create(name: String): String? {
+    if (!isRoleName(name)) return "a role's name is lowercase letters, digits and -, starting with a letter or a digit"
+    return try {
+      Files.createDirectories(folder)
+      Files.write(path(name), ByteArray(0), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+      null
+    } catch (_: FileAlreadyExistsException) {
+      "$name$ROLE_EXTENSION already exists"
+    } catch (e: IOException) {
+      "$name$ROLE_EXTENSION cannot be made (${e.message})"
+    }
+  }
+
+  /** Null when the role's file is gone; a link is removed, not the file it points to. */
+  fun delete(name: String): String? {
+    if (!isRoleName(name)) return "$name is not a role's name"
+    return try {
+      Files.deleteIfExists(path(name))
+      null
+    } catch (e: IOException) {
+      "$name$ROLE_EXTENSION cannot be deleted (${e.message})"
+    }
+  }
+
+  fun path(name: String): Path = folder.resolve("$name$ROLE_EXTENSION")
+
+  private sealed interface Text {
+    data class Found(val text: String) : Text
+
+    data object Missing : Text
+
+    data object TooLong : Text
+
+    data class Unreadable(val reason: String?) : Text
+  }
+
+  private fun text(name: String): Text {
+    if (!isRoleName(name)) return Text.Missing
+    val path = path(name)
+    if (!Files.isRegularFile(path)) return Text.Missing
+    return try {
+      val bytes = Files.newInputStream(path).use { it.readNBytes(MAX_ROLE_BYTES + 1) }
+      if (bytes.size > MAX_ROLE_BYTES) Text.TooLong else Text.Found(bytes.decodeToString())
+    } catch (e: IOException) {
+      Text.Unreadable(e.message)
+    }
+  }
+
+  private companion object {
+    const val MAX_SHOWN_ROLES = 200
+  }
 }
+
+/** A role as the settings show it: [role] is null when its file is missing or [problem] says why it cannot be read. */
+data class RoleEntry(val name: String, val role: Role?, val problem: String?)

@@ -50,7 +50,7 @@ sealed class Command(val name: String) {
 
   data object HideShortcuts : Command("app.shortcuts.hide")
 
-  data object OpenSettings : Command("app.settings.open")
+  data class OpenSettings(val page: SettingsPage = SettingsPage.GENERAL) : Command("app.settings.open")
 
   data object CloseSettings : Command("app.settings.close")
 
@@ -66,6 +66,8 @@ sealed class Command(val name: String) {
     val folder: String,
     val directory: String,
   ) : Command("agent.run.start")
+
+  data object HideWorker : Command("agent.worker.hide")
 
   data class SendToRun(val id: RunId, val text: String) : Command("agent.run.send")
 
@@ -98,6 +100,8 @@ sealed class Command(val name: String) {
   data class SetKey(val action: KeyAction, val chord: KeyChord?) : Command("settings.keys.set")
 
   data class ResetKey(val action: KeyAction) : Command("settings.keys.reset")
+
+  data class SetWorkerPermission(val agent: String, val permission: String) : Command("settings.workerPermission.set")
 
   data class SetNotice(val kind: NoticeKind, val on: Boolean) : Command("settings.notice.set")
 

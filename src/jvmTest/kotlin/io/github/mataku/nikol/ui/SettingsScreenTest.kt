@@ -33,6 +33,11 @@ import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.run.AgentDefinition
+import io.github.mataku.nikol.run.Role
+import io.github.mataku.nikol.run.RoleFields
+import io.github.mataku.nikol.control.RoleEntry
+import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.settings.KeyBinding
 import io.github.mataku.nikol.settings.NoticeSetting
 import io.github.mataku.nikol.settings.NoticeSettings
@@ -41,6 +46,7 @@ import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.SettingsPage
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.ThemeProblem
 import kotlin.test.Test
@@ -57,8 +63,9 @@ class SettingsScreenTest {
     load: SettingsLoad = SettingsLoad.OK,
     usedFamily: String = "Menlo",
     families: List<String>? = this.families,
+    pane: SettingsPage = SettingsPage.GENERAL,
   ): @Composable () -> Unit = {
-    SettingsScreen(settings, load, families, usedFamily, "~/Library/Application Support/nikol/settings.json", Theme.DEFAULT, { commands += it }, { revealed++ })
+    SettingsScreen(settings, load, families, usedFamily, "~/Library/Application Support/nikol/settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, initialPane = pane)
   }
 
   @Test
@@ -66,7 +73,8 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/o", onRevealRoles = { revealed++ },
+        rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/o", onRevealRoles = { revealed++ }, initialPane = SettingsPage.ORCHESTRATION,
+        roleEditor = ReviewRoles,
       )
     }
     onNodeWithText("Claude Code: claude --model <model> --effort <effort> --append-system-prompt-file ~/o/prompt.md").performScrollTo().assertExists()
@@ -74,6 +82,107 @@ class SettingsScreenTest {
     onNodeWithText("claude: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>").assertExists()
     onNodeWithTag("reveal-roles").performScrollTo().performClick()
     assertEquals(1, revealed)
+  }
+
+  @Test
+  fun choosingAWorkerPermissionSetsItAndTheWorkersLineFollows() = runComposeUiTest {
+    setContent(screen(Settings(workerPermissions = mapOf("claude" to "manual")), pane = SettingsPage.ORCHESTRATION))
+    onNodeWithText("claude: claude --permission-mode manual --settings <settings that allow writing its report> --model <model> --effort <effort>").performScrollTo().assertExists()
+    onNodeWithTag("permission-claude").performScrollTo().assertTextEquals("Ask every time").performClick()
+    onNodeWithTag("permission-claude-item-Bypass permissions").performClick()
+    assertEquals(listOf<Command>(Command.SetWorkerPermission("claude", "bypass")), commands)
+  }
+
+  @Test
+  fun anAgentTheUserReplacedHasNoPicker() = runComposeUiTest {
+    setContent(screen(Settings(agents = mapOf("codex" to AgentDefinition("codex", listOf("--verbose")))), pane = SettingsPage.ORCHESTRATION))
+    onNodeWithText("Your agents setting replaces codex, so its own arguments decide; nikol adds no permission flags").performScrollTo().assertExists()
+    onAllNodesWithTag("permission-codex").assertCountEquals(0)
+  }
+
+  @Test
+  fun theRunFoldersShowWhatTheyUseAndCanBeCleaned() = runComposeUiTest {
+    var cleaned = 0
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
+        runsFolder = "~/runs", runUsage = RunFolders.Usage(3, 2 * 1024 * 1024, cleanable = true), onCleanRuns = { cleaned++ }, initialPane = SettingsPage.ORCHESTRATION,
+      )
+    }
+    onNodeWithText("Run folders: 3 folders, 2.0 MB in ~/runs; folders older than 7 days go when nikol starts").performScrollTo().assertExists()
+    onNodeWithTag("clean-runs").performClick()
+    assertEquals(1, cleaned)
+  }
+
+  @Test
+  fun aNikolThatDoesNotAnswerNikolAgentOffersNoCleaning() = runComposeUiTest {
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
+        runsFolder = "~/runs", runUsage = RunFolders.Usage(1, 10, cleanable = false), initialPane = SettingsPage.ORCHESTRATION,
+      )
+    }
+    onNodeWithTag("run-usage").performScrollTo().assertExists()
+    onAllNodesWithTag("clean-runs").assertCountEquals(0)
+  }
+
+  @Test
+  fun openingTheSettingsAgainOnAPageShowsItAfterTheUserMovedAway() = runComposeUiTest {
+    var request by mutableStateOf(0)
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, openRequest = request)
+    }
+    onNodeWithTag("settings-pane-general").performClick()
+    onNodeWithTag("font-picker").assertExists()
+    request++
+    onNodeWithTag("permission-claude").performScrollTo().assertExists()
+  }
+
+  @Test
+  fun theHelpExplainsOrchestrationAndLearnMoreAsksToOpenTheDocs() = runComposeUiTest {
+    val opened = ArrayList<String>()
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, onOpenLink = { opened += it })
+    }
+    onAllNodesWithTag("settings-help-more").assertCountEquals(0)
+    onNodeWithTag("settings-help").performClick()
+    onNodeWithTag("settings-help-more").performClick()
+    assertEquals(listOf(ORCHESTRATION_DOCS_URL), opened)
+    onAllNodesWithTag("settings-help-more").assertCountEquals(0)
+  }
+
+  @Test
+  fun theSetupShowsTheLinkCommandItIsGivenAndNoneWithoutOne() = runComposeUiTest {
+    var command by mutableStateOf<String?>("ln -sfn '/apps/nikol.app/nikol' ~/.local/bin/nikol")
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, linkCommand = command)
+    }
+    onNodeWithText("ln -sfn '/apps/nikol.app/nikol' ~/.local/bin/nikol").assertExists()
+    onNodeWithText("~/.local/bin must be on your PATH. nikol does not change your shell's settings, so add it there if it is not.").assertExists()
+    command = null
+    onAllNodesWithTag("copy-link-command").assertCountEquals(0)
+    onNodeWithText("Open nikol from its app in Applications to see the command for it.").assertExists()
+  }
+
+  @Test
+  fun theSidebarSwitchesBetweenGeneralAndOrchestration() = runComposeUiTest {
+    setContent(screen())
+    onNodeWithTag("font-picker").assertExists()
+    onAllNodesWithTag("permission-claude").assertCountEquals(0)
+    onNodeWithTag("settings-pane-orchestration").performClick()
+    onNodeWithTag("permission-claude").performScrollTo().assertExists()
+    onAllNodesWithTag("font-picker").assertCountEquals(0)
+    onNodeWithTag("settings-pane-general").performClick()
+    onNodeWithTag("font-picker").assertExists()
+  }
+
+  @Test
+  fun theOrchestrationPaneShowsWhatTheUserDecidesBeforeWhatNikolRuns() = runComposeUiTest {
+    setContent(screen(pane = SettingsPage.ORCHESTRATION))
+    val order = listOf("Setup", "Worker permissions", "Run folders", "What nikol runs").map { heading ->
+      onNodeWithText(heading).fetchSemanticsNode().positionInRoot.y
+    }
+    assertEquals(order.sorted(), order)
   }
 
   @Test
@@ -273,6 +382,26 @@ class SettingsScreenTest {
     }
   }
 
+  @Test
+  fun drawsTheAgentsPaneForReview() {
+    val directory = System.getProperty("nikol.shots") ?: return
+    val shot = ImageComposeScene(1640, 2600, Density(2f)) {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, Modifier.fillMaxSize(),
+        rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/Library/Application Support/nikol/orchestrator",
+        runsFolder = "~/Library/Application Support/nikol/runs", runUsage = RunFolders.Usage(4, 120_000, cleanable = true),
+        initialPane = SettingsPage.ORCHESTRATION,
+        roleEditor = ReviewRoles,
+        linkCommand = "ln -sf '/Applications/nikol.app/Contents/app/resources/nikol' ~/.local/bin/nikol",
+      )
+    }
+    try {
+      File(directory, "settings-agents.png").writeBytes(shot.render().encodeToData()!!.bytes)
+    } finally {
+      shot.close()
+    }
+  }
+
   private fun themeScreen(settings: Settings = Settings(), problem: ThemeProblem? = null, theme: Theme = Theme.DEFAULT): @Composable () -> Unit = {
     SettingsScreen(
       settings,
@@ -413,5 +542,23 @@ class SettingsScreenTest {
     onNodeWithTag("reveal-sounds").performScrollTo().performClick()
     assertEquals(1, sounds)
     assertEquals(0, revealed)
+  }
+
+  private object ReviewRoles : RoleEditor {
+    override fun entries() = listOf(
+      RoleEntry("orchestrator", Role("orchestrator", null, null, null, null, "Hand work out."), null),
+      RoleEntry("implement", Role("implement", "claude", "sonnet", null, "Writes and changes code, then runs the tests", "Make it."), null),
+      RoleEntry("review", Role("review", "codex", null, "high", "Reviews a change and reports problems, without editing", "Review it."), null),
+    )
+
+    override fun save(name: String, change: (RoleFields) -> RoleFields): String? = null
+
+    override fun create(name: String): String? = null
+
+    override fun delete(name: String): String? = null
+
+    override fun edit(name: String) {}
+
+    override fun showTemplates(): String? = null
   }
 }

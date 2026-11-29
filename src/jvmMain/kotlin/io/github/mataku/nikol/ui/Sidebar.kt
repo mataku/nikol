@@ -27,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -95,7 +97,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
     }
     val groups = state.agentGroups
     val spin = remember { mutableIntStateOf(0) }
-    if (groups.any { group -> group.agents.any { it.row.isWorking } }) {
+    if (groups.any { group -> group.agents.any { it.isWorking } }) {
       LaunchedEffect(Unit) {
         while (true) {
           delay(SPIN_STEP_MS)
@@ -113,27 +115,36 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
   }
 }
 
-private sealed interface AgentLine {
+internal sealed interface AgentLine {
   val select: Command
 
   data class Group(val workspace: WorkspaceId, val name: String) : AgentLine {
     override val select: Command get() = Command.SelectWorkspace(workspace)
   }
 
-  data class Agent(val tab: TabId, val row: AgentRow, val depth: Int, val shown: Boolean) : AgentLine {
+  data class Agent(val tab: TabId, val row: AgentRow, val depth: Int, val shown: Boolean, val joinsAbove: Boolean = false, val joinsBelow: Boolean = false) : AgentLine {
     override val select: Command get() = Command.SelectTab(tab)
   }
 }
 
-private fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): List<AgentLine> = buildList {
+internal fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): List<AgentLine> = joined(buildList {
   fun add(tab: TabId, row: AgentRow, depth: Int) {
     add(AgentLine.Agent(tab, row, depth, isShown(tab)))
     row.children.forEach { add(tab, it, depth + 1) }
   }
   for (group in groups) {
     add(AgentLine.Group(group.workspace, group.name))
-    group.agents.forEach { add(it.tab, it.row, 0) }
+    for (agent in group.agents) {
+      add(agent.tab, agent.row, 0)
+      agent.workers.forEach { add(it.tab, it.row, 1) }
+    }
   }
+})
+
+private fun joined(lines: List<AgentLine>): List<AgentLine> = lines.mapIndexed { index, line ->
+  if (line !is AgentLine.Agent || !line.shown) return@mapIndexed line
+  fun shownAt(at: Int) = (lines.getOrNull(at) as? AgentLine.Agent)?.shown == true
+  line.copy(joinsAbove = shownAt(index - 1), joinsBelow = shownAt(index + 1))
 }
 
 @Composable
@@ -149,7 +160,7 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupN
     )
 
     is AgentLine.Agent -> Row(
-      row.highlighted(line.shown, text.color).runs(line.select, onCommand).padding(start = Spacing.m + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
+      row.highlighted(line.shown, text.color, agentShape(line)).runs(line.select, onCommand).padding(start = Spacing.m + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       AgentLogo(line.row.app, theme.isDark, Modifier.padding(end = Spacing.s))
@@ -201,5 +212,11 @@ private fun markColor(mark: AgentMark, theme: Theme): Int = when (mark) {
 private fun Modifier.runs(command: Command, onCommand: (Command) -> Unit): Modifier =
   pointerInput(command) { detectTapGestures { onCommand(command) } }
 
-private fun Modifier.highlighted(on: Boolean, foreground: Color): Modifier =
-  background(if (on) foreground.copy(alpha = 0.14f) else Color.Transparent, Corners.controlShape)
+private fun Modifier.highlighted(on: Boolean, foreground: Color, shape: Shape = Corners.controlShape): Modifier =
+  background(if (on) foreground.copy(alpha = 0.14f) else Color.Transparent, shape)
+
+private fun agentShape(line: AgentLine.Agent): Shape {
+  val top = if (line.joinsAbove) 0.dp else Corners.control
+  val bottom = if (line.joinsBelow) 0.dp else Corners.control
+  return RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
+}

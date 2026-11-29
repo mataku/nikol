@@ -18,7 +18,7 @@ enum class NewTabItem(val command: Command) {
   CLAUDE_CODE(Command.CreateTab(NewTab.Agent(AgentApp.CLAUDE_CODE))),
   CODEX(Command.CreateTab(NewTab.Agent(AgentApp.CODEX))),
   ORCHESTRATE(Command.CreateTab(NewTab.Orchestrator)),
-  SETTINGS(Command.OpenSettings),
+  SETTINGS(Command.OpenSettings(SettingsPage.ORCHESTRATION)),
 }
 
 fun orchestratorApp(role: Role?): AgentApp? {

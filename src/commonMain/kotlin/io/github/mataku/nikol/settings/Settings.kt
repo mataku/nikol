@@ -29,6 +29,8 @@ data class Settings(
   val theme: String? = null,
   /** Only the agents added or changed, so that a later change of a default reaches everyone who never touched it. */
   val agents: Map<String, AgentDefinition>? = null,
+  /** A `WorkerPermission` id by agent name, for the workers of `claude` and `codex`; an agent left out gets its default. */
+  val workerPermissions: Map<String, String>? = null,
 )
 
 @Serializable

@@ -82,7 +82,7 @@ fun modCommand(name: String, argsJson: String): Command? {
     "mod.popup.close" -> Command.ClosePopup
     "mod.popup.toggle" -> (args["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.ifBlank { null }?.let(Command::TogglePopup)
     "app.shortcuts.toggle" -> Command.ToggleShortcuts
-    "app.settings.open" -> Command.OpenSettings
+    "app.settings.open" -> Command.OpenSettings()
     "tab.create" -> Command.CreateTab()
     "workspace.create" -> Command.CreateWorkspace()
     "workspace.next" -> Command.NextWorkspace

@@ -23,11 +23,23 @@ import io.github.mataku.nikol.terminal.ThemeProblem
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.SettingsPage
+import io.github.mataku.nikol.ui.mac.openLink
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.mataku.nikol.input.KeyMap
 import java.awt.Desktop
+import java.io.IOException
+import io.github.mataku.nikol.control.RoleFiles
+import io.github.mataku.nikol.control.RoleTemplates
+import io.github.mataku.nikol.control.defaultRoleTemplatesFolder
+import io.github.mataku.nikol.control.RunFolders
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import io.github.mataku.nikol.run.RoleFields
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
@@ -46,11 +58,12 @@ fun SettingsWindow(
   themeFolder: ThemeFolder? = null,
   themeProblem: ThemeProblem? = null,
   agentFolders: AgentFolders? = null,
+  page: SettingsPage = SettingsPage.GENERAL,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
     title = "Settings",
-    state = rememberWindowState(size = DpSize(640.dp, 460.dp)),
+    state = rememberWindowState(size = DpSize(820.dp, 520.dp)),
   ) {
     val inset = remember { installTitleBar(window).height }
     WindowAppearance(window, theme.isDark)
@@ -59,6 +72,10 @@ fun SettingsWindow(
     val interfaceFamilies by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { listOf(SYSTEM_INTERFACE_FONT) + installedFamilies().filter { it != SYSTEM_INTERFACE_FONT } } }
     val soundChoices by produceState<SoundChoices?>(null) { value = withContext(Dispatchers.IO) { sounds.choices() } }
     val themeFiles by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { themeFolder?.names().orEmpty() } }
+    val runs = agentFolders?.runs
+    val scope = rememberCoroutineScope()
+    var runUsage by remember { mutableStateOf<RunFolders.Usage?>(null) }
+    LaunchedEffect(runs) { if (runs != null) runUsage = withContext(Dispatchers.IO) { runs.usage() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
     val usedInterfaceFamily = remember(settings.interfaceFontFamily) { resolvedInterfaceFamily(settings.interfaceFontFamily) }
     Column(Modifier.fillMaxSize().crossfadeOnChange(theme).background(Color(opaque(theme.background))).padding(top = inset)) {
@@ -85,6 +102,23 @@ fun SettingsWindow(
         rolesFolder = agentFolders?.roles?.let(::displayPath).orEmpty(),
         orchestratorFolder = agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
         onRevealRoles = { agentFolders?.roles?.let(::openFolder) },
+        initialPane = page,
+        openRequest = frontRequests,
+        onOpenLink = { openLink(it) },
+        linkCommand = agentFolders?.linkCommand,
+        roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles), RoleTemplates(defaultRoleTemplatesFolder())) } },
+        runsFolder = runs?.folder?.let(::displayPath).orEmpty(),
+        runUsage = runUsage,
+        onCleanRuns = {
+          if (runs != null) {
+            scope.launch {
+              runUsage = withContext(Dispatchers.IO) {
+                runs.clean()
+                runs.usage()
+              }
+            }
+          }
+        },
       )
     }
   }
@@ -110,5 +144,40 @@ private fun revealInFinder(path: Path) {
   }
 }
 
+private class RoleFileEditor(private val files: RoleFiles, private val templates: RoleTemplates) : RoleEditor {
+  override fun entries() = files.entries()
+
+  override fun save(name: String, change: (RoleFields) -> RoleFields) = files.save(name, change)
+
+  override fun create(name: String) = files.create(name)
+
+  override fun delete(name: String) = files.delete(name)
+
+  override fun showTemplates(): String? {
+    if (!templates.write()) return "nikol could not write the templates to ${displayPath(templates.folder)}"
+    return try {
+      openFolder(templates.folder)
+      null
+    } catch (_: IOException) {
+      "the Finder could not open ${displayPath(templates.folder)}"
+    }
+  }
+
+  // An md file may have no app of its own, and then it opens in the default text editor.
+  override fun edit(name: String) {
+    val file = files.path(name).toFile()
+    if (!file.exists()) return
+    try {
+      Desktop.getDesktop().open(file)
+    } catch (_: IOException) {
+      try {
+        ProcessBuilder("open", "-t", file.path).start()
+      } catch (_: IOException) {
+      }
+    } catch (_: IllegalArgumentException) {
+    }
+  }
+}
+
 /** The folders the Agents section names: the roles the user writes, and nikol's own folder for the orchestrator's launch files. */
-class AgentFolders(val roles: Path, val orchestrator: Path)
+class AgentFolders(val roles: Path, val orchestrator: Path, val runs: RunFolders? = null, val linkCommand: String? = null)

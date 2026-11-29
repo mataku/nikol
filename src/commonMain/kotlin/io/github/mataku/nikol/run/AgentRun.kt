@@ -37,6 +37,8 @@ data class AgentRun(
   val instructions: Int = 1,
   // Null never matches a caller's workspace, so a run made without one answers nobody.
   val workspace: WorkspaceId? = null,
+  /** The tab of the agent that started the run. */
+  val caller: TabId? = null,
 ) {
   val resultPath: String get() = "$folder/$RESULT_FILE"
 

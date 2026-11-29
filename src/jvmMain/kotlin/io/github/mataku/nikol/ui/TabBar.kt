@@ -83,9 +83,10 @@ fun TabBar(
       // Not a spacer between the tabs and the buttons: with two weights the tabs would be held to half of the width.
       Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
       Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
-        workspace.tabs.forEachIndexed { index, tab ->
+        val tabs = state.barTabs(workspace)
+        tabs.forEachIndexed { index, tab ->
           key(tab.id.value) {
-            val previous = workspace.tabs.getOrNull(index - 1)
+            val previous = tabs.getOrNull(index - 1)
             TabItem(
               key = "tab-${tab.id.value}",
               label = state.tabLabel(workspace, tab),

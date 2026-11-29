@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.IntOffset
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.NewTab
+import io.github.mataku.nikol.state.NewTabItem
+import io.github.mataku.nikol.state.SettingsPage
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,10 +49,21 @@ class NewTabMenuTest {
   }
 
   @Test
+  fun everyIconSitsInTheMiddleOfItsRowAlsoWithANoteUnderTheLabel() = runComposeUiTest {
+    menu(orchestrator = "Claude Code hands work to other agents in new tabs, and this note is long enough to need a second line")
+    for (item in NewTabItem.entries) {
+      val name = item.name.lowercase()
+      val row = onNodeWithTag("new-tab-item-$name").fetchSemanticsNode().boundsInRoot
+      val icon = onNodeWithTag("new-tab-icon-$name", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+      assertEquals(row.center.y, icon.center.y, 1f, name)
+    }
+  }
+
+  @Test
   fun agentSettingsOpensTheSettings() = runComposeUiTest {
     menu()
     onNodeWithTag("new-tab-item-settings").performClick()
-    assertEquals(listOf<Command>(Command.OpenSettings), commands)
+    assertEquals(listOf<Command>(Command.OpenSettings(SettingsPage.ORCHESTRATION)), commands)
   }
 
   @Test

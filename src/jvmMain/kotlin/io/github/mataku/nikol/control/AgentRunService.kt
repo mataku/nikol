@@ -59,7 +59,6 @@ import kotlin.io.path.writeText
 private const val POLL_MILLIS = 200L
 private const val APPLY_MILLIS = 5_000L
 private const val MAX_WAIT_SECONDS = 3_600
-private const val KEEP_RUN_FOLDERS_MILLIS = 7L * 24 * 60 * 60 * 1000
 private const val MAX_RESULT_BYTES = 4 * 1024 * 1024
 
 private const val MAX_LISTED_ROLES = 200
@@ -118,7 +117,7 @@ class AgentRunService(
   @OptIn(ExperimentalPathApi::class)
   fun removeOldRunFolders() {
     if (!runsDir.isDirectory()) return
-    val oldest = wallClock() - KEEP_RUN_FOLDERS_MILLIS
+    val oldest = wallClock() - RunFolders.KEEP_MILLIS
     // Path.deleteRecursively and NOFOLLOW_LINKS rather than File.deleteRecursively, which goes through a link that a worker left in its folder and deletes what it points at.
     Files.list(runsDir).use { folders ->
       folders
@@ -134,7 +133,7 @@ class AgentRunService(
   }
 
   private fun start(caller: TerminalId, params: StartParams): String {
-    val agents = agentsWith(state().settings.agents)
+    val agents = state().settings.let { agentsWith(it.agents, it.workerPermissions) }
     val known = agents.keys.sorted().joinToString()
     val role = params.role?.let { name ->
       when (val read = readWorkerRole(name)) {
@@ -271,7 +270,9 @@ class AgentRunService(
     } else {
       Files.newByteChannel(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
         val buffer = ByteBuffer.allocate(MAX_RESULT_BYTES + 1)
-        while (buffer.hasRemaining() && channel.read(buffer) >= 0) Unit
+        while (buffer.hasRemaining()) {
+          if (channel.read(buffer) < 0) break
+        }
         val cut = buffer.position() > MAX_RESULT_BYTES
         val text = String(buffer.array(), 0, minOf(buffer.position(), MAX_RESULT_BYTES), Charsets.UTF_8)
         (if (cut) "$text\n[nikol: the report was cut at 4 MiB]" else text).takeIf { it.isNotBlank() }

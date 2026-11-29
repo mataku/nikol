@@ -10,14 +10,14 @@ import kotlin.test.assertTrue
 
 class NewTabMenuTest {
   @Test
-  fun theMenuOffersAShellTheAgentsAndTheSettings() {
+  fun theMenuOffersAShellTheAgentsAndTheOrchestrationSettings() {
     assertEquals(
       listOf<Command>(
         Command.CreateTab(NewTab.Shell),
         Command.CreateTab(NewTab.Agent(AgentApp.CLAUDE_CODE)),
         Command.CreateTab(NewTab.Agent(AgentApp.CODEX)),
         Command.CreateTab(NewTab.Orchestrator),
-        Command.OpenSettings,
+        Command.OpenSettings(SettingsPage.ORCHESTRATION),
       ),
       NewTabItem.entries.map { it.command },
     )

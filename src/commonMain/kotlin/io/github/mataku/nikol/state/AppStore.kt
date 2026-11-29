@@ -102,9 +102,10 @@ class AppStore(
       is Command.SelectTab -> selectTab(command.id)
       is Command.NextTab -> stepTab(1)
       is Command.PreviousTab -> stepTab(-1)
-      is Command.CloseTab -> requestCloseTab(command.id ?: state.value.currentWorkspace?.activeTab)
+      is Command.CloseTab -> requestCloseTab(command.id ?: state.value.shownWorkerTab?.id ?: state.value.currentWorkspace?.activeTab)
       is Command.StartRun -> startRun(command)
       is Command.SendToRun -> sendToRun(command.id, command.text)
+      is Command.HideWorker -> mutableState.update { it.copy(shownWorker = null) }
       is Command.ConfirmCloseTab -> state.value.pendingClose?.let {
         mutableState.update { it.copy(pendingClose = null) }
         closeTab(it.tab)
@@ -114,7 +115,7 @@ class AppStore(
       is Command.Quit -> quit()
       is Command.ToggleShortcuts -> mutableState.update { it.copy(showingShortcuts = !it.showingShortcuts) }
       is Command.HideShortcuts -> mutableState.update { it.copy(showingShortcuts = false) }
-      is Command.OpenSettings -> mutableState.update { it.copy(showingSettings = true) }
+      is Command.OpenSettings -> mutableState.update { it.copy(showingSettings = true, settingsPage = command.page) }
       is Command.CloseSettings -> mutableState.update { it.copy(showingSettings = false) }
       is Command.OpenAbout -> mutableState.update { it.copy(showingAbout = true) }
       is Command.CloseAbout -> mutableState.update { it.copy(showingAbout = false) }
@@ -136,6 +137,7 @@ class AppStore(
         if (state.value.settings.theme == THEME_SYSTEM) applyTheme()
       }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
+      is Command.SetWorkerPermission -> changeSettings { it.copy(workerPermissions = it.workerPermissions.orEmpty() + (command.agent to command.permission)) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
       is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }
@@ -200,7 +202,7 @@ class AppStore(
   private fun createWorkspace(size: GridSize?) {
     val tab = Tab(TabId(nextTab++), startTerminal(size, null))
     val workspace = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id)
-    mutableState.update { it.copy(workspaces = it.workspaces + workspace, activeWorkspace = workspace.id) }
+    mutableState.update { it.copy(workspaces = it.workspaces + workspace, activeWorkspace = workspace.id, shownWorker = null) }
     hasOpened = true
   }
 
@@ -223,6 +225,7 @@ class AppStore(
     val input = if (launch == NewTab.Orchestrator) orchestratorInput() ?: return else launchInput(launch)
     val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = input))
     replace(workspace.withTab(tab))
+    mutableState.update { it.copy(shownWorker = null) }
   }
 
   // Null when nothing opens, and then the menu comes back with the reason under Orchestrate with Agents.
@@ -241,7 +244,7 @@ class AppStore(
     val after = workspace.tabs.first { it.terminal == command.caller }.id
     val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = startInput(command.folder)))
     replace(workspace.withTabAfter(tab, after))
-    val run = AgentRun(command.id, command.agent, tab.id, tab.terminal, command.folder, command.reportsStatus, phaseSince = clock(), workspace = workspace.id)
+    val run = AgentRun(command.id, command.agent, tab.id, tab.terminal, command.folder, command.reportsStatus, phaseSince = clock(), workspace = workspace.id, caller = after)
     mutableState.update { it.copy(runs = it.runs + (run.id to run)) }
   }
 
@@ -306,7 +309,7 @@ class AppStore(
   }
 
   private fun select(id: WorkspaceId) {
-    if (state.value.workspaces.any { it.id == id }) mutableState.update { it.copy(activeWorkspace = id) }
+    if (state.value.workspaces.any { it.id == id }) mutableState.update { it.copy(activeWorkspace = id, shownWorker = it.shownWorker.takeIf { _ -> it.activeWorkspace == id }) }
   }
 
   private fun stepWorkspace(by: Int) {
@@ -315,13 +318,18 @@ class AppStore(
 
   private fun selectTab(id: TabId) {
     val workspace = state.value.workspaceOf(id) ?: return
-    replace(workspace.copy(activeTab = id))
+    val caller = if (id in state.value.workerTabs) state.value.runs.values.first { it.tab == id }.caller else null
+    replace(workspace.copy(activeTab = caller ?: id))
     select(workspace.id)
+    mutableState.update { it.copy(shownWorker = if (caller != null) id else null) }
   }
 
   private fun stepTab(by: Int) {
     val workspace = state.value.currentWorkspace ?: return
-    stepped(workspace.tabs.map { it.id }, workspace.activeTab, by)?.let { replace(workspace.copy(activeTab = it)) }
+    stepped(state.value.barTabs(workspace).map { it.id }, workspace.activeTab, by)?.let { tab ->
+      replace(workspace.copy(activeTab = tab))
+      mutableState.update { it.copy(shownWorker = null) }
+    }
   }
 
   private fun requestCloseTab(id: TabId?) {
@@ -342,9 +350,12 @@ class AppStore(
   }
 
   private fun removeTab(workspace: Workspace, id: TabId) {
-    val rest = workspace.withoutTab(id)
+    val rest = workspace.withoutTab(id)?.let { rest ->
+      if (rest.activeTab == workspace.activeTab) rest else rest.copy(activeTab = activeAfterRemoving(state.value.barTabs(workspace).map { it.id }, workspace.activeTab, id) ?: rest.activeTab)
+    }
     if (rest == null) removeWorkspace(workspace) else replace(rest)
     if (state.value.pendingClose?.tab == id) mutableState.update { it.copy(pendingClose = null) }
+    if (state.value.shownWorker == id) mutableState.update { it.copy(shownWorker = null) }
     mutableState.update { state -> state.copy(notices = state.notices.filterNot { it.tab == id }) }
   }
 

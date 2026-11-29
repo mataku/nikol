@@ -85,6 +85,7 @@ import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.ui.crossfadeOnChange
 import io.github.mataku.nikol.ui.NoticeStack
+import io.github.mataku.nikol.ui.WorkerPopup
 import io.github.mataku.nikol.sound.platformSounds
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
@@ -115,6 +116,10 @@ import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
 import io.github.mataku.nikol.control.RoleFiles
+import io.github.mataku.nikol.control.RunFolders
+import io.github.mataku.nikol.control.CliLink
+import io.github.mataku.nikol.control.defaultRunsFolder
+import java.util.concurrent.atomic.AtomicBoolean
 import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
@@ -156,7 +161,7 @@ fun main() {
   val sounds = platformSounds(soundFolder)
   val themeFolder = ThemeFolder(defaultConfigDirectory().resolve("themes"))
   val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
-  val agentFolders = AgentFolders(roleFiles.folder, defaultLayoutPath().parent.resolve("orchestrator"))
+  val orchestratorFolder = defaultLayoutPath().parent.resolve("orchestrator")
   val store = AppStore(
     host,
     AwtClipboard(),
@@ -167,15 +172,17 @@ fun main() {
     localHostName(),
     sounds,
     themeFolder,
-    orchestratorFiles = OrchestratorFolder(roleFiles, agentFolders.orchestrator),
+    orchestratorFiles = OrchestratorFolder(roleFiles, orchestratorFolder),
   ) {
     SwingUtilities.invokeLater(it)
   }
   layoutFile?.source = store::snapshot
+  val answersAgents = AtomicBoolean(false)
+  val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultRunsFolder(), { store.state.value }, answersAgents::get), CliLink.current.command())
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->
-    if (command == Command.OpenSettings && store.state.value.showingSettings) settingsFrontRequests.intValue++
+    if (command is Command.OpenSettings && store.state.value.showingSettings) settingsFrontRequests.intValue++
     if (command == Command.OpenAbout && store.state.value.showingAbout) aboutFrontRequests.intValue++
     store.run(command)
   }
@@ -224,7 +231,7 @@ fun main() {
   val footer = modRuntime("footer").apply { start() }
   val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
-  val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, run) else null
+  val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, answersAgents, run) else null
 
   application {
     val state by store.state.collectAsState()
@@ -308,11 +315,20 @@ fun main() {
                         }
                       },
                   ) {
-                    val active = state.active
+                    val workspace = state.currentWorkspace
+                    val worker = state.shownWorkerTab
+                    val takesFocus = !state.showingShortcuts && !state.showingNewTabMenu && state.popupMod == null
+                    val active = workspace?.activeTerminal
                     val session = active?.let(host::session)
                     if (session != null) {
                       key(active) {
-                        TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts && !state.showingNewTabMenu && state.popupMod == null, keyMap = keys)
+                        TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = takesFocus && worker == null, keyMap = keys)
+                      }
+                    }
+                    val workerSession = worker?.terminal?.let(host::session)
+                    if (workspace != null && worker != null && workerSession != null) {
+                      WorkerPopup(state.workerTitle(workspace, worker), theme, run) { modifier ->
+                        key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, modifier, takesFocus = takesFocus, keyMap = keys) }
                       }
                     }
                     NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))
@@ -344,16 +360,16 @@ fun main() {
           if (state.showingShortcuts) ShortcutList(keys, theme, run)
         }
       }
-      state.pendingPaste?.let { PasteConfirmation(it, theme, run) }
+      state.pendingPaste?.let { PasteConfirmation(it, run) }
       state.pendingClose?.let { pending ->
         val workspace = state.workspaceOf(pending.tab)
         val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
-        if (workspace != null && tab != null) CloseConfirmation(state.tabName(workspace, tab), theme, run)
+        if (workspace != null && tab != null) CloseConfirmation(tab.id, state.tabName(workspace, tab), run)
       }
     }
     if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentFolders)
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentFolders, state.settingsPage)
     }
   }
 }
@@ -380,15 +396,14 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
     desktop.setAboutHandler { SwingUtilities.invokeLater { run(Command.OpenAbout) } }
   }
   if (desktop.isSupported(Desktop.Action.APP_PREFERENCES)) {
-    desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings) } }
+    desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings()) } }
   }
 }
 
 // Left to the first window only: a throwaway window for a benchmark or a test command must not take the socket of the one in use.
-private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleFiles, run: (Command) -> Unit): UnixSocketServer {
-  val folder = defaultLayoutPath().parent
+private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleFiles, answers: AtomicBoolean, run: (Command) -> Unit): UnixSocketServer {
   val service = AgentRunService(
-    runsDir = folder.resolve("runs"),
+    runsDir = defaultRunsFolder(),
     roleFiles = roleFiles,
     state = { store.state.value },
     run = { command -> SwingUtilities.invokeLater { run(command) } },
@@ -400,8 +415,13 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   val server = UnixSocketServer(socket, admits = service::admits, handle = service::handle)
   thread(name = "nikol-control-start", isDaemon = true) {
     try {
-      service.removeOldRunFolders()
-      if (!server.start()) System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
+      // Only the nikol that answers nikol agent: another one's runs are not in this state, and one open for over a week may still wait for a report.
+      if (server.start()) {
+        answers.set(true)
+        service.removeOldRunFolders()
+      } else {
+        System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
+      }
     } catch (e: IOException) {
       System.err.println("nikol: cannot open the socket for nikol agent: ${e.message}")
     }

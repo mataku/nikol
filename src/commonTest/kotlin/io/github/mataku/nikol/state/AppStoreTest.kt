@@ -874,7 +874,7 @@ class AppStoreTest {
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
         Command.PreviousWorkspace, Command.CloseWorkspace(WorkspaceId(1)), Command.CloseTerminal(TerminalId(1)), Command.Quit,
         Command.ToggleShortcuts, Command.HideShortcuts, Command.WindowFocus(true),
-        Command.OpenSettings, Command.CloseSettings, Command.SetFontFamily(null), Command.SetFontSize(14), Command.SetCopyOnSelect(true),
+        Command.OpenSettings(), Command.CloseSettings, Command.SetFontFamily(null), Command.SetFontSize(14), Command.SetCopyOnSelect(true),
         Command.SelectionFinished, Command.CreateTab(), Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab,
         Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab, Command.RestoreWorkspaces(SavedLayout()),
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
@@ -980,6 +980,14 @@ class AppStoreTest {
   }
 
   @Test
+  fun aWorkerPermissionIsSavedForItsAgentAlone() {
+    val store = storeWith(LoadedSettings(Settings(workerPermissions = mapOf("codex" to "full-access")), SettingsLoad.OK))
+    store.run(Command.SetWorkerPermission("claude", "manual"))
+    assertEquals(mapOf("codex" to "full-access", "claude" to "manual"), store.state.value.settings.workerPermissions)
+    assertEquals(store.state.value.settings, saved.last())
+  }
+
+  @Test
   fun settingsAreNormalizedBeforeTheyAreStored() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
     store.run(Command.SetFontSize(100))
@@ -1025,8 +1033,17 @@ class AppStoreTest {
   }
 
   @Test
+  fun openingTheSettingsOnAPageShowsThatPage() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.OpenSettings(SettingsPage.ORCHESTRATION))
+    assertEquals(SettingsPage.ORCHESTRATION, store.state.value.settingsPage)
+    store.run(Command.OpenSettings())
+    assertEquals(SettingsPage.GENERAL, store.state.value.settingsPage)
+  }
+
+  @Test
   fun openingAndClosingTheSettingsWindow() {
-    store.run(Command.OpenSettings)
+    store.run(Command.OpenSettings())
     assertTrue(state.showingSettings)
     store.run(Command.CloseSettings)
     assertFalse(state.showingSettings)
