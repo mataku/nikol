@@ -1,24 +1,15 @@
 import org.gradle.jvm.toolchain.JavaInstallationMetadata
-import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaLauncher
-import org.gradle.jvm.toolchain.JavaToolchainSpec
-import org.gradle.jvm.toolchain.JvmVendorSpec
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import java.nio.file.Files
 import java.nio.file.Path
 
 plugins {
-  alias(libs.plugins.kotlinMultiplatform)
+  id("nikol.multiplatform")
   alias(libs.plugins.composeMultiplatform)
   alias(libs.plugins.composeCompiler)
   alias(libs.plugins.kotlinSerialization)
   alias(libs.plugins.licensee)
-  alias(libs.plugins.detekt)
-}
-
-fun JavaToolchainSpec.useJbr() {
-  languageVersion.set(JavaLanguageVersion.of(25))
-  vendor.set(JvmVendorSpec.JETBRAINS)
 }
 
 // Licensee copies its report into the app only for Android, so the JVM app gets it through this task.
@@ -29,7 +20,6 @@ val artifactLicenses = tasks.register<Copy>("artifactLicenses") {
 }
 
 kotlin {
-  jvmToolchain { useJbr() }
   jvm()
   // Only compiles commonMain: with a JVM target alone, JVM APIs used in commonMain would still build.
   macosArm64()
@@ -40,9 +30,6 @@ kotlin {
       implementation(project(":protocol"))
       implementation(project(":mod-core"))
       implementation(project(":settings-core"))
-    }
-    commonTest.dependencies {
-      implementation(libs.kotlin.test)
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {
@@ -64,19 +51,6 @@ kotlin {
 licensee {
   allow("Apache-2.0")
 }
-
-detekt {
-  config.setFrom("config/detekt.yml")
-  buildUponDefaultConfig = false
-  baseline = file("config/detekt-baseline.xml")
-}
-
-dependencies {
-  detektPlugins(project(":lint"))
-}
-
-// The plain detekt task skips rules that need type resolution, and ForbiddenApi is one.
-tasks.named("check") { dependsOn("detektMainJvm") }
 
 // Adding the Compose runtime to commonMain instead would let Compose state leak into code that must stay toolkit free.
 composeCompiler {

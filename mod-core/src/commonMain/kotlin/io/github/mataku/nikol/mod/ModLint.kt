@@ -137,18 +137,22 @@ fun manifestProblems(text: String): List<String> {
     return listOf("not valid JSON: ${e.message?.lineSequence()?.firstOrNull().orEmpty()}")
   } ?: return listOf("not a JSON object")
   val problems = ArrayList<String>()
+  val effectiveSlot = topFieldProblems(fields, problems) ?: "right"
+  section(fields, "popup", effectiveSlot == "popup", "is read only when \"slot\" is \"popup\"", problems)?.let { popupProblems(it, problems) }
+  section(fields, "side", effectiveSlot == "side", "is read only when \"slot\" is \"side\"", problems)?.let { sideProblems(it, problems) }
+  section(fields, "button", effectiveSlot in BUTTON_SLOTS, "is read only when \"slot\" is ${BUTTON_SLOTS.sorted().joinToString(" or ") { "\"$it\"" }}", problems)
+    ?.let { buttonProblems(it, problems) }
+  return problems
+}
+
+private fun topFieldProblems(fields: JsonObject, problems: MutableList<String>): String? {
   unknownFields(fields, TOP_FIELDS, "", problems)
   stringField(fields, "name", problems)?.let { if (it.isBlank()) problems += "\"name\" is empty" }
   val slot = stringField(fields, "slot", problems)
   if (slot != null && slot !in MOD_SLOTS) problems += "\"slot\" must be one of ${MOD_SLOTS.joinToString(", ")}"
   stringField(fields, "main", problems)?.let { if (!isModFilePath(it)) problems += "\"main\" must be a path inside the mod's folder" }
   if (fields["enabled"] != null && (fields["enabled"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"enabled\" must be true or false"
-  val effectiveSlot = slot ?: "right"
-  section(fields, "popup", effectiveSlot == "popup", "is read only when \"slot\" is \"popup\"", problems)?.let { popupProblems(it, problems) }
-  section(fields, "side", effectiveSlot == "side", "is read only when \"slot\" is \"side\"", problems)?.let { sideProblems(it, problems) }
-  section(fields, "button", effectiveSlot in BUTTON_SLOTS, "is read only when \"slot\" is ${BUTTON_SLOTS.sorted().joinToString(" or ") { "\"$it\"" }}", problems)
-    ?.let { buttonProblems(it, problems) }
-  return problems
+  return slot
 }
 
 private fun popupProblems(popup: JsonObject, problems: MutableList<String>) {

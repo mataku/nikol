@@ -1,6 +1,7 @@
 rootProject.name = "nikol"
 
 pluginManagement {
+  includeBuild("build-logic")
   repositories {
     exclusiveContent {
       forRepository { gradlePluginPortal() }

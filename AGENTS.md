@@ -23,7 +23,8 @@ Run `scripts/build-native.sh` once after cloning. It downloads the pinned libgho
 
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs all JVM tests, including the `protocol`, `mod-core` and `settings-core` modules; it builds the `nikol` command first, since one test runs it inside a terminal.
-- `./gradlew detektMainJvm` runs detekt with type resolution, including nikol's own rules in `lint/`; `./gradlew check` runs it too.
+- `./gradlew lintMain` runs detekt on the main code of every module, including nikol's own rules in `lint/`, with type resolution in modules that have a JVM target (`cli` has none, so it gets detekt's per source set tasks); `./gradlew check` runs it too.
+- Modules apply the convention plugins in `build-logic/`: `nikol.multiplatform` (Kotlin Multiplatform with the JBR toolchain and `kotlin-test`, plus `nikol.lint`) and `nikol.lint` (detekt with `config/detekt.yml`, a baseline at the module's `config/detekt-baseline.xml`, and the rules in `lint/`). A new module applies `nikol.multiplatform` and declares only its targets and dependencies.
 - `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code. It also runs the tests of the `nikol` command in `cli/`.
 - `make install` builds the app, puts it in `/Applications` and links the `nikol` command inside it (`Contents/app/resources/nikol`) into `~/.local/bin`, as kDiffViewer does with `kdv`.
 - `scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size, and into `src/jvmMain/resources/icon/nikol.png`, the image the About window shows. Run it after changing the SVG and commit the results with it. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
