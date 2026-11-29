@@ -78,7 +78,7 @@ class RoleRowsTest {
   }
 
   private fun screen() = @androidx.compose.runtime.Composable {
-    SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, roleEditor = editor)
+    SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, roleEditor = editor, initialPane = SettingsPane.AGENTS)
   }
 
   @Test

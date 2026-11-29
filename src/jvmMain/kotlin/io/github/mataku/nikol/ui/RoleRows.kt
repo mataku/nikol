@@ -88,7 +88,6 @@ internal fun RoleRows(editor: RoleEditor, agents: List<String>) {
     }
   }
   Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-    BasicText("Roles", style = label)
     BasicText(
       "A role's text goes before the task in the worker's prompt. Do not tell a worker to write no files there: it writes its report to one.",
       style = note,

@@ -60,7 +60,7 @@ fun SettingsWindow(
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
     title = "Settings",
-    state = rememberWindowState(size = DpSize(640.dp, 460.dp)),
+    state = rememberWindowState(size = DpSize(820.dp, 520.dp)),
   ) {
     val inset = remember { installTitleBar(window).height }
     WindowAppearance(window, theme.isDark)
