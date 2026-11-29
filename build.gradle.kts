@@ -13,6 +13,7 @@ plugins {
   alias(libs.plugins.composeCompiler)
   alias(libs.plugins.kotlinSerialization)
   alias(libs.plugins.licensee)
+  alias(libs.plugins.detekt)
 }
 
 fun JavaToolchainSpec.useJbr() {
@@ -61,6 +62,18 @@ kotlin {
 licensee {
   allow("Apache-2.0")
 }
+
+detekt {
+  config.setFrom("config/detekt.yml")
+  buildUponDefaultConfig = false
+}
+
+dependencies {
+  detektPlugins(project(":lint"))
+}
+
+// The plain detekt task skips rules that need type resolution, and ForbiddenApi is one.
+tasks.named("check") { dependsOn("detektMainJvm") }
 
 // Adding the Compose runtime to commonMain instead would let Compose state leak into code that must stay toolkit free.
 composeCompiler {

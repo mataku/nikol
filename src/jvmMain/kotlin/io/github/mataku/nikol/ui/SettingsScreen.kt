@@ -14,10 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.fillMaxSize
 import io.github.mataku.nikol.ui.mac.GroupDivider
 import io.github.mataku.nikol.ui.mac.SettingsGroup
-import io.github.mataku.nikol.ui.mac.popupFill
-import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.size
@@ -73,6 +69,8 @@ import io.github.mataku.nikol.terminal.ThemeProblem
 import io.github.mataku.nikol.ui.mac.ThemePicker
 import io.github.mataku.nikol.ui.mac.FontFamilyPicker
 import io.github.mataku.nikol.ui.mac.LocalMacColors
+import io.github.mataku.nikol.ui.mac.MacPopup
+import io.github.mataku.nikol.ui.mac.popupSurface
 import io.github.mataku.nikol.ui.mac.MacColors
 import io.github.mataku.nikol.ui.mac.MacPushButton
 import io.github.mataku.nikol.ui.mac.MacShortcutRecorder
@@ -263,14 +261,11 @@ private fun HelpButton(text: String, url: String, onOpenLink: (String) -> Unit) 
         .wrapContentSize(Alignment.Center),
     )
     if (open) {
-      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+      MacPopup(onDismiss = { open = false }) {
         Column(
           Modifier
             .width(320.dp)
-            .shadow(12.dp, Corners.surfaceShape, clip = false)
-            .clip(Corners.surfaceShape)
-            .background(colors.popupFill())
-            .border(0.5.dp, colors.border, Corners.surfaceShape)
+            .popupSurface(colors)
             .padding(Spacing.m),
           verticalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {

@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -24,8 +22,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 @Composable
 fun <T> ChoicePicker(selected: T, choices: List<T>, label: (T) -> String, tag: String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, width: Dp = 160.dp) {
@@ -33,16 +29,13 @@ fun <T> ChoicePicker(selected: T, choices: List<T>, label: (T) -> String, tag: S
   Box(modifier) {
     MacPopupButton(label(selected), onClick = { open = true }, modifier = Modifier.width(width).testTag(tag))
     if (open) {
-      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+      MacPopup(onDismiss = { open = false }) {
         val colors = LocalMacColors.current
         val text = TextStyle(color = colors.text, fontSize = 13.sp)
         Column(
           Modifier
             .width(width)
-            .shadow(12.dp, PopupShape, clip = false)
-            .clip(PopupShape)
-            .background(colors.popupFill())
-            .border(0.5.dp, colors.border, PopupShape)
+            .popupSurface(colors)
             .padding(vertical = 4.dp),
         ) {
           for (choice in choices) {

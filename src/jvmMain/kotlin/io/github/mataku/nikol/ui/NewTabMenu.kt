@@ -2,7 +2,6 @@ package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -47,15 +45,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.NewTabItem
 import io.github.mataku.nikol.state.menuStep
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.mac.MacColors
-import io.github.mataku.nikol.ui.mac.popupFill
+import io.github.mataku.nikol.ui.mac.MacPopup
+import io.github.mataku.nikol.ui.mac.popupSurface
 
 private val MENU_WIDTH = Spacing.grid(65)
 private val ICON_SLOT = Spacing.l
@@ -74,15 +71,12 @@ fun NewTabMenu(theme: Theme, orchestrator: String, offset: IntOffset, onCommand:
   var highlighted by remember { mutableStateOf<Int?>(null) }
   val focusRequester = remember { FocusRequester() }
   val items = NewTabItem.entries
-  Popup(offset = offset, onDismissRequest = { onCommand(Command.CloseNewTabMenu) }, properties = PopupProperties(focusable = true)) {
+  MacPopup(onDismiss = { onCommand(Command.CloseNewTabMenu) }, offset = offset) {
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Column(
       Modifier
         .width(MENU_WIDTH)
-        .shadow(12.dp, Corners.surfaceShape, clip = false)
-        .clip(Corners.surfaceShape)
-        .background(colors.popupFill())
-        .border(0.5.dp, colors.border, Corners.surfaceShape)
+        .popupSurface(colors)
         .padding(vertical = Spacing.xs)
         .testTag("new-tab-menu")
         .focusRequester(focusRequester)

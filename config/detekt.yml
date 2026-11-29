@@ -1,0 +1,37 @@
+# Only the rules below run (buildUponDefaultConfig = false in build.gradle.kts).
+nikol:
+  active: true
+  # nikol's own components live in ui/mac; outside it, the toolkit's ready-made ones are not used. The rule is in lint/.
+  ForbiddenApi:
+    active: true
+    excludes: ['**/io/github/mataku/nikol/ui/mac/**']
+    forbidden:
+      - value: 'androidx.compose.material.**'
+        reason: 'Use the components in ui/mac, such as MacPushButton, MacSwitch, MacSlider and ChoicePicker.'
+      - value: 'androidx.compose.material3.**'
+        reason: 'Use the components in ui/mac, such as MacPushButton, MacSwitch, MacSlider and ChoicePicker.'
+      - value: 'androidx.compose.ui.window.Popup'
+        reason: 'Use MacPopup and Modifier.popupSurface in ui/mac.'
+      - value: 'androidx.compose.ui.window.Dialog*'
+        reason: 'Use Alert or Sheet in ui/mac.'
+      - value: 'androidx.compose.ui.window.rememberDialogState'
+        reason: 'Use Alert or Sheet in ui/mac.'
+      - value: 'androidx.compose.ui.window.AlertDialog*'
+        reason: 'Use Alert or Sheet in ui/mac.'
+      - value: 'javax.swing.J*'
+        reason: 'Use Alert, Sheet and the pickers in ui/mac rather than Swing components such as JOptionPane.'
+      - value: 'java.awt.FileDialog'
+        reason: 'Add a shared component to ui/mac rather than opening a toolkit dialog.'
+      - value: 'java.awt.Dialog'
+        reason: 'Use Alert or Sheet in ui/mac.'
+      - value: 'androidx.compose.ui.awt.ComposeDialog'
+        reason: 'Use Alert or Sheet in ui/mac.'
+      - value: 'java.awt.Desktop.browse'
+        reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+      # Compose opens these links with Desktop.browse, without asking.
+      - value: 'androidx.compose.ui.platform.LocalUriHandler'
+        reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+      - value: 'androidx.compose.ui.platform.UriHandler'
+        reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+      - value: 'androidx.compose.ui.text.LinkAnnotation.Url'
+        reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
