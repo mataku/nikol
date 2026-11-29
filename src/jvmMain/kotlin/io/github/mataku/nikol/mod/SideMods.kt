@@ -21,6 +21,8 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
   private val running = MutableStateFlow<List<Pair<ListedMod, ModRuntime>>>(emptyList())
   private val mutableViews = MutableStateFlow<List<SideModView>>(emptyList())
   val views: StateFlow<List<SideModView>> = mutableViews.asStateFlow()
+  private val mutableDockBadges = MutableStateFlow<List<Int>>(emptyList())
+  val dockBadges: StateFlow<List<Int>> = mutableDockBadges.asStateFlow()
   init {
     scope.launch {
       listed.collect { mods ->
@@ -41,6 +43,12 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
           combine(pairs.map { (mod, runtime) -> combine(runtime.panel, runtime.badge) { panel, badge -> view(mod, panel, badge) } }) { it.toList() }
         }
       }.distinctUntilChanged().collect { mutableViews.value = it }
+    }
+    scope.launch {
+      @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+      running.flatMapLatest { pairs ->
+        if (pairs.isEmpty()) flowOf(emptyList()) else combine(pairs.map { (_, runtime) -> runtime.dockBadge }) { it.toList() }
+      }.collect { mutableDockBadges.value = it }
     }
   }
 

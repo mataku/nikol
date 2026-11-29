@@ -224,7 +224,7 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
     val BOOTSTRAP: String = QuickJsEngine::class.java.getResource("/mod/bootstrap.js")!!.readText()
     const val NIKOL_EXPORTS = """
       const nikol = globalThis.nikol;
-      export const { ui, register, readTextFile, listFolder, watchFolder, timer, run, popup, button, exec, data, clipboard } = nikol;
+      export const { ui, register, readTextFile, listFolder, watchFolder, timer, run, popup, button, dock, exec, data, clipboard } = nikol;
       export default nikol;
     """
   }
