@@ -134,7 +134,7 @@ class AgentRunService(
   }
 
   private fun start(caller: TerminalId, params: StartParams): String {
-    val agents = agentsWith(state().settings.agents)
+    val agents = state().settings.let { agentsWith(it.agents, it.workerPermissions) }
     val known = agents.keys.sorted().joinToString()
     val role = params.role?.let { name ->
       when (val read = readWorkerRole(name)) {

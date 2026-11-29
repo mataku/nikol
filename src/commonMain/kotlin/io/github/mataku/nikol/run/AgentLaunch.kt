@@ -49,37 +49,82 @@ fun withRole(role: Role?, task: String): String =
 
 // Claude Code is given no --add-dir: it asks whether to trust an added folder in every session, and each run has a new folder.
 // Instead its settings allow writing that one report, which auto mode would otherwise judge on its own, as a write outside the project into ~/Library.
-// Auto mode rather than --dangerously-skip-permissions: that warns on every start until someone accepts, and nikol must not accept for the user,
+// Auto mode is the default rather than --dangerously-skip-permissions: that warns on every start until someone accepts, and nikol must not accept for the user,
 // so a worker would stop there. A command auto mode refuses usually goes back to the worker, which carries on; only refusals that pile up turn into
 // a question to the user, and then the caller's wait returns attention.
 val DEFAULT_AGENTS: Map<String, AgentDefinition> = mapOf(
   "claude" to AgentDefinition(
     "claude",
-    listOf("--permission-mode", "auto"),
     modelArgs = listOf("--model", "{value}"),
     effortArgs = listOf("--effort", "{value}"),
     settingsFlag = "--settings",
   ),
   "codex" to AgentDefinition(
     "codex",
-    listOf("-s", "workspace-write", "-a", "never", "-c", "sandbox_workspace_write.network_access=true"),
     writableDirFlag = "--add-dir",
     modelArgs = listOf("-m", "{value}"),
     effortArgs = listOf("-c", "model_reasoning_effort={value}"),
   ),
 )
 
+/** How a worker of a default agent may act without asking; the first of each agent is its default. */
+enum class WorkerPermission(val id: String, val agent: String, val label: String, val args: List<String>, val note: String) {
+  CLAUDE_AUTO("auto", "claude", "Auto", listOf("--permission-mode", "auto"), "Claude Code decides which actions need your answer"),
+  CLAUDE_ASK("manual", "claude", "Ask every time", listOf("--permission-mode", "manual"), "The worker waits in its tab for your answer to each action"),
+  CLAUDE_BYPASS(
+    "bypass",
+    "claude",
+    "Bypass permissions",
+    listOf("--dangerously-skip-permissions"),
+    "Runs every action without asking; until you accept its warning once in Claude Code yourself, each worker stops at it",
+  ),
+  CODEX_WORKSPACE(
+    "workspace-write",
+    "codex",
+    "Workspace write with network",
+    listOf("-s", "workspace-write", "-a", "never", "-c", "sandbox_workspace_write.network_access=true"),
+    "Writes in the project and the run folder, never asks",
+  ),
+  CODEX_FULL("full-access", "codex", "Full access", listOf("-s", "danger-full-access", "-a", "never"), "No sandbox, never asks"),
+  ;
+
+  companion object {
+    fun of(agent: String): List<WorkerPermission> = entries.filter { it.agent == agent }
+  }
+}
+
+private val PERMISSION_FLAGS = mapOf(
+  "claude" to setOf("--permission-mode", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions"),
+  "codex" to setOf("-s", "--sandbox", "-a", "--ask-for-approval", "--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo"),
+)
+
+/** The permission nikol gives a worker of [name], or null when it gives none: the agent is not a default, runs another program, or already passes its own flag. */
+fun workerPermission(name: String, configured: Map<String, AgentDefinition>?, chosen: Map<String, String>?): WorkerPermission? {
+  val choices = WorkerPermission.of(name).ifEmpty { return null }
+  val agent = configured?.get(name)
+  if (agent != null) {
+    if (agent.program != DEFAULT_AGENTS.getValue(name).program) return null
+    val flags = PERMISSION_FLAGS.getValue(name)
+    if (agent.args.any { arg -> arg in flags || flags.any { arg.startsWith("$it=") } }) return null
+  }
+  return choices.firstOrNull { it.id == chosen?.get(name) } ?: choices.first()
+}
+
 // An agent of the settings that replaces a default keeps the default's ways of taking a model, an effort and settings where it gives none,
 // so that changing claude's arguments does not quietly drop a role's model. Only for the same program, since a wrapper may take none of them,
 // and no settings flag when the arguments already pass one: a second --settings could override the user's own rules.
-fun agentsWith(configured: Map<String, AgentDefinition>?): Map<String, AgentDefinition> =
-  DEFAULT_AGENTS + configured.orEmpty().mapValues { (name, agent) ->
+// A worker's permission is given only where the user's own arguments pass none, so that a flag they chose is never countered by a second one.
+fun agentsWith(configured: Map<String, AgentDefinition>?, permissions: Map<String, String>? = null): Map<String, AgentDefinition> =
+  (DEFAULT_AGENTS + configured.orEmpty().mapValues { (name, agent) ->
     val default = DEFAULT_AGENTS[name]?.takeIf { it.program == agent.program } ?: return@mapValues agent
     agent.copy(
       modelArgs = agent.modelArgs ?: default.modelArgs,
       effortArgs = agent.effortArgs ?: default.effortArgs,
       settingsFlag = agent.settingsFlag ?: default.settingsFlag?.takeIf { flag -> agent.args.none { it == flag || it.startsWith("$flag=") } },
     )
+  }).mapValues { (name, agent) ->
+    val permission = workerPermission(name, configured, permissions) ?: return@mapValues agent
+    agent.copy(args = permission.args + agent.args)
   }
 
 const val PROMPT_FILE = "prompt.md"

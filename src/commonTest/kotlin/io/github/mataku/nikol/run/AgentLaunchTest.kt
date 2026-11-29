@@ -47,7 +47,7 @@ class AgentLaunchTest {
 
   @Test
   fun defaultsHaveClaudeAndCodex() {
-    assertEquals(listOf("--permission-mode", "auto"), DEFAULT_AGENTS.getValue("claude").args)
+    assertEquals(listOf("--permission-mode", "auto"), agentsWith(null).getValue("claude").args)
     assertNull(DEFAULT_AGENTS.getValue("claude").writableDirFlag)
     assertEquals("--add-dir", DEFAULT_AGENTS.getValue("codex").writableDirFlag)
   }
@@ -57,13 +57,48 @@ class AgentLaunchTest {
     val mine = AgentDefinition("claude", listOf("--permission-mode", "acceptEdits"))
     val agents = agentsWith(mapOf("claude" to mine, "gemini" to AgentDefinition("gemini")))
     assertEquals(mine.args, agents.getValue("claude").args)
-    assertEquals(DEFAULT_AGENTS.getValue("codex"), agents.getValue("codex"))
+    assertEquals(agentsWith(null).getValue("codex"), agents.getValue("codex"))
     assertEquals("gemini", agents.getValue("gemini").program)
   }
 
   @Test
-  fun noConfiguredAgentsMeansTheDefaults() {
-    assertEquals(DEFAULT_AGENTS, agentsWith(null))
+  fun noConfiguredAgentsMeansTheDefaultsWithTheirDefaultPermissions() {
+    assertEquals(DEFAULT_AGENTS.keys, agentsWith(null).keys)
+    assertEquals(listOf("-s", "workspace-write", "-a", "never", "-c", "sandbox_workspace_write.network_access=true"), agentsWith(null).getValue("codex").args)
+  }
+
+  @Test
+  fun theChosenPermissionGivesItsArgumentsToTheWorker() {
+    val agents = agentsWith(null, mapOf("claude" to "manual", "codex" to "full-access"))
+    assertEquals(listOf("--permission-mode", "manual"), agents.getValue("claude").args)
+    assertEquals(listOf("-s", "danger-full-access", "-a", "never"), agents.getValue("codex").args)
+    assertEquals(listOf("--dangerously-skip-permissions"), agentsWith(null, mapOf("claude" to "bypass")).getValue("claude").args)
+  }
+
+  @Test
+  fun anUnknownPermissionFallsBackToTheDefault() {
+    assertEquals(listOf("--permission-mode", "auto"), agentsWith(null, mapOf("claude" to "everything")).getValue("claude").args)
+  }
+
+  @Test
+  fun aReplacementThatPassesItsOwnPermissionFlagGetsNoneFromNikol() {
+    val mine = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--permission-mode=plan"))), mapOf("claude" to "bypass"))
+    assertEquals(listOf("--permission-mode=plan"), mine.getValue("claude").args)
+    assertEquals(null, workerPermission("claude", mapOf("claude" to AgentDefinition("claude", listOf("--permission-mode=plan"))), null))
+    val codex = agentsWith(mapOf("codex" to AgentDefinition("codex", listOf("--sandbox", "read-only"))))
+    assertEquals(listOf("--sandbox", "read-only"), codex.getValue("codex").args)
+  }
+
+  @Test
+  fun aReplacementWithoutAPermissionFlagGetsTheChosenOneBeforeItsArguments() {
+    val agents = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--verbose"))))
+    assertEquals(listOf("--permission-mode", "auto", "--verbose"), agents.getValue("claude").args)
+  }
+
+  @Test
+  fun anotherProgramUnderADefaultNameGetsNoPermissionFromNikol() {
+    val wrapper = agentsWith(mapOf("claude" to AgentDefinition("/me/bin/claude-wrapper"))).getValue("claude")
+    assertEquals(emptyList(), wrapper.args)
   }
 
   @Test
@@ -87,10 +122,10 @@ class AgentLaunchTest {
   fun theModelAndEffortGoBeforeTheDoubleDashInEachAgentsOwnFlags() {
     assertEquals(
       "#!/bin/sh\ncd '/src' || exit 1\nexec 'claude' '--permission-mode' 'auto' '--model' 'fable[1m]' '--effort' 'high' '--' \"\$(cat '/runs/1/prompt.md')\"\n",
-      startScript(DEFAULT_AGENTS.getValue("claude").copy(settingsFlag = null), "/runs/1", "/src", Choice(model = "fable[1m]", effort = "high")),
+      startScript(agentsWith(null).getValue("claude").copy(settingsFlag = null), "/runs/1", "/src", Choice(model = "fable[1m]", effort = "high")),
     )
     assertTrue(
-      startScript(DEFAULT_AGENTS.getValue("codex"), "/runs/1", "/src", Choice(model = "gpt-5", effort = "low"))
+      startScript(agentsWith(null).getValue("codex"), "/runs/1", "/src", Choice(model = "gpt-5", effort = "low"))
         .contains("'-m' 'gpt-5' '-c' 'model_reasoning_effort=low' '--'"),
     )
   }
@@ -109,13 +144,13 @@ class AgentLaunchTest {
 
   @Test
   fun claudeCodeIsGivenSettingsThatAllowWritingOnlyItsReport() {
-    val script = startScript(DEFAULT_AGENTS.getValue("claude"), "/runs/1", "/src")
+    val script = startScript(agentsWith(null).getValue("claude"), "/runs/1", "/src")
     assertTrue(script.contains("""'--permission-mode' 'auto' '--settings' '{"permissions":{"allow":["Write(//runs/1/result.md)","Edit(//runs/1/result.md)"]}}' '--'"""), script)
     assertEquals(
       """{"permissions":{"allow":["Write(//runs/1/result.md)","Edit(//runs/1/result.md)"]}}""",
       workerSettings("/runs/1/result.md"),
     )
-    assertFalse(startScript(DEFAULT_AGENTS.getValue("codex"), "/runs/1", "/src").contains("--settings"))
+    assertFalse(startScript(agentsWith(null).getValue("codex"), "/runs/1", "/src").contains("--settings"))
   }
 
   @Test

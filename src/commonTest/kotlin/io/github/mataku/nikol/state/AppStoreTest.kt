@@ -980,6 +980,14 @@ class AppStoreTest {
   }
 
   @Test
+  fun aWorkerPermissionIsSavedForItsAgentAlone() {
+    val store = storeWith(LoadedSettings(Settings(workerPermissions = mapOf("codex" to "full-access")), SettingsLoad.OK))
+    store.run(Command.SetWorkerPermission("claude", "manual"))
+    assertEquals(mapOf("codex" to "full-access", "claude" to "manual"), store.state.value.settings.workerPermissions)
+    assertEquals(store.state.value.settings, saved.last())
+  }
+
+  @Test
   fun settingsAreNormalizedBeforeTheyAreStored() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
     store.run(Command.SetFontSize(100))

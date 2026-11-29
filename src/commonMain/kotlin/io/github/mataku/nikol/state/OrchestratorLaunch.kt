@@ -98,7 +98,7 @@ fun workerPromptLines(): List<String> = listOf(
 )
 
 /** What nikol adds when an agent starts a worker, for the settings; taken from the definitions so that it cannot drift from them. */
-fun workerLines(settings: Settings): List<String> = agentsWith(settings.agents).entries.sortedBy { it.key }.map { (name, agent) ->
+fun workerLines(settings: Settings): List<String> = agentsWith(settings.agents, settings.workerPermissions).entries.sortedBy { it.key }.map { (name, agent) ->
   val words = listOf(agent.program) + agent.writableDirFlag?.let { listOf(it, "<run folder>") }.orEmpty() + agent.args +
     agent.settingsFlag?.takeIf { it.isNotEmpty() }?.let { listOf(it, "<settings that allow writing its report>") }.orEmpty() + agent.choiceArgs(Choice("<model>", "<effort>"))
   "$name: ${words.joinToString(" ")}"

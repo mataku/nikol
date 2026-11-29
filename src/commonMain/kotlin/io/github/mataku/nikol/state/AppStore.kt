@@ -137,6 +137,7 @@ class AppStore(
         if (state.value.settings.theme == THEME_SYSTEM) applyTheme()
       }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
+      is Command.SetWorkerPermission -> changeSettings { it.copy(workerPermissions = it.workerPermissions.orEmpty() + (command.agent to command.permission)) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
       is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }

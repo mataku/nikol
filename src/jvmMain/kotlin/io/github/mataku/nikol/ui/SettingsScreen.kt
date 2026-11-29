@@ -38,6 +38,9 @@ import io.github.mataku.nikol.settings.NoticeSettings
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.label
 import io.github.mataku.nikol.ui.mac.SoundPicker
+import io.github.mataku.nikol.ui.mac.ChoicePicker
+import io.github.mataku.nikol.run.WorkerPermission
+import io.github.mataku.nikol.run.workerPermission
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
@@ -137,7 +140,7 @@ fun SettingsScreen(
           MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
         }
       }
-      Section("Agents") { AgentRows(settings, rolesFolder, orchestratorFolder, onRevealRoles) }
+      Section("Agents") { AgentRows(settings, rolesFolder, orchestratorFolder, onCommand, onRevealRoles) }
       Section("Notifications") { NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds) }
       Section("Keyboard Shortcuts") { ShortcutRows(keys, onCommand) }
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -236,7 +239,7 @@ private fun NoticeRows(
 
 // Told in full, since nikol starts the user's own agents on their login: what it types and adds is theirs to see.
 @Composable
-private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolder: String, onRevealRoles: () -> Unit) {
+private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolder: String, onCommand: (Command) -> Unit, onRevealRoles: () -> Unit) {
   val colors = LocalMacColors.current
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
   val code = note.copy(fontFamily = FontFamily.Monospace)
@@ -255,6 +258,14 @@ private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolde
     workerPromptLines().forEach { BasicText(it, style = code) }
     BasicText("Workers started by an agent run with these arguments, added by nikol:", style = TextStyle(color = colors.text, fontSize = 13.sp))
     workerLines(settings).forEach { BasicText(it, style = code) }
+    for ((name, label) in listOf("claude" to "Claude Code workers", "codex" to "Codex workers")) {
+      val permission = workerPermission(name, settings.agents, settings.workerPermissions)
+      SettingRow(label, permission?.note ?: "Your agents setting for $name passes its own permission flags, so nikol adds none") {
+        if (permission != null) {
+          ChoicePicker(permission, WorkerPermission.of(name), { it.label }, "permission-$name", { onCommand(Command.SetWorkerPermission(name, it.id)) }, width = 240.dp)
+        }
+      }
+    }
     BasicText(
       "Agents reach nikol through the nikol command. Link it to the one inside the app, as make install does " +
         "(~/.local/bin/nikol to /Applications/nikol.app/Contents/app/resources/nikol), so that it is updated with the app.",

@@ -33,6 +33,7 @@ import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.run.AgentDefinition
 import io.github.mataku.nikol.settings.KeyBinding
 import io.github.mataku.nikol.settings.NoticeSetting
 import io.github.mataku.nikol.settings.NoticeSettings
@@ -74,6 +75,22 @@ class SettingsScreenTest {
     onNodeWithText("claude: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>").assertExists()
     onNodeWithTag("reveal-roles").performScrollTo().performClick()
     assertEquals(1, revealed)
+  }
+
+  @Test
+  fun choosingAWorkerPermissionSetsItAndTheWorkersLineFollows() = runComposeUiTest {
+    setContent(screen(Settings(workerPermissions = mapOf("claude" to "manual"))))
+    onNodeWithText("claude: claude --permission-mode manual --settings <settings that allow writing its report> --model <model> --effort <effort>").performScrollTo().assertExists()
+    onNodeWithTag("permission-claude").performScrollTo().assertTextEquals("Ask every time").performClick()
+    onNodeWithTag("permission-claude-item-Bypass permissions").performClick()
+    assertEquals(listOf<Command>(Command.SetWorkerPermission("claude", "bypass")), commands)
+  }
+
+  @Test
+  fun anAgentThatPassesItsOwnPermissionFlagsHasNoPicker() = runComposeUiTest {
+    setContent(screen(Settings(agents = mapOf("codex" to AgentDefinition("codex", listOf("--full-auto"))))))
+    onNodeWithText("Your agents setting for codex passes its own permission flags, so nikol adds none").performScrollTo().assertExists()
+    onAllNodesWithTag("permission-codex").assertCountEquals(0)
   }
 
   @Test

@@ -101,6 +101,8 @@ sealed class Command(val name: String) {
 
   data class ResetKey(val action: KeyAction) : Command("settings.keys.reset")
 
+  data class SetWorkerPermission(val agent: String, val permission: String) : Command("settings.workerPermission.set")
+
   data class SetNotice(val kind: NoticeKind, val on: Boolean) : Command("settings.notice.set")
 
   data class SetNoticeSound(val kind: NoticeKind, val sound: SoundRef?) : Command("settings.notice.sound.set")
