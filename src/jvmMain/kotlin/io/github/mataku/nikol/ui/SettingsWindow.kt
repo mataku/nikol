@@ -148,8 +148,12 @@ private class RoleFileEditor(private val files: RoleFiles, private val templates
 
   override fun showTemplates(): String? {
     if (!templates.write()) return "nikol could not write the templates to ${displayPath(templates.folder)}"
-    openFolder(templates.folder)
-    return null
+    return try {
+      openFolder(templates.folder)
+      null
+    } catch (_: IOException) {
+      "the Finder could not open ${displayPath(templates.folder)}"
+    }
   }
 
   // An md file may have no app of its own, and then it opens in the default text editor.

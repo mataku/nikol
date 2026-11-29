@@ -46,6 +46,14 @@ class RoleTemplatesTest {
   }
 
   @Test
+  fun aFolderThatIsALinkIsNotWrittenInto() {
+    val roles = Files.createDirectories(root.resolve("roles"))
+    Files.createSymbolicLink(folder, roles)
+    assertFalse(templates.write())
+    assertFalse(Files.exists(roles.resolve("orchestrator.md")))
+  }
+
+  @Test
   fun aLinkInTheFolderIsReplacedRatherThanFollowed() {
     Files.createDirectories(folder)
     val outside = root.resolve("mine.md").also { it.writeText("mine") }

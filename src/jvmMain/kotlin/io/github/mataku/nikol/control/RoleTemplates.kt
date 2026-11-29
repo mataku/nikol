@@ -16,7 +16,9 @@ fun defaultRoleTemplatesFolder(): Path = defaultLayoutPath().parent.resolve("rol
  */
 class RoleTemplates(val folder: Path) {
   /** False when the files could not be written. Written again each time, so that a newer nikol's templates replace the old ones. */
-  fun write(): Boolean = writeReplacingLinks(folder, NAMES.associate { "$it$ROLE_EXTENSION" to bundled(it) })
+  // A folder that is a link is refused: one pointed at the roles folder would put the templates where agents read them.
+  fun write(): Boolean =
+    !Files.isSymbolicLink(folder) && writeReplacingLinks(folder, NAMES.associate { "$it$ROLE_EXTENSION" to bundled(it) })
 
   companion object {
     val NAMES = listOf(ORCHESTRATOR_ROLE, "implement", "review")
