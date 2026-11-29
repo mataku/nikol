@@ -1,0 +1,42 @@
+package io.github.mataku.nikol.control
+
+import java.lang.foreign.Arena
+import java.lang.foreign.MemorySegment
+import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.lang.foreign.ValueLayout.JAVA_INT
+import java.nio.file.Path
+
+private const val SOL_SOCKET = 0xffff
+private const val SO_NOSIGPIPE = 0x1022
+private const val SOL_LOCAL = 0
+private const val LOCAL_PEERPID = 0x002
+
+/** macOS: `sockaddr_un` starts with a length byte, and the peer's process id comes from `LOCAL_PEERPID`. */
+internal object MacSocketPlatform : SocketPlatform {
+  // A length byte, a family byte, then a 104-byte path.
+  override val addressSize = 106
+  override val pathCapacity = 103
+
+  override fun writeAddress(address: MemorySegment, path: ByteArray) {
+    require(path.size <= pathCapacity) { "socket path is too long" }
+    address.set(JAVA_BYTE, 0, addressSize.toByte())
+    address.set(JAVA_BYTE, 1, SocketLibc.AF_UNIX.toByte())
+    MemorySegment.copy(path, 0, address, JAVA_BYTE, 2, path.size)
+  }
+
+  override val sendFlags = 0
+
+  override fun prepare(arena: Arena, client: Int) {
+    val on = arena.allocate(JAVA_INT).also { it.set(JAVA_INT, 0, 1) }
+    SocketLibc.setsockopt.invoke(client, SOL_SOCKET, SO_NOSIGPIPE, on, 4) as Int
+  }
+
+  override fun peerProcessId(arena: Arena, client: Int): Int? {
+    val pid = arena.allocate(JAVA_INT)
+    val length = arena.allocate(JAVA_INT).also { it.set(JAVA_INT, 0, 4) }
+    if (SocketLibc.getsockopt.invoke(client, SOL_LOCAL, LOCAL_PEERPID, pid, length) as Int != 0) return null
+    return pid.get(JAVA_INT, 0)
+  }
+
+  override fun socketPath(home: Path): Path = home.resolve("Library/Application Support/nikol/nikol.sock")
+}

@@ -33,7 +33,7 @@ class RunTest {
 
     override fun readStdin(): String = stdin
 
-    override fun request(socket: String, line: String): String {
+    override fun request(line: String): String {
       if (!reachable) throw TransportException("connect: Connection refused")
       requests += line
       return reply(line)
@@ -175,11 +175,6 @@ class RunTest {
     platform.reachable = false
     assertEquals(1, run("agent", "list"))
     assertTrue(err.single().contains("is nikol running?"), err.single())
-  }
-
-  @Test
-  fun theSocketIsInApplicationSupport() {
-    assertEquals("/Users/me/Library/Application Support/nikol/nikol.sock", socketPath("/Users/me"))
   }
 
   @Test

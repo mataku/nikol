@@ -112,6 +112,7 @@ import io.github.mataku.nikol.ui.AppName
 import io.github.mataku.nikol.ui.installTitleBar
 import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
+import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.run.MonotonicClock
@@ -378,11 +379,12 @@ private fun agentRunControl(store: AppStore, host: SessionHost, run: (Command) -
     parentOf = ProcessPlatform.current::parent,
     clock = MonotonicClock::millis,
   )
-  val server = UnixSocketServer(folder.resolve("nikol.sock"), service::handle)
+  val socket = SocketPlatform.current.socketPath(Path.of(System.getProperty("user.home")))
+  val server = UnixSocketServer(socket, service::handle)
   thread(name = "nikol-control-start", isDaemon = true) {
     try {
       service.removeOldRunFolders()
-      if (!server.start()) System.err.println("nikol: another nikol answers on ${folder.resolve("nikol.sock")}; nikol agent goes to that one")
+      if (!server.start()) System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
     } catch (e: IOException) {
       System.err.println("nikol: cannot open the socket for nikol agent: ${e.message}")
     }

@@ -23,7 +23,8 @@ interface CliPlatform {
 
   fun readStdin(): String
 
-  fun request(socket: String, line: String): String
+  /** Sends [line] to the running nikol and returns its answer. */
+  fun request(line: String): String
 }
 
 class TransportException(message: String) : Exception(message)
@@ -37,8 +38,6 @@ const val EXIT_USAGE = 2
 
 // Below the 10-minute limit Claude Code puts on a command it runs in the foreground.
 const val DEFAULT_WAIT_SECONDS = 540
-
-fun socketPath(home: String): String = "$home/Library/Application Support/nikol/nikol.sock"
 
 fun run(args: List<String>, platform: CliPlatform, out: (String) -> Unit, err: (String) -> Unit): Int = try {
   Cli(platform, out, err).run(args)
@@ -143,7 +142,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   }
 
   private fun call(line: String): Response {
-    val response = Codec.decodeResponse(platform.request(socketPath(platform.home()), line))
+    val response = Codec.decodeResponse(platform.request(line))
     if (!response.ok) throw CliException(response.error?.message ?: "nikol refused the request")
     return response
   }
