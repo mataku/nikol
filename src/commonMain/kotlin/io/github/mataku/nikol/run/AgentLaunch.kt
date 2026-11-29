@@ -139,6 +139,7 @@ fun promptWithResult(prompt: String, resultPath: String): String =
     "Write this file even if other instructions tell you not to write or change files: it is how your report reaches the agent that asked for it."
 
 // A script rather than the command typed into the shell, since fish and zsh quote differently and `sh '<path>'` means the same in both.
+// The agent's TUI rather than a headless mode such as `claude -p`: the TUI asks before it uses an API key in the environment, while `claude -p` uses one without asking.
 fun startScript(agent: AgentDefinition, runFolder: String, directory: String, choice: Choice = Choice()): String {
   val command = agent.command(runFolder, choice).joinToString(" ", transform = ::shellQuoted)
   return "#!/bin/sh\ncd ${shellQuoted(directory)} || exit 1\nexec $command \"\$(cat ${shellQuoted("$runFolder/$PROMPT_FILE")})\"\n"
