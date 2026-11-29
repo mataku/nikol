@@ -414,8 +414,13 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   val server = UnixSocketServer(socket, admits = service::admits, handle = service::handle)
   thread(name = "nikol-control-start", isDaemon = true) {
     try {
-      service.removeOldRunFolders()
-      if (server.start()) answers.set(true) else System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
+      // Only the nikol that answers nikol agent: another one's runs are not in this state, and one open for over a week may still wait for a report.
+      if (server.start()) {
+        answers.set(true)
+        service.removeOldRunFolders()
+      } else {
+        System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
+      }
     } catch (e: IOException) {
       System.err.println("nikol: cannot open the socket for nikol agent: ${e.message}")
     }
