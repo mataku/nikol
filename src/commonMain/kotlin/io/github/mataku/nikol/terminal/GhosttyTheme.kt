@@ -5,7 +5,6 @@ private const val CHROME_TOWARD_TEXT = 0.06f
 data class ParsedTheme(val theme: Theme, val badLines: List<Int>)
 
 fun parseGhosttyTheme(text: String): ParsedTheme {
-  val base = Theme.DEFAULT
   val colors = HashMap<String, Int>()
   val palette = HashMap<Int, Int>()
   val badLines = ArrayList<Int>()
@@ -26,10 +25,15 @@ fun parseGhosttyTheme(text: String): ParsedTheme {
     }
     if (!ok) badLines += index + 1
   }
+  return ParsedTheme(themeOf(colors, palette), badLines)
+}
+
+private fun themeOf(colors: Map<String, Int>, palette: Map<Int, Int>): Theme {
+  val base = Theme.DEFAULT
   val background = colors["background"] ?: base.background
   val foreground = colors["foreground"] ?: base.foreground
   val ansi = List(16) { palette[it] ?: base.ansi[it] }
-  val theme = Theme(
+  return Theme(
     foreground = foreground,
     background = background,
     chrome = colors["nikol-chrome"] ?: mix(background, foreground, CHROME_TOWARD_TEXT),
@@ -46,7 +50,6 @@ fun parseGhosttyTheme(text: String): ParsedTheme {
     ),
     extended = palette.filterKeys { it >= 16 },
   )
-  return ParsedTheme(theme, badLines)
 }
 
 private val COLOR_KEYS = setOf(
