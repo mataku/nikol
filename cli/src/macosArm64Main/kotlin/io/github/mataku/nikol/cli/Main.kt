@@ -3,6 +3,7 @@
 package io.github.mataku.nikol.cli
 
 import io.github.mataku.nikol.mod.ModLintFiles
+import io.github.mataku.nikol.mod.ModLoader
 import io.github.mataku.nikol.protocol.MAX_PROMPT_KIB
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -45,6 +46,8 @@ object PosixPlatform : CliPlatform {
   override fun env(name: String): String? = getenv(name)?.toKString()
 
   override val modFiles: ModLintFiles get() = PosixModFiles
+
+  override val modLoader: ModLoader = QuickJsModLoader()
 
   override fun realpath(path: String): String? = memScoped {
     val buffer = allocArray<ByteVar>(PATH_MAX)

@@ -169,4 +169,56 @@ class ModLintTest {
       lint(),
     )
   }
+
+  @Test
+  fun anEnabledModsMainIsLoadedWithItsImportsBesideIt() {
+    files.mod("inbox", """{"main":"dist/main.js"}""")
+    files.texts["/mods/inbox/dist/main.js"] = "main"
+    files.texts["/mods/inbox/dist/lib/util.js"] = "util"
+    val loaded = ArrayList<String>()
+    val loader = ModLoader { source, imported ->
+      loaded += source
+      loaded += imported("lib/util.js").toString()
+      loaded += imported("missing.js").toString()
+      null
+    }
+    assertEquals(emptyList(), lintMods("/mods", files, loader))
+    assertEquals(listOf("main", "util", "null"), loaded)
+  }
+
+  @Test
+  fun aLoadProblemIsOneLine() {
+    files.mod("inbox", "{}", "main.js")
+    val problems = lintMods("/mods", files) { _, _ -> "SyntaxError: unexpected token\n    at main.js:3:5\n" }
+    assertEquals(listOf(LintProblem("inbox/main.js", "SyntaxError: unexpected token at main.js:3:5")), problems)
+  }
+
+  @Test
+  fun anImportThatLeadsOutsideIsNotRead() {
+    files.mod("inbox", "{}", "main.js", "util.js")
+    files.outside += "/mods/inbox/util.js"
+    var read: String? = "unset"
+    lintMods("/mods", files) { _, imported -> null.also { read = imported("util.js") } }
+    assertNull(read)
+  }
+
+  @Test
+  fun nothingIsLoadedForADisabledModOrAMissingMain() {
+    files.mod("off", """{"enabled":false}""", "main.js")
+    files.mod("none", "{}")
+    var calls = 0
+    lintMods("/mods", files) { _, _ -> null.also { calls++ } }
+    assertEquals(0, calls)
+  }
+
+  @Test
+  fun importsStopBeingReadOnceTheScriptsReachTheLimit() {
+    files.mod("inbox", "{}", "main.js")
+    val half = "x".repeat((MAX_SCRIPT_BYTES / 2).toInt())
+    files.texts["/mods/inbox/a.js"] = half
+    files.texts["/mods/inbox/b.js"] = half
+    val read = ArrayList<Boolean>()
+    lintMods("/mods", files) { _, imported -> null.also { read += imported("a.js") != null; read += imported("b.js") != null } }
+    assertEquals(listOf(true, false), read)
+  }
 }

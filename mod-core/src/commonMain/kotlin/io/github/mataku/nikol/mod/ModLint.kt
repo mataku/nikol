@@ -28,6 +28,17 @@ interface ModLintFiles {
   fun read(path: String, maxBytes: Long): String?
 }
 
+/** Loads a mod's main file as nikol does, without starting it. */
+fun interface ModLoader {
+  /** Null when [source] loads and calls `nikol.register`; otherwise what went wrong. [imported] reads a module by the name [modModuleName] gave. */
+  fun problem(source: String, imported: (String) -> String?): String?
+}
+
+/** The most a mod's main file and its modules may hold together for the lint to load them; nikol itself loads any size. */
+const val MAX_SCRIPT_BYTES = 8 * 1024 * 1024L
+
+private const val MAX_LOAD_MESSAGE = 400
+
 private const val MANIFEST = "manifest.json"
 
 /** The slots that load only the first enabled mod in name order. */
@@ -38,15 +49,18 @@ private val POPUP_FIELDS = setOf("width", "maxHeight")
 private val SIDE_FIELDS = setOf("width", "background")
 private val BUTTON_FIELDS = setOf("icon", "label", "tooltip")
 
-/** Lints [folder], which is either one mod's folder (it holds a manifest.json) or a mods folder; null when it is not a folder. */
-fun lintMods(folder: String, files: ModLintFiles): List<LintProblem>? {
+/**
+ * Lints [folder], which is either one mod's folder (it holds a manifest.json) or a mods folder; null when it is not a folder.
+ * With a [loader], the main file of each enabled mod is loaded too.
+ */
+fun lintMods(folder: String, files: ModLintFiles, loader: ModLoader? = null): List<LintProblem>? {
   val root = folder.trimEnd('/').ifEmpty { "/" }
-  if (files.info("$root/$MANIFEST", root).state != FileState.MISSING) return lintMod(root, "", files).problems
+  if (files.info("$root/$MANIFEST", root).state != FileState.MISSING) return lintMod(root, "", files, loader).problems
   val names = files.folders(root)?.sorted() ?: return null
   val problems = ArrayList<LintProblem>()
   val firstInSlot = HashMap<String, String>()
   for (name in names) {
-    val linted = lintMod("$root/$name", "$name/", files)
+    val linted = lintMod("$root/$name", "$name/", files, loader)
     problems += linted.problems
     val manifest = linted.manifest?.takeIf { it.enabled && it.slot in SINGLE_SLOTS } ?: continue
     val first = firstInSlot.getOrPut(manifest.slot) { name }
@@ -57,7 +71,7 @@ fun lintMods(folder: String, files: ModLintFiles): List<LintProblem>? {
 
 private class Linted(val manifest: ModManifest?, val problems: List<LintProblem>)
 
-private fun lintMod(folder: String, prefix: String, files: ModLintFiles): Linted {
+private fun lintMod(folder: String, prefix: String, files: ModLintFiles, loader: ModLoader?): Linted {
   val manifestPath = "$prefix$MANIFEST"
   val info = files.info("$folder/$MANIFEST", folder)
   val text = when (info.state) {
@@ -70,10 +84,27 @@ private fun lintMod(folder: String, prefix: String, files: ModLintFiles): Linted
   val manifest = modManifest(text, folder.substringAfterLast('/'))
   // A disabled mod is how the shipped footer is hidden, with a manifest and nothing else.
   if (manifest != null && manifest.enabled) {
-    problems += fileProblems(folder, prefix, manifest.main, null, files)
+    val mainProblems = fileProblems(folder, prefix, manifest.main, null, files)
+    problems += mainProblems
+    if (mainProblems.isEmpty() && loader != null) loadProblem(folder, manifest.main, files, loader)?.let { problems += LintProblem("$prefix${manifest.main}", it) }
     manifest.button?.icon?.takeIf(::isSvgIcon)?.let { problems += fileProblems(folder, prefix, it, MAX_SVG_BYTES, files) }
   }
   return Linted(manifest, problems)
+}
+
+private fun loadProblem(folder: String, main: String, files: ModLintFiles, loader: ModLoader): String? {
+  val base = main.substringBeforeLast('/', "")
+  var left = MAX_SCRIPT_BYTES
+  // Modules are read and compiled outside the engine's time limit, so their sum is bounded here.
+  fun script(name: String): String? {
+    val path = if (base.isEmpty()) "$folder/$name" else "$folder/$base/$name"
+    val info = files.info(path, folder)
+    if (info.state != FileState.REGULAR || info.size > left) return null
+    return files.read(path, left)?.also { left -= info.size }
+  }
+  val source = script(main.substringAfterLast('/')) ?: return "larger than ${MAX_SCRIPT_BYTES / 1024 / 1024} MiB or unreadable, so the lint did not load it"
+  val problem = loader.problem(source, ::script) ?: return null
+  return problem.take(MAX_LOAD_MESSAGE * 2).split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(MAX_LOAD_MESSAGE)
 }
 
 private fun fileProblems(folder: String, prefix: String, name: String, maxBytes: Long?, files: ModLintFiles): List<LintProblem> {

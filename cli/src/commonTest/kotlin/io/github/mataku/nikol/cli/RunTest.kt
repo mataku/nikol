@@ -3,6 +3,7 @@ package io.github.mataku.nikol.cli
 import io.github.mataku.nikol.mod.FileInfo
 import io.github.mataku.nikol.mod.FileState
 import io.github.mataku.nikol.mod.ModLintFiles
+import io.github.mataku.nikol.mod.ModLoader
 import io.github.mataku.nikol.protocol.AGENT_GUIDE
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
@@ -48,6 +49,10 @@ class RunTest {
 
       override fun read(path: String, maxBytes: Long): String? = modTexts[path]
     }
+
+    var loadProblem: String? = null
+
+    override val modLoader = ModLoader { _, _ -> loadProblem }
 
     fun mod(folder: String, manifest: String, main: Boolean = true) {
       modFolders += folder.substringBeforeLast('/')

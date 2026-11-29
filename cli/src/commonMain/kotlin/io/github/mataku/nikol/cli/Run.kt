@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.cli
 
 import io.github.mataku.nikol.mod.ModLintFiles
+import io.github.mataku.nikol.mod.ModLoader
 import io.github.mataku.nikol.mod.lintMods
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ListResult
@@ -39,6 +40,8 @@ interface CliPlatform {
   fun request(line: String): String
 
   val modFiles: ModLintFiles
+
+  val modLoader: ModLoader
 }
 
 class TransportException(message: String) : Exception(message)
@@ -103,7 +106,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     if (options.json || options.hasValues || options.positional.size > 1) throw UsageException("lint takes one folder and no options")
     val given = options.positional.firstOrNull()
     val folder = given?.let(::absolute) ?: "${configDirectory(platform.env("XDG_CONFIG_HOME"), platform.home())}/mods"
-    val problems = lintMods(folder, platform.modFiles) ?: throw CliException("no folder at ${printable(given ?: folder)}")
+    val problems = lintMods(folder, platform.modFiles, platform.modLoader) ?: throw CliException("no folder at ${printable(given ?: folder)}")
     val shown = given?.trimEnd('/')?.ifEmpty { "/" } ?: folder
     problems.forEach { out(printable("${if (shown == "/") "" else shown}/${it.path}: ${it.message}")) }
     return if (problems.isEmpty()) 0 else EXIT_ERROR
