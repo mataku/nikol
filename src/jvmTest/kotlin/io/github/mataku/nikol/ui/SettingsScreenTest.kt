@@ -28,7 +28,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.mataku.nikol.input.KeyAction
-import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.PopupMod
@@ -63,12 +62,18 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theOrchestratorIsClaudeCodeUntilAnotherIsChosen() = runComposeUiTest {
-    setContent(screen())
-    onNodeWithTag("orchestrator-picker").performScrollTo().assertTextEquals("Claude Code")
-    onNodeWithTag("orchestrator-picker").performClick()
-    onNodeWithTag("orchestrator-picker-item-Codex").performClick()
-    assertEquals(listOf<Command>(Command.SetOrchestrator(AgentApp.CODEX)), commands)
+  fun theAgentsSectionSaysWhatOrchestrateAndWorkersRun() = runComposeUiTest {
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
+        rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/o", onRevealRoles = { revealed++ },
+      )
+    }
+    onNodeWithText("Claude Code: claude --model <model> --effort <effort> --append-system-prompt-file ~/o/prompt.md").performScrollTo().assertExists()
+    onNodeWithText("Before the task: the role's instructions, when the agent names a role").assertExists()
+    onNodeWithText("claude: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>").assertExists()
+    onNodeWithTag("reveal-roles").performScrollTo().performClick()
+    assertEquals(1, revealed)
   }
 
   @Test

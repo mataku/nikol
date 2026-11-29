@@ -3,7 +3,12 @@ package io.github.mataku.nikol.cli
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ListResult
 import io.github.mataku.nikol.protocol.Methods
+import io.github.mataku.nikol.protocol.AGENT_GUIDE
+import io.github.mataku.nikol.protocol.GuideResult
+import io.github.mataku.nikol.protocol.MAX_PROMPT_KIB
+import io.github.mataku.nikol.protocol.guideWith
 import io.github.mataku.nikol.protocol.Response
+import io.github.mataku.nikol.protocol.RolesResult
 import io.github.mataku.nikol.protocol.SendParams
 import io.github.mataku.nikol.protocol.StartParams
 import io.github.mataku.nikol.protocol.StartResult
@@ -62,7 +67,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val command = args.firstOrNull() ?: throw UsageException("no command")
     return when (command) {
       "--help", "-h", "help" -> 0.also { out(USAGE) }
-      "agent-guide" -> 0.also { out(AGENT_GUIDE) }
+      "agent-guide" -> 0.also { out(guide()) }
       "agent" -> agent(args.drop(1))
       else -> throw UsageException("unknown command '$command'")
     }
@@ -75,22 +80,24 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       "wait" -> wait(options)
       "send" -> send(options)
       "list" -> list(options)
+      "roles" -> roles(options)
       else -> throw UsageException(if (command == null) "no agent command" else "unknown agent command '$command'")
     }
   }
 
   private fun start(options: Options): Int {
     val agent = options.value("--agent")
+    val role = options.value("--role")
     val dir = options.value("--dir") ?: throw UsageException("start needs --dir")
     val promptFile = options.value("--prompt-file")
     val prompt = when {
-      promptFile != null -> platform.readFile(absolute(promptFile)) ?: throw CliException("cannot read $promptFile; a prompt is a file of at most 1 MiB")
-      options.positional.singleOrNull() == "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most 1 MiB"))
+      promptFile != null -> platform.readFile(absolute(promptFile)) ?: throw CliException("cannot read $promptFile; a prompt is a file of at most $MAX_PROMPT_KIB KiB")
+      options.positional.singleOrNull() == "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most $MAX_PROMPT_KIB KiB"))
       else -> throw UsageException("start needs --prompt-file <path> or - for standard input")
     }
     if (prompt.isBlank()) throw CliException("the prompt is empty")
     val directory = platform.realpath(absolute(dir)) ?: throw CliException("no folder at $dir")
-    val result = Codec.result(call(Codec.request(Methods.START, StartParams.serializer(), StartParams(agent, directory, prompt))), StartResult.serializer())
+    val result = Codec.result(call(Codec.request(Methods.START, StartParams.serializer(), StartParams(agent, directory, prompt, role))), StartResult.serializer())
     out(if (options.json) Codec.json.encodeToString(StartResult.serializer(), result) else "run ${result.run} (tab ${result.tab})")
     return 0
   }
@@ -119,7 +126,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     if (options.positional.size > 2) throw UsageException("send takes the text as one argument; quote it, or use - for standard input")
     val text = when (val given = options.positional.getOrNull(1)) {
       null -> throw UsageException("send needs the text, or - for standard input")
-      "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most 1 MiB"))
+      "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most $MAX_PROMPT_KIB KiB"))
       else -> given
     }
     if (text.isBlank()) throw CliException("the text is empty")
@@ -133,6 +140,32 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       out(Codec.json.encodeToString(ListResult.serializer(), result))
     } else {
       result.runs.forEach { out("run ${it.run}  ${it.agent}  tab ${it.tab}  ${it.state}") }
+    }
+    return 0
+  }
+
+  // The fixed text still helps when nikol is not running, so a failure to reach it only leaves the user's part out.
+  private fun guide(): String {
+    val instructions = try {
+      Codec.result(call(Codec.request(Methods.GUIDE)), GuideResult.serializer()).instructions
+    } catch (_: TransportException) {
+      null
+    } catch (_: CliException) {
+      null
+    } catch (_: IllegalArgumentException) {
+      null
+    }
+    return guideWith(instructions)
+  }
+
+  private fun roles(options: Options): Int {
+    val result = Codec.result(call(Codec.request(Methods.ROLES)), RolesResult.serializer())
+    when {
+      options.json -> out(Codec.json.encodeToString(RolesResult.serializer(), result))
+      result.roles.isEmpty() -> out("no roles; the user can add them as md files in nikol's roles folder")
+      else -> result.roles.forEach { role ->
+        out(listOfNotNull(role.name, role.agent ?: "(your agent)", role.model, role.effort, role.description).joinToString("  "))
+      }
     }
     return 0
   }
@@ -167,7 +200,7 @@ private class Options(val positional: List<String>, private val values: Map<Stri
   fun value(name: String): String? = values[name]
 
   companion object {
-    private val WITH_VALUE = setOf("--agent", "--dir", "--prompt-file", "--timeout")
+    private val WITH_VALUE = setOf("--agent", "--role", "--dir", "--prompt-file", "--timeout")
 
     fun parse(args: List<String>): Options {
       val positional = ArrayList<String>()

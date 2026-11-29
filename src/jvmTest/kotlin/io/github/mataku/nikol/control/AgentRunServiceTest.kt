@@ -2,9 +2,12 @@ package io.github.mataku.nikol.control
 
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
+import io.github.mataku.nikol.protocol.GuideResult
 import io.github.mataku.nikol.protocol.ListResult
 import io.github.mataku.nikol.protocol.Methods
 import io.github.mataku.nikol.protocol.Response
+import io.github.mataku.nikol.protocol.RoleSummary
+import io.github.mataku.nikol.protocol.RolesResult
 import io.github.mataku.nikol.protocol.SendParams
 import io.github.mataku.nikol.protocol.StartParams
 import io.github.mataku.nikol.protocol.StartResult
@@ -12,6 +15,7 @@ import io.github.mataku.nikol.protocol.WaitOutcome
 import io.github.mataku.nikol.protocol.WaitParams
 import io.github.mataku.nikol.protocol.WaitResult
 import io.github.mataku.nikol.run.MonotonicClock
+import io.github.mataku.nikol.run.workerSettings
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
@@ -39,6 +43,7 @@ import kotlin.test.assertTrue
 class AgentRunServiceTest {
   private val root = Files.createTempDirectory("nikol-runs")
   private val runsDir = root.resolve("runs")
+  private val rolesDir = Files.createDirectories(root.resolve("roles"))
   private val work = Files.createDirectories(root.resolve("work"))
   private val storeThread = Executors.newSingleThreadExecutor()
   private val host = FakeHost()
@@ -46,6 +51,7 @@ class AgentRunServiceTest {
   private val parents = mutableMapOf(CALLER_PID to SHELL_PID, SHELL_PID to 1)
   private val service = AgentRunService(
     runsDir,
+    RoleFiles(rolesDir),
     state = { store.state.value },
     run = { command -> storeThread.execute { store.run(command) } },
     probe = host::probe,
@@ -73,8 +79,10 @@ class AgentRunServiceTest {
   private fun call(line: String, pid: Int = CALLER_PID, peerGone: () -> Boolean = { false }): Response =
     Codec.decodeResponse(service.handle(pid, line, peerGone))
 
-  private fun start(agent: String? = "codex", directory: Path = work): Response =
-    call(Codec.request(Methods.START, StartParams.serializer(), StartParams(agent, directory.toString(), "Implement it.")))
+  private fun start(agent: String? = "codex", directory: Path = work, role: String? = null): Response =
+    call(Codec.request(Methods.START, StartParams.serializer(), StartParams(agent, directory.toString(), "Implement it.", role)))
+
+  private fun role(name: String, text: String) = rolesDir.resolve("$name.md").writeText(text)
 
   private fun started(): StartResult = Codec.result(start(), StartResult.serializer())
 
@@ -135,7 +143,9 @@ class AgentRunServiceTest {
     event(caller, TerminalEvent.StatusReported(ProgramStatus(State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "")))
     val run = Codec.result(start(agent = null), StartResult.serializer())
     assertEquals("claude", store.state.value.runs.getValue(RunId(run.run)).agent)
-    assertTrue(folder(run.run).resolve("start.sh").readText().contains("exec 'claude' '--dangerously-skip-permissions'"))
+    assertTrue(folder(run.run).resolve("start.sh").readText().contains("exec 'claude' '--permission-mode' 'auto'"))
+    assertTrue(folder(run.run).resolve("start.sh").readText().contains(workerSettings("${folder(run.run)}/result.md")))
+    assertFalse(folder(run.run).resolve("settings.json").exists())
   }
 
   @Test
@@ -143,6 +153,115 @@ class AgentRunServiceTest {
     val response = start(agent = null)
     assertEquals(ErrorCodes.NO_AGENT, response.error?.code)
     assertTrue(response.error!!.message.contains("--agent"), response.error!!.message)
+  }
+
+  @Test
+  fun aRoleGivesTheAgentItsModelAndEffortAndPutsItsInstructionsFirst() {
+    role("implement", "---\nagent: claude\nmodel: sonnet\neffort: high\n---\nKeep commits small.\n")
+    val run = Codec.result(start(agent = null, role = "implement"), StartResult.serializer()).run
+    assertEquals("claude", store.state.value.runs.getValue(RunId(run)).agent)
+    assertTrue(folder(run).resolve("start.sh").readText().contains("'--model' 'sonnet' '--effort' 'high' '--'"))
+    assertTrue(folder(run).resolve("prompt.md").readText().startsWith("Keep commits small.\n\nImplement it.\n\n"))
+  }
+
+  @Test
+  fun anAgentNamedWithTheRoleReplacesItsAgentModelAndEffort() {
+    role("implement", "---\nagent: claude\nmodel: sonnet\n---\nKeep commits small.\n")
+    val run = Codec.result(start(agent = "codex", role = "implement"), StartResult.serializer()).run
+    val script = folder(run).resolve("start.sh").readText()
+    assertTrue(script.contains("exec 'codex'"), script)
+    assertFalse(script.contains("sonnet"), script)
+  }
+
+  @Test
+  fun anUnknownRoleIsRefusedWithTheRolesNikolKnows() {
+    role("review", "Review it.")
+    val response = start(role = "design")
+    assertEquals(ErrorCodes.UNKNOWN_ROLE, response.error?.code)
+    assertTrue(response.error!!.message.contains("review"), response.error!!.message)
+  }
+
+  @Test
+  fun aRoleNameThatLeavesTheRolesFolderIsRefused() {
+    root.resolve("secret.md").writeText("---\nagent: claude\n---\nsecret")
+    assertEquals(ErrorCodes.UNKNOWN_ROLE, start(role = "../secret").error?.code)
+    assertTrue(store.state.value.runs.isEmpty())
+  }
+
+  @Test
+  fun aRoleLongerThanTheLimitIsRefused() {
+    role("huge", "x".repeat(300 * 1024))
+    assertEquals(ErrorCodes.FAILED, start(role = "huge").error?.code)
+  }
+
+  @Test
+  fun aRoleWhoseModelNikolWouldNotPassOnIsRefused() {
+    role("odd", "---\nagent: codex\nmodel: x; rm -rf ~\n---\nDo it.")
+    assertEquals(ErrorCodes.FAILED, start(role = "odd").error?.code)
+    assertTrue(store.state.value.runs.isEmpty())
+  }
+
+  @Test
+  fun theListingLeavesOutRolesItCannotReadAndStopsAtTwoHundred() {
+    role("huge", "x".repeat(300 * 1024))
+    rolesDir.resolve("gone.md").let { Files.createSymbolicLink(it, root.resolve("nowhere.md")) }
+    (1..205).forEach { role("r%03d".format(it), "---\ndescription: d\u202E\u0007\n---\nx") }
+    val roles = Codec.result(call(Codec.request(Methods.ROLES)), RolesResult.serializer()).roles
+    assertEquals(200, roles.size)
+    assertTrue(roles.none { it.name == "huge" || it.name == "gone" })
+    assertEquals("d", roles.first().description)
+  }
+
+  @Test
+  fun theListingKeepsEachDescriptionToOneShortLine() {
+    role("review", "---\ndescription: ${"x".repeat(500)}\n---\nReview it.")
+    val description = Codec.result(call(Codec.request(Methods.ROLES)), RolesResult.serializer()).roles.single().description!!
+    assertTrue(description.length <= 200, "${description.length}")
+  }
+
+  @Test
+  fun theOrchestratorsRoleIsNeitherListedNorStartedAsAWorker() {
+    role("orchestrator", "---\nagent: claude\n---\nReview every change.")
+    role("review", "Review it.")
+    assertEquals(listOf("review"), Codec.result(call(Codec.request(Methods.ROLES)), RolesResult.serializer()).roles.map { it.name })
+    assertEquals(ErrorCodes.UNKNOWN_ROLE, start(role = "orchestrator").error?.code)
+  }
+
+  @Test
+  fun theGuideCarriesTheOrchestratorsInstructions() {
+    role("orchestrator", "---\nagent: claude\n---\nReview every change with codex.\n")
+    assertEquals(GuideResult("Review every change with codex."), Codec.result(call(Codec.request(Methods.GUIDE)), GuideResult.serializer()))
+  }
+
+  @Test
+  fun theGuideHasNoInstructionsWithoutAnOrchestratorRole() {
+    assertEquals(GuideResult(), Codec.result(call(Codec.request(Methods.GUIDE)), GuideResult.serializer()))
+  }
+
+  @Test
+  fun rolesListsEachRoleFileWithItsDescription() {
+    role("review", "---\nagent: codex\ndescription: Reviews the changes\n---\nReview it.")
+    role("design", "---\nmodel: fable\n---\nDesign it.")
+    rolesDir.resolve("Not A Role.md").writeText("x")
+    rolesDir.resolve("notes.txt").writeText("x")
+    val roles = Codec.result(call(Codec.request(Methods.ROLES)), RolesResult.serializer()).roles
+    assertEquals(listOf(RoleSummary("design", model = "fable"), RoleSummary("review", agent = "codex", description = "Reviews the changes")), roles)
+  }
+
+  @Test
+  fun aRunRefusedForItsReportsPathLeavesNoFolder() {
+    val odd = AgentRunService(
+      root.resolve("ru[n]s"),
+      RoleFiles(rolesDir),
+      state = { store.state.value },
+      run = { command -> storeThread.execute { store.run(command) } },
+      probe = host::probe,
+      parentOf = parents::get,
+      clock = MonotonicClock::millis,
+    )
+    val response = Codec.decodeResponse(odd.handle(CALLER_PID, Codec.request(Methods.START, StartParams.serializer(), StartParams("claude", work.toString(), "x"))))
+    assertEquals(ErrorCodes.FAILED, response.error?.code)
+    assertFalse(root.resolve("ru[n]s").exists() && Files.list(root.resolve("ru[n]s")).use { it.count() } > 0)
   }
 
   @Test
@@ -230,6 +349,8 @@ class AgentRunServiceTest {
     assertEquals(ErrorCodes.WORKER, start.error?.code)
     val send = call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "Hi.")), pid)
     assertEquals(ErrorCodes.WORKER, send.error?.code)
+    assertEquals(ErrorCodes.WORKER, call(Codec.request(Methods.ROLES), pid).error?.code)
+    assertEquals(ErrorCodes.WORKER, call(Codec.request(Methods.GUIDE), pid).error?.code)
     assertEquals(1, store.state.value.runs.size)
   }
 

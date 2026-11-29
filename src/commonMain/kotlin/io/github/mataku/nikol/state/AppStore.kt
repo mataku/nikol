@@ -50,6 +50,7 @@ class AppStore(
   private val sounds: Sounds = Sounds.NONE,
   private val themeFiles: ThemeFiles = ThemeFiles.NONE,
   private val clock: () -> Long = MonotonicClock::millis,
+  private val orchestratorFiles: OrchestratorFiles = OrchestratorFiles.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
@@ -92,7 +93,11 @@ class AppStore(
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
       is Command.CreateTab -> createTab(command.tab)
-      is Command.OpenNewTabMenu -> mutableState.update { it.copy(showingNewTabMenu = true) }
+      is Command.OpenNewTabMenu -> {
+        // Read outside update, which may run its block again when it races.
+        val summary = orchestratorSummary(orchestratorFiles.read())
+        mutableState.update { it.copy(showingNewTabMenu = true, orchestratorSummary = summary) }
+      }
       is Command.CloseNewTabMenu -> mutableState.update { it.copy(showingNewTabMenu = false) }
       is Command.SelectTab -> selectTab(command.id)
       is Command.NextTab -> stepTab(1)
@@ -131,7 +136,6 @@ class AppStore(
         if (state.value.settings.theme == THEME_SYSTEM) applyTheme()
       }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
-      is Command.SetOrchestrator -> changeSettings { it.copy(orchestrator = command.app.id) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
       is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }
@@ -216,8 +220,20 @@ class AppStore(
     val workspace = state.value.currentWorkspace ?: return
     val shown = workspace.activeTerminal
     val directory = state.value.terminals[shown]?.let { tabDirectory(it, host.probe(shown), hostName) }
-    val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = launchInput(launch, state.value.settings)))
+    val input = if (launch == NewTab.Orchestrator) orchestratorInput() ?: return else launchInput(launch)
+    val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = input))
     replace(workspace.withTab(tab))
+  }
+
+  // Null when nothing opens, and then the menu comes back with the reason under Orchestrate with Agents.
+  private fun orchestratorInput(): String? {
+    val reason = when (val plan = orchestratorLaunch(state.value.settings, orchestratorFiles.read(), orchestratorFiles.folder)) {
+      is OrchestratorPlan.Refused -> plan.reason
+      is OrchestratorPlan.Ready -> if (orchestratorFiles.write(plan.launch.files)) return plan.launch.input else
+        "nikol could not write the orchestrator's files in ${orchestratorFiles.folder}"
+    }
+    mutableState.update { it.copy(showingNewTabMenu = true, orchestratorSummary = reason) }
+    return null
   }
 
   private fun startRun(command: Command.StartRun) {

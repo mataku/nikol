@@ -20,6 +20,8 @@ object Methods {
   const val WAIT = "agent.wait"
   const val SEND = "agent.send"
   const val LIST = "agent.list"
+  const val ROLES = "agent.roles"
+  const val GUIDE = "agent.guide"
 }
 
 object ErrorCodes {
@@ -29,6 +31,7 @@ object ErrorCodes {
   const val WORKER = "worker"
   const val UNKNOWN_AGENT = "unknown-agent"
   const val NO_AGENT = "no-agent"
+  const val UNKNOWN_ROLE = "unknown-role"
   const val NO_DIRECTORY = "no-directory"
   const val UNKNOWN_RUN = "unknown-run"
   const val NOT_RUNNING = "not-running"
@@ -36,7 +39,7 @@ object ErrorCodes {
 }
 
 @Serializable
-data class StartParams(val agent: String? = null, val directory: String, val prompt: String)
+data class StartParams(val agent: String? = null, val directory: String, val prompt: String, val role: String? = null)
 
 @Serializable
 data class StartResult(val run: Int, val tab: Int)
@@ -64,3 +67,18 @@ data class RunSummary(val run: Int, val agent: String, val tab: Int, val state: 
 
 @Serializable
 data class ListResult(val runs: List<RunSummary>)
+
+@Serializable
+data class RoleSummary(
+  val name: String,
+  val agent: String? = null,
+  val model: String? = null,
+  val effort: String? = null,
+  val description: String? = null,
+)
+
+@Serializable
+data class RolesResult(val roles: List<RoleSummary>)
+
+@Serializable
+data class GuideResult(val instructions: String? = null)

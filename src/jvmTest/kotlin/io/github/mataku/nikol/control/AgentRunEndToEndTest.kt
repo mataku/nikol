@@ -54,6 +54,7 @@ class AgentRunEndToEndTest {
   private val store = AppStore(host, FakeClipboard(), LoadedSettings(settings, SettingsLoad.OK)) { storeThread.execute(it) }
   private val service = AgentRunService(
     support.resolve("runs"),
+    RoleFiles(home.resolve(".config/nikol/roles")),
     state = { store.state.value },
     run = { command -> storeThread.execute { store.run(command) } },
     probe = host::probe,

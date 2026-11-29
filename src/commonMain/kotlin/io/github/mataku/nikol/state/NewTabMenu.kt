@@ -1,8 +1,9 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.persist.AgentApp
-import io.github.mataku.nikol.run.shellQuoted
-import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.run.Role
+import io.github.mataku.nikol.terminal.visibleText
 
 sealed interface NewTab {
   data object Shell : NewTab
@@ -20,15 +21,20 @@ enum class NewTabItem(val command: Command) {
   SETTINGS(Command.OpenSettings),
 }
 
-const val ORCHESTRATOR_PROMPT = "Run `nikol agent-guide` and follow it whenever I ask you to hand work to another agent."
+fun orchestratorApp(role: Role?): AgentApp? {
+  val agent = role?.agent ?: return AgentApp.CLAUDE_CODE
+  return AgentApp.entries.firstOrNull { it.program == agent }
+}
 
-val Settings.orchestratorApp: AgentApp get() = orchestrator?.let(AgentApp::of) ?: AgentApp.CLAUDE_CODE
+fun orchestratorSummary(role: Role?): String = orchestratorProblem(role) ?: orchestratorApp(role)?.let { "${it.label} hands work to other agents in new tabs" }
+  ?: "roles/$ORCHESTRATOR_ROLE.md names ${role?.agent?.lineSequence()?.first()?.filterNot { it < ' ' }?.let(::visibleText)?.take(MAX_SHOWN_AGENT)}; the menu starts only claude or codex"
+
+private const val MAX_SHOWN_AGENT = 40
 
 // Typed into the shell rather than started by nikol, so that the user sees in the tab and in the shell's history what ran.
-fun launchInput(tab: NewTab, settings: Settings): String? = when (tab) {
-  NewTab.Shell -> null
+fun launchInput(tab: NewTab): String? = when (tab) {
+  NewTab.Shell, NewTab.Orchestrator -> null
   is NewTab.Agent -> "${tab.app.program}\r"
-  NewTab.Orchestrator -> "${settings.orchestratorApp.program} ${shellQuoted(ORCHESTRATOR_PROMPT)}\r"
 }
 
 // Nothing is highlighted when the menu opens on a click, as in a macOS menu; the arrows do not wrap, as they do not there.

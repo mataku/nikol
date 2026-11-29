@@ -45,6 +45,7 @@ fun SettingsWindow(
   soundFolder: Path? = null,
   themeFolder: ThemeFolder? = null,
   themeProblem: ThemeProblem? = null,
+  agentFolders: AgentFolders? = null,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
@@ -81,6 +82,9 @@ fun SettingsWindow(
         themeProblem = themeProblem,
         themeFolder = themeFolder?.folder?.let(::displayPath).orEmpty(),
         onRevealThemes = { themeFolder?.folder?.let(::openFolder) },
+        rolesFolder = agentFolders?.roles?.let(::displayPath).orEmpty(),
+        orchestratorFolder = agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
+        onRevealRoles = { agentFolders?.roles?.let(::openFolder) },
       )
     }
   }
@@ -105,3 +109,6 @@ private fun revealInFinder(path: Path) {
     desktop.open(path.toAbsolutePath().parent.createDirectories().toFile())
   }
 }
+
+/** The folders the Agents section names: the roles the user writes, and nikol's own folder for the orchestrator's launch files. */
+class AgentFolders(val roles: Path, val orchestrator: Path)

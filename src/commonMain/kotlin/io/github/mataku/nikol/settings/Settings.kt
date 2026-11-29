@@ -29,7 +29,6 @@ data class Settings(
   val theme: String? = null,
   /** Only the agents added or changed, so that a later change of a default reaches everyone who never touched it. */
   val agents: Map<String, AgentDefinition>? = null,
-  val orchestrator: String? = null,
 )
 
 @Serializable

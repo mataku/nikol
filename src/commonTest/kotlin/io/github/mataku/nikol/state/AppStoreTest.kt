@@ -7,6 +7,8 @@ import io.github.mataku.nikol.settings.KeyBinding
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.persist.AgentApp
+import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.run.Role
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
@@ -25,7 +27,17 @@ class AppStoreTest {
   private val host = FakeHost()
   private val clipboard = FakeClipboard()
   private val posted = ArrayList<() -> Unit>()
-  private val store = AppStore(host, clipboard) { posted += it }
+  private var orchestrator: Role? = null
+  private var reads = 0
+  private val written = ArrayList<Map<String, String>>()
+  private val orchestratorFiles = object : OrchestratorFiles {
+    override val folder = "/support/orchestrator"
+
+    override fun read() = orchestrator.also { reads++ }
+
+    override fun write(files: Map<String, String>) = true.also { written += files }
+  }
+  private val store = AppStore(host, clipboard, orchestratorFiles = orchestratorFiles) { posted += it }
   private val state get() = store.state.value
 
   private fun send(id: TerminalId, event: TerminalEvent) {
@@ -76,12 +88,55 @@ class AppStoreTest {
   }
 
   @Test
-  fun theOrchestratorTabStartsTheChosenAgentWithTheGuide() {
+  fun theOrchestratorTabStartsTheAgentItsRoleNamesWithTheGuide() {
+    orchestrator = Role(ORCHESTRATOR_ROLE, "codex", null, null, null, "")
     create()
-    store.run(Command.SetOrchestrator(AgentApp.CODEX))
-    assertEquals("codex", state.settings.orchestrator)
     store.run(Command.CreateTab(NewTab.Orchestrator))
-    assertTrue(host.inputs[state.active]!!.startsWith("codex 'Run `nikol agent-guide`"))
+    assertEquals("sh '/support/orchestrator/start.sh'\r", host.inputs[state.active])
+    assertEquals(setOf("prompt.md", "instructions.toml", "start.sh"), written.single().keys)
+  }
+
+  @Test
+  fun noTabOpensWhenTheOrchestratorsFilesCannotBeWritten() {
+    val store = AppStore(host, clipboard, orchestratorFiles = object : OrchestratorFiles {
+      override val folder = "/support/orchestrator"
+
+      override fun read(): Role? = null
+
+      override fun write(files: Map<String, String>) = false
+    }) { posted += it }
+    store.run(Command.CreateWorkspace())
+    store.run(Command.CreateTab(NewTab.Orchestrator))
+    assertEquals(1, store.state.value.currentWorkspace!!.tabs.size)
+    assertTrue(store.state.value.showingNewTabMenu)
+    assertEquals("nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.orchestratorSummary)
+  }
+
+  @Test
+  fun anOrchestratorTheMenuCannotStartOpensNoTab() {
+    orchestrator = Role(ORCHESTRATOR_ROLE, "gemini", null, null, null, "")
+    create()
+    store.run(Command.OpenNewTabMenu)
+    store.run(Command.CreateTab(NewTab.Orchestrator))
+    assertEquals(1, state.currentWorkspace!!.tabs.size)
+    assertTrue(state.showingNewTabMenu)
+    assertEquals("roles/orchestrator.md names gemini; the menu starts only claude or codex", state.orchestratorSummary)
+  }
+
+  @Test
+  fun openingTheMenuReadsTheOrchestratorRoleOnce() {
+    create()
+    reads = 0
+    store.run(Command.OpenNewTabMenu)
+    assertEquals(1, reads)
+  }
+
+  @Test
+  fun openingTheMenuReadsTheOrchestratorRole() {
+    orchestrator = Role(ORCHESTRATOR_ROLE, "codex", null, null, null, "")
+    create()
+    store.run(Command.OpenNewTabMenu)
+    assertEquals("Codex hands work to other agents in new tabs", state.orchestratorSummary)
   }
 
   @Test
