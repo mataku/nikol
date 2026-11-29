@@ -139,63 +139,77 @@ private class Reader(private val svg: (String) -> String?) {
     return when (val type = fields.string("type")) {
       "column" -> ModNode.Column(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64))
       "row" -> ModNode.Row(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64), fields.int("height", 0, 200))
-      "text" -> ModNode.Text(
-        visibleText(fields.string("text").orEmpty()),
-        when (fields.string("style")) {
-          "heading" -> TextStyle.HEADING
-          "dim" -> TextStyle.DIM
-          else -> TextStyle.BODY
-        },
-        fields.int("maxLines", 0, 100),
-        fields.string("color"),
-        fields.int("width", 0, 2000),
-        if (fields.string("align") == "end") TextAlign.END else TextAlign.START,
-        fields.boolean("grow") ?: true,
-      )
-      "dot" -> ModNode.Dot(fields.string("color") ?: "fg", fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true)
-      "progress" -> ModNode.Progress(
-        (fields["segments"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { segment ->
-          ModNode.Segment(segment.string("color") ?: "fg", ((segment["share"] as? JsonPrimitive)?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0))
-        },
-      )
+      "text" -> text(fields)
+      "dot" -> dot(fields, fields.string("color") ?: "fg")
+      "progress" -> progress(fields)
       "rail" -> ModNode.Rail(rails(fields), fields.boolean("branch") ?: false)
       "scroll" -> ModNode.Scroll(children(fields, depth), fields.int("gap", 0, 64), fields.string("reveal"))
-      "item" -> ModNode.Item(
-        title = visibleText(fields.string("title").orEmpty()),
-        note = visibleText(fields.string("note").orEmpty()),
-        dot = fields.string("dot")?.let { ModNode.Dot(it, fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true) },
-        rails = rails(fields),
-        branch = fields.boolean("branch") ?: false,
-        up = fields.boolean("up") ?: false,
-        down = fields.boolean("down") ?: false,
-        titleColor = fields.string("titleColor"),
-      )
-      "button" -> ModNode.Button(
-        fields.string("id") ?: "",
-        children(fields, depth),
-        fields.boolean("selected") ?: false,
-        fields.string("tooltip")?.let(::visibleText)?.ifBlank { null },
-      )
+      "item" -> item(fields)
+      "button" -> button(fields, depth)
       "spacer" -> ModNode.Spacer(fields.int("size", 0, 200))
       "fill" -> ModNode.Fill
-      "icon" -> {
-        val name = fields.string("name").orEmpty()
-        val text = when {
-          name in MOD_ICONS -> null
-          isSvgIcon(name) -> svg(name) ?: throw InvalidTree("cannot read the icon \"${name.take(80)}\" in the mod's folder")
-          else -> throw InvalidTree("unknown icon \"${name.take(40)}\"")
-        }
-        ModNode.Icon(name, fields.int("size", 14, 48, min = 6), fields.string("color"), text)
-      }
+      "icon" -> icon(fields)
       "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"))
       "divider" -> ModNode.Divider
-      "terminal" -> {
-        val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a terminal needs an id")
-        if (terminals.add(id) && terminals.size > MAX_MOD_TERMINALS) throw InvalidTree("the tree has more than $MAX_MOD_TERMINALS terminals")
-        ModNode.Terminal(id)
-      }
+      "terminal" -> terminal(fields)
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
+  }
+
+  private fun text(fields: JsonObject) = ModNode.Text(
+    visibleText(fields.string("text").orEmpty()),
+    when (fields.string("style")) {
+      "heading" -> TextStyle.HEADING
+      "dim" -> TextStyle.DIM
+      else -> TextStyle.BODY
+    },
+    fields.int("maxLines", 0, 100),
+    fields.string("color"),
+    fields.int("width", 0, 2000),
+    if (fields.string("align") == "end") TextAlign.END else TextAlign.START,
+    fields.boolean("grow") ?: true,
+  )
+
+  private fun dot(fields: JsonObject, color: String) = ModNode.Dot(color, fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true)
+
+  private fun progress(fields: JsonObject) = ModNode.Progress(
+    (fields["segments"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { segment ->
+      ModNode.Segment(segment.string("color") ?: "fg", ((segment["share"] as? JsonPrimitive)?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0))
+    },
+  )
+
+  private fun item(fields: JsonObject) = ModNode.Item(
+    title = visibleText(fields.string("title").orEmpty()),
+    note = visibleText(fields.string("note").orEmpty()),
+    dot = fields.string("dot")?.let { dot(fields, it) },
+    rails = rails(fields),
+    branch = fields.boolean("branch") ?: false,
+    up = fields.boolean("up") ?: false,
+    down = fields.boolean("down") ?: false,
+    titleColor = fields.string("titleColor"),
+  )
+
+  private fun button(fields: JsonObject, depth: Int) = ModNode.Button(
+    fields.string("id") ?: "",
+    children(fields, depth),
+    fields.boolean("selected") ?: false,
+    fields.string("tooltip")?.let(::visibleText)?.ifBlank { null },
+  )
+
+  private fun icon(fields: JsonObject): ModNode.Icon {
+    val name = fields.string("name").orEmpty()
+    val text = when {
+      name in MOD_ICONS -> null
+      isSvgIcon(name) -> svg(name) ?: throw InvalidTree("cannot read the icon \"${name.take(80)}\" in the mod's folder")
+      else -> throw InvalidTree("unknown icon \"${name.take(40)}\"")
+    }
+    return ModNode.Icon(name, fields.int("size", 14, 48, min = 6), fields.string("color"), text)
+  }
+
+  private fun terminal(fields: JsonObject): ModNode.Terminal {
+    val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a terminal needs an id")
+    if (terminals.add(id) && terminals.size > MAX_MOD_TERMINALS) throw InvalidTree("the tree has more than $MAX_MOD_TERMINALS terminals")
+    return ModNode.Terminal(id)
   }
 
   private fun rails(fields: JsonObject): List<Boolean> =
