@@ -13,7 +13,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.offset
 import io.github.mataku.nikol.state.TabLabel
-import io.github.mataku.nikol.state.orchestratorSummary
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import org.jetbrains.skia.Font
@@ -47,7 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.chrome.TabBarModel
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 
@@ -65,33 +64,30 @@ private val PROMPT_ARM = 3.dp
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
 fun TabBar(
-  state: AppState,
+  model: TabBarModel?,
   theme: Theme,
   onCommand: (Command) -> Unit,
   modifier: Modifier = Modifier,
   buttons: List<HeaderButton> = emptyList(),
   onButtonBounds: (String, Rect?) -> Unit = { _, _ -> },
 ) {
-  val workspace = state.currentWorkspace
   val foreground = Color(opaque(theme.foreground))
   val type = LocalInterfaceText.current
   val text = type.style(type.type.small, foreground)
   val middle = capitalsMiddle(text)
   Box(modifier.background(Color(opaque(theme.chrome)))) {
-    if (workspace == null) return@Box
+    if (model == null) return@Box
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
       // Not a spacer between the tabs and the buttons: with two weights the tabs would be held to half of the width.
       Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
       Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
-        val tabs = state.barTabs(workspace)
-        tabs.forEachIndexed { index, tab ->
+        model.tabs.forEach { tab ->
           key(tab.id.value) {
-            val previous = tabs.getOrNull(index - 1)
             TabItem(
               key = "tab-${tab.id.value}",
-              label = state.tabLabel(workspace, tab),
-              active = tab.id == workspace.activeTab,
-              separated = previous != null && previous.id != workspace.activeTab && tab.id != workspace.activeTab,
+              label = tab.label,
+              active = tab.active,
+              separated = tab.separated,
               background = Color(opaque(theme.background)),
               text = text,
               middle = middle,
@@ -117,9 +113,9 @@ fun TabBar(
           drawLine(plus, center - Offset(arm, 0f), center + Offset(arm, 0f), stroke, StrokeCap.Round)
           drawLine(plus, center - Offset(0f, arm), center + Offset(0f, arm), stroke, StrokeCap.Round)
         }
-        if (state.showingNewTabMenu) {
+        model.newTabMenu?.let { menu ->
           val below = with(LocalDensity.current) { TAB_HEIGHT.roundToPx() }
-          NewTabMenu(theme, state.orchestratorSummary ?: orchestratorSummary(null), IntOffset(0, below), onCommand)
+          NewTabMenu(theme, menu.orchestratorSummary, IntOffset(0, below), onCommand)
         }
       }
       }

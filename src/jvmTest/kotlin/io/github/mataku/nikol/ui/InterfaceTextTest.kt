@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.chrome.sidebarModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -34,7 +35,7 @@ class InterfaceTextTest {
     runComposeUiTest {
       setContent {
         CompositionLocalProvider(LocalInterfaceText provides InterfaceText(FontFamily.Default, InterfaceType(size))) {
-          Sidebar(state, Theme.DEFAULT, {}, Modifier.fillMaxSize())
+          Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize())
         }
       }
       height = onNodeWithText("~/src").getBoundsInRoot().let { it.bottom - it.top }

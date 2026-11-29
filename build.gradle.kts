@@ -78,6 +78,11 @@ tasks.named("check") { dependsOn("detektMainJvm") }
 // Adding the Compose runtime to commonMain instead would let Compose state leak into code that must stay toolkit free.
 composeCompiler {
   targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm))
+  stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+  if (providers.gradleProperty("composeReports").isPresent) {
+    reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
+    metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
+  }
 }
 
 val nativeArgs = listOf(

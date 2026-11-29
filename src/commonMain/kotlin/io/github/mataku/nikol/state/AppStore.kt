@@ -75,7 +75,7 @@ class AppStore(
     val before = if (savesLayout()) layoutInputs(state.value) else null
     val previous = state.value
     handle(command)
-    popupAfter(previous, state.value).let { popup -> if (popup != state.value.popupMod) mutableState.update { it.copy(popupMod = popup) } }
+    popupAfter(previous, state.value).let { popup -> if (popup != state.value.overlays.popupMod) mutableState.update { it.withOverlays { it.copy(popupMod = popup) } } }
     markActiveSeen()
     if (savesLayout() && layoutInputs(state.value) != before) layoutSaver.changed()
   }
@@ -96,9 +96,9 @@ class AppStore(
       is Command.OpenNewTabMenu -> {
         // Read outside update, which may run its block again when it races.
         val summary = orchestratorSummary(orchestratorFiles.read())
-        mutableState.update { it.copy(showingNewTabMenu = true, orchestratorSummary = summary) }
+        mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = true, orchestratorSummary = summary) } }
       }
-      is Command.CloseNewTabMenu -> mutableState.update { it.copy(showingNewTabMenu = false) }
+      is Command.CloseNewTabMenu -> mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = false) } }
       is Command.SelectTab -> selectTab(command.id)
       is Command.NextTab -> stepTab(1)
       is Command.PreviousTab -> stepTab(-1)
@@ -106,21 +106,21 @@ class AppStore(
       is Command.StartRun -> startRun(command)
       is Command.SendToRun -> sendToRun(command.id, command.text)
       is Command.HideWorker -> mutableState.update { it.copy(shownWorker = null) }
-      is Command.ConfirmCloseTab -> state.value.pendingClose?.let {
-        mutableState.update { it.copy(pendingClose = null) }
+      is Command.ConfirmCloseTab -> state.value.overlays.pendingClose?.let {
+        mutableState.update { it.withOverlays { it.copy(pendingClose = null) } }
         closeTab(it.tab)
       }
-      is Command.CancelCloseTab -> mutableState.update { it.copy(pendingClose = null) }
+      is Command.CancelCloseTab -> mutableState.update { it.withOverlays { it.copy(pendingClose = null) } }
       is Command.CloseTerminal -> if (command.id in state.value.terminals) host.close(command.id)
       is Command.Quit -> quit()
-      is Command.ToggleShortcuts -> mutableState.update { it.copy(showingShortcuts = !it.showingShortcuts) }
-      is Command.HideShortcuts -> mutableState.update { it.copy(showingShortcuts = false) }
-      is Command.OpenSettings -> mutableState.update { it.copy(showingSettings = true, settingsPage = command.page) }
-      is Command.CloseSettings -> mutableState.update { it.copy(showingSettings = false) }
-      is Command.OpenAbout -> mutableState.update { it.copy(showingAbout = true) }
-      is Command.CloseAbout -> mutableState.update { it.copy(showingAbout = false) }
-      is Command.TogglePopup -> mutableState.update { it.copy(popupMod = togglePopup(it.popupMod, command.id)) }
-      is Command.ClosePopup -> mutableState.update { it.copy(popupMod = null) }
+      is Command.ToggleShortcuts -> mutableState.update { it.withOverlays { it.copy(showingShortcuts = !it.showingShortcuts) } }
+      is Command.HideShortcuts -> mutableState.update { it.withOverlays { it.copy(showingShortcuts = false) } }
+      is Command.OpenSettings -> mutableState.update { it.withOverlays { it.copy(showingSettings = true, settingsPage = command.page) } }
+      is Command.CloseSettings -> mutableState.update { it.withOverlays { it.copy(showingSettings = false) } }
+      is Command.OpenAbout -> mutableState.update { it.withOverlays { it.copy(showingAbout = true) } }
+      is Command.CloseAbout -> mutableState.update { it.withOverlays { it.copy(showingAbout = false) } }
+      is Command.TogglePopup -> mutableState.update { it.withOverlays { it.copy(popupMod = togglePopup(it.popupMod, command.id)) } }
+      is Command.ClosePopup -> mutableState.update { it.withOverlays { it.copy(popupMod = null) } }
       is Command.TogglePanel -> mutableState.update { it.copy(panelHidden = !it.panelHidden) }
       is Command.WriteClipboard -> clipboard.write(command.text)
       is Command.ToggleSide -> mutableState.update { it.copy(sideMod = togglePopup(it.sideMod, command.id)) }
@@ -154,11 +154,11 @@ class AppStore(
       is Command.Copy -> state.value.active?.let(host::selectedText)?.let(clipboard::write)
       is Command.SelectionFinished -> if (state.value.settings.copyOnSelect) copySelection()
       is Command.Paste -> paste()
-      is Command.ConfirmPaste -> state.value.pendingPaste?.let {
-        mutableState.update { it.copy(pendingPaste = null) }
+      is Command.ConfirmPaste -> state.value.overlays.pendingPaste?.let {
+        mutableState.update { it.withOverlays { it.copy(pendingPaste = null) } }
         host.paste(it.id, it.text, allowUnsafe = true)
       }
-      is Command.CancelPaste -> mutableState.update { it.copy(pendingPaste = null) }
+      is Command.CancelPaste -> mutableState.update { it.withOverlays { it.copy(pendingPaste = null) } }
       is Command.TerminalExited -> exited(command.id)
       is Command.TerminalStatus -> reportStatus(command.id, command.status)
       is Command.TerminalTitle -> change(command.id) { it.copy(title = command.title) }
@@ -218,7 +218,7 @@ class AppStore(
   }
 
   private fun createTab(launch: NewTab) {
-    mutableState.update { it.copy(showingNewTabMenu = false) }
+    mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = false) } }
     val workspace = state.value.currentWorkspace ?: return
     val shown = workspace.activeTerminal
     val directory = state.value.terminals[shown]?.let { tabDirectory(it, host.probe(shown), hostName) }
@@ -235,7 +235,7 @@ class AppStore(
       is OrchestratorPlan.Ready -> if (orchestratorFiles.write(plan.launch.files)) return plan.launch.input else
         "nikol could not write the orchestrator's files in ${orchestratorFiles.folder}"
     }
-    mutableState.update { it.copy(showingNewTabMenu = true, orchestratorSummary = reason) }
+    mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = true, orchestratorSummary = reason) } }
     return null
   }
 
@@ -333,30 +333,18 @@ class AppStore(
   }
 
   private fun requestCloseTab(id: TabId?) {
-    if (id == null || state.value.pendingClose != null) return
-    val tab = state.value.workspaceOf(id)?.tabs?.first { it.id == id } ?: return
-    if (state.value.terminals[tab.terminal]?.agent?.isRunning == true) {
-      mutableState.update { it.copy(pendingClose = PendingClose(id)) }
-    } else {
-      closeTab(id)
+    when (val request = state.value.closeRequest(id)) {
+      is CloseRequest.Ignored -> Unit
+      is CloseRequest.Ask -> mutableState.update { it.withOverlays { it.copy(pendingClose = PendingClose(request.tab)) } }
+      is CloseRequest.Close -> closeTab(request.tab)
     }
   }
 
   private fun closeTab(id: TabId) {
-    val workspace = state.value.workspaceOf(id) ?: return
-    val terminal = workspace.tabs.first { it.id == id }.terminal
-    removeTab(workspace, id)
+    val terminal = state.value.workspaceOf(id)?.tabs?.first { it.id == id }?.terminal ?: return
+    mutableState.update { it.withoutTab(id) }
+    quitIfEmpty()
     run(Command.CloseTerminal(terminal))
-  }
-
-  private fun removeTab(workspace: Workspace, id: TabId) {
-    val rest = workspace.withoutTab(id)?.let { rest ->
-      if (rest.activeTab == workspace.activeTab) rest else rest.copy(activeTab = activeAfterRemoving(state.value.barTabs(workspace).map { it.id }, workspace.activeTab, id) ?: rest.activeTab)
-    }
-    if (rest == null) removeWorkspace(workspace) else replace(rest)
-    if (state.value.pendingClose?.tab == id) mutableState.update { it.copy(pendingClose = null) }
-    if (state.value.shownWorker == id) mutableState.update { it.copy(shownWorker = null) }
-    mutableState.update { state -> state.copy(notices = state.notices.filterNot { it.tab == id }) }
   }
 
   private fun replace(workspace: Workspace) {
@@ -365,19 +353,12 @@ class AppStore(
 
   private fun closeWorkspace(id: WorkspaceId) {
     val workspace = state.value.workspaces.firstOrNull { it.id == id } ?: return
-    removeWorkspace(workspace)
+    mutableState.update { it.withoutWorkspace(workspace) }
+    quitIfEmpty()
     workspace.tabs.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
-  private fun removeWorkspace(workspace: Workspace) {
-    mutableState.update { state ->
-      state.copy(
-        workspaces = state.workspaces - workspace,
-        activeWorkspace = activeAfterRemoving(state.workspaces.map { it.id }, state.activeWorkspace, workspace.id),
-        pendingClose = state.pendingClose?.takeIf { pending -> workspace.tabs.none { it.id == pending.tab } },
-        notices = state.notices.filterNot { notice -> workspace.tabs.any { it.id == notice.tab } },
-      )
-    }
+  private fun quitIfEmpty() {
     if (state.value.workspaces.isEmpty()) quit()
   }
 
@@ -415,17 +396,14 @@ class AppStore(
     val id = state.value.active ?: return
     val text = clipboard.read()?.takeIf { it.isNotEmpty() } ?: return
     if (host.paste(id, text, allowUnsafe = false) == PasteResult.REJECTED) {
-      mutableState.update { it.copy(pendingPaste = PendingPaste(id, text)) }
+      mutableState.update { it.withOverlays { it.copy(pendingPaste = PendingPaste(id, text)) } }
     }
   }
 
   private fun exited(id: TerminalId) {
     if (id !in state.value.terminals) return
-    mutableState.update { state ->
-      state.copy(terminals = state.terminals - id, pendingPaste = state.pendingPaste?.takeIf { it.id != id })
-    }
-    state.value.workspaces.firstNotNullOfOrNull { workspace -> workspace.tabs.firstOrNull { it.terminal == id }?.let { workspace to it.id } }
-      ?.let { (workspace, tab) -> removeTab(workspace, tab) }
+    mutableState.update { it.afterExit(id) }
+    quitIfEmpty()
     host.release(id)
   }
 

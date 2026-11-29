@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.chrome.sidebarModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +37,7 @@ class SidebarTest {
   private val commands = ArrayList<Command>()
   private var state by mutableStateOf(workspaces(2))
   private val scene = ImageComposeScene(200, 300, Density(1f)) {
-    Sidebar(state, Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize())
+    Sidebar(state.sidebarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize())
   }
   private var time = 0L
 
@@ -160,7 +161,7 @@ class SidebarTest {
       activeWorkspace = WorkspaceId(1),
     )
     for ((name, theme) in listOf("sidebar" to Theme.DEFAULT, "sidebar-light" to Theme.LIGHT, "sidebar-dark" to Theme.DARK)) {
-      val shot = ImageComposeScene(400, 1200, Density(2f)) { Sidebar(review, theme, {}, Modifier.fillMaxSize()) }
+      val shot = ImageComposeScene(400, 1200, Density(2f)) { Sidebar(review.sidebarModel(), theme, {}, Modifier.fillMaxSize()) }
       try {
         File(directory, "$name.png").writeBytes(shot.render().encodeToData()!!.bytes)
       } finally {
