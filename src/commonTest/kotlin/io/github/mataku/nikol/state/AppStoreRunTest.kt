@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.run.RunPhase
 import io.github.mataku.nikol.terminal.Foreground
@@ -126,4 +127,125 @@ class AppStoreRunTest {
     store.run(Command.SendToRun(RunId(1), "rm -rf ~"))
     assertTrue(host.submitted.isEmpty())
   }
+
+  @Test
+  fun aWorkerIsListedUnderTheAgentThatStartedIt() {
+    val caller = create()
+    send(caller, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    send(caller, report(State.WORKING))
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    assertEquals(tabOf(caller), run.caller)
+    send(run.terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    send(run.terminal, report(State.BLOCKED))
+    val entry = state.agentGroups.single().agents.single()
+    assertEquals(tabOf(caller), entry.tab)
+    assertEquals(listOf(run.tab), entry.workers.map { it.tab })
+    assertEquals(AgentMark.BLOCKED, entry.urgency)
+  }
+
+  @Test
+  fun aWorkerThatHasNotReportedYetStillHasALine() {
+    val caller = create()
+    start(caller)
+    val worker = state.agentGroups.single().agents.single().workers.single()
+    assertEquals(state.runs.getValue(RunId(1)).tab, worker.tab)
+    assertEquals("Codex", worker.row.name)
+  }
+
+  @Test
+  fun aWorkerWhoseCallerClosedIsListedOnItsOwn() {
+    val caller = create()
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    send(run.terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    send(run.terminal, report(State.WORKING))
+    store.run(Command.CloseTab(tabOf(caller)))
+    assertEquals(listOf(run.tab), state.agentGroups.single().agents.map { it.tab })
+    assertTrue(run.tab !in state.workerTabs)
+  }
+
+  @Test
+  fun selectingAWorkerShowsItOverItsCallerAndTakesTheInput() {
+    val caller = create()
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    store.run(Command.SelectTab(run.tab))
+    assertEquals(run.tab, state.shownWorker)
+    assertEquals(tabOf(caller), state.currentWorkspace!!.activeTab)
+    assertEquals(run.terminal, state.active)
+    assertTrue(state.isShown(run.tab))
+
+    store.run(Command.HideWorker)
+    assertNull(state.shownWorker)
+    assertEquals(caller, state.active)
+  }
+
+  @Test
+  fun steppingThroughTabsPassesOverWorkers() {
+    val caller = create()
+    store.run(Command.CreateTab())
+    val other = state.active!!
+    store.run(Command.SelectTab(tabOf(caller)))
+    start(caller)
+    store.run(Command.NextTab)
+    assertEquals(other, state.active)
+    store.run(Command.PreviousTab)
+    assertEquals(caller, state.active)
+  }
+
+  @Test
+  fun closingTheTabNextToAWorkerMakesItsCallerActiveRatherThanTheWorker() {
+    val caller = create()
+    store.run(Command.CreateTab())
+    val other = state.active!!
+    start(caller)
+    store.run(Command.CloseTab(tabOf(other)))
+    assertEquals(caller, state.active)
+  }
+
+  @Test
+  fun switchingWorkspacesHidesTheWorker() {
+    val caller = create()
+    start(caller)
+    store.run(Command.SelectTab(state.runs.getValue(RunId(1)).tab))
+    create()
+    assertNull(state.shownWorker)
+  }
+
+  @Test
+  fun aWorkerWhoseCallerClosedIsAnOrdinaryTabAgain() {
+    val caller = create()
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    store.run(Command.CloseTab(tabOf(caller)))
+    store.run(Command.SelectTab(run.tab))
+    assertNull(state.shownWorker)
+    assertEquals(run.tab, state.currentWorkspace!!.activeTab)
+  }
+
+  @Test
+  fun closingWithoutNamingATabClosesTheShownWorkerRatherThanItsCaller() {
+    val caller = create()
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    store.run(Command.SelectTab(run.tab))
+    store.run(Command.CloseTab())
+    assertEquals(listOf(caller), state.currentWorkspace!!.tabs.map { it.terminal })
+    assertNull(state.shownWorker)
+  }
+
+  @Test
+  fun theWorkersTitleNamesTheAgentThatStartedIt() {
+    val caller = create()
+    send(caller, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    send(caller, report(State.WORKING))
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    val workspace = state.currentWorkspace!!
+    val title = state.workerTitle(workspace, workspace.tabs.first { it.id == run.tab })
+    assertTrue(title.endsWith("started by ${state.agentGroups.single().agents.single().row.name}"), title)
+  }
+
+  private fun tabOf(terminal: TerminalId): TabId = state.workspaces.flatMap { it.tabs }.first { it.terminal == terminal }.id
 }

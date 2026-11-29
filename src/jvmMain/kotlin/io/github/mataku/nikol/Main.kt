@@ -85,6 +85,7 @@ import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.ui.crossfadeOnChange
 import io.github.mataku.nikol.ui.NoticeStack
+import io.github.mataku.nikol.ui.WorkerPopup
 import io.github.mataku.nikol.sound.platformSounds
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
@@ -308,11 +309,20 @@ fun main() {
                         }
                       },
                   ) {
-                    val active = state.active
+                    val workspace = state.currentWorkspace
+                    val worker = state.shownWorkerTab
+                    val takesFocus = !state.showingShortcuts && !state.showingNewTabMenu && state.popupMod == null
+                    val active = workspace?.activeTerminal
                     val session = active?.let(host::session)
                     if (session != null) {
                       key(active) {
-                        TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = !state.showingShortcuts && !state.showingNewTabMenu && state.popupMod == null, keyMap = keys)
+                        TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = takesFocus && worker == null, keyMap = keys)
+                      }
+                    }
+                    val workerSession = worker?.terminal?.let(host::session)
+                    if (workspace != null && worker != null && workerSession != null) {
+                      WorkerPopup(state.workerTitle(workspace, worker), theme, run) { modifier ->
+                        key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, modifier, takesFocus = takesFocus, keyMap = keys) }
                       }
                     }
                     NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))

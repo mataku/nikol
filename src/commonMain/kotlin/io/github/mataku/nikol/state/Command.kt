@@ -67,6 +67,8 @@ sealed class Command(val name: String) {
     val directory: String,
   ) : Command("agent.run.start")
 
+  data object HideWorker : Command("agent.worker.hide")
+
   data class SendToRun(val id: RunId, val text: String) : Command("agent.run.send")
 
   data class TogglePopup(val id: String) : Command("mod.popup.toggle")

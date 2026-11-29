@@ -95,7 +95,7 @@ fun Sidebar(state: AppState, theme: Theme, onCommand: (Command) -> Unit, modifie
     }
     val groups = state.agentGroups
     val spin = remember { mutableIntStateOf(0) }
-    if (groups.any { group -> group.agents.any { it.row.isWorking } }) {
+    if (groups.any { group -> group.agents.any { it.isWorking } }) {
       LaunchedEffect(Unit) {
         while (true) {
           delay(SPIN_STEP_MS)
@@ -132,7 +132,10 @@ private fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): L
   }
   for (group in groups) {
     add(AgentLine.Group(group.workspace, group.name))
-    group.agents.forEach { add(it.tab, it.row, 0) }
+    for (agent in group.agents) {
+      add(agent.tab, agent.row, 0)
+      agent.workers.forEach { add(it.tab, it.row, 1) }
+    }
   }
 }
 
