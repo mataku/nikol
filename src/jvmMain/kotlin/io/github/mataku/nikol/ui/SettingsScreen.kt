@@ -302,11 +302,12 @@ private fun RunFolderRow(folder: String, usage: RunFolders.Usage?, onClean: () -
   if (usage == null) return
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     BasicText(
-      "Run folders: ${runUsageText(usage)} in $folder; folders older than 7 days go when nikol starts",
+      "Run folders: ${runUsageText(usage)} in $folder; folders older than ${RunFolders.KEEP_DAYS} days go when nikol starts" +
+        if (usage.cleanable) "" else ". Another nikol answers nikol agent, so only that one cleans them",
       style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
       modifier = Modifier.weight(1f).testTag("run-usage"),
     )
-    MacPushButton("Clean Now", onClean, Modifier.testTag("clean-runs"))
+    if (usage.cleanable) MacPushButton("Clean Now", onClean, Modifier.testTag("clean-runs"))
   }
 }
 

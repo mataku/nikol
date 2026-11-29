@@ -100,12 +100,24 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        runsFolder = "~/runs", runUsage = RunFolders.Usage(3, 2 * 1024 * 1024), onCleanRuns = { cleaned++ },
+        runsFolder = "~/runs", runUsage = RunFolders.Usage(3, 2 * 1024 * 1024, cleanable = true), onCleanRuns = { cleaned++ },
       )
     }
     onNodeWithText("Run folders: 3 folders, 2.0 MB in ~/runs; folders older than 7 days go when nikol starts").performScrollTo().assertExists()
     onNodeWithTag("clean-runs").performClick()
     assertEquals(1, cleaned)
+  }
+
+  @Test
+  fun aNikolThatDoesNotAnswerNikolAgentOffersNoCleaning() = runComposeUiTest {
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
+        runsFolder = "~/runs", runUsage = RunFolders.Usage(1, 10, cleanable = false),
+      )
+    }
+    onNodeWithTag("run-usage").performScrollTo().assertExists()
+    onAllNodesWithTag("clean-runs").assertCountEquals(0)
   }
 
   @Test

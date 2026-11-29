@@ -23,7 +23,8 @@ class RunFoldersTest {
   private val runs = root.resolve("runs")
   private var state = AppState()
   private val now = 10_000_000L
-  private val folders = RunFolders(runs, { state }, { now })
+  private var owns = true
+  private val folders = RunFolders(runs, { state }, { owns }, { now })
 
   @AfterTest
   fun cleanUp() {
@@ -35,10 +36,10 @@ class RunFoldersTest {
     Files.setLastModifiedTime(it, FileTime.fromMillis(now - age))
   }
 
-  private fun openRun(folder: String) {
+  private fun openRun(folder: String, tabOpen: Boolean = true) {
     val tab = Tab(TabId(1), TerminalId(1))
     state = AppState(
-      workspaces = listOf(Workspace(WorkspaceId(1), listOf(tab), tab.id)),
+      workspaces = if (tabOpen) listOf(Workspace(WorkspaceId(1), listOf(tab), tab.id)) else emptyList(),
       runs = mapOf(RunId(1) to AgentRun(RunId(1), "claude", tab.id, tab.terminal, runs.resolve(folder).toString(), true, 0L)),
     )
   }
@@ -47,16 +48,33 @@ class RunFoldersTest {
   fun theUsageCountsTheFoldersAndTheirBytes() {
     folder("1-1", bytes = 100)
     folder("2-2", bytes = 50)
-    assertEquals(RunFolders.Usage(2, 150), folders.usage())
+    assertEquals(RunFolders.Usage(2, 150, cleanable = true), folders.usage())
   }
 
   @Test
   fun noFolderYetMeansNothingUsed() {
-    assertEquals(RunFolders.Usage(0, 0), folders.usage())
+    assertEquals(RunFolders.Usage(0, 0, cleanable = true), folders.usage())
   }
 
   @Test
-  fun cleaningKeepsTheFoldersOfRunsWhoseTabIsOpenAndOfRunsJustStarting() {
+  fun aReportNotYetCollectedStaysAfterItsTabCloses() {
+    folder("1-1")
+    openRun("1-1", tabOpen = false)
+    assertEquals(0, folders.clean())
+    assertTrue(runs.resolve("1-1").exists())
+  }
+
+  @Test
+  fun aNikolThatDoesNotAnswerNikolAgentCleansNothing() {
+    folder("2-2")
+    owns = false
+    assertFalse(folders.usage().cleanable)
+    assertEquals(0, folders.clean())
+    assertTrue(runs.resolve("2-2").exists())
+  }
+
+  @Test
+  fun cleaningKeepsTheFoldersOfThisSessionsRunsAndOfRunsJustStarting() {
     folder("1-1")
     folder("2-2")
     folder("3-3", age = 1_000)

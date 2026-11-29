@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.control
 
+import io.github.mataku.nikol.persist.defaultLayoutPath
 import io.github.mataku.nikol.state.AppState
 import java.io.IOException
 import java.io.UncheckedIOException
@@ -13,27 +14,39 @@ import kotlin.io.path.isDirectory
 // A folder made in the last minute may belong to a run that has not reached the state yet: the service makes the folder before the tab opens.
 private const val STARTING_MILLIS = 60_000L
 
-/** The folders of agent runs as the settings show them; both calls walk the files, so they belong off the UI thread. */
-class RunFolders(val folder: Path, private val state: () -> AppState, private val wallClock: () -> Long = System::currentTimeMillis) {
-  data class Usage(val folders: Int, val bytes: Long)
+fun defaultRunsFolder(): Path = defaultLayoutPath().parent.resolve("runs")
+
+/**
+ * The folders of agent runs as the settings show them; both calls walk the files, so they belong off the UI thread. [owns] is whether this nikol
+ * answers nikol agent: another one's runs are not in this state, so cleaning here would delete the folders of its workers.
+ */
+class RunFolders(
+  val folder: Path,
+  private val state: () -> AppState,
+  private val owns: () -> Boolean = { true },
+  private val wallClock: () -> Long = System::currentTimeMillis,
+) {
+  data class Usage(val folders: Int, val bytes: Long, val cleanable: Boolean)
 
   fun usage(): Usage {
     val runs = runFolders()
-    return Usage(runs.size, runs.sumOf(::size))
+    return Usage(runs.size, runs.sumOf(::size), owns())
   }
 
-  /** Deletes the folders of runs whose tab has closed, and returns how many went; links inside are removed, never followed. */
+  /**
+   * Deletes the folders of earlier sessions' runs, and returns how many went; links inside are removed, never followed. Every run of this session
+   * keeps its folder, also after its tab closes, since the agent that started it may still wait for its report.
+   */
   @OptIn(ExperimentalPathApi::class)
   fun clean(): Int {
-    val state = state()
-    val openTabs = state.workspaces.flatMapTo(HashSet()) { workspace -> workspace.tabs.map { it.id } }
-    val kept = state.runs.values.filter { it.tab in openTabs }.mapTo(HashSet()) { Path.of(it.folder).toAbsolutePath().normalize() }
+    if (!owns()) return 0
+    val kept = state().runs.values.mapTo(HashSet()) { Path.of(it.folder).toAbsolutePath().normalize() }
     val recent = wallClock() - STARTING_MILLIS
     return runFolders()
       .filter { it.toAbsolutePath().normalize() !in kept }
-      .filter { Files.getLastModifiedTime(it, LinkOption.NOFOLLOW_LINKS).toMillis() < recent }
       .count { folder ->
         try {
+          if (Files.getLastModifiedTime(folder, LinkOption.NOFOLLOW_LINKS).toMillis() >= recent) return@count false
           folder.deleteRecursively()
           true
         } catch (_: IOException) {
@@ -42,9 +55,16 @@ class RunFolders(val folder: Path, private val state: () -> AppState, private va
       }
   }
 
-  private fun runFolders(): List<Path> {
-    if (!folder.isDirectory()) return emptyList()
-    return Files.list(folder).use { paths -> paths.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }.toList() }
+  private fun runFolders(): List<Path> = try {
+    if (!folder.isDirectory()) {
+      emptyList()
+    } else {
+      Files.list(folder).use { paths -> paths.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }.toList() }
+    }
+  } catch (_: IOException) {
+    emptyList()
+  } catch (_: UncheckedIOException) {
+    emptyList()
   }
 
   private fun size(folder: Path): Long = try {
@@ -55,5 +75,10 @@ class RunFolders(val folder: Path, private val state: () -> AppState, private va
     0
   } catch (_: UncheckedIOException) {
     0
+  }
+
+  companion object {
+    const val KEEP_DAYS = 7
+    const val KEEP_MILLIS = KEEP_DAYS * 24L * 60 * 60 * 1000
   }
 }

@@ -59,7 +59,6 @@ import kotlin.io.path.writeText
 private const val POLL_MILLIS = 200L
 private const val APPLY_MILLIS = 5_000L
 private const val MAX_WAIT_SECONDS = 3_600
-private const val KEEP_RUN_FOLDERS_MILLIS = 7L * 24 * 60 * 60 * 1000
 private const val MAX_RESULT_BYTES = 4 * 1024 * 1024
 
 private const val MAX_LISTED_ROLES = 200
@@ -118,7 +117,7 @@ class AgentRunService(
   @OptIn(ExperimentalPathApi::class)
   fun removeOldRunFolders() {
     if (!runsDir.isDirectory()) return
-    val oldest = wallClock() - KEEP_RUN_FOLDERS_MILLIS
+    val oldest = wallClock() - RunFolders.KEEP_MILLIS
     // Path.deleteRecursively and NOFOLLOW_LINKS rather than File.deleteRecursively, which goes through a link that a worker left in its folder and deletes what it points at.
     Files.list(runsDir).use { folders ->
       folders

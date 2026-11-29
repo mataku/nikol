@@ -117,6 +117,8 @@ import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
 import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RunFolders
+import io.github.mataku.nikol.control.defaultRunsFolder
+import java.util.concurrent.atomic.AtomicBoolean
 import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
@@ -174,7 +176,8 @@ fun main() {
     SwingUtilities.invokeLater(it)
   }
   layoutFile?.source = store::snapshot
-  val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultLayoutPath().parent.resolve("runs"), { store.state.value }))
+  val answersAgents = AtomicBoolean(false)
+  val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultRunsFolder(), { store.state.value }, answersAgents::get))
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->
@@ -227,7 +230,7 @@ fun main() {
   val footer = modRuntime("footer").apply { start() }
   val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
-  val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, run) else null
+  val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, answersAgents, run) else null
 
   application {
     val state by store.state.collectAsState()
@@ -397,10 +400,9 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
 }
 
 // Left to the first window only: a throwaway window for a benchmark or a test command must not take the socket of the one in use.
-private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleFiles, run: (Command) -> Unit): UnixSocketServer {
-  val folder = defaultLayoutPath().parent
+private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleFiles, answers: AtomicBoolean, run: (Command) -> Unit): UnixSocketServer {
   val service = AgentRunService(
-    runsDir = folder.resolve("runs"),
+    runsDir = defaultRunsFolder(),
     roleFiles = roleFiles,
     state = { store.state.value },
     run = { command -> SwingUtilities.invokeLater { run(command) } },
@@ -413,7 +415,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   thread(name = "nikol-control-start", isDaemon = true) {
     try {
       service.removeOldRunFolders()
-      if (!server.start()) System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
+      if (server.start()) answers.set(true) else System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
     } catch (e: IOException) {
       System.err.println("nikol: cannot open the socket for nikol agent: ${e.message}")
     }
