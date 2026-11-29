@@ -109,7 +109,11 @@ internal fun RoleRows(editor: RoleEditor, agents: List<String>) {
         style = note,
         modifier = Modifier.weight(1f),
       )
-      MacPushButton("Show Templates", { act({ editor.showTemplates() }) }, Modifier.testTag("role-templates"))
+      MacPushButton("Show Templates", {
+        scope.launch {
+          problem = withContext(Dispatchers.IO) { editor.showTemplates() }
+        }
+      }, Modifier.testTag("role-templates"))
     }
     var name by remember(editor) { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
