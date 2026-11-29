@@ -115,7 +115,7 @@ class ModPopupViewTest {
       ),
       sent,
     )
-    assertEquals(listOf(Command.ClosePopup, Command.CreateTab, Command.ClosePopup), commands)
+    assertEquals(listOf(Command.ClosePopup, Command.CreateTab(), Command.ClosePopup), commands)
   }
 
   @OptIn(ExperimentalTestApi::class)

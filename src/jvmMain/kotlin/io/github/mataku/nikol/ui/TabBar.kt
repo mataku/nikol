@@ -13,7 +13,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.offset
 import io.github.mataku.nikol.state.TabLabel
+import io.github.mataku.nikol.state.orchestratorApp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import org.jetbrains.skia.Font
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
@@ -100,18 +102,24 @@ fun TabBar(
         }
       }
       val plus = foreground.copy(alpha = 0.8f)
-      Canvas(
-        Modifier
-          .width(NEW_TAB_WIDTH)
-          .height(TAB_HEIGHT)
-          .titleBarClientRegion("tab-new")
-          .pointerInput(Unit) { detectTapGestures { onCommand(Command.CreateTab) } },
-      ) {
-        val center = Offset(size.width / 2, middle.toPx())
-        val arm = PLUS_ARM.toPx()
-        val stroke = 1.5.dp.toPx()
-        drawLine(plus, center - Offset(arm, 0f), center + Offset(arm, 0f), stroke, StrokeCap.Round)
-        drawLine(plus, center - Offset(0f, arm), center + Offset(0f, arm), stroke, StrokeCap.Round)
+      Box {
+        Canvas(
+          Modifier
+            .width(NEW_TAB_WIDTH)
+            .height(TAB_HEIGHT)
+            .titleBarClientRegion("tab-new")
+            .pointerInput(Unit) { detectTapGestures { onCommand(Command.OpenNewTabMenu) } },
+        ) {
+          val center = Offset(size.width / 2, middle.toPx())
+          val arm = PLUS_ARM.toPx()
+          val stroke = 1.5.dp.toPx()
+          drawLine(plus, center - Offset(arm, 0f), center + Offset(arm, 0f), stroke, StrokeCap.Round)
+          drawLine(plus, center - Offset(0f, arm), center + Offset(0f, arm), stroke, StrokeCap.Round)
+        }
+        if (state.showingNewTabMenu) {
+          val below = with(LocalDensity.current) { TAB_HEIGHT.roundToPx() }
+          NewTabMenu(theme, state.settings.orchestratorApp, IntOffset(0, below), onCommand)
+        }
       }
       }
       if (buttons.isNotEmpty()) HeaderButtons(buttons, theme, text, TAB_HEIGHT, onCommand, onButtonBounds)

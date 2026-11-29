@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.settings
 
+import io.github.mataku.nikol.run.AgentDefinition
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.sound.SoundRef
@@ -136,5 +137,18 @@ class NoticeSettingsCodecTest {
     val notices = SettingsCodec.load("""{"notices": {"error": {"enabled": false, "sound": null}}}""").settings.notices
     assertEquals(NoticeSetting(false, null), notices.error)
     assertEquals(NoticeSettings().done, notices.done)
+  }
+
+  @Test
+  fun agentsAreReadByName() {
+    val loaded = SettingsCodec.load("""{"agents": {"claude": {"program": "claude", "args": ["--permission-mode", "acceptEdits"]}}}""")
+    assertEquals(SettingsLoad.OK, loaded.load)
+    assertEquals(mapOf("claude" to AgentDefinition("claude", listOf("--permission-mode", "acceptEdits"))), loaded.settings.agents)
+  }
+
+  @Test
+  fun anAgentWithoutAProgramIsNotReadAndMarksTheLoadPartial() {
+    val loaded = SettingsCodec.load("""{"fontSize": 12, "agents": {"claude": {"args": []}}}""")
+    assertEquals(LoadedSettings(Settings(fontSize = 12), SettingsLoad.PARTIAL), loaded)
   }
 }

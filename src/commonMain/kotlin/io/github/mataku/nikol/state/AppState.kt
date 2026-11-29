@@ -5,6 +5,8 @@ import io.github.mataku.nikol.agent.AgentRow
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedAgent
+import io.github.mataku.nikol.run.AgentRun
+import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.Theme
@@ -72,6 +74,7 @@ data class AppState(
   val pendingPaste: PendingPaste? = null,
   val pendingClose: PendingClose? = null,
   val showingShortcuts: Boolean = false,
+  val showingNewTabMenu: Boolean = false,
   val settings: Settings = Settings(),
   val settingsLoad: SettingsLoad = SettingsLoad.OK,
   val showingSettings: Boolean = false,
@@ -85,6 +88,7 @@ data class AppState(
   val systemDark: Boolean = true,
   val panelHidden: Boolean = false,
   val sideMod: String? = null,
+  val runs: Map<RunId, AgentRun> = emptyMap(),
 ) {
   val currentWorkspace: Workspace? get() = workspaces.firstOrNull { it.id == activeWorkspace }
 

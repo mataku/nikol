@@ -40,7 +40,7 @@ class KeyMapTest {
   @Test
   fun theDefaultsRunTheBuiltInCommands() {
     val keys = keyMap(emptyList())
-    assertEquals(Command.CreateTab, keys.command(chord("cmd+t")))
+    assertEquals(Command.CreateTab(), keys.command(chord("cmd+t")))
     assertEquals(Command.CloseTab(), keys.command(chord("cmd+w")))
     assertEquals(Command.SelectWorkspaceAt(0), keys.command(chord("cmd+1")))
     assertEquals(Command.SelectWorkspaceAt(8), keys.command(chord("cmd+9")))
@@ -68,7 +68,7 @@ class KeyMapTest {
   @Test
   fun aBuiltInShortcutMovesAndCanBeRemoved() {
     val keys = keyMap(listOf(KeyBinding("cmd+shift+t", "tab.create"), KeyBinding(null, "tab.close")))
-    assertEquals(Command.CreateTab, keys.command(chord("cmd+shift+t")))
+    assertEquals(Command.CreateTab(), keys.command(chord("cmd+shift+t")))
     assertNull(keys.command(chord("cmd+t")))
     assertNull(keys.command(chord("cmd+w")))
     val create = keys.rows.single { it.action == KeyAction.Builtin("tab.create") }
@@ -96,7 +96,7 @@ class KeyMapTest {
   @Test
   fun aKeyInUseIsRefusedAndTheShortcutKeepsItsOwnKey() {
     val keys = keyMap(listOf(KeyBinding("cmd+t", "tab.close"), KeyBinding("cmd+q", "mod.popup.toggle", popup("c"))))
-    assertEquals(Command.CreateTab, keys.command(chord("cmd+t")))
+    assertEquals(Command.CreateTab(), keys.command(chord("cmd+t")))
     assertEquals(Command.CloseTab(), keys.command(chord("cmd+w")))
     assertEquals(Command.Quit, keys.command(chord("cmd+q")))
     assertEquals(listOf("⌘T is used by New tab", "⌘Q is used by Quit"), keys.problems)

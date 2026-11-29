@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.mataku.nikol.input.KeyAction
+import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.PopupMod
@@ -59,6 +60,15 @@ class SettingsScreenTest {
     families: List<String>? = this.families,
   ): @Composable () -> Unit = {
     SettingsScreen(settings, load, families, usedFamily, "~/Library/Application Support/nikol/settings.json", Theme.DEFAULT, { commands += it }, { revealed++ })
+  }
+
+  @Test
+  fun theOrchestratorIsClaudeCodeUntilAnotherIsChosen() = runComposeUiTest {
+    setContent(screen())
+    onNodeWithTag("orchestrator-picker").performScrollTo().assertTextEquals("Claude Code")
+    onNodeWithTag("orchestrator-picker").performClick()
+    onNodeWithTag("orchestrator-picker-item-Codex").performClick()
+    assertEquals(listOf<Command>(Command.SetOrchestrator(AgentApp.CODEX)), commands)
   }
 
   @Test

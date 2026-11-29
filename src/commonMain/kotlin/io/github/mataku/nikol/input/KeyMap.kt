@@ -34,7 +34,7 @@ private val DEFAULTS = listOf(
   Default("workspace.selectAt", "Go to workspace 1 – 9", (1..9).map { KeyChord("$it", cmd = true) }, fixed = true) { Command.SelectWorkspaceAt(it) },
   Default("workspace.next", "Next workspace", chords("cmd+alt+]")) { Command.NextWorkspace },
   Default("workspace.previous", "Previous workspace", chords("cmd+alt+[")) { Command.PreviousWorkspace },
-  Default("tab.create", "New tab", chords("cmd+t")) { Command.CreateTab },
+  Default("tab.create", "New tab", chords("cmd+t")) { Command.CreateTab() },
   Default("tab.close", "Close tab", chords("cmd+w")) { Command.CloseTab() },
   Default("tab.next", "Next tab", chords("cmd+shift+]")) { Command.NextTab },
   Default("tab.previous", "Previous tab", chords("cmd+shift+[")) { Command.PreviousTab },

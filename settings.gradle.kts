@@ -23,3 +23,6 @@ dependencyResolutionManagement {
     mavenCentral()
   }
 }
+
+include(":protocol")
+include(":cli")

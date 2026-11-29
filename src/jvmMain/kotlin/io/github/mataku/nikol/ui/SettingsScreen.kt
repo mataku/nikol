@@ -44,6 +44,9 @@ import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.ThemeProblem
 import io.github.mataku.nikol.ui.mac.ThemePicker
+import io.github.mataku.nikol.ui.mac.ChoicePicker
+import io.github.mataku.nikol.persist.AgentApp
+import io.github.mataku.nikol.state.orchestratorApp
 import io.github.mataku.nikol.ui.mac.FontFamilyPicker
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacColors
@@ -128,6 +131,11 @@ fun SettingsScreen(
       Section("Startup") {
         SettingRow("Restore workspaces on launch", "Reopen workspaces and tabs, and resume Claude Code and Codex sessions") {
           MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
+        }
+      }
+      Section("Agents") {
+        SettingRow("Orchestrator", "The agent that Orchestrate with Agents in the + menu starts; it hands work to other agents in new tabs") {
+          ChoicePicker(settings.orchestratorApp, AgentApp.entries, AgentApp::label, "orchestrator-picker", onSelect = { onCommand(Command.SetOrchestrator(it)) })
         }
       }
       Section("Notifications") { NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds) }

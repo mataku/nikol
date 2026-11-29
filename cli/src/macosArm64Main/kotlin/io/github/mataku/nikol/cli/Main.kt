@@ -1,0 +1,118 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
+package io.github.mataku.nikol.cli
+
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
+import platform.posix.EINTR
+import platform.posix.O_RDONLY
+import platform.posix.PATH_MAX
+import platform.posix.close
+import platform.posix.errno
+import platform.posix.fputs
+import platform.posix.getcwd
+import platform.posix.getenv
+import platform.posix.open
+import platform.posix.read
+import platform.posix.stderr
+import platform.posix.strerror
+import platform.posix.write
+import kotlin.system.exitProcess
+
+fun main(args: Array<String>) {
+  exitProcess(run(args.toList(), PosixPlatform, ::println) { fputs(it + "\n", stderr) })
+}
+
+private const val READ_CHUNK = 65536
+// A prompt reaches the agent as an argument, and macOS takes at most 1 MiB of arguments and environment together.
+private const val MAX_FILE_BYTES = 1024 * 1024
+
+object PosixPlatform : CliPlatform {
+  override fun cwd(): String = memScoped {
+    val buffer = allocArray<ByteVar>(PATH_MAX)
+    getcwd(buffer, PATH_MAX.convert())?.toKString() ?: throw TransportException(errnoMessage("getcwd"))
+  }
+
+  override fun home(): String = getenv("HOME")?.toKString().orEmpty()
+
+  override fun realpath(path: String): String? = memScoped {
+    val buffer = allocArray<ByteVar>(PATH_MAX)
+    platform.posix.realpath(path, buffer)?.toKString()
+  }
+
+  override fun readFile(path: String): String? {
+    val fd = open(path, O_RDONLY)
+    if (fd < 0) return null
+    return try {
+      readAll(fd)?.decodeToString()
+    } finally {
+      close(fd)
+    }
+  }
+
+  override fun readStdin(): String? = readAll(0)?.decodeToString()
+
+  override fun request(line: String): String {
+    val fd = connectSocket(socketPath(home()))
+    try {
+      writeAll(fd, (line + "\n").encodeToByteArray())
+      return readLine(fd)
+    } finally {
+      close(fd)
+    }
+  }
+
+  private fun readAll(fd: Int): ByteArray? {
+    val result = Bytes()
+    val chunk = ByteArray(READ_CHUNK)
+    while (true) {
+      val count = chunk.usePinned { read(fd, it.addressOf(0), chunk.size.convert()) }.toInt()
+      if (count < 0) {
+        if (errno == EINTR) continue
+        return null
+      }
+      if (count == 0) return result.toByteArray()
+      result.add(chunk, count)
+      if (result.size > MAX_FILE_BYTES) return null
+    }
+  }
+
+  private fun writeAll(fd: Int, data: ByteArray) {
+    var offset = 0
+    data.usePinned { pinned ->
+      while (offset < data.size) {
+        val written = write(fd, pinned.addressOf(offset), (data.size - offset).convert()).toInt()
+        if (written < 0) {
+          if (errno == EINTR) continue
+          throw TransportException(errnoMessage("write"))
+        }
+        offset += written
+      }
+    }
+  }
+
+  private fun readLine(fd: Int): String {
+    val result = Bytes()
+    val chunk = ByteArray(READ_CHUNK)
+    while (true) {
+      val count = chunk.usePinned { read(fd, it.addressOf(0), chunk.size.convert()) }.toInt()
+      if (count < 0) {
+        if (errno == EINTR) continue
+        throw TransportException(errnoMessage("read"))
+      }
+      if (count == 0) throw TransportException("nikol closed the connection")
+      val from = result.size
+      result.add(chunk, count)
+      val newline = result.indexOf('\n'.code.toByte(), from)
+      if (newline >= 0) return result.toByteArray(newline).decodeToString()
+    }
+  }
+}
+
+internal fun errnoMessage(prefix: String): String = "$prefix: ${strerror(errno)?.toKString()}"

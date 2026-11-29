@@ -19,13 +19,15 @@ interface TerminalHost {
 
   fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult
 
+  fun submit(id: TerminalId, text: String)
+
   /** May be called from any thread. */
   fun probe(id: TerminalId): TerminalProbe?
 
   fun setTheme(theme: Theme)
 }
 
-data class TerminalProbe(val directory: String?, val foreground: Foreground?)
+data class TerminalProbe(val directory: String?, val foreground: Foreground?, val processId: Int? = null)
 
 interface LayoutSaver {
   fun changed()

@@ -30,7 +30,7 @@ class AppStoreNoticeTest {
   }
 
   private fun createTab(): TerminalId {
-    store.run(Command.CreateTab)
+    store.run(Command.CreateTab())
     return state.active!!
   }
 

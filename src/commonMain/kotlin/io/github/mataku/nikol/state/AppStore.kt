@@ -17,6 +17,10 @@ import io.github.mataku.nikol.persist.resumeInput
 import io.github.mataku.nikol.persist.savedLayout
 import io.github.mataku.nikol.persist.savedTab
 import io.github.mataku.nikol.persist.tabDirectory
+import io.github.mataku.nikol.run.AgentRun
+import io.github.mataku.nikol.run.MonotonicClock
+import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.run.startInput
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
@@ -45,6 +49,7 @@ class AppStore(
   private val hostName: String = "",
   private val sounds: Sounds = Sounds.NONE,
   private val themeFiles: ThemeFiles = ThemeFiles.NONE,
+  private val clock: () -> Long = MonotonicClock::millis,
   private val post: (() -> Unit) -> Unit,
 ) {
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
@@ -86,11 +91,15 @@ class AppStore(
       is Command.NextWorkspace -> stepWorkspace(1)
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
-      is Command.CreateTab -> createTab()
+      is Command.CreateTab -> createTab(command.tab)
+      is Command.OpenNewTabMenu -> mutableState.update { it.copy(showingNewTabMenu = true) }
+      is Command.CloseNewTabMenu -> mutableState.update { it.copy(showingNewTabMenu = false) }
       is Command.SelectTab -> selectTab(command.id)
       is Command.NextTab -> stepTab(1)
       is Command.PreviousTab -> stepTab(-1)
       is Command.CloseTab -> requestCloseTab(command.id ?: state.value.currentWorkspace?.activeTab)
+      is Command.StartRun -> startRun(command)
+      is Command.SendToRun -> sendToRun(command.id, command.text)
       is Command.ConfirmCloseTab -> state.value.pendingClose?.let {
         mutableState.update { it.copy(pendingClose = null) }
         closeTab(it.tab)
@@ -122,6 +131,7 @@ class AppStore(
         if (state.value.settings.theme == THEME_SYSTEM) applyTheme()
       }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
+      is Command.SetOrchestrator -> changeSettings { it.copy(orchestrator = command.app.id) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
       is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }
@@ -150,7 +160,10 @@ class AppStore(
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
       }
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
-      is Command.TerminalForeground -> change(command.id) { it.copy(process = command.process, foregroundIsShell = command.isShell) }
+      is Command.TerminalForeground -> {
+        change(command.id) { it.copy(process = command.process, foregroundIsShell = command.isShell) }
+        changeRuns(command.id) { it.foreground(command.isShell, clock()) }
+      }
       is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
     }
   }
@@ -198,17 +211,41 @@ class AppStore(
     hasOpened = true
   }
 
-  private fun createTab() {
+  private fun createTab(launch: NewTab) {
+    mutableState.update { it.copy(showingNewTabMenu = false) }
     val workspace = state.value.currentWorkspace ?: return
     val shown = workspace.activeTerminal
     val directory = state.value.terminals[shown]?.let { tabDirectory(it, host.probe(shown), hostName) }
-    val tab = Tab(TabId(nextTab++), startTerminal(null, directory))
+    val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = launchInput(launch, state.value.settings)))
     replace(workspace.withTab(tab))
   }
 
-  private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null): TerminalId {
+  private fun startRun(command: Command.StartRun) {
+    val workspace = state.value.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == command.caller } } ?: return
+    val after = workspace.tabs.first { it.terminal == command.caller }.id
+    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = startInput(command.folder)))
+    replace(workspace.withTabAfter(tab, after))
+    val run = AgentRun(command.id, command.agent, tab.id, tab.terminal, command.folder, command.reportsStatus, phaseSince = clock(), workspace = workspace.id)
+    mutableState.update { it.copy(runs = it.runs + (run.id to run)) }
+  }
+
+  // Typed into a shell, the text would run as a command.
+  // The system is asked as well as the state, which learns that the agent has exited up to a second late.
+  private fun sendToRun(id: RunId, text: String) {
+    val run = state.value.runs[id] ?: return
+    if (state.value.terminals[run.terminal]?.foregroundIsShell != false) return
+    if (host.probe(run.terminal)?.foreground?.isShell != false) return
+    host.submit(run.terminal, text)
+    mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock()))) }
+  }
+
+  private fun changeRuns(terminal: TerminalId, transform: (AgentRun) -> AgentRun) {
+    if (state.value.runs.values.none { it.terminal == terminal }) return
+    mutableState.update { state -> state.copy(runs = state.runs.mapValues { (_, run) -> if (run.terminal == terminal) transform(run) else run }) }
+  }
+
+  private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null, input: String? = agent?.resumeInput()): TerminalId {
     val id = TerminalId(nextTerminal++)
-    val input = agent?.resumeInput()
     mutableState.update { it.copy(terminals = it.terminals + (id to TerminalInfo(restoredAgent = agent?.takeIf { input != null }))) }
     host.create(id, size, directory, input) { event ->
       post {
@@ -232,7 +269,9 @@ class AppStore(
     // Any output can carry a report, such as a file shown with cat or a server's over ssh, so one is taken only while a program other than the shell
     // is in the foreground. The system is asked rather than the state, which learns of a new foreground up to a second late. A clear only removes, so it is taken from anyone.
     if (status.state != ProgramStatus.State.CLEAR && host.probe(id)?.foreground?.isShell == true) return
-    change(id) { it.copy(agent = it.agent.report(status, nextReport++), restoredAgent = null) }
+    val order = nextReport++
+    change(id) { it.copy(agent = it.agent.report(status, order), restoredAgent = null) }
+    changeRuns(id) { it.reported(status, order, clock()) }
     notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
   }
 

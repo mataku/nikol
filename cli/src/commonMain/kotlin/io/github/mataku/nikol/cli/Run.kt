@@ -1,0 +1,190 @@
+package io.github.mataku.nikol.cli
+
+import io.github.mataku.nikol.protocol.Codec
+import io.github.mataku.nikol.protocol.ListResult
+import io.github.mataku.nikol.protocol.Methods
+import io.github.mataku.nikol.protocol.Response
+import io.github.mataku.nikol.protocol.SendParams
+import io.github.mataku.nikol.protocol.StartParams
+import io.github.mataku.nikol.protocol.StartResult
+import io.github.mataku.nikol.protocol.WaitOutcome
+import io.github.mataku.nikol.protocol.WaitParams
+import io.github.mataku.nikol.protocol.WaitResult
+
+interface CliPlatform {
+  fun cwd(): String
+
+  fun home(): String
+
+  /** Null when [path] does not exist. */
+  fun realpath(path: String): String?
+
+  fun readFile(path: String): String?
+
+  /** Null when it cannot be read or is too long. */
+  fun readStdin(): String?
+
+  /** Sends [line] to the running nikol and returns its answer. */
+  fun request(line: String): String
+}
+
+class TransportException(message: String) : Exception(message)
+
+private class UsageException(message: String) : Exception(message)
+
+private class CliException(message: String) : Exception(message)
+
+const val EXIT_ERROR = 1
+const val EXIT_USAGE = 2
+
+// Below the 10-minute limit Claude Code puts on a command it runs in the foreground.
+const val DEFAULT_WAIT_SECONDS = 540
+
+fun run(args: List<String>, platform: CliPlatform, out: (String) -> Unit, err: (String) -> Unit): Int = try {
+  Cli(platform, out, err).run(args)
+} catch (e: UsageException) {
+  err("nikol: ${e.message}")
+  err(USAGE)
+  EXIT_USAGE
+} catch (e: CliException) {
+  err("nikol: ${e.message}")
+  EXIT_ERROR
+} catch (e: TransportException) {
+  err("nikol: cannot reach nikol (${e.message}); is nikol running?")
+  EXIT_ERROR
+} catch (e: IllegalArgumentException) {
+  err("nikol: could not read nikol's answer (${e.message}); nikol and this command may be from different versions")
+  EXIT_ERROR
+}
+
+private class Cli(private val platform: CliPlatform, private val out: (String) -> Unit, private val err: (String) -> Unit) {
+  fun run(args: List<String>): Int {
+    val command = args.firstOrNull() ?: throw UsageException("no command")
+    return when (command) {
+      "--help", "-h", "help" -> 0.also { out(USAGE) }
+      "agent-guide" -> 0.also { out(AGENT_GUIDE) }
+      "agent" -> agent(args.drop(1))
+      else -> throw UsageException("unknown command '$command'")
+    }
+  }
+
+  private fun agent(args: List<String>): Int {
+    val options = Options.parse(args.drop(1))
+    return when (val command = args.firstOrNull()) {
+      "start" -> start(options)
+      "wait" -> wait(options)
+      "send" -> send(options)
+      "list" -> list(options)
+      else -> throw UsageException(if (command == null) "no agent command" else "unknown agent command '$command'")
+    }
+  }
+
+  private fun start(options: Options): Int {
+    val agent = options.value("--agent")
+    val dir = options.value("--dir") ?: throw UsageException("start needs --dir")
+    val promptFile = options.value("--prompt-file")
+    val prompt = when {
+      promptFile != null -> platform.readFile(absolute(promptFile)) ?: throw CliException("cannot read $promptFile; a prompt is a file of at most 1 MiB")
+      options.positional.singleOrNull() == "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most 1 MiB"))
+      else -> throw UsageException("start needs --prompt-file <path> or - for standard input")
+    }
+    if (prompt.isBlank()) throw CliException("the prompt is empty")
+    val directory = platform.realpath(absolute(dir)) ?: throw CliException("no folder at $dir")
+    val result = Codec.result(call(Codec.request(Methods.START, StartParams.serializer(), StartParams(agent, directory, prompt))), StartResult.serializer())
+    out(if (options.json) Codec.json.encodeToString(StartResult.serializer(), result) else "run ${result.run} (tab ${result.tab})")
+    return 0
+  }
+
+  private fun wait(options: Options): Int {
+    val run = runId(options)
+    val timeout = options.value("--timeout")?.let { it.toIntOrNull()?.takeIf { seconds -> seconds > 0 } ?: throw UsageException("--timeout needs a number of seconds") }
+    val result = Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, timeout ?: DEFAULT_WAIT_SECONDS))), WaitResult.serializer())
+    if (options.json) {
+      out(Codec.json.encodeToString(WaitResult.serializer(), result))
+      return result.outcome.exitCode
+    }
+    result.result?.let(out)
+    when (result.outcome) {
+      WaitOutcome.RESULT -> Unit
+      WaitOutcome.TIMEOUT -> err("nikol: run $run is still working; run nikol agent wait $run again")
+      WaitOutcome.ATTENTION -> err("nikol: run $run is waiting for an answer in its tab; ask the user to look at it, then wait again")
+      WaitOutcome.NO_RESULT -> err("nikol: run $run finished without writing its result; ask it to with nikol agent send $run")
+      WaitOutcome.ENDED -> err("nikol: the agent of run $run has exited or its tab was closed")
+    }
+    return result.outcome.exitCode
+  }
+
+  private fun send(options: Options): Int {
+    val run = runId(options)
+    if (options.positional.size > 2) throw UsageException("send takes the text as one argument; quote it, or use - for standard input")
+    val text = when (val given = options.positional.getOrNull(1)) {
+      null -> throw UsageException("send needs the text, or - for standard input")
+      "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most 1 MiB"))
+      else -> given
+    }
+    if (text.isBlank()) throw CliException("the text is empty")
+    call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, text)))
+    return 0
+  }
+
+  private fun list(options: Options): Int {
+    val result = Codec.result(call(Codec.request(Methods.LIST)), ListResult.serializer())
+    if (options.json) {
+      out(Codec.json.encodeToString(ListResult.serializer(), result))
+    } else {
+      result.runs.forEach { out("run ${it.run}  ${it.agent}  tab ${it.tab}  ${it.state}") }
+    }
+    return 0
+  }
+
+  private fun runId(options: Options): Int {
+    val given = options.positional.firstOrNull() ?: throw UsageException("missing the run id")
+    return given.toIntOrNull() ?: throw UsageException("'$given' is not a run id")
+  }
+
+  private fun call(line: String): Response {
+    val response = Codec.decodeResponse(platform.request(line))
+    if (!response.ok) throw CliException(response.error?.message ?: "nikol refused the request")
+    return response
+  }
+
+  private fun absolute(path: String): String = normalized(if (path.startsWith("/")) path else "${platform.cwd()}/$path")
+}
+
+fun normalized(path: String): String {
+  val parts = ArrayList<String>()
+  for (part in path.split('/')) {
+    when (part) {
+      "", "." -> Unit
+      ".." -> parts.removeLastOrNull()
+      else -> parts += part
+    }
+  }
+  return "/" + parts.joinToString("/")
+}
+
+private class Options(val positional: List<String>, private val values: Map<String, String>, val json: Boolean) {
+  fun value(name: String): String? = values[name]
+
+  companion object {
+    private val WITH_VALUE = setOf("--agent", "--dir", "--prompt-file", "--timeout")
+
+    fun parse(args: List<String>): Options {
+      val positional = ArrayList<String>()
+      val values = HashMap<String, String>()
+      var json = false
+      var at = 0
+      while (at < args.size) {
+        val arg = args[at]
+        when {
+          arg == "--json" -> json = true
+          arg in WITH_VALUE -> values[arg] = args.getOrNull(++at) ?: throw UsageException("$arg needs a value")
+          arg.startsWith("--") -> throw UsageException("unknown option '$arg'")
+          else -> positional += arg
+        }
+        at++
+      }
+      return Options(positional, values, json)
+    }
+  }
+}

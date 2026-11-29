@@ -26,6 +26,9 @@ internal interface ProcessPlatform {
 
   fun startMillis(pid: Int): Long?
 
+  /** The id of the process's parent, or null when it is gone. */
+  fun parent(pid: Int): Int?
+
   companion object {
     val current: ProcessPlatform by lazy {
       val os = System.getProperty("os.name").orEmpty()

@@ -36,6 +36,7 @@ kotlin {
     commonMain.dependencies {
       implementation(libs.kotlinx.coroutines.core)
       implementation(libs.kotlinx.serialization.json)
+      implementation(project(":protocol"))
     }
     commonTest.dependencies {
       implementation(libs.kotlin.test)
@@ -85,10 +86,36 @@ tasks.matching { it.name in setOf("createDistributable", "createReleaseDistribut
   dependsOn(checkNative)
 }
 
+val cliForTests = project(":cli").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol.kexe")
+
+tasks.named<Test>("jvmTest") {
+  dependsOn(":cli:linkDebugExecutableMacosArm64")
+  systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
+}
+
 tasks.withType<Test>().configureEach {
   jvmArgs(nativeArgs)
   testLogging { events("failed") }
   providers.gradleProperty("shots").orNull?.let { systemProperty("nikol.shots", it) }
+}
+
+val prepareCliResources = tasks.register<Sync>("prepareCliResources") {
+  dependsOn(":cli:linkReleaseExecutableMacosArm64")
+  from(project(":cli").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol.kexe")) {
+    rename { "nikol" }
+  }
+  into(layout.buildDirectory.dir("cli-resources/macos-arm64"))
+  filePermissions { unix("rwxr-xr-x") }
+}
+
+tasks.matching { it.name == "prepareAppResources" }.configureEach {
+  dependsOn(prepareCliResources)
+}
+
+// Compose copies app resources without their mode bits.
+tasks.matching { it.name in setOf("createDistributable", "createReleaseDistributable") }.configureEach {
+  val bundled = layout.buildDirectory.file("compose/binaries/main${if (name.startsWith("createRelease")) "-release" else ""}/app/nikol.app/Contents/app/resources/nikol")
+  doLast { bundled.get().asFile.setExecutable(true, false) }
 }
 
 compose.desktop {
@@ -97,6 +124,7 @@ compose.desktop {
     javaHome = javaToolchains.launcherFor { useJbr() }.get().metadata.installationPath.asFile.absolutePath
     jvmArgs(*nativeArgs.toTypedArray(), "-Xdock:name=Nikol")
     nativeDistributions {
+      appResourcesRootDir.set(layout.buildDirectory.dir("cli-resources"))
       macOS {
         // Only the name people see is capitalized; packageName, the bundle ID and file paths stay "nikol".
         dockName = "Nikol"
