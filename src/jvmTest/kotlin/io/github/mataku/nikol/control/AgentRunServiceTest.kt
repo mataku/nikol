@@ -20,6 +20,7 @@ import io.github.mataku.nikol.state.FakeHost
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalProbe
+import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 import java.nio.file.Files
@@ -42,12 +43,13 @@ class AgentRunServiceTest {
   private val storeThread = Executors.newSingleThreadExecutor()
   private val host = FakeHost()
   private val store = AppStore(host, FakeClipboard()) { storeThread.execute(it) }
+  private val parents = mutableMapOf(CALLER_PID to SHELL_PID, SHELL_PID to 1)
   private val service = AgentRunService(
     runsDir,
     state = { store.state.value },
     run = { command -> storeThread.execute { store.run(command) } },
     probe = host::probe,
-    parentOf = mapOf(CALLER_PID to SHELL_PID, SHELL_PID to 1)::get,
+    parentOf = parents::get,
     clock = MonotonicClock::millis,
   )
   private val caller: TerminalId
@@ -68,15 +70,30 @@ class AgentRunServiceTest {
     storeThread.submit(block).get(5, TimeUnit.SECONDS)
   }
 
-  private fun call(line: String, pid: Int = CALLER_PID): Response = Codec.decodeResponse(service.handle(pid, line))
+  private fun call(line: String, pid: Int = CALLER_PID, peerGone: () -> Boolean = { false }): Response =
+    Codec.decodeResponse(service.handle(pid, line, peerGone))
 
   private fun start(agent: String? = "codex", directory: Path = work): Response =
     call(Codec.request(Methods.START, StartParams.serializer(), StartParams(agent, directory.toString(), "Implement it.")))
 
   private fun started(): StartResult = Codec.result(start(), StartResult.serializer())
 
-  private fun waitFor(run: Int, seconds: Int = 5): WaitResult =
-    Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, seconds))), WaitResult.serializer())
+  private fun waitFor(run: Int, seconds: Int = 5, pid: Int = CALLER_PID): WaitResult =
+    Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, seconds)), pid), WaitResult.serializer())
+
+  private fun agentInForeground(terminal: TerminalId) {
+    event(terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    host.probes[terminal] = (host.probes[terminal] ?: TerminalProbe(null, null)).copy(foreground = Foreground(9, "codex", isShell = false))
+  }
+
+  // A process in the worker's tab, as a worker's own command would be.
+  private fun inWorkerTab(run: Int): Int {
+    val worker = worker(run)
+    host.probes[worker] = (host.probes[worker] ?: TerminalProbe(null, null)).copy(processId = WORKER_SHELL_PID)
+    parents[WORKER_PID] = WORKER_SHELL_PID
+    parents[WORKER_SHELL_PID] = 1
+    return WORKER_PID
+  }
 
   private fun worker(run: Int): TerminalId = store.state.value.runs.getValue(RunId(run)).terminal
 
@@ -178,7 +195,7 @@ class AgentRunServiceTest {
   fun sendRemovesTheOldResultAndSubmitsTheText() {
     val run = started().run
     val terminal = worker(run)
-    event(terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    agentInForeground(terminal)
     report(terminal, State.DONE)
     val result = folder(run).resolve("result.md").apply { writeText("First.") }
     assertTrue(call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "Now fix the tests."))).ok)
@@ -193,6 +210,71 @@ class AgentRunServiceTest {
     val response = call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "rm -rf ~")))
     assertEquals(ErrorCodes.NOT_RUNNING, response.error?.code)
     assertTrue(host.submitted.isEmpty())
+  }
+
+  @Test
+  fun sendIsRefusedWhenTheSystemAlreadyHasTheShellBack() {
+    val run = started().run
+    event(worker(run), TerminalEvent.ForegroundChanged("codex", isShell = false))
+    host.probes[worker(run)] = TerminalProbe(null, Foreground(3, "fish", isShell = true))
+    val response = call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "rm -rf ~")))
+    assertEquals(ErrorCodes.NOT_RUNNING, response.error?.code)
+    assertTrue(host.submitted.isEmpty())
+  }
+
+  @Test
+  fun aWorkerCannotStartOrSteerRuns() {
+    val run = started().run
+    val pid = inWorkerTab(run)
+    val start = call(Codec.request(Methods.START, StartParams.serializer(), StartParams("claude", work.toString(), "Escape.")), pid)
+    assertEquals(ErrorCodes.WORKER, start.error?.code)
+    val send = call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "Hi.")), pid)
+    assertEquals(ErrorCodes.WORKER, send.error?.code)
+    assertEquals(1, store.state.value.runs.size)
+  }
+
+  @Test
+  fun aRunOfAnotherWorkspaceIsUnknownThere() {
+    val run = started().run
+    onStore { store.run(Command.CreateWorkspace()) }
+    host.probes[store.state.value.active!!] = TerminalProbe(null, null, OTHER_SHELL_PID)
+    parents[OTHER_PID] = OTHER_SHELL_PID
+    parents[OTHER_SHELL_PID] = 1
+    val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, 1)), OTHER_PID)
+    assertEquals(ErrorCodes.UNKNOWN_RUN, response.error?.code)
+  }
+
+  @Test
+  fun waitStopsWhenItsCallerHasGone() {
+    val run = started().run
+    agentInForeground(worker(run))
+    report(worker(run), State.WORKING)
+    val started = System.nanoTime()
+    call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, 30)), peerGone = { true })
+    assertTrue(System.nanoTime() - started < 5_000_000_000L)
+  }
+
+  @Test
+  fun aResultThatIsALinkIsNotRead() {
+    val run = started().run
+    val terminal = worker(run)
+    agentInForeground(terminal)
+    val secret = root.resolve("secret.txt").apply { writeText("secret") }
+    Files.createSymbolicLink(folder(run).resolve("result.md"), secret)
+    report(terminal, State.DONE)
+    assertEquals(WaitResult(WaitOutcome.RESULT, null), waitFor(run))
+  }
+
+  @Test
+  fun aLongResultIsCut() {
+    val run = started().run
+    val terminal = worker(run)
+    agentInForeground(terminal)
+    folder(run).resolve("result.md").writeText("x".repeat(5 * 1024 * 1024))
+    report(terminal, State.DONE)
+    val text = waitFor(run).result!!
+    assertTrue(text.length < 4 * 1024 * 1024 + 200, "${text.length}")
+    assertTrue(text.endsWith("[nikol: the report was cut at 4 MiB]"), text.takeLast(80))
   }
 
   @Test
@@ -212,6 +294,19 @@ class AgentRunServiceTest {
   }
 
   @Test
+  fun removingOldRunFoldersLeavesWhatTheirLinksPointAt() {
+    val outside = Files.createDirectories(root.resolve("outside")).also { it.resolve("keep.txt").writeText("keep") }
+    val old = Files.createDirectories(runsDir.resolve("1-1"))
+    Files.createSymbolicLink(old.resolve("home"), outside)
+    Files.setLastModifiedTime(old, java.nio.file.attribute.FileTime.fromMillis(0))
+    val linked = Files.createSymbolicLink(runsDir.resolve("2-2"), outside)
+    service.removeOldRunFolders()
+    assertFalse(old.exists())
+    assertTrue(outside.resolve("keep.txt").exists())
+    assertTrue(Files.isSymbolicLink(linked))
+  }
+
+  @Test
   fun oldRunFoldersAreRemoved() {
     val old = Files.createDirectories(runsDir.resolve("1-1"))
     Files.setLastModifiedTime(old, java.nio.file.attribute.FileTime.fromMillis(0))
@@ -224,5 +319,9 @@ class AgentRunServiceTest {
   private companion object {
     const val CALLER_PID = 30
     const val SHELL_PID = 20
+    const val WORKER_PID = 60
+    const val WORKER_SHELL_PID = 50
+    const val OTHER_PID = 80
+    const val OTHER_SHELL_PID = 70
   }
 }

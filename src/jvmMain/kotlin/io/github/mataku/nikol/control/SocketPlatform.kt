@@ -22,8 +22,8 @@ internal interface SocketPlatform {
   /** The flags for `send` on a connected socket. */
   val sendFlags: Int
 
-  /** Called once on each accepted socket before it is read or written. */
-  fun prepare(arena: Arena, client: Int)
+  /** Called once on each accepted socket before it is read or written; a read waits at most [readTimeoutSeconds]. */
+  fun prepare(arena: Arena, client: Int, readTimeoutSeconds: Int)
 
   /** The process id of the peer of [client], or null when the system does not tell. */
   fun peerProcessId(arena: Arena, client: Int): Int?

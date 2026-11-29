@@ -380,7 +380,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, run: (Command) -
     clock = MonotonicClock::millis,
   )
   val socket = SocketPlatform.current.socketPath(Path.of(System.getProperty("user.home")))
-  val server = UnixSocketServer(socket, service::handle)
+  val server = UnixSocketServer(socket, admits = service::admits, handle = service::handle)
   thread(name = "nikol-control-start", isDaemon = true) {
     try {
       service.removeOldRunFolders()

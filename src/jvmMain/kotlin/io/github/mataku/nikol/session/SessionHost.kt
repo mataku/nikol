@@ -49,7 +49,12 @@ class SessionHost(
   override fun submit(id: TerminalId, text: String) {
     val session = sessions[id] ?: return
     session.paste(text, allowUnsafe = true)
-    submits.schedule({ if (sessions[id] === session) session.input("\r".encodeToByteArray()) }, SUBMIT_DELAY_MILLIS, TimeUnit.MILLISECONDS)
+    // Checked again for the Return: an agent that exits in the delay would hand it to the shell, which would run the pasted text.
+    submits.schedule(
+      { if (sessions[id] === session && session.probe().foreground?.isShell == false) session.input("\r".encodeToByteArray()) },
+      SUBMIT_DELAY_MILLIS,
+      TimeUnit.MILLISECONDS,
+    )
   }
 
   override fun probe(id: TerminalId): TerminalProbe? = sessions[id]?.probe()

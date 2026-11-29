@@ -8,6 +8,8 @@ import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,7 +28,7 @@ class UnixSocketServerTest {
     folder.toFile().deleteRecursively()
   }
 
-  private fun server(handle: (Int, String) -> String) = UnixSocketServer(path, handle).also { servers += it }
+  private fun server(handle: (Int, String) -> String) = UnixSocketServer(path, handle = { pid, line, _ -> handle(pid, line) }).also { servers += it }
 
   private fun request(line: String): String = SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
     channel.connect(UnixDomainSocketAddress.of(path))
@@ -67,6 +69,40 @@ class UnixSocketServerTest {
     assertTrue(path.toFile().exists())
     assertTrue(server { _, _ -> "new" }.start())
     assertEquals("new", request("hi"))
+  }
+
+  @Test
+  fun aCallerThatIsNotAdmittedIsClosedUnread() {
+    val read = ArrayList<String>()
+    UnixSocketServer(path, admits = { false }, handle = { _, line, _ -> line.also { read += it } }).also { servers += it }.start()
+    assertEquals("", request("hello"))
+    assertTrue(read.isEmpty())
+  }
+
+  @Test
+  fun aCallerThatSendsNothingIsClosedAfterTheReadTimeout() {
+    UnixSocketServer(path, readTimeoutSeconds = 1, handle = { _, line, _ -> line }).also { servers += it }.start()
+    val started = System.nanoTime()
+    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+      channel.connect(UnixDomainSocketAddress.of(path))
+      assertEquals(-1, channel.read(ByteBuffer.allocate(16)))
+    }
+    assertTrue(System.nanoTime() - started < 5_000_000_000L)
+  }
+
+  @Test
+  fun aHandlerLearnsThatItsCallerHasGone() {
+    val gone = CountDownLatch(1)
+    UnixSocketServer(path, handle = { _, _, peerGone ->
+      while (!peerGone()) Thread.sleep(20)
+      gone.countDown()
+      ""
+    }).also { servers += it }.start()
+    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+      channel.connect(UnixDomainSocketAddress.of(path))
+      channel.write(ByteBuffer.wrap("wait\n".toByteArray()))
+    }
+    assertTrue(gone.await(5, TimeUnit.SECONDS))
   }
 
   @Test

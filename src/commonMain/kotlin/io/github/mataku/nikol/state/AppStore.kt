@@ -225,19 +225,22 @@ class AppStore(
     val after = workspace.tabs.first { it.terminal == command.caller }.id
     val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = startInput(command.folder)))
     replace(workspace.withTabAfter(tab, after))
-    val run = AgentRun(command.id, command.agent, tab.id, tab.terminal, command.folder, command.reportsStatus, phaseSince = clock())
+    val run = AgentRun(command.id, command.agent, tab.id, tab.terminal, command.folder, command.reportsStatus, phaseSince = clock(), workspace = workspace.id)
     mutableState.update { it.copy(runs = it.runs + (run.id to run)) }
   }
 
   // Typed into a shell, the text would run as a command.
+  // The system is asked as well as the state, which learns that the agent has exited up to a second late.
   private fun sendToRun(id: RunId, text: String) {
     val run = state.value.runs[id] ?: return
     if (state.value.terminals[run.terminal]?.foregroundIsShell != false) return
+    if (host.probe(run.terminal)?.foreground?.isShell != false) return
     host.submit(run.terminal, text)
     mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock()))) }
   }
 
   private fun changeRuns(terminal: TerminalId, transform: (AgentRun) -> AgentRun) {
+    if (state.value.runs.values.none { it.terminal == terminal }) return
     mutableState.update { state -> state.copy(runs = state.runs.mapValues { (_, run) -> if (run.terminal == terminal) transform(run) else run }) }
   }
 

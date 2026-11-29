@@ -16,8 +16,17 @@ import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 // FFM rather than the JDK's Unix-domain channels, which on macOS give neither the descriptor nor the peer's process id.
-/** [handle] gets the process id of the peer and one request line, and returns one response line. It runs on a thread of its own per connection. */
-class UnixSocketServer(private val path: Path, private val handle: (peerPid: Int, line: String) -> String) {
+/**
+ * [admits] decides from the peer's process id, before anything is read, whether the peer may talk.
+ * [handle] gets the process id of the peer, one request line, and a check of whether the peer has hung up, and returns one response line.
+ * Both run on a thread of their own per connection.
+ */
+class UnixSocketServer(
+  private val path: Path,
+  private val admits: (peerPid: Int) -> Boolean = { true },
+  private val readTimeoutSeconds: Int = READ_TIMEOUT_SECONDS,
+  private val handle: (peerPid: Int, line: String, peerGone: () -> Boolean) -> String,
+) {
   private val platform = SocketPlatform.current
 
   @Volatile
@@ -76,7 +85,11 @@ class UnixSocketServer(private val path: Path, private val handle: (peerPid: Int
       if (closed) break
       if (ready <= 0) continue
       val client = SocketLibc.accept.invoke(socket, MemorySegment.NULL, MemorySegment.NULL) as Int
-      if (client < 0) continue
+      // Out of descriptors, accept fails at once for as long as the socket stays readable.
+      if (client < 0) {
+        Thread.sleep(ACCEPT_RETRY_MILLIS)
+        continue
+      }
       if (!connections.tryAcquire()) {
         SocketLibc.close.invoke(client) as Int
         continue
@@ -93,15 +106,25 @@ class UnixSocketServer(private val path: Path, private val handle: (peerPid: Int
   }
 
   private fun serve(client: Int) = Arena.ofConfined().use { arena ->
-    platform.prepare(arena, client)
+    platform.prepare(arena, client, readTimeoutSeconds)
     val pid = platform.peerProcessId(arena, client) ?: return
+    if (!admits(pid)) return
     val line = readLine(arena, client) ?: return
     val response = try {
-      handle(pid, line)
+      handle(pid, line) { peerGone(client) }
     } catch (e: RuntimeException) {
       return
     }
     writeAll(arena, client, (response + "\n").toByteArray())
+  }
+
+  // The peer sends nothing after its request line, so anything to read now is the end of the stream.
+  private fun peerGone(client: Int): Boolean = Arena.ofConfined().use { arena ->
+    val poll = arena.allocate(SocketLibc.POLLFD_SIZE.toLong())
+    poll.set(JAVA_INT, 0, client)
+    poll.set(JAVA_SHORT, 4, SocketLibc.POLLIN)
+    poll.set(JAVA_SHORT, 6, 0)
+    SocketLibc.poll.invoke(poll, 1, 0) as Int != 0
   }
 
   private fun readLine(arena: Arena, client: Int): String? {
@@ -137,7 +160,11 @@ class UnixSocketServer(private val path: Path, private val handle: (peerPid: Int
     const val BACKLOG = 16
     const val MAX_CONNECTIONS = 32
     const val CHUNK = 65536
-    const val MAX_REQUEST_BYTES = 16 * 1024 * 1024
+    const val ACCEPT_RETRY_MILLIS = 100L
+    const val READ_TIMEOUT_SECONDS = 10
+
+    // A prompt reaches the agent as an argument, and macOS takes at most 1 MiB of arguments and environment together.
+    const val MAX_REQUEST_BYTES = 2 * 1024 * 1024
 
     // A socket file left by a nikol that crashed refuses connections, and only then is it replaced.
     fun answers(path: Path): Boolean = try {

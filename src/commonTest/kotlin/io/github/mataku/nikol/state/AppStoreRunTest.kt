@@ -2,6 +2,7 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.run.RunPhase
+import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 import kotlin.test.Test
@@ -91,12 +92,31 @@ class AppStoreRunTest {
     val worker = state.runs.getValue(RunId(1)).terminal
     send(worker, TerminalEvent.ForegroundChanged("codex", isShell = false))
     send(worker, report(State.DONE))
+    host.probes[worker] = TerminalProbe(null, Foreground(7, "codex", isShell = false))
     now = 9_000
     store.run(Command.SendToRun(RunId(1), "Fix the review comments."))
     assertEquals(listOf(worker to "Fix the review comments."), host.submitted)
     val run = state.runs.getValue(RunId(1))
     assertEquals(9_000L, run.phaseSince)
     assertNull(run.lastState)
+  }
+
+  @Test
+  fun sendTypesNothingWhenTheSystemAlreadyHasTheShellBack() {
+    val caller = create()
+    start(caller)
+    val worker = state.runs.getValue(RunId(1)).terminal
+    send(worker, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    host.probes[worker] = TerminalProbe(null, Foreground(3, "fish", isShell = true))
+    store.run(Command.SendToRun(RunId(1), "rm -rf ~"))
+    assertTrue(host.submitted.isEmpty())
+  }
+
+  @Test
+  fun aRunBelongsToTheWorkspaceOfItsCaller() {
+    val caller = create()
+    start(caller)
+    assertEquals(state.currentWorkspace!!.id, state.runs.getValue(RunId(1)).workspace)
   }
 
   @Test

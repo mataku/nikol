@@ -4,10 +4,13 @@ import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_INT
+import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.nio.file.Path
 
 private const val SOL_SOCKET = 0xffff
 private const val SO_NOSIGPIPE = 0x1022
+private const val SO_RCVTIMEO = 0x1006
+private const val TIMEVAL_SIZE = 16
 private const val SOL_LOCAL = 0
 private const val LOCAL_PEERPID = 0x002
 
@@ -26,9 +29,13 @@ internal object MacSocketPlatform : SocketPlatform {
 
   override val sendFlags = 0
 
-  override fun prepare(arena: Arena, client: Int) {
+  override fun prepare(arena: Arena, client: Int, readTimeoutSeconds: Int) {
     val on = arena.allocate(JAVA_INT).also { it.set(JAVA_INT, 0, 1) }
     SocketLibc.setsockopt.invoke(client, SOL_SOCKET, SO_NOSIGPIPE, on, 4) as Int
+    // struct timeval: a 64-bit tv_sec, then a 32-bit tv_usec padded to 16 bytes.
+    val timeout = arena.allocate(TIMEVAL_SIZE.toLong())
+    timeout.set(JAVA_LONG, 0, readTimeoutSeconds.toLong())
+    SocketLibc.setsockopt.invoke(client, SOL_SOCKET, SO_RCVTIMEO, timeout, TIMEVAL_SIZE) as Int
   }
 
   override fun peerProcessId(arena: Arena, client: Int): Int? {

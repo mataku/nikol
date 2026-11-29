@@ -2,6 +2,7 @@ package io.github.mataku.nikol.run
 
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 import kotlin.jvm.JvmInline
@@ -34,6 +35,8 @@ data class AgentRun(
   val lastReportAt: Long? = null,
   val record: String? = null,
   val instructions: Int = 1,
+  // Null never matches a caller's workspace, so a run made without one answers nobody.
+  val workspace: WorkspaceId? = null,
 ) {
   val resultPath: String get() = "$folder/$RESULT_FILE"
 

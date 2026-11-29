@@ -57,6 +57,8 @@ A coding agent in a tab can hand work to another agent, which runs in a new tab 
 
 - A worker's report comes only from the file the worker is asked to write (`result.md` in its run folder), never from its screen or its transcript, so that any agent works and a change to an agent's transcript format cannot break it.
 - A run moves on terminal events in `AppStore` (`AgentRun.foreground`, `AgentRun.reported`), not from reading `AgentRecords` later, whose records `seen()` and prompt starts rewrite. A run follows the first record its agent reports, which for Claude Code and Codex is the program itself (an empty id), so that a subagent's `done` does not end it.
+- A worker cannot call `nikol agent` (`ErrorCodes.WORKER`), and a run answers only callers in the workspace that started it, so that a worker with fewer rights, such as Codex in its sandbox, cannot start or steer a Claude Code worker that skips permissions. The agent that starts runs is not limited: one approval of `nikol agent start` lets it start a worker that skips permissions, which the user accepted.
+- Everything a worker can write is untrusted: `result.md` is read only as a regular file, without following links, and cut at 4 MiB, and old run folders are deleted without going through links. The socket server checks the caller's process before it reads anything, reads at most 2 MiB with a 10-second timeout, and a `wait` stops once its caller hangs up.
 - Workers run as TUIs in tabs, never headless: the TUI asks before it uses an API key in the environment, while `claude -p` uses one without asking.
 
 ## Spacing and corners

@@ -26,6 +26,7 @@ object ErrorCodes {
   const val BAD_REQUEST = "bad-request"
   const val VERSION = "version"
   const val NOT_IN_NIKOL = "not-in-nikol"
+  const val WORKER = "worker"
   const val UNKNOWN_AGENT = "unknown-agent"
   const val NO_AGENT = "no-agent"
   const val NO_DIRECTORY = "no-directory"

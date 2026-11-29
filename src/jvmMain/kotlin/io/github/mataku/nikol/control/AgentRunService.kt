@@ -32,19 +32,24 @@ import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalProbe
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteIfExists
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 private const val POLL_MILLIS = 200L
 private const val APPLY_MILLIS = 5_000L
 private const val MAX_WAIT_SECONDS = 3_600
 private const val KEEP_RUN_FOLDERS_MILLIS = 7L * 24 * 60 * 60 * 1000
+private const val MAX_RESULT_BYTES = 4 * 1024 * 1024
 
 /** [run] must hand the command to the store's thread; everything else may be called from any thread. */
 class AgentRunService(
@@ -60,7 +65,9 @@ class AgentRunService(
   private val attentions = Attentions()
   private val resultsSeen = HashMap<RunId, Long>()
 
-  fun handle(peerPid: Int, line: String): String {
+  fun admits(peerPid: Int): Boolean = caller(peerPid) != null
+
+  fun handle(peerPid: Int, line: String, peerGone: () -> Boolean = { false }): String {
     val request = try {
       Codec.decodeRequest(line)
     } catch (e: IllegalArgumentException) {
@@ -70,11 +77,15 @@ class AgentRunService(
       return Codec.failure(ErrorCodes.VERSION, "this nikol command speaks version ${request.version}, nikol speaks $PROTOCOL_VERSION; use the command inside the app")
     }
     val caller = caller(peerPid) ?: return Codec.failure(ErrorCodes.NOT_IN_NIKOL, "run nikol agent from a tab in nikol")
+    // A worker may run with fewer rights than the agent it would start (Codex in its sandbox starting Claude Code that skips permissions), or steer a worker that has more.
+    if (state().runs.values.any { it.terminal == caller }) {
+      return Codec.failure(ErrorCodes.WORKER, "a worker started by nikol agent cannot start or steer runs; only the agent that started it can")
+    }
     return try {
       when (request.method) {
         Methods.START -> start(caller, Codec.params(request, StartParams.serializer()))
-        Methods.WAIT -> wait(Codec.params(request, WaitParams.serializer()))
-        Methods.SEND -> send(Codec.params(request, SendParams.serializer()))
+        Methods.WAIT -> wait(caller, Codec.params(request, WaitParams.serializer()), peerGone)
+        Methods.SEND -> send(caller, Codec.params(request, SendParams.serializer()))
         Methods.LIST -> list(caller)
         else -> Codec.failure(ErrorCodes.BAD_REQUEST, "nikol does not know ${request.method}")
       }
@@ -85,11 +96,16 @@ class AgentRunService(
     }
   }
 
+  @OptIn(ExperimentalPathApi::class)
   fun removeOldRunFolders() {
     if (!runsDir.isDirectory()) return
     val oldest = wallClock() - KEEP_RUN_FOLDERS_MILLIS
+    // Path.deleteRecursively and NOFOLLOW_LINKS rather than File.deleteRecursively, which goes through a link that a worker left in its folder and deletes what it points at.
     Files.list(runsDir).use { folders ->
-      folders.filter { Files.getLastModifiedTime(it).toMillis() < oldest }.forEach { it.toFile().deleteRecursively() }
+      folders
+        .filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }
+        .filter { Files.getLastModifiedTime(it, LinkOption.NOFOLLOW_LINKS).toMillis() < oldest }
+        .forEach { it.deleteRecursively() }
     }
   }
 
@@ -128,13 +144,19 @@ class AgentRunService(
     return false
   }
 
-  private fun wait(params: WaitParams): String {
+  private fun ownRun(caller: TerminalId, id: RunId, state: AppState = state()): AgentRun? {
+    val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == caller } }?.id ?: return null
+    return state.runs[id]?.takeIf { it.workspace == workspace }
+  }
+
+  private fun wait(caller: TerminalId, params: WaitParams, peerGone: () -> Boolean): String {
     val id = RunId(params.run)
-    if (id !in state().runs) return unknownRun(id)
+    ownRun(caller, id) ?: return unknownRun(id)
     val until = clock() + params.timeoutSeconds.coerceIn(1, MAX_WAIT_SECONDS) * 1000L
     while (true) {
       val state = state()
       val run = state.runs[id] ?: return unknownRun(id)
+      if (peerGone()) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT))
       val result = Path.of(run.resultPath)
       val now = clock()
       val resultSince = synchronized(resultsSeen) {
@@ -150,11 +172,11 @@ class AgentRunService(
     }
   }
 
-  private fun send(params: SendParams): String {
+  private fun send(caller: TerminalId, params: SendParams): String {
     val id = RunId(params.run)
     val state = state()
-    val run = state.runs[id] ?: return unknownRun(id)
-    if (state.terminals[run.terminal]?.foregroundIsShell != false) {
+    val run = ownRun(caller, id, state) ?: return unknownRun(id)
+    if (state.terminals[run.terminal]?.foregroundIsShell != false || probe(run.terminal)?.foreground?.isShell != false) {
       return Codec.failure(ErrorCodes.NOT_RUNNING, "the agent of run ${params.run} is not running in its tab")
     }
     Path.of(run.resultPath).deleteIfExists()
@@ -171,7 +193,7 @@ class AgentRunService(
     val state = state()
     val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == caller } }?.id
     val runs = state.runs.values
-      .filter { run -> run.terminal in state.terminals && state.workspaceOf(run.tab)?.id == workspace }
+      .filter { run -> run.terminal in state.terminals && run.workspace == workspace }
       .sortedBy { it.id.value }
       .map { RunSummary(it.id.value, it.agent, it.tab.value, it.stateName()) }
     return Codec.success(ListResult.serializer(), ListResult(runs))
@@ -181,8 +203,19 @@ class AgentRunService(
 
   private fun unknownRun(id: RunId) = Codec.failure(ErrorCodes.UNKNOWN_RUN, "nikol has no run ${id.value}; runs are forgotten when nikol quits")
 
+  // Not through a link, and only a regular file: a worker could point result.md at /dev/zero or a FIFO, and the read would never end.
   private fun readResult(path: Path): String? = try {
-    path.readText().takeIf { it.isNotBlank() }
+    if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+      null
+    } else {
+      Files.newByteChannel(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
+        val buffer = ByteBuffer.allocate(MAX_RESULT_BYTES + 1)
+        while (buffer.hasRemaining() && channel.read(buffer) >= 0) Unit
+        val cut = buffer.position() > MAX_RESULT_BYTES
+        val text = String(buffer.array(), 0, minOf(buffer.position(), MAX_RESULT_BYTES), Charsets.UTF_8)
+        (if (cut) "$text\n[nikol: the report was cut at 4 MiB]" else text).takeIf { it.isNotBlank() }
+      }
+    }
   } catch (_: IOException) {
     null
   }
