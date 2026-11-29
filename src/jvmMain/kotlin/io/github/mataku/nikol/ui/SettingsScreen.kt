@@ -390,10 +390,11 @@ private fun AgentPane(
       BasicText("Open nikol from its app in Applications to see the command for it.", style = note)
     } else {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BasicText(linkCommand, style = code.copy(color = colors.text), modifier = Modifier.weight(1f))
+        BasicText(linkCommand, style = code, modifier = Modifier.weight(1f))
         MacPushButton("Copy", { copyText(linkCommand) }, Modifier.testTag("copy-link-command"))
       }
     }
+    BasicText("~/.local/bin must be on your PATH. nikol does not change your shell's settings, so add it there if it is not.", style = note)
   }
   if (roles != null) {
     Section("Agent you talk to", grouped = false) { OrchestratorGroup(roles) }

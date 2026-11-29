@@ -158,6 +158,7 @@ class SettingsScreenTest {
       SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, linkCommand = command)
     }
     onNodeWithText("ln -sfn '/apps/nikol.app/nikol' ~/.local/bin/nikol").assertExists()
+    onNodeWithText("~/.local/bin must be on your PATH. nikol does not change your shell's settings, so add it there if it is not.").assertExists()
     command = null
     onAllNodesWithTag("copy-link-command").assertCountEquals(0)
     onNodeWithText("Open nikol from its app in Applications to see the command for it.").assertExists()
