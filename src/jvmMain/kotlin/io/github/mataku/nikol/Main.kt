@@ -359,11 +359,11 @@ fun main() {
           if (state.showingShortcuts) ShortcutList(keys, theme, run)
         }
       }
-      state.pendingPaste?.let { PasteConfirmation(it, theme, run) }
+      state.pendingPaste?.let { PasteConfirmation(it, run) }
       state.pendingClose?.let { pending ->
         val workspace = state.workspaceOf(pending.tab)
         val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
-        if (workspace != null && tab != null) CloseConfirmation(state.tabName(workspace, tab), theme, run)
+        if (workspace != null && tab != null) CloseConfirmation(state.tabName(workspace, tab), run)
       }
     }
     if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)

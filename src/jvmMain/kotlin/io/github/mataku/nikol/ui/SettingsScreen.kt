@@ -11,6 +11,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import io.github.mataku.nikol.ui.mac.popupFill
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -97,6 +106,7 @@ fun SettingsScreen(
   onCleanRuns: () -> Unit = {},
   initialPane: SettingsPage = SettingsPage.GENERAL,
   openRequest: Int = 0,
+  onOpenLink: (String) -> Unit = {},
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   var pane by remember(initialPane, openRequest) { mutableStateOf(initialPane) }
@@ -115,7 +125,10 @@ fun SettingsScreen(
       verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
       loadWarning(load)?.let { LoadBanner(it, onReveal) }
-      BasicText(pane.title, style = TextStyle(color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        BasicText(pane.title, style = TextStyle(color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
+        if (pane == SettingsPage.ORCHESTRATION) HelpButton(ORCHESTRATION_HELP, ORCHESTRATION_DOCS_URL, onOpenLink)
+      }
       if (pane == SettingsPage.ORCHESTRATION) {
         AgentPane(settings, rolesFolder, orchestratorFolder, roles, runsFolder, runUsage, onCommand, onRevealRoles, onCleanRuns)
         return@Column
@@ -215,6 +228,51 @@ private fun PaneList(selected: SettingsPage, onSelect: (SettingsPage) -> Unit) {
 
 private val PANE_LIST_WIDTH = 160.dp
 
+const val ORCHESTRATION_DOCS_URL = "https://github.com/mataku/nikol/blob/develop/docs/orchestration.md"
+
+private const val ORCHESTRATION_HELP =
+  "Orchestrate with Agents, in the + menu, starts an agent you talk to. It hands tasks to other agents, the workers, picking each by its role, " +
+    "and tells you what they reported. Workers are listed under it in the sidebar; click one to see its terminal."
+
+@Composable
+private fun HelpButton(text: String, url: String, onOpenLink: (String) -> Unit) {
+  val colors = LocalMacColors.current
+  var open by remember { mutableStateOf(false) }
+  Box {
+    BasicText(
+      "?",
+      style = TextStyle(color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+      modifier = Modifier
+        .testTag("settings-help")
+        .size(Spacing.l + Spacing.xs)
+        .clip(CircleShape)
+        .border(0.5.dp, colors.border, CircleShape)
+        .clickable { open = true }
+        .wrapContentSize(Alignment.Center),
+    )
+    if (open) {
+      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+        Column(
+          Modifier
+            .width(320.dp)
+            .shadow(12.dp, Corners.surfaceShape, clip = false)
+            .clip(Corners.surfaceShape)
+            .background(colors.popupFill())
+            .border(0.5.dp, colors.border, Corners.surfaceShape)
+            .padding(Spacing.m),
+          verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+          BasicText(text, style = TextStyle(color = colors.text, fontSize = 13.sp))
+          MacPushButton("Learn More…", {
+            open = false
+            onOpenLink(url)
+          }, Modifier.testTag("settings-help-more"))
+        }
+      }
+    }
+  }
+}
+
 private fun loadWarning(load: SettingsLoad): String? = when (load) {
   SettingsLoad.OK -> null
   SettingsLoad.PARTIAL -> "Some values in settings.json could not be used and were reset to their defaults. The file is kept as settings.json.bak when settings are next saved."
@@ -295,8 +353,8 @@ private fun NoticeRows(
   }
 }
 
-// What nikol runs is told in full, since nikol starts the user's own agents on their login; it comes last, after the parts the user decides,
-// since the lines read only once the roles and workers above are known.
+// What nikol runs is shown in full, since nikol starts the user's own agents on their login; it comes last, after the parts the user decides,
+// since the lines read only once the roles and workers above are known. How it all works is in the help and docs/orchestration.md, not here.
 @Composable
 private fun AgentPane(
   settings: Settings,
@@ -313,20 +371,10 @@ private fun AgentPane(
   val label = TextStyle(color = colors.text, fontSize = 13.sp)
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
   val code = note.copy(fontFamily = FontFamily.Monospace)
-  Section("How it works") {
-    BasicText(
-      "Orchestrate with Agents, in the + menu, starts the agent you talk to. It hands tasks to other agents, the workers, " +
-        "and picks one by its role: a md file that names the agent and says what the role is for. " +
-        "Workers are listed under the agent that started them in the sidebar; click one to see its terminal. " +
-        "What nikol runs, at the bottom, shows every command nikol types and every argument it adds.",
-      style = label,
-    )
-    BasicText(
-      "Agents reach nikol through the nikol command. Link it to the one inside the app, as make install does " +
-        "(~/.local/bin/nikol to /Applications/nikol.app/Contents/app/resources/nikol), so that it is updated with the app.",
-      style = note,
-    )
-  }
+  BasicText(
+    "Agents reach nikol through the nikol command: link ~/.local/bin/nikol to /Applications/nikol.app/Contents/app/resources/nikol, as make install does.",
+    style = note,
+  )
   Section("Roles") {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       BasicText(
@@ -350,24 +398,13 @@ private fun AgentPane(
       }
     }
   }
-  Section("Run folders") {
-    BasicText("Each worker's prompt and report are kept in a folder of its own.", style = note)
-    RunFolderRow(runsFolder, runUsage, onCleanRuns)
-  }
+  Section("Run folders") { RunFolderRow(runsFolder, runUsage, onCleanRuns) }
   Section("What nikol runs") {
     BasicText("Orchestrate with Agents", style = label)
-    BasicText(
-      "Starts the agent that roles/orchestrator.md names (Claude Code without one), with the model and effort it sets, if any, " +
-        "and adds nikol's agent guide and the text of roles/orchestrator.md to the agent's system prompt, " +
-        "so that it follows your rules for handing work out from the first task. " +
-        "nikol writes prompt.md, and for Codex the same text as a TOML string in instructions.toml, into its own folder, " +
-        "and changes nothing in the agent's own settings. Open a new tab after editing the role.",
-      style = note,
-    )
     orchestratorLines(settings, orchestratorFolder).forEach { BasicText(it, style = code) }
-    BasicText("nikol puts this around the task in a worker's prompt:", style = label)
+    BasicText("Around the task in a worker's prompt", style = label)
     workerPromptLines().forEach { BasicText(it, style = code) }
-    BasicText("Workers started by an agent run with these arguments, added by nikol:", style = label)
+    BasicText("What nikol adds to a worker's command", style = label)
     workerLines(settings).forEach { BasicText(it, style = code) }
   }
 }

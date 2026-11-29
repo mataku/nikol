@@ -24,6 +24,7 @@ import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.SettingsPage
+import io.github.mataku.nikol.ui.mac.openLink
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -103,6 +104,7 @@ fun SettingsWindow(
         onRevealRoles = { agentFolders?.roles?.let(::openFolder) },
         initialPane = page,
         openRequest = frontRequests,
+        onOpenLink = { openLink(it) },
         roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles), RoleTemplates(defaultRoleTemplatesFolder())) } },
         runsFolder = runs?.folder?.let(::displayPath).orEmpty(),
         runUsage = runUsage,

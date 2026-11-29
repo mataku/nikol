@@ -135,6 +135,19 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theHelpExplainsOrchestrationAndLearnMoreAsksToOpenTheDocs() = runComposeUiTest {
+    val opened = ArrayList<String>()
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, onOpenLink = { opened += it })
+    }
+    onAllNodesWithTag("settings-help-more").assertCountEquals(0)
+    onNodeWithTag("settings-help").performClick()
+    onNodeWithTag("settings-help-more").performClick()
+    assertEquals(listOf(ORCHESTRATION_DOCS_URL), opened)
+    onAllNodesWithTag("settings-help-more").assertCountEquals(0)
+  }
+
+  @Test
   fun theSidebarSwitchesBetweenGeneralAndOrchestration() = runComposeUiTest {
     setContent(screen())
     onNodeWithTag("font-picker").assertExists()
@@ -147,9 +160,9 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theOrchestrationPaneTellsHowItWorksBeforeWhatNikolRuns() = runComposeUiTest {
+  fun theOrchestrationPaneShowsWhatTheUserDecidesBeforeWhatNikolRuns() = runComposeUiTest {
     setContent(screen(pane = SettingsPage.ORCHESTRATION))
-    val order = listOf("How it works", "Roles", "Workers", "Run folders", "What nikol runs").map { heading ->
+    val order = listOf("Roles", "Workers", "Run folders", "What nikol runs").map { heading ->
       onNodeWithText(heading).fetchSemanticsNode().positionInRoot.y
     }
     assertEquals(order.sorted(), order)

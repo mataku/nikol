@@ -45,6 +45,8 @@ import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.run.RoleFields
 import io.github.mataku.nikol.run.fields
 import io.github.mataku.nikol.terminal.visibleText
+import io.github.mataku.nikol.ui.mac.Alert
+import io.github.mataku.nikol.ui.mac.AlertQuestion
 import io.github.mataku.nikol.ui.mac.ChoicePicker
 import io.github.mataku.nikol.ui.mac.ControlShape
 import io.github.mataku.nikol.ui.mac.LocalMacColors
@@ -105,6 +107,9 @@ class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope
   }
 }
 
+fun deleteRoleQuestion(name: String): AlertQuestion =
+  AlertQuestion("Delete $name.md?", "The role's file is removed from the roles folder. A link is removed, not the file it points to.", "Delete", destructive = true)
+
 @Composable
 internal fun RoleRows(roles: RoleList, agents: List<String>) {
   val colors = LocalMacColors.current
@@ -115,22 +120,28 @@ internal fun RoleRows(roles: RoleList, agents: List<String>) {
   var confirming by remember(roles) { mutableStateOf<String?>(null) }
   Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
     BasicText(
-      "A role's text goes before the task in the worker's prompt. Do not tell a worker to write no files there: it writes its report to one.",
+      "A role's text goes before the task in a worker's prompt. Do not forbid writing files there: the worker writes its report to one.",
       style = note,
     )
     problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("role-problem")) }
     for (entry in entries) {
-      RoleBlock(entry, agents, confirming == entry.name, label, note, onSave = { change -> roles.change({ it.save(entry.name, change) }) },
+      RoleBlock(entry, agents, label, note, onSave = { change -> roles.change({ it.save(entry.name, change) }) },
         onEdit = { roles.edit(entry.name) },
-        onCreate = { roles.change({ it.create(entry.name) }) }, onAskDelete = { confirming = entry.name }, onCancelDelete = { confirming = null },
-        onDelete = {
+        onCreate = { roles.change({ it.create(entry.name) }) }, onAskDelete = { confirming = entry.name })
+    }
+    confirming?.let { name ->
+      Alert(
+        deleteRoleQuestion(name),
+        onConfirm = {
           confirming = null
-          roles.change({ it.delete(entry.name) })
-        })
+          roles.change({ it.delete(name) })
+        },
+        onCancel = { confirming = null },
+      )
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
       BasicText(
-        "Templates for orchestrator.md and two workers: copy one into the roles folder and edit it. Set a model and an effort here, after copying.",
+        "Copy a template into the roles folder to start a role.",
         style = note,
         modifier = Modifier.weight(1f),
       )
@@ -151,15 +162,12 @@ internal fun RoleRows(roles: RoleList, agents: List<String>) {
 private fun RoleBlock(
   entry: RoleEntry,
   agents: List<String>,
-  confirming: Boolean,
   label: TextStyle,
   note: TextStyle,
   onSave: ((RoleFields) -> RoleFields) -> Unit,
   onEdit: () -> Unit,
   onCreate: () -> Unit,
   onAskDelete: () -> Unit,
-  onCancelDelete: () -> Unit,
-  onDelete: () -> Unit,
 ) {
   val colors = LocalMacColors.current
   val isOrchestrator = entry.name == ORCHESTRATOR_ROLE
@@ -168,11 +176,6 @@ private fun RoleBlock(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
       BasicText(if (isOrchestrator) "orchestrator (Orchestrate with Agents)" else entry.name, style = label.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
       when {
-        confirming -> {
-          BasicText("Delete ${entry.name}.md?", style = note)
-          MacPushButton("Cancel", onCancelDelete, Modifier.testTag("role-cancel-${entry.name}"))
-          MacPushButton("Delete", onDelete, Modifier.testTag("role-delete-${entry.name}"))
-        }
         role == null && entry.problem == null -> MacPushButton("Create", onCreate, Modifier.testTag("role-create-${entry.name}"))
         else -> {
           MacPushButton("Edit…", onEdit, Modifier.testTag("role-edit-${entry.name}"))

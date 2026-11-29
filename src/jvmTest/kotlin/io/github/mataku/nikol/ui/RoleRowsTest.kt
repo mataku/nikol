@@ -18,6 +18,10 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.input.key.Key
 import io.github.mataku.nikol.control.RoleEntry
+import io.github.mataku.nikol.ui.mac.AlertQuestion
+import io.github.mataku.nikol.ui.mac.Alerts
+import io.github.mataku.nikol.ui.mac.LocalAlerts
+import androidx.compose.runtime.CompositionLocalProvider
 import io.github.mataku.nikol.run.Role
 import io.github.mataku.nikol.run.RoleFields
 import io.github.mataku.nikol.settings.Settings
@@ -83,8 +87,15 @@ class RoleRowsTest {
     waitUntil { onAllNodesWithTag("role-edit-review").fetchSemanticsNodes().isNotEmpty() }
   }
 
+  private val asked = ArrayList<AlertQuestion>()
+  private var answer = true
+  private val alerts = Alerts { question, onAnswer ->
+    asked += question
+    onAnswer(answer)
+  }
+
   private fun screen() = @androidx.compose.runtime.Composable {
-    SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, roleEditor = editor, initialPane = SettingsPage.ORCHESTRATION)
+    CompositionLocalProvider(LocalAlerts provides alerts) { SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, roleEditor = editor, initialPane = SettingsPage.ORCHESTRATION) }
   }
 
   @Test
@@ -115,11 +126,15 @@ class RoleRowsTest {
   }
 
   @Test
-  fun deletingAsksFirst() = runComposeUiTest {
+  fun deletingAsksFirstAndACancelKeepsTheRole() = runComposeUiTest {
     showScreen()
+    answer = false
     onNodeWithTag("role-remove-review").performScrollTo().performClick()
+    waitForIdle()
+    assertEquals(listOf(deleteRoleQuestion("review")), asked)
     assertEquals(emptyList(), editor.deleted)
-    onNodeWithTag("role-delete-review").performClick()
+    answer = true
+    onNodeWithTag("role-remove-review").performClick()
     waitUntil { editor.deleted.isNotEmpty() }
     assertEquals(listOf("review"), editor.deleted)
   }
