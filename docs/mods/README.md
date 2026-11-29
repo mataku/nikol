@@ -276,6 +276,7 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `data.read(path)`, `data.write(path, text)` | Read and write the mod's own files, in `~/Library/Application Support/nikol/mod-data/` under a folder named like the mod's folder, such as which items were marked done. `path` is relative to that folder; `write` replaces the file whole, makes the folders it needs, and returns whether it worked; `read` returns the text or `null`. Up to 1 MB per file |
 | `clipboard.write(text)` | Puts `text` on the clipboard |
 | `button.badge(on)` | Shows a dot on the mod's header button while `on` is true, such as for unread items; it goes when the mod is loaded again |
+| `dock.badge(count)` | Shows `count` on nikol's icon in the Dock, such as the number of unread items; `0` takes it away. The Dock shows the sum of every mod's count, and `999+` above 999. A count that is not a whole number above zero counts as `0`. A mod's count goes when it is loaded again, disabled, removed, fails to load or is stopped for running too long; a popup mod is unloaded when its popup closes, so a mod that keeps a count shown belongs in another slot |
 | `popup.close()` | Closes the popup the mod is drawing; a panel mod cannot close a popup |
 | `console.log(...)` | Writes a line to the log (see Errors and logs), as do `info`, `warn`, `error` and `debug`; up to 100 lines of 1,000 characters per call |
 
