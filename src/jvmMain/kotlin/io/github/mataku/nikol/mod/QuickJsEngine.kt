@@ -49,8 +49,8 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
     if (stopped) return ModResult.Failed("the mod was stopped", stopped = true)
     modules = module
     return call(limits.loadMillis, failureStops = true) {
-      quickJs.evaluate<Any?>(BOOTSTRAP, filename = "nikol-bootstrap.js")
-      quickJs.evaluate<Any?>(source, filename = MAIN, asModule = true)
+      quickJs.evaluate<Any?>(MOD_BOOTSTRAP, filename = "nikol-bootstrap.js")
+      quickJs.evaluate<Any?>(source, filename = MOD_MAIN_NAME, asModule = true)
       dispatchCode = quickJs.compile("nikol.__dispatch(nikol_host.message())", filename = "nikol-dispatch.js")
       ModResult.Reply("{}")
     }
@@ -78,19 +78,19 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
 
   private fun createQuickJs(): QuickJs {
     val loader = moduleLoader {
-      normalize { baseName, requested -> moduleName(baseName, requested) }
+      normalize { baseName, requested -> modModuleName(baseName, requested) }
       load { name ->
         when {
           name == NIKOL_MODULE -> ModuleContent.Source(NIKOL_EXPORTS)
-          name.startsWith(REFUSED) -> null
+          isRefusedModule(name) -> null
           else -> modules(name)?.let(ModuleContent::Source)
         }
       }
     }
     return QuickJs.create(dispatcher, loader).apply {
       memoryLimit = limits.memoryBytes
-      maxStackSize = MAX_JS_STACK_BYTES
-      define(HOST_MODULE) {
+      maxStackSize = MOD_JS_STACK_BYTES
+      define(MOD_HOST_GLOBAL) {
         function("message") { pendingMessage }
         function("log") { args -> log(args.joinToString(" ") { it.toString() }) }
         function("readTextFile") { args -> guarded(null) { args.text()?.let(host::readTextFile) } }
@@ -105,21 +105,6 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
         function("run") { args -> guarded(Unit) { args.fields()?.let(::runCommand) } }
       }
     }
-  }
-
-  // Imports resolve inside the mod's folder only; a name that leaves it is marked, so that loading it fails with the name in the message.
-  private fun moduleName(baseName: String, requested: String): String {
-    if (requested == NIKOL_MODULE) return NIKOL_MODULE
-    if (!requested.startsWith("./") && !requested.startsWith("../")) return "$REFUSED$requested"
-    val parts = baseName.split('/').dropLast(1).toMutableList()
-    for (part in requested.split('/')) {
-      when (part) {
-        "", "." -> Unit
-        ".." -> if (parts.isEmpty()) return "$REFUSED$requested" else parts.removeAt(parts.lastIndex)
-        else -> parts += part
-      }
-    }
-    return parts.joinToString("/")
   }
 
   private fun timerAfter(fields: JsonObject) {
@@ -208,21 +193,10 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
   }.take(limits.outputChars)
 
   private companion object {
-    const val HOST_MODULE = "nikol_host"
-    const val NIKOL_MODULE = "nikol"
-    const val MAIN = "main.js"
-    const val REFUSED = "refused:"
     const val ERROR_PREFIX = "{\"error\":"
     const val THREAD_STACK_BYTES = 16L * 1024 * 1024
-    const val MAX_JS_STACK_BYTES = 4L * 1024 * 1024
     const val WATCHDOG_SLACK_MILLIS = 1_000L
     const val MAX_LOG_LINES_PER_CALL = 100
     const val MAX_LOG_LINE_CHARS = 1_000
-    val BOOTSTRAP: String = QuickJsEngine::class.java.getResource("/mod/bootstrap.js")!!.readText()
-    const val NIKOL_EXPORTS = """
-      const nikol = globalThis.nikol;
-      export const { ui, register, readTextFile, listFolder, watchFolder, timer, run, popup, button, dock, exec, data, clipboard } = nikol;
-      export default nikol;
-    """
   }
 }
