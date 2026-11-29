@@ -247,5 +247,29 @@ class AppStoreRunTest {
     assertTrue(title.endsWith("started by ${state.agentGroups.single().agents.single().row.name}"), title)
   }
 
+  @Test
+  fun theWorkersTitleShowsNoInvisibleCharacters() {
+    val caller = create()
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    send(run.terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    send(run.terminal, TerminalEvent.StatusReported(ProgramStatus(State.WORKING, ProgramStatus.Kind.NONE, null, "", "co\u202Edex", "", "")))
+    val workspace = state.currentWorkspace!!
+    val title = state.workerTitle(workspace, workspace.tabs.first { it.id == run.tab })
+    assertTrue('\u202E' !in title, title)
+  }
+
+  @Test
+  fun aTabIsNumberedAmongTheTabsTheBarShows() {
+    val caller = create()
+    store.run(Command.CreateTab())
+    val other = state.active!!
+    store.run(Command.SelectTab(tabOf(caller)))
+    start(caller)
+    val workspace = state.currentWorkspace!!
+    assertEquals(listOf(caller, state.runs.getValue(RunId(1)).terminal, other), workspace.tabs.map { it.terminal })
+    assertEquals("Tab 2", state.tabName(workspace, workspace.tabs.last()))
+  }
+
   private fun tabOf(terminal: TerminalId): TabId = state.workspaces.flatMap { it.tabs }.first { it.terminal == terminal }.id
 }

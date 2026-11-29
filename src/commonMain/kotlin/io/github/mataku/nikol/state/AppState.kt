@@ -111,8 +111,8 @@ data class AppState(
 
   fun workerTitle(workspace: Workspace, worker: Tab): String {
     val caller = runs.values.firstOrNull { it.tab == worker.id }?.caller?.let { id -> workspace.tabs.firstOrNull { it.id == id } }
-    val name = rows(worker.terminal).firstOrNull()?.name ?: tabName(workspace, worker)
-    return if (caller == null) name else "$name — started by ${rows(caller.terminal).firstOrNull()?.name ?: tabName(workspace, caller)}"
+    val name = visibleText(rows(worker.terminal).firstOrNull()?.name ?: tabName(workspace, worker))
+    return if (caller == null) name else "$name — started by ${visibleText(rows(caller.terminal).firstOrNull()?.name ?: tabName(workspace, caller))}"
   }
 
   /** The tabs the tab bar shows. */
@@ -130,7 +130,7 @@ data class AppState(
   // Claude Code's native build runs as a file named after its version, so its process name reads "2.1.332" and changes with every update.
   fun tabName(workspace: Workspace, tab: Tab): String {
     val info = terminals[tab.terminal]
-    return info?.runningAgent?.label ?: info?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${workspace.tabs.indexOf(tab) + 1}"
+    return info?.runningAgent?.label ?: info?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${barTabs(workspace).indexOf(tab).takeIf { it >= 0 }?.plus(1) ?: (workspace.tabs.indexOf(tab) + 1)}"
   }
 
   // The app's name rather than the first row's when a tab reports several agents: rows reorder by urgency, so the label would jump between them.
