@@ -2,6 +2,7 @@
 
 package io.github.mataku.nikol.cli
 
+import io.github.mataku.nikol.protocol.MAX_PROMPT_KIB
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -30,8 +31,7 @@ fun main(args: Array<String>) {
 }
 
 private const val READ_CHUNK = 65536
-// A prompt reaches the agent as an argument, and macOS takes at most 1 MiB of arguments and environment together.
-private const val MAX_FILE_BYTES = 1024 * 1024
+private const val MAX_FILE_BYTES = MAX_PROMPT_KIB * 1024
 
 object PosixPlatform : CliPlatform {
   override fun cwd(): String = memScoped {

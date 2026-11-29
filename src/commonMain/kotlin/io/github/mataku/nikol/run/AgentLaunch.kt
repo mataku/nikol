@@ -3,6 +3,9 @@ package io.github.mataku.nikol.run
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.runningAgent
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 data class AgentDefinition(
@@ -10,34 +13,101 @@ data class AgentDefinition(
   val args: List<String> = emptyList(),
   val writableDirFlag: String? = null,
   val reportsStatus: Boolean = true,
+  /** How a model and an effort are passed, with `{value}` for the value; null when the agent takes none. */
+  val modelArgs: List<String>? = null,
+  val effortArgs: List<String>? = null,
+  /** The flag that takes settings as JSON, through which nikol allows writing the report; null when the agent can already write there, and "" to turn it off in a replacement of a default. */
+  val settingsFlag: String? = null,
 )
 
+/** A model and an effort to start an agent with; null leaves the agent's own default. */
+data class Choice(val model: String? = null, val effort: String? = null)
+
+private val CHOICE_VALUE = Regex("[A-Za-z0-9._:/\\[\\]][A-Za-z0-9._:/\\[\\]-]*")
+
+// Checked rather than quoted harder: the orchestrator's line goes to the user's own shell, and fish reads \' and \\ inside single quotes,
+// so a value ending in a backslash would end the quote early; a control character would act as a key whatever the quoting.
+fun isChoiceValue(value: String): Boolean = CHOICE_VALUE.matches(value)
+
+fun AgentDefinition.choiceArgs(choice: Choice): List<String> =
+  filled(modelArgs, choice.model) + filled(effortArgs, choice.effort)
+
+private fun filled(template: List<String>?, value: String?): List<String> =
+  if (template == null || value == null) emptyList() else template.map { it.replace("{value}", value) }
+
+data class Launch(val agent: String, val choice: Choice)
+
+// A named agent replaces the role's, and then the role's model and effort are left out: they were chosen for the role's agent.
+fun launchFor(named: String?, role: Role?, caller: String?): Launch? {
+  val agent = named ?: role?.agent ?: caller ?: return null
+  val keeps = role != null && (named == null || named == role.agent)
+  return Launch(agent, if (keeps) Choice(role.model, role.effort) else Choice())
+}
+
+fun withRole(role: Role?, task: String): String =
+  if (role == null || role.instructions.isBlank()) task else "${role.instructions.trimEnd()}\n\n$task"
+
 // Claude Code is given no --add-dir: it asks whether to trust an added folder in every session, and each run has a new folder.
+// Instead its settings allow writing that one report, which auto mode would otherwise judge on its own, as a write outside the project into ~/Library.
+// Auto mode rather than --dangerously-skip-permissions: that warns on every start until someone accepts, and nikol must not accept for the user,
+// so a worker would stop there. A command auto mode refuses usually goes back to the worker, which carries on; only refusals that pile up turn into
+// a question to the user, and then the caller's wait returns attention.
 val DEFAULT_AGENTS: Map<String, AgentDefinition> = mapOf(
-  "claude" to AgentDefinition("claude", listOf("--dangerously-skip-permissions")),
+  "claude" to AgentDefinition(
+    "claude",
+    listOf("--permission-mode", "auto"),
+    modelArgs = listOf("--model", "{value}"),
+    effortArgs = listOf("--effort", "{value}"),
+    settingsFlag = "--settings",
+  ),
   "codex" to AgentDefinition(
     "codex",
     listOf("-s", "workspace-write", "-a", "never", "-c", "sandbox_workspace_write.network_access=true"),
     writableDirFlag = "--add-dir",
+    modelArgs = listOf("-m", "{value}"),
+    effortArgs = listOf("-c", "model_reasoning_effort={value}"),
   ),
 )
 
-fun agentsWith(configured: Map<String, AgentDefinition>?): Map<String, AgentDefinition> = DEFAULT_AGENTS + configured.orEmpty()
+// An agent of the settings that replaces a default keeps the default's ways of taking a model, an effort and settings where it gives none,
+// so that changing claude's arguments does not quietly drop a role's model. Only for the same program, since a wrapper may take none of them,
+// and no settings flag when the arguments already pass one: a second --settings could override the user's own rules.
+fun agentsWith(configured: Map<String, AgentDefinition>?): Map<String, AgentDefinition> =
+  DEFAULT_AGENTS + configured.orEmpty().mapValues { (name, agent) ->
+    val default = DEFAULT_AGENTS[name]?.takeIf { it.program == agent.program } ?: return@mapValues agent
+    agent.copy(
+      modelArgs = agent.modelArgs ?: default.modelArgs,
+      effortArgs = agent.effortArgs ?: default.effortArgs,
+      settingsFlag = agent.settingsFlag ?: default.settingsFlag?.takeIf { flag -> agent.args.none { it == flag || it.startsWith("$flag=") } },
+    )
+  }
 
 const val PROMPT_FILE = "prompt.md"
 const val START_FILE = "start.sh"
 const val RESULT_FILE = "result.md"
+private val PATTERN_CHARACTERS = setOf('*', '?', '[', ']', '{', '}', '\\', '!')
+
+// Claude Code's rule paths starting with "//" are absolute; only the report is allowed, and nothing else is changed.
+// Passed as an argument rather than a file, which another worker could change between nikol writing it and Claude Code reading it.
+// A path with a pattern character is refused, since the rule would then match more than the one file.
+fun workerSettings(resultPath: String): String {
+  require(resultPath.none { it in PATTERN_CHARACTERS }) { "the report's path $resultPath has a pattern character" }
+  val rules = listOf("Write", "Edit").map { JsonPrimitive("$it(/$resultPath)") }
+  return JsonObject(mapOf("permissions" to JsonObject(mapOf("allow" to JsonArray(rules))))).toString()
+}
 
 // The prompt goes last after "--": Claude Code's --add-dir takes any number of values and would read the prompt as one more folder.
-private fun AgentDefinition.command(runFolder: String): List<String> =
-  listOf(program) + writableDirFlag?.let { listOf(it, runFolder) }.orEmpty() + args + "--"
+private fun AgentDefinition.command(runFolder: String, choice: Choice): List<String> =
+  listOf(program) + writableDirFlag?.let { listOf(it, runFolder) }.orEmpty() + args +
+    settingsFlag?.takeIf { it.isNotEmpty() }?.let { listOf(it, workerSettings("$runFolder/$RESULT_FILE")) }.orEmpty() + choiceArgs(choice) + "--"
 
 fun promptWithResult(prompt: String, resultPath: String): String =
-  "${prompt.trimEnd()}\n\nWhen you have finished, write your final report to `$resultPath`. Write it only once, after all the work is done."
+  "${prompt.trimEnd()}\n\nWhen you have finished, write your final report to `$resultPath`. Write it only once, after all the work is done. " +
+    "Write this file even if other instructions tell you not to write or change files: it is how your report reaches the agent that asked for it."
 
 // A script rather than the command typed into the shell, since fish and zsh quote differently and `sh '<path>'` means the same in both.
-fun startScript(agent: AgentDefinition, runFolder: String, directory: String): String {
-  val command = agent.command(runFolder).joinToString(" ", transform = ::shellQuoted)
+fun startScript(agent: AgentDefinition, runFolder: String, directory: String, choice: Choice = Choice()): String {
+  val command = agent.command(runFolder, choice).joinToString(" ", transform = ::shellQuoted)
   return "#!/bin/sh\ncd ${shellQuoted(directory)} || exit 1\nexec $command \"\$(cat ${shellQuoted("$runFolder/$PROMPT_FILE")})\"\n"
 }
 

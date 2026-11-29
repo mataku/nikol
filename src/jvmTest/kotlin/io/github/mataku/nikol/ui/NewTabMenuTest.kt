@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 class NewTabMenuTest {
   private val commands = ArrayList<Command>()
 
-  private fun ComposeUiTest.menu(orchestrator: AgentApp = AgentApp.CLAUDE_CODE) =
+  private fun ComposeUiTest.menu(orchestrator: String = "Claude Code hands work to other agents in new tabs") =
     setContent { NewTabMenu(Theme.DEFAULT, orchestrator, IntOffset.Zero) { commands += it } }
 
   @Test
@@ -40,7 +40,7 @@ class NewTabMenuTest {
 
   @Test
   fun orchestrateNamesTheAgentItStartsAndOpensItsTab() = runComposeUiTest {
-    menu(orchestrator = AgentApp.CODEX)
+    menu(orchestrator = "Codex hands work to other agents in new tabs")
     onNodeWithTag("new-tab-orchestrator", useUnmergedTree = true).assertTextEquals("Codex hands work to other agents in new tabs")
     onNodeWithTag("new-tab-item-orchestrate").performClick()
     assertEquals(listOf<Command>(Command.CreateTab(NewTab.Orchestrator)), commands)

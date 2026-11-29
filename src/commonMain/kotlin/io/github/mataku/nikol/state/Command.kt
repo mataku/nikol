@@ -3,7 +3,6 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.notice.NoticeKind
-import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.sound.SoundRef
@@ -93,8 +92,6 @@ sealed class Command(val name: String) {
   data class SetTheme(val theme: String?) : Command("settings.theme.set")
 
   data class SetCopyOnSelect(val on: Boolean) : Command("settings.copyOnSelect.set")
-
-  data class SetOrchestrator(val app: AgentApp) : Command("settings.orchestrator.set")
 
   data class SetRestoreWorkspaces(val on: Boolean) : Command("settings.restoreWorkspaces.set")
 

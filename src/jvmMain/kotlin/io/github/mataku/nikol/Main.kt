@@ -101,6 +101,7 @@ import io.github.mataku.nikol.ui.TabBar
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.PasteConfirmation
 import io.github.mataku.nikol.ui.SIDEBAR_WIDTH
+import io.github.mataku.nikol.ui.AgentFolders
 import io.github.mataku.nikol.ui.SettingsWindow
 import io.github.mataku.nikol.ui.ShortcutList
 import io.github.mataku.nikol.ui.Sidebar
@@ -112,6 +113,8 @@ import io.github.mataku.nikol.ui.AppName
 import io.github.mataku.nikol.ui.installTitleBar
 import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
+import io.github.mataku.nikol.control.OrchestratorFolder
+import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
@@ -152,7 +155,20 @@ fun main() {
   val soundFolder = defaultConfigDirectory().resolve("sounds")
   val sounds = platformSounds(soundFolder)
   val themeFolder = ThemeFolder(defaultConfigDirectory().resolve("themes"))
-  val store = AppStore(host, AwtClipboard(), settings, saver::save, layoutFile ?: LayoutSaver.NONE, agentSessions, localHostName(), sounds, themeFolder) {
+  val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
+  val agentFolders = AgentFolders(roleFiles.folder, defaultLayoutPath().parent.resolve("orchestrator"))
+  val store = AppStore(
+    host,
+    AwtClipboard(),
+    settings,
+    saver::save,
+    layoutFile ?: LayoutSaver.NONE,
+    agentSessions,
+    localHostName(),
+    sounds,
+    themeFolder,
+    orchestratorFiles = OrchestratorFolder(roleFiles, agentFolders.orchestrator),
+  ) {
     SwingUtilities.invokeLater(it)
   }
   layoutFile?.source = store::snapshot
@@ -208,7 +224,7 @@ fun main() {
   val footer = modRuntime("footer").apply { start() }
   val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
-  val control = if (command == null && probe == null) agentRunControl(store, host, run) else null
+  val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, run) else null
 
   application {
     val state by store.state.collectAsState()
@@ -337,7 +353,7 @@ fun main() {
     }
     if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem)
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentFolders)
     }
   }
 }
@@ -369,10 +385,11 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
 }
 
 // Left to the first window only: a throwaway window for a benchmark or a test command must not take the socket of the one in use.
-private fun agentRunControl(store: AppStore, host: SessionHost, run: (Command) -> Unit): UnixSocketServer {
+private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleFiles, run: (Command) -> Unit): UnixSocketServer {
   val folder = defaultLayoutPath().parent
   val service = AgentRunService(
     runsDir = folder.resolve("runs"),
+    roleFiles = roleFiles,
     state = { store.state.value },
     run = { command -> SwingUtilities.invokeLater { run(command) } },
     probe = host::probe,

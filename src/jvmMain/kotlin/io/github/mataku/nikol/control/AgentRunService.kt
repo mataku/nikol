@@ -2,10 +2,14 @@ package io.github.mataku.nikol.control
 
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
+import io.github.mataku.nikol.protocol.GuideResult
 import io.github.mataku.nikol.protocol.ListResult
+import io.github.mataku.nikol.protocol.MAX_PROMPT_KIB
 import io.github.mataku.nikol.protocol.Methods
 import io.github.mataku.nikol.protocol.PROTOCOL_VERSION
 import io.github.mataku.nikol.protocol.Request
+import io.github.mataku.nikol.protocol.RoleSummary
+import io.github.mataku.nikol.protocol.RolesResult
 import io.github.mataku.nikol.protocol.RunSummary
 import io.github.mataku.nikol.protocol.SendParams
 import io.github.mataku.nikol.protocol.StartParams
@@ -15,12 +19,18 @@ import io.github.mataku.nikol.protocol.WaitParams
 import io.github.mataku.nikol.protocol.WaitResult
 import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.run.Attentions
+import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.run.PROMPT_FILE
 import io.github.mataku.nikol.run.RESULT_FILE
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.run.RunOutcome
 import io.github.mataku.nikol.run.RunPhase
+import io.github.mataku.nikol.run.Role
 import io.github.mataku.nikol.run.START_FILE
+import io.github.mataku.nikol.run.isChoiceValue
+import io.github.mataku.nikol.run.isWorkerRoleName
+import io.github.mataku.nikol.run.launchFor
+import io.github.mataku.nikol.run.withRole
 import io.github.mataku.nikol.run.agentsWith
 import io.github.mataku.nikol.run.callerAgent
 import io.github.mataku.nikol.run.callerTerminal
@@ -31,6 +41,7 @@ import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalProbe
+import io.github.mataku.nikol.terminal.visibleText
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.file.Files
@@ -51,9 +62,15 @@ private const val MAX_WAIT_SECONDS = 3_600
 private const val KEEP_RUN_FOLDERS_MILLIS = 7L * 24 * 60 * 60 * 1000
 private const val MAX_RESULT_BYTES = 4 * 1024 * 1024
 
+private const val MAX_LISTED_ROLES = 200
+private const val MAX_DESCRIPTION_CHARS = 200
+
+private const val MAX_PROMPT_BYTES = MAX_PROMPT_KIB * 1024
+
 /** [run] must hand the command to the store's thread; everything else may be called from any thread. */
 class AgentRunService(
   private val runsDir: Path,
+  private val roleFiles: RoleFiles,
   private val state: () -> AppState,
   private val run: (Command) -> Unit,
   private val probe: (TerminalId) -> TerminalProbe?,
@@ -77,7 +94,7 @@ class AgentRunService(
       return Codec.failure(ErrorCodes.VERSION, "this nikol command speaks version ${request.version}, nikol speaks $PROTOCOL_VERSION; use the command inside the app")
     }
     val caller = caller(peerPid) ?: return Codec.failure(ErrorCodes.NOT_IN_NIKOL, "run nikol agent from a tab in nikol")
-    // A worker may run with fewer rights than the agent it would start (Codex in its sandbox starting Claude Code that skips permissions), or steer a worker that has more.
+    // A worker may run with fewer rights than the agent it would start (Codex in its sandbox starting Claude Code in auto mode, which runs most commands unasked), or steer a worker that has more.
     if (state().runs.values.any { it.terminal == caller }) {
       return Codec.failure(ErrorCodes.WORKER, "a worker started by nikol agent cannot start or steer runs; only the agent that started it can")
     }
@@ -87,6 +104,8 @@ class AgentRunService(
         Methods.WAIT -> wait(caller, Codec.params(request, WaitParams.serializer()), peerGone)
         Methods.SEND -> send(caller, Codec.params(request, SendParams.serializer()))
         Methods.LIST -> list(caller)
+        Methods.ROLES -> roles()
+        Methods.GUIDE -> guide()
         else -> Codec.failure(ErrorCodes.BAD_REQUEST, "nikol does not know ${request.method}")
       }
     } catch (e: IllegalArgumentException) {
@@ -117,19 +136,37 @@ class AgentRunService(
   private fun start(caller: TerminalId, params: StartParams): String {
     val agents = agentsWith(state().settings.agents)
     val known = agents.keys.sorted().joinToString()
-    val name = params.agent ?: callerAgent(state().terminals[caller])
+    val role = params.role?.let { name ->
+      when (val read = readWorkerRole(name)) {
+        is RoleFiles.Read.Found -> read.role
+        else -> return refusal(name, read)
+      }
+    }
+    val launch = launchFor(params.agent, role, callerAgent(state().terminals[caller]))
       ?: return Codec.failure(ErrorCodes.NO_AGENT, "no agent runs in this tab, so nikol cannot tell which agent to start; name one with --agent ($known)")
+    if (listOfNotNull(launch.choice.model, launch.choice.effort).any { !isChoiceValue(it) }) {
+      return Codec.failure(ErrorCodes.FAILED, "role ${role?.name}'s model or effort has characters nikol does not pass on; use letters, digits and . _ : / [ ] -")
+    }
+    val name = launch.agent
     val agent = agents[name] ?: return Codec.failure(ErrorCodes.UNKNOWN_AGENT, "no agent named $name; nikol knows $known")
+    val prompt = withRole(role, params.prompt)
+    if (prompt.encodeToByteArray().size > MAX_PROMPT_BYTES) return Codec.failure(ErrorCodes.FAILED, "the prompt, with the role's instructions if it has a role, is longer than $MAX_PROMPT_KIB KiB")
     val directory = Path.of(params.directory)
     if (!directory.isAbsolute || !directory.isDirectory()) return Codec.failure(ErrorCodes.NO_DIRECTORY, "no folder at ${params.directory}")
     val id = RunId(nextRun.getAndIncrement())
     // The start time keeps a new run off a folder of the same id from an earlier launch of nikol, whose result.md would end the wait at once.
     val folder = runsDir.resolve("${id.value}-${wallClock()}")
+    val folderPath = folder.toString()
+    // Built before the folder is made, so that a refusal leaves no empty run folder behind.
+    val script = try {
+      startScript(agent, folderPath, directory.toString(), launch.choice)
+    } catch (e: IllegalArgumentException) {
+      return Codec.failure(ErrorCodes.FAILED, "nikol cannot start the run: ${e.message}")
+    }
     Files.createDirectories(runsDir)
     Files.createDirectory(folder)
-    val folderPath = folder.toString()
-    folder.resolve(PROMPT_FILE).writeText(promptWithResult(params.prompt, "$folderPath/$RESULT_FILE"))
-    folder.resolve(START_FILE).writeText(startScript(agent, folderPath, directory.toString()))
+    folder.resolve(PROMPT_FILE).writeText(promptWithResult(prompt, "$folderPath/$RESULT_FILE"))
+    folder.resolve(START_FILE).writeText(script)
     run(Command.StartRun(id, caller, name, agent.reportsStatus, folderPath, directory.toString()))
     if (!awaitState { id in it.runs }) return Codec.failure(ErrorCodes.FAILED, "nikol could not open a tab for the run")
     return Codec.success(StartResult.serializer(), StartResult(id.value, state().runs.getValue(id).tab.value))
@@ -197,6 +234,30 @@ class AgentRunService(
       .sortedBy { it.id.value }
       .map { RunSummary(it.id.value, it.agent, it.tab.value, it.stateName()) }
     return Codec.success(ListResult.serializer(), ListResult(runs))
+  }
+
+  private fun roles(): String {
+    val roles = roleFiles.workerNames().asSequence().mapNotNull { (readWorkerRole(it) as? RoleFiles.Read.Found)?.role }.take(MAX_LISTED_ROLES)
+      .map { RoleSummary(it.name, it.agent, it.model, it.effort, it.description?.let(::shownLine)) }.toList()
+    return Codec.success(RolesResult.serializer(), RolesResult(roles))
+  }
+
+  private fun guide(): String {
+    val orchestrator = (roleFiles.read(ORCHESTRATOR_ROLE) as? RoleFiles.Read.Found)?.role
+    return Codec.success(GuideResult.serializer(), GuideResult(orchestrator?.instructions?.takeIf { it.isNotBlank() }))
+  }
+
+  private fun shownLine(text: String): String = visibleText(text.lineSequence().first().filterNot { it < ' ' }).take(MAX_DESCRIPTION_CHARS)
+
+  private fun readWorkerRole(name: String): RoleFiles.Read = if (isWorkerRoleName(name)) roleFiles.read(name) else RoleFiles.Read.Missing
+
+  private fun refusal(name: String, read: RoleFiles.Read): String = when (read) {
+    is RoleFiles.Read.Unreadable -> Codec.failure(ErrorCodes.FAILED, "nikol could not read role $name: ${read.reason}")
+    RoleFiles.Read.TooLong -> Codec.failure(ErrorCodes.FAILED, "role $name is longer than 256 KiB")
+    else -> {
+      val known = roleFiles.workerNames().joinToString().ifEmpty { "none, in ${roleFiles.folder}" }
+      Codec.failure(ErrorCodes.UNKNOWN_ROLE, "no role named $name; nikol knows $known")
+    }
   }
 
   private fun AgentRun.stateName(): String = if (phase == RunPhase.STARTING) "starting" else lastState?.name?.lowercase() ?: "working"

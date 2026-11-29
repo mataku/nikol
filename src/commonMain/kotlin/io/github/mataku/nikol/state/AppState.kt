@@ -75,6 +75,8 @@ data class AppState(
   val pendingClose: PendingClose? = null,
   val showingShortcuts: Boolean = false,
   val showingNewTabMenu: Boolean = false,
+  // Made when the menu opens, for the line under Orchestrate with Agents; the role itself is not kept, since its instructions may be long.
+  val orchestratorSummary: String? = null,
   val settings: Settings = Settings(),
   val settingsLoad: SettingsLoad = SettingsLoad.OK,
   val showingSettings: Boolean = false,

@@ -67,7 +67,7 @@ private class MenuLook(val colors: MacColors, val text: TextStyle, val note: Tex
 // The colors come from the window's theme, not LocalMacColors, which only the settings window provides.
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun NewTabMenu(theme: Theme, orchestrator: AgentApp, offset: IntOffset, onCommand: (Command) -> Unit) {
+fun NewTabMenu(theme: Theme, orchestrator: String, offset: IntOffset, onCommand: (Command) -> Unit) {
   val colors = MacColors.from(theme)
   val type = LocalInterfaceText.current
   val look = MenuLook(colors, type.style(type.type.body, colors.text), type.style(type.type.note, colors.mutedText), theme.isDark)
@@ -126,7 +126,7 @@ private fun MenuDivider(colors: MacColors) {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun MenuRow(item: NewTabItem, orchestrator: AgentApp, lit: Boolean, look: MenuLook, onHover: (Boolean) -> Unit, onClick: () -> Unit) {
+private fun MenuRow(item: NewTabItem, orchestrator: String, lit: Boolean, look: MenuLook, onHover: (Boolean) -> Unit, onClick: () -> Unit) {
   val textColor = if (lit) Color.White else look.colors.text
   Row(
     Modifier
@@ -149,7 +149,9 @@ private fun MenuRow(item: NewTabItem, orchestrator: AgentApp, lit: Boolean, look
       BasicText(label(item), style = look.text.copy(color = textColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
       if (item == NewTabItem.ORCHESTRATE) {
         BasicText(
-          "${orchestrator.label} hands work to other agents in new tabs",
+          orchestrator,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
           style = look.note.copy(color = if (lit) Color.White.copy(alpha = 0.85f) else look.colors.mutedText),
           modifier = Modifier.testTag("new-tab-orchestrator"),
         )

@@ -13,7 +13,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.offset
 import io.github.mataku.nikol.state.TabLabel
-import io.github.mataku.nikol.state.orchestratorApp
+import io.github.mataku.nikol.state.orchestratorSummary
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import org.jetbrains.skia.Font
@@ -118,7 +118,7 @@ fun TabBar(
         }
         if (state.showingNewTabMenu) {
           val below = with(LocalDensity.current) { TAB_HEIGHT.roundToPx() }
-          NewTabMenu(theme, state.settings.orchestratorApp, IntOffset(0, below), onCommand)
+          NewTabMenu(theme, state.orchestratorSummary ?: orchestratorSummary(null), IntOffset(0, below), onCommand)
         }
       }
       }

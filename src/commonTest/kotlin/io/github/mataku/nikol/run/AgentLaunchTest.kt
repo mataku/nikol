@@ -5,7 +5,10 @@ import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.terminal.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AgentLaunchTest {
   private val codex = AgentDefinition("codex", listOf("-s", "workspace-write"), writableDirFlag = "--add-dir")
@@ -44,7 +47,7 @@ class AgentLaunchTest {
 
   @Test
   fun defaultsHaveClaudeAndCodex() {
-    assertEquals(listOf("--dangerously-skip-permissions"), DEFAULT_AGENTS.getValue("claude").args)
+    assertEquals(listOf("--permission-mode", "auto"), DEFAULT_AGENTS.getValue("claude").args)
     assertNull(DEFAULT_AGENTS.getValue("claude").writableDirFlag)
     assertEquals("--add-dir", DEFAULT_AGENTS.getValue("codex").writableDirFlag)
   }
@@ -53,7 +56,7 @@ class AgentLaunchTest {
   fun configuredAgentsReplaceDefaultsByNameAndKeepTheRest() {
     val mine = AgentDefinition("claude", listOf("--permission-mode", "acceptEdits"))
     val agents = agentsWith(mapOf("claude" to mine, "gemini" to AgentDefinition("gemini")))
-    assertEquals(mine, agents.getValue("claude"))
+    assertEquals(mine.args, agents.getValue("claude").args)
     assertEquals(DEFAULT_AGENTS.getValue("codex"), agents.getValue("codex"))
     assertEquals("gemini", agents.getValue("gemini").program)
   }
@@ -67,9 +70,112 @@ class AgentLaunchTest {
   fun promptGetsTheInstructionToWriteTheResultFile() {
     val prompt = promptWithResult("Review the branch.", "/runs/1/result.md")
     assertEquals(
-      "Review the branch.\n\nWhen you have finished, write your final report to `/runs/1/result.md`. Write it only once, after all the work is done.",
+      "Review the branch.\n\nWhen you have finished, write your final report to `/runs/1/result.md`. Write it only once, after all the work is done. " +
+        "Write this file even if other instructions tell you not to write or change files: it is how your report reaches the agent that asked for it.",
       prompt,
     )
+  }
+
+  @Test
+  fun aRolesInstructionsComeBeforeTheTask() {
+    assertEquals("Review carefully.\n\nReview the branch.", withRole(Role("review", null, null, null, null, "Review carefully."), "Review the branch."))
+    assertEquals("Review the branch.", withRole(Role("review", null, null, null, null, ""), "Review the branch."))
+    assertEquals("Review the branch.", withRole(null, "Review the branch."))
+  }
+
+  @Test
+  fun theModelAndEffortGoBeforeTheDoubleDashInEachAgentsOwnFlags() {
+    assertEquals(
+      "#!/bin/sh\ncd '/src' || exit 1\nexec 'claude' '--permission-mode' 'auto' '--model' 'fable[1m]' '--effort' 'high' '--' \"\$(cat '/runs/1/prompt.md')\"\n",
+      startScript(DEFAULT_AGENTS.getValue("claude").copy(settingsFlag = null), "/runs/1", "/src", Choice(model = "fable[1m]", effort = "high")),
+    )
+    assertTrue(
+      startScript(DEFAULT_AGENTS.getValue("codex"), "/runs/1", "/src", Choice(model = "gpt-5", effort = "low"))
+        .contains("'-m' 'gpt-5' '-c' 'model_reasoning_effort=low' '--'"),
+    )
+  }
+
+  @Test
+  fun aModelOrEffortIsPlainLettersDigitsAndPunctuationOfModelNames() {
+    assertTrue(isChoiceValue("claude-sonnet-4.5"))
+    assertTrue(isChoiceValue("fable[1m]"))
+    assertTrue(isChoiceValue("openai/gpt-5:latest"))
+    assertFalse(isChoiceValue("x\\"))
+    assertFalse(isChoiceValue("; rm -rf ~ #"))
+    assertFalse(isChoiceValue("x\u0003rm"))
+    assertFalse(isChoiceValue("--dangerously-skip-permissions"))
+    assertFalse(isChoiceValue(""))
+  }
+
+  @Test
+  fun claudeCodeIsGivenSettingsThatAllowWritingOnlyItsReport() {
+    val script = startScript(DEFAULT_AGENTS.getValue("claude"), "/runs/1", "/src")
+    assertTrue(script.contains("""'--permission-mode' 'auto' '--settings' '{"permissions":{"allow":["Write(//runs/1/result.md)","Edit(//runs/1/result.md)"]}}' '--'"""), script)
+    assertEquals(
+      """{"permissions":{"allow":["Write(//runs/1/result.md)","Edit(//runs/1/result.md)"]}}""",
+      workerSettings("/runs/1/result.md"),
+    )
+    assertFalse(startScript(DEFAULT_AGENTS.getValue("codex"), "/runs/1", "/src").contains("--settings"))
+  }
+
+  @Test
+  fun aReportPathWithPatternCharactersIsRefusedRatherThanAllowingMore() {
+    assertFailsWith<IllegalArgumentException> { workerSettings("/runs/*/result.md") }
+    assertFailsWith<IllegalArgumentException> { workerSettings("/runs/[1]/result.md") }
+    assertTrue(workerSettings("/Users/me/Library/Application Support/nikol/runs/1-2/result.md").contains("Application Support"))
+  }
+
+  @Test
+  fun aReplacementThatPassesItsOwnSettingsOrRunsAnotherProgramGetsNoSettingsFromNikol() {
+    val own = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--settings", "/me/strict.json")))).getValue("claude")
+    assertFalse(startScript(own, "/runs/1", "/src").contains("permissions"))
+    val wrapper = agentsWith(mapOf("claude" to AgentDefinition("/me/bin/claude-wrapper"))).getValue("claude")
+    assertNull(wrapper.settingsFlag)
+    assertNull(wrapper.modelArgs)
+    val off = agentsWith(mapOf("claude" to AgentDefinition("claude", settingsFlag = ""))).getValue("claude")
+    assertFalse(startScript(off, "/runs/1", "/src").contains("permissions"))
+  }
+
+  @Test
+  fun settingsPassedAsFlagEqualsValueCountAsTheUsersOwn() {
+    val own = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--settings=/me/strict.json")))).getValue("claude")
+    assertNull(own.settingsFlag)
+  }
+
+  @Test
+  fun aReportPathWithBracesIsRefused() {
+    assertFailsWith<IllegalArgumentException> { workerSettings("/runs/{a,b}/result.md") }
+  }
+
+  @Test
+  fun overridingADefaultAgentKeepsHowItTakesAModelAnEffortAndSettings() {
+    val agents = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--dangerously-skip-permissions"))))
+    val claude = agents.getValue("claude")
+    assertEquals(listOf("--dangerously-skip-permissions"), claude.args)
+    assertEquals(DEFAULT_AGENTS.getValue("claude").modelArgs, claude.modelArgs)
+    assertEquals(DEFAULT_AGENTS.getValue("claude").effortArgs, claude.effortArgs)
+    assertEquals("--settings", claude.settingsFlag)
+  }
+
+  @Test
+  fun anAgentThatTakesNoModelIgnoresIt() {
+    assertEquals(emptyList(), AgentDefinition("gemini").choiceArgs(Choice(model = "x", effort = "y")))
+  }
+
+  @Test
+  fun theNamedAgentWinsAndDropsTheRolesModelMadeForAnother() {
+    val review = Role("review", "codex", "gpt-5", "high", null, "")
+    assertEquals(Launch("codex", Choice("gpt-5", "high")), launchFor(named = null, role = review, caller = "claude"))
+    assertEquals(Launch("codex", Choice("gpt-5", "high")), launchFor(named = "codex", role = review, caller = "claude"))
+    assertEquals(Launch("claude", Choice()), launchFor(named = "claude", role = review, caller = "claude"))
+  }
+
+  @Test
+  fun aRoleWithoutAnAgentRunsAsTheCaller() {
+    val role = Role("design", null, "fable", null, null, "")
+    assertEquals(Launch("claude", Choice("fable", null)), launchFor(named = null, role = role, caller = "claude"))
+    assertNull(launchFor(named = null, role = role, caller = null))
+    assertEquals(Launch("codex", Choice()), launchFor(named = null, role = null, caller = "codex"))
   }
 
   @Test

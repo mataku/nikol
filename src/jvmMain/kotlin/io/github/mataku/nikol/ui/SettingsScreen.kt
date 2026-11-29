@@ -41,12 +41,13 @@ import io.github.mataku.nikol.ui.mac.SoundPicker
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
+import androidx.compose.ui.text.font.FontFamily
+import io.github.mataku.nikol.state.workerLines
+import io.github.mataku.nikol.state.workerPromptLines
+import io.github.mataku.nikol.state.orchestratorLines
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.ThemeProblem
 import io.github.mataku.nikol.ui.mac.ThemePicker
-import io.github.mataku.nikol.ui.mac.ChoicePicker
-import io.github.mataku.nikol.persist.AgentApp
-import io.github.mataku.nikol.state.orchestratorApp
 import io.github.mataku.nikol.ui.mac.FontFamilyPicker
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacColors
@@ -76,6 +77,9 @@ fun SettingsScreen(
   themeProblem: ThemeProblem? = null,
   themeFolder: String = "",
   onRevealThemes: () -> Unit = {},
+  rolesFolder: String = "",
+  orchestratorFolder: String = "",
+  onRevealRoles: () -> Unit = {},
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   CompositionLocalProvider(LocalMacColors provides colors) {
@@ -133,11 +137,7 @@ fun SettingsScreen(
           MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
         }
       }
-      Section("Agents") {
-        SettingRow("Orchestrator", "The agent that Orchestrate with Agents in the + menu starts; it hands work to other agents in new tabs") {
-          ChoicePicker(settings.orchestratorApp, AgentApp.entries, AgentApp::label, "orchestrator-picker", onSelect = { onCommand(Command.SetOrchestrator(it)) })
-        }
-      }
+      Section("Agents") { AgentRows(settings, rolesFolder, orchestratorFolder, onRevealRoles) }
       Section("Notifications") { NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds) }
       Section("Keyboard Shortcuts") { ShortcutRows(keys, onCommand) }
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -231,6 +231,45 @@ private fun NoticeRows(
       modifier = Modifier.weight(1f),
     )
     MacPushButton("Show in Finder", onRevealSounds, Modifier.testTag("reveal-sounds"))
+  }
+}
+
+// Told in full, since nikol starts the user's own agents on their login: what it types and adds is theirs to see.
+@Composable
+private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolder: String, onRevealRoles: () -> Unit) {
+  val colors = LocalMacColors.current
+  val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
+  val code = note.copy(fontFamily = FontFamily.Monospace)
+  Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    BasicText("Orchestrate with Agents", style = TextStyle(color = colors.text, fontSize = 13.sp))
+    BasicText(
+      "Starts the agent that roles/orchestrator.md names (Claude Code without one), with the model and effort it sets, if any, " +
+        "and adds nikol's agent guide and the text of roles/orchestrator.md to the agent's system prompt, " +
+        "so that it follows your rules for handing work out from the first task. " +
+        "nikol writes prompt.md, and for Codex the same text as a TOML string in instructions.toml, into its own folder, " +
+        "and changes nothing in the agent's own settings. Open a new tab after editing the role.",
+      style = note,
+    )
+    orchestratorLines(settings, orchestratorFolder).forEach { BasicText(it, style = code) }
+    BasicText("nikol puts this around the task in a worker's prompt:", style = TextStyle(color = colors.text, fontSize = 13.sp))
+    workerPromptLines().forEach { BasicText(it, style = code) }
+    BasicText("Workers started by an agent run with these arguments, added by nikol:", style = TextStyle(color = colors.text, fontSize = 13.sp))
+    workerLines(settings).forEach { BasicText(it, style = code) }
+    BasicText(
+      "Agents reach nikol through the nikol command. Link it to the one inside the app, as make install does " +
+        "(~/.local/bin/nikol to /Applications/nikol.app/Contents/app/resources/nikol), so that it is updated with the app.",
+      style = note,
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      BasicText(
+        "Roles, one md file each, and orchestrator.md: $rolesFolder",
+        style = note,
+        maxLines = 1,
+        overflow = TextOverflow.MiddleEllipsis,
+        modifier = Modifier.weight(1f),
+      )
+      MacPushButton("Show in Finder", onRevealRoles, Modifier.testTag("reveal-roles"))
+    }
   }
 }
 

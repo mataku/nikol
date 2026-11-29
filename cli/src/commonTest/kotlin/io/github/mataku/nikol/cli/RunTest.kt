@@ -1,9 +1,13 @@
 package io.github.mataku.nikol.cli
 
+import io.github.mataku.nikol.protocol.AGENT_GUIDE
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
+import io.github.mataku.nikol.protocol.GuideResult
 import io.github.mataku.nikol.protocol.ListResult
 import io.github.mataku.nikol.protocol.Methods
+import io.github.mataku.nikol.protocol.RoleSummary
+import io.github.mataku.nikol.protocol.RolesResult
 import io.github.mataku.nikol.protocol.RunSummary
 import io.github.mataku.nikol.protocol.SendParams
 import io.github.mataku.nikol.protocol.StartParams
@@ -72,6 +76,51 @@ class RunTest {
     platform.reply = { Codec.success(StartResult.serializer(), StartResult(1, 2)) }
     assertEquals(0, run("agent", "start", "--dir", "/src", "-"))
     assertEquals(null, Codec.params(lastRequest(), StartParams.serializer()).agent)
+  }
+
+  @Test
+  fun startSendsTheRole() {
+    platform.stdin = "x"
+    platform.reply = { Codec.success(StartResult.serializer(), StartResult(1, 2)) }
+    assertEquals(0, run("agent", "start", "--role", "review", "--dir", "/src", "-"))
+    assertEquals(StartParams(null, "/src", "x", "review"), Codec.params(lastRequest(), StartParams.serializer()))
+  }
+
+  @Test
+  fun rolesPrintsEachRoleOnALine() {
+    platform.reply = {
+      Codec.success(
+        RolesResult.serializer(),
+        RolesResult(listOf(RoleSummary("design", model = "fable", description = "Designs before coding"), RoleSummary("review", agent = "codex"))),
+      )
+    }
+    assertEquals(0, run("agent", "roles"))
+    assertEquals(Methods.ROLES, lastRequest().method)
+    assertEquals(listOf("design  (your agent)  fable  Designs before coding", "review  codex"), out)
+  }
+
+  @Test
+  fun rolesSaysWhenThereAreNone() {
+    platform.reply = { Codec.success(RolesResult.serializer(), RolesResult(emptyList())) }
+    assertEquals(0, run("agent", "roles"))
+    assertTrue(out.single().startsWith("no roles"), out.single())
+  }
+
+  @Test
+  fun theGuideEndsWithTheUsersInstructionsForTheOrchestrator() {
+    platform.reply = { Codec.success(GuideResult.serializer(), GuideResult("Review every change with codex.")) }
+    assertEquals(0, run("agent-guide"))
+    assertEquals(Methods.GUIDE, lastRequest().method)
+    assertTrue(out.single().startsWith(AGENT_GUIDE), out.single())
+    assertTrue(out.single().endsWith("roles/orchestrator.md):\n\nReview every change with codex."), out.single())
+  }
+
+  @Test
+  fun theGuideIsPrintedEvenWhenNikolCannotBeReached() {
+    platform.reachable = false
+    assertEquals(0, run("agent-guide"))
+    assertEquals(listOf(AGENT_GUIDE), out)
+    assertTrue(err.isEmpty())
   }
 
   @Test
