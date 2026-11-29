@@ -117,53 +117,14 @@ internal class ModColors(private val theme: Theme) {
 @Composable
 internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier = Modifier) {
   when (node) {
-    is ModNode.Column -> Column(modifier.padding(node.padding.dp), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
-      // A list shrinks to the height left, so that what comes after it stays inside a panel or popup of bounded height.
-      node.children.forEach {
-        val child = when (it) {
-          is ModNode.Scroll -> Modifier.weight(1f, fill = false)
-          is ModNode.Terminal -> Modifier.weight(1f).fillMaxWidth()
-          else -> stacked(it)
-        }
-        NodeView(it, colors, body, onClick, child)
-      }
-    }
-    is ModNode.Row -> Row(
-      (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min)).padding(node.padding.dp),
-      horizontalArrangement = Arrangement.spacedBy(node.gap.dp),
-      verticalAlignment = if (node.height > 0) Alignment.CenterVertically else Alignment.Top,
-    ) {
-      node.children.forEach { child ->
-        val grows = child is ModNode.Column || child is ModNode.Fill || (child is ModNode.Text && child.width == 0 && child.grow)
-        NodeView(child, colors, body, onClick, if (grows) Modifier.weight(1f) else Modifier)
-      }
-    }
-    is ModNode.Text -> BasicText(
-      node.text,
-      style = when (node.style) {
-        io.github.mataku.nikol.mod.TextStyle.HEADING -> body.copy(fontSize = LocalInterfaceText.current.type.large.sp, fontWeight = FontWeight.SemiBold)
-        io.github.mataku.nikol.mod.TextStyle.DIM -> body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp)
-        io.github.mataku.nikol.mod.TextStyle.BODY -> body
-      }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style }
-        .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style },
-      maxLines = if (node.maxLines > 0) node.maxLines else Int.MAX_VALUE,
-      overflow = TextOverflow.Ellipsis,
-      modifier = if (node.width > 0) modifier.width(node.width.dp) else modifier,
-    )
-    is ModNode.Dot -> Box(modifier.height(firstLineHeight(body)).width(node.size.dp), contentAlignment = Alignment.Center) {
-      val color = colors.of(node.color)
-      Canvas(Modifier.size(node.size.dp)) {
-        if (node.filled) drawCircle(color) else drawCircle(color, radius = size.minDimension / 2 - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
-      }
-    }
+    is ModNode.Column -> ColumnView(node, colors, body, onClick, modifier)
+    is ModNode.Row -> RowView(node, colors, body, onClick, modifier)
+    is ModNode.Text -> TextView(node, colors, body, modifier)
+    is ModNode.Dot -> DotView(node, colors, body, modifier)
     is ModNode.Progress -> ProgressView(node, colors, modifier)
     is ModNode.Rail -> RailView(node, colors, body, modifier)
     is ModNode.Item -> ItemView(node, colors, body, modifier)
-    is ModNode.Scroll -> CompositionLocalProvider(LocalReveal provides node.reveal) {
-      Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
-        node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
-      }
-    }
+    is ModNode.Scroll -> ScrollView(node, colors, body, onClick, modifier)
     is ModNode.Button -> ButtonView(node, colors, body, onClick, modifier)
     is ModNode.Spacer -> Spacer(modifier.size(node.size.dp))
     is ModNode.Fill -> Spacer(modifier)
@@ -171,6 +132,70 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
     is ModNode.Spinner -> SpinnerView(node, colors, modifier)
     is ModNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
     is ModNode.Terminal -> LocalModTerminal.current(node.id, modifier)
+  }
+}
+
+@Composable
+private fun ColumnView(node: ModNode.Column, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  Column(modifier.padding(node.padding.dp), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
+    // A list shrinks to the height left, so that what comes after it stays inside a panel or popup of bounded height.
+    node.children.forEach {
+      val child = when (it) {
+        is ModNode.Scroll -> Modifier.weight(1f, fill = false)
+        is ModNode.Terminal -> Modifier.weight(1f).fillMaxWidth()
+        else -> stacked(it)
+      }
+      NodeView(it, colors, body, onClick, child)
+    }
+  }
+}
+
+@Composable
+private fun RowView(node: ModNode.Row, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  Row(
+    (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min)).padding(node.padding.dp),
+    horizontalArrangement = Arrangement.spacedBy(node.gap.dp),
+    verticalAlignment = if (node.height > 0) Alignment.CenterVertically else Alignment.Top,
+  ) {
+    node.children.forEach { child ->
+      val grows = child is ModNode.Column || child is ModNode.Fill || (child is ModNode.Text && child.width == 0 && child.grow)
+      NodeView(child, colors, body, onClick, if (grows) Modifier.weight(1f) else Modifier)
+    }
+  }
+}
+
+@Composable
+private fun TextView(node: ModNode.Text, colors: ModColors, body: TextStyle, modifier: Modifier) {
+  BasicText(
+    node.text,
+    style = when (node.style) {
+      io.github.mataku.nikol.mod.TextStyle.HEADING -> body.copy(fontSize = LocalInterfaceText.current.type.large.sp, fontWeight = FontWeight.SemiBold)
+      io.github.mataku.nikol.mod.TextStyle.DIM -> body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp)
+      io.github.mataku.nikol.mod.TextStyle.BODY -> body
+    }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style }
+      .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style },
+    maxLines = if (node.maxLines > 0) node.maxLines else Int.MAX_VALUE,
+    overflow = TextOverflow.Ellipsis,
+    modifier = if (node.width > 0) modifier.width(node.width.dp) else modifier,
+  )
+}
+
+@Composable
+private fun DotView(node: ModNode.Dot, colors: ModColors, body: TextStyle, modifier: Modifier) {
+  Box(modifier.height(firstLineHeight(body)).width(node.size.dp), contentAlignment = Alignment.Center) {
+    val color = colors.of(node.color)
+    Canvas(Modifier.size(node.size.dp)) {
+      if (node.filled) drawCircle(color) else drawCircle(color, radius = size.minDimension / 2 - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+    }
+  }
+}
+
+@Composable
+private fun ScrollView(node: ModNode.Scroll, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  CompositionLocalProvider(LocalReveal provides node.reveal) {
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
+      node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+    }
   }
 }
 
