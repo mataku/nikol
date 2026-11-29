@@ -5,6 +5,7 @@ package io.github.mataku.nikol.cli
 import io.github.mataku.nikol.mod.FileInfo
 import io.github.mataku.nikol.mod.FileState
 import io.github.mataku.nikol.mod.ModLintFiles
+import io.github.mataku.nikol.settings.SettingsLintFiles
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -24,7 +25,7 @@ import platform.posix.opendir
 import platform.posix.readdir
 import platform.posix.stat
 
-object PosixModFiles : ModLintFiles {
+object PosixLintFiles : ModLintFiles, SettingsLintFiles {
   private class Stat(val mode: Int, val size: Long)
 
   private fun stat(path: String, follow: Boolean = true): Stat? = memScoped {
@@ -48,6 +49,10 @@ object PosixModFiles : ModLintFiles {
       closedir(dir)
     }
   }
+
+  override fun size(path: String): Long? = stat(path)?.takeIf { it.mode and S_IFMT == S_IFREG }?.size
+
+  override fun exists(path: String): Boolean = stat(path) != null
 
   override fun info(path: String, root: String): FileInfo {
     val real = PosixPlatform.realpath(path)

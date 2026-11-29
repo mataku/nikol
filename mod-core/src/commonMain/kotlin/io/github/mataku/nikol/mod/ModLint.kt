@@ -69,6 +69,17 @@ fun lintMods(folder: String, files: ModLintFiles, loader: ModLoader? = null): Li
   return problems
 }
 
+/** The manifests nikol can read in the mods [folder], by folder name, in name order. */
+fun modManifests(folder: String, files: ModLintFiles): List<Pair<String, ModManifest>> {
+  val root = folder.trimEnd('/').ifEmpty { "/" }
+  return files.folders(root).orEmpty().sorted().mapNotNull { name ->
+    val path = "$root/$name/$MANIFEST"
+    val info = files.info(path, "$root/$name")
+    if (info.state != FileState.REGULAR || info.size > MAX_MANIFEST_BYTES) return@mapNotNull null
+    files.read(path, MAX_MANIFEST_BYTES)?.let { modManifest(it, name) }?.let { name to it }
+  }
+}
+
 private class Linted(val manifest: ModManifest?, val problems: List<LintProblem>)
 
 private fun lintMod(folder: String, prefix: String, files: ModLintFiles, loader: ModLoader?): Linted {

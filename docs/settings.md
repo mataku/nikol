@@ -1,0 +1,22 @@
+# Settings
+
+nikol keeps its settings in `settings.json` in its config folder: `$XDG_CONFIG_HOME/nikol`, or `~/.config/nikol` without it. Settings writes the file as you change things, and you can edit it by hand or link it from a dotfiles repository; nikol follows the link when it saves. Theme files go in `themes/` next to it (see [Themes](themes.md)), your own notice sounds in `sounds/`, and mods in `mods/` (see [Mods](mods/README.md)).
+
+A key nikol cannot read is left out and its default used, so that one typo does not cost the rest of the file; Settings then says so, and keeps a copy of the file as `settings.json.bak` before it next saves. A file that cannot be read at all, or is larger than 256 KB, leaves every setting at its default, and nikol does not save over it.
+
+## Checking settings without nikol
+
+`nikol settings lint` checks `settings.json` in the config folder nikol reads, without nikol running, so it also works on a dotfiles checkout before it is linked. Give it another config folder to check that instead: `nikol settings lint ~/dotfiles/nikol`. Like `nikol mod lint`, it prints one line per problem with the file, and exits with 1 when it finds any. A folder without `settings.json` has nothing to check, since nikol then uses its defaults.
+
+It reports:
+
+- a `settings.json` that is not a regular file, is not JSON, or is larger than 256 KB
+- a key nikol does not know, at any level, such as `"fontsize"` or `"notices.done.enabld"`
+- a value nikol cannot read and leaves out, such as `"copyOnSelect": "yes"`
+- a font size nikol brings into range
+- a shortcut nikol cannot follow: an unknown command, a key it cannot read or without ⌘, ⌥ or ⌃, a shortcut that cannot be changed, a key another shortcut already has, and a popup shortcut whose `args.id` is not an enabled popup mod in `mods/`
+- a worker permission nikol does not know, and an added agent without a `program`
+- a theme file that is missing or has lines nikol cannot read
+- a notice sound that is not a built-in one or is missing from `sounds/`
+
+System sounds are not checked, since they depend on the Mac nikol runs on.
