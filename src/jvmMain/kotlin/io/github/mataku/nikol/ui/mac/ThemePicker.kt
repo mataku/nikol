@@ -2,7 +2,6 @@ package io.github.mataku.nikol.ui.mac
 
 import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,15 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import io.github.mataku.nikol.terminal.BUILTIN_THEMES
 
 private sealed interface ThemeEntry {
@@ -43,7 +39,7 @@ fun ThemePicker(selected: String?, files: List<String>?, onSelect: (String?) -> 
   Box(modifier) {
     MacPopupButton(selected ?: "Default", onClick = { open = true }, modifier = Modifier.width(160.dp).testTag("theme-picker"))
     if (open) {
-      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+      MacPopup(onDismiss = { open = false }) {
         ThemePopupContent(selected, entries(files)) {
           open = false
           onSelect(it)
@@ -69,10 +65,7 @@ private fun ThemePopupContent(selected: String?, entries: List<ThemeEntry>, onSe
     Modifier
       .width(200.dp)
       .heightIn(max = 320.dp)
-      .shadow(12.dp, PopupShape, clip = false)
-      .clip(PopupShape)
-      .background(colors.popupFill())
-      .border(0.5.dp, colors.border, PopupShape)
+      .popupSurface(colors)
       .padding(vertical = 4.dp),
   ) {
     items(entries, key = { if (it is ThemeEntry.Choice) "choice-${it.name}" else (it as ThemeEntry.Divider).key }) { entry ->

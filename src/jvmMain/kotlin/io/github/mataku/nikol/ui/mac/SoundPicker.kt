@@ -2,7 +2,6 @@ package io.github.mataku.nikol.ui.mac
 
 import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,15 +20,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import io.github.mataku.nikol.sound.BUILTIN_SOUNDS
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.label
@@ -54,7 +50,7 @@ fun SoundPicker(
   Box(modifier.alpha(if (enabled) 1f else 0.4f)) {
     MacPopupButton(selected?.label ?: "None", onClick = { if (enabled) open = true }, modifier = Modifier.width(160.dp).testTag("sound-picker-$tag"))
     if (open) {
-      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+      MacPopup(onDismiss = { open = false }) {
         SoundPopupContent(selected, entries(choices, tag)) {
           open = false
           onSelect(it)
@@ -83,10 +79,7 @@ private fun SoundPopupContent(selected: SoundRef?, entries: List<SoundEntry>, on
     Modifier
       .width(200.dp)
       .heightIn(max = 320.dp)
-      .shadow(12.dp, PopupShape, clip = false)
-      .clip(PopupShape)
-      .background(colors.popupFill())
-      .border(0.5.dp, colors.border, PopupShape)
+      .popupSurface(colors)
       .padding(vertical = 4.dp),
   ) {
     items(entries, key = { if (it is SoundEntry.Choice) it.tag else (it as SoundEntry.Divider).key }) { entry ->
