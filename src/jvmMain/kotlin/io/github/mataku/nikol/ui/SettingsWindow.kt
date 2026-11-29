@@ -138,7 +138,7 @@ private fun revealInFinder(path: Path) {
 private class RoleFileEditor(private val files: RoleFiles) : RoleEditor {
   override fun entries() = files.entries()
 
-  override fun save(name: String, fields: RoleFields) = files.save(name, fields)
+  override fun save(name: String, change: (RoleFields) -> RoleFields) = files.save(name, change)
 
   override fun create(name: String) = files.create(name)
 

@@ -40,8 +40,19 @@ class RoleFilesTest {
     Files.createDirectories(folder)
     val file = folder.resolve("review.md")
     file.writeText("---\nagent: claude\n---\nEdited elsewhere.\n")
-    assertNull(files.save("review", RoleFields(agent = "codex", effort = "high")))
+    assertNull(files.save("review") { it.copy(agent = "codex", effort = "high") })
     assertEquals("---\nagent: codex\neffort: high\n---\nEdited elsewhere.\n", file.readText())
+  }
+
+  @Test
+  fun savingOneFieldKeepsTheOthersAsTheFileHasThemNow() {
+    Files.createDirectories(folder)
+    val file = folder.resolve("review.md").also { it.writeText("---\nagent: claude\n---\nReview.") }
+    val shown = files.entries().last().role!!
+    file.writeText("---\nagent: codex\n---\nReview.")
+    assertNull(files.save("review") { it.copy(description = "Reviews") })
+    assertEquals("claude", shown.agent)
+    assertEquals("---\nagent: codex\ndescription: Reviews\n---\nReview.", file.readText())
   }
 
   @Test
@@ -50,7 +61,7 @@ class RoleFilesTest {
     val real = dotfiles.resolve("review.md").also { it.writeText("Review.") }
     Files.createDirectories(folder)
     val link = Files.createSymbolicLink(folder.resolve("review.md"), real)
-    assertNull(files.save("review", RoleFields(model = "sonnet")))
+    assertNull(files.save("review") { it.copy(model = "sonnet") })
     assertTrue(link.isSymbolicLink())
     assertTrue(real.readText().startsWith("---\nmodel: sonnet\n---\n"))
   }
@@ -59,7 +70,7 @@ class RoleFilesTest {
   fun aFieldThatCannotBeWrittenLeavesTheFileAlone() {
     Files.createDirectories(folder)
     val file = folder.resolve("review.md").also { it.writeText("Review.") }
-    assertNotNull(files.save("review", RoleFields(description = "two\nlines")))
+    assertNotNull(files.save("review") { it.copy(description = "two\nlines") })
     assertEquals("Review.", file.readText())
   }
 
@@ -75,7 +86,7 @@ class RoleFilesTest {
   @Test
   fun aNameThatIsNotARolesIsRefused() {
     assertNotNull(files.create("../x"))
-    assertNotNull(files.save("../x", RoleFields()))
+    assertNotNull(files.save("../x") { it })
     assertNotNull(files.delete("../x"))
     assertFalse(root.resolve("x.md").exists())
   }

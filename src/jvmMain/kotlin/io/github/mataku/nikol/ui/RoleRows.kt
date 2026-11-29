@@ -17,6 +17,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,7 +51,8 @@ import io.github.mataku.nikol.ui.mac.MacPushButton
 interface RoleEditor {
   fun entries(): List<RoleEntry>
 
-  fun save(name: String, fields: RoleFields): String?
+  /** [change] is applied to the fields as the file has them when it is written, so that a field edited elsewhere since is kept. */
+  fun save(name: String, change: (RoleFields) -> RoleFields): String?
 
   fun create(name: String): String?
 
@@ -71,9 +74,11 @@ internal fun RoleRows(editor: RoleEditor, agents: List<String>) {
   var confirming by remember(editor) { mutableStateOf<String?>(null) }
   val scope = rememberCoroutineScope()
   LaunchedEffect(editor) { entries = withContext(Dispatchers.IO) { editor.entries() } }
+  val writes = remember(editor) { Mutex() }
+  // One change at a time: two saves at once would each read the file before the other wrote it, and the later write would undo the first.
   fun act(action: () -> String?, done: (String?) -> Unit = {}) {
     scope.launch {
-      val (answer, read) = withContext(Dispatchers.IO) { action().let { it to editor.entries() } }
+      val (answer, read) = writes.withLock { withContext(Dispatchers.IO) { action().let { it to editor.entries() } } }
       problem = answer
       entries = read
       done(answer)
@@ -87,7 +92,7 @@ internal fun RoleRows(editor: RoleEditor, agents: List<String>) {
     )
     problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("role-problem")) }
     for (entry in entries) {
-      RoleBlock(entry, agents, confirming == entry.name, label, note, onSave = { fields -> act({ editor.save(entry.name, fields) }) },
+      RoleBlock(entry, agents, confirming == entry.name, label, note, onSave = { change -> act({ editor.save(entry.name, change) }) },
         onEdit = { scope.launch(Dispatchers.IO) { editor.edit(entry.name) } },
         onCreate = { act({ editor.create(entry.name) }) }, onAskDelete = { confirming = entry.name }, onCancelDelete = { confirming = null },
         onDelete = {
@@ -113,7 +118,7 @@ private fun RoleBlock(
   confirming: Boolean,
   label: TextStyle,
   note: TextStyle,
-  onSave: (RoleFields) -> Unit,
+  onSave: ((RoleFields) -> RoleFields) -> Unit,
   onEdit: () -> Unit,
   onCreate: () -> Unit,
   onAskDelete: () -> Unit,
@@ -157,16 +162,16 @@ private fun RoleBlock(
               }
             },
             "role-agent-${entry.name}",
-            { onSave(fields.copy(agent = it)) },
+            { agent -> onSave { it.copy(agent = agent) } },
           )
           BasicText("Model", style = note)
-          CommitField(fields.model.orEmpty(), "role-model-${entry.name}", 120.dp) { onSave(fields.copy(model = it.ifBlank { null })) }
+          CommitField(fields.model.orEmpty(), "role-model-${entry.name}", 120.dp) { model -> onSave { it.copy(model = model.ifBlank { null }) } }
           BasicText("Effort", style = note)
-          CommitField(fields.effort.orEmpty(), "role-effort-${entry.name}", 80.dp) { onSave(fields.copy(effort = it.ifBlank { null })) }
+          CommitField(fields.effort.orEmpty(), "role-effort-${entry.name}", 80.dp) { effort -> onSave { it.copy(effort = effort.ifBlank { null }) } }
         }
         if (!isOrchestrator) {
           CommitField(fields.description.orEmpty(), "role-description-${entry.name}", null, placeholder = "What the role is for, shown to the agent") {
-            onSave(fields.copy(description = it.ifBlank { null }))
+            description -> onSave { it.copy(description = description.ifBlank { null }) }
           }
         }
       }

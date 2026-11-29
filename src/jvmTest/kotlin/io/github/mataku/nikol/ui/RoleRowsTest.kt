@@ -36,7 +36,8 @@ class RoleRowsTest {
 
     override fun entries() = roles.map { (name, role) -> RoleEntry(name, role, null) }
 
-    override fun save(name: String, fields: RoleFields): String? {
+    override fun save(name: String, change: (RoleFields) -> RoleFields): String? {
+      val fields = change(roles.getValue(name)!!.let { RoleFields(it.agent, it.model, it.effort, it.description) })
       saved += name to fields
       roles = roles + (name to roles.getValue(name)!!.copy(agent = fields.agent, model = fields.model, effort = fields.effort, description = fields.description))
       return null

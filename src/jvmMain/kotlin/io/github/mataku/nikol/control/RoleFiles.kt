@@ -5,6 +5,7 @@ import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.run.RoleFields
 import io.github.mataku.nikol.run.roleFieldsProblem
 import io.github.mataku.nikol.run.withFields
+import io.github.mataku.nikol.run.fields
 import io.github.mataku.nikol.settings.SettingsFile
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.StandardOpenOption
@@ -60,16 +61,17 @@ class RoleFiles(val folder: Path) {
     }
   }
 
-  /** Null when the frontmatter was written, or else why not. Only the fields change; the file is read again first, so a body edited elsewhere stays. */
-  fun save(name: String, fields: RoleFields): String? {
+  /** Null when the frontmatter was written, or else why not. The file is read again first and [change] applied to its fields as they are then, so a body or a field edited elsewhere stays. */
+  fun save(name: String, change: (RoleFields) -> RoleFields): String? {
     if (!isRoleName(name)) return "$name is not a role's name"
-    roleFieldsProblem(fields)?.let { return it }
     val text = when (val read = text(name)) {
       is Text.Found -> read.text
       Text.Missing -> return "$name$ROLE_EXTENSION is gone"
       Text.TooLong -> return "$name$ROLE_EXTENSION is longer than ${MAX_ROLE_BYTES / 1024} KiB"
       is Text.Unreadable -> return "$name$ROLE_EXTENSION cannot be read (${read.reason})"
     }
+    val fields = change(parseRole(name, text).fields)
+    roleFieldsProblem(fields)?.let { return it }
     return try {
       SettingsFile(path(name)).write(withFields(text, fields))
       null
