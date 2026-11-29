@@ -67,7 +67,7 @@ val DEFAULT_AGENTS: Map<String, AgentDefinition> = mapOf(
   ),
 )
 
-/** How a worker of a default agent may act without asking; the first of each agent is its default. */
+/** How a worker of a default agent may act without asking; the first of each agent is its default, and [narrowest] is used for an id nikol does not know. */
 enum class WorkerPermission(val id: String, val agent: String, val label: String, val args: List<String>, val note: String) {
   CLAUDE_AUTO("auto", "claude", "Auto", listOf("--permission-mode", "auto"), "Claude Code decides which actions need your answer"),
   CLAUDE_ASK("manual", "claude", "Ask every time", listOf("--permission-mode", "manual"), "The worker waits in its tab for your answer to each action"),
@@ -90,6 +90,13 @@ enum class WorkerPermission(val id: String, val agent: String, val label: String
 
   companion object {
     fun of(agent: String): List<WorkerPermission> = entries.filter { it.agent == agent }
+
+    // An id written by hand that nikol does not know, such as "ask", was meant as some other choice; the default could give more than that one.
+    fun narrowest(agent: String): WorkerPermission? = when (agent) {
+      "claude" -> CLAUDE_ASK
+      "codex" -> CODEX_WORKSPACE
+      else -> null
+    }
   }
 }
 
@@ -99,7 +106,8 @@ enum class WorkerPermission(val id: String, val agent: String, val label: String
 fun workerPermission(name: String, configured: Map<String, AgentDefinition>?, chosen: Map<String, String>?): WorkerPermission? {
   if (configured?.containsKey(name) == true) return null
   val choices = WorkerPermission.of(name).ifEmpty { return null }
-  return choices.firstOrNull { it.id == chosen?.get(name) } ?: choices.first()
+  val id = chosen?.get(name) ?: return choices.first()
+  return choices.firstOrNull { it.id == id } ?: WorkerPermission.narrowest(name) ?: choices.first()
 }
 
 fun agentsWith(configured: Map<String, AgentDefinition>?, permissions: Map<String, String>? = null): Map<String, AgentDefinition> =

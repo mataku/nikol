@@ -76,8 +76,9 @@ class AgentLaunchTest {
   }
 
   @Test
-  fun anUnknownPermissionFallsBackToTheDefault() {
-    assertEquals(listOf("--permission-mode", "auto"), agentsWith(null, mapOf("claude" to "everything")).getValue("claude").args)
+  fun anUnknownPermissionFallsBackToTheNarrowestRatherThanTheDefault() {
+    assertEquals(listOf("--permission-mode", "manual"), agentsWith(null, mapOf("claude" to "ask")).getValue("claude").args)
+    assertEquals(WorkerPermission.CODEX_WORKSPACE, workerPermission("codex", null, mapOf("codex" to "everything")))
   }
 
   @Test
