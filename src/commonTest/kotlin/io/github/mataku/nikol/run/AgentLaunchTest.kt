@@ -90,9 +90,11 @@ class AgentLaunchTest {
   }
 
   @Test
-  fun aReplacementWithoutAPermissionFlagGetsTheChosenOneBeforeItsArguments() {
-    val agents = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--verbose"))))
-    assertEquals(listOf("--permission-mode", "auto", "--verbose"), agents.getValue("claude").args)
+  fun aReplacementGetsNoPermissionFromNikolEvenWithoutAPermissionFlag() {
+    val agents = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--verbose"))), mapOf("claude" to "bypass"))
+    assertEquals(listOf("--verbose"), agents.getValue("claude").args)
+    val codex = agentsWith(mapOf("codex" to AgentDefinition("codex", listOf("-c", "sandbox_mode=\"read-only\""))))
+    assertEquals(listOf("-c", "sandbox_mode=\"read-only\""), codex.getValue("codex").args)
   }
 
   @Test

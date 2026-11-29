@@ -88,9 +88,9 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun anAgentThatPassesItsOwnPermissionFlagsHasNoPicker() = runComposeUiTest {
-    setContent(screen(Settings(agents = mapOf("codex" to AgentDefinition("codex", listOf("--full-auto"))))))
-    onNodeWithText("Your agents setting for codex passes its own permission flags, so nikol adds none").performScrollTo().assertExists()
+  fun anAgentTheUserReplacedHasNoPicker() = runComposeUiTest {
+    setContent(screen(Settings(agents = mapOf("codex" to AgentDefinition("codex", listOf("--verbose"))))))
+    onNodeWithText("Your agents setting replaces codex, so its own arguments decide; nikol adds no permission flags").performScrollTo().assertExists()
     onAllNodesWithTag("permission-codex").assertCountEquals(0)
   }
 

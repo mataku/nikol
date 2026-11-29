@@ -270,7 +270,7 @@ private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolde
     workerLines(settings).forEach { BasicText(it, style = code) }
     for ((name, label) in listOf("claude" to "Claude Code workers", "codex" to "Codex workers")) {
       val permission = workerPermission(name, settings.agents, settings.workerPermissions)
-      SettingRow(label, permission?.note ?: "Your agents setting for $name passes its own permission flags, so nikol adds none") {
+      SettingRow(label, permission?.note ?: "Your agents setting replaces $name, so its own arguments decide; nikol adds no permission flags") {
         if (permission != null) {
           ChoicePicker(permission, WorkerPermission.of(name), { it.label }, "permission-$name", { onCommand(Command.SetWorkerPermission(name, it.id)) }, width = 240.dp)
         }

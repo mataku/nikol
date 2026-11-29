@@ -93,27 +93,15 @@ enum class WorkerPermission(val id: String, val agent: String, val label: String
   }
 }
 
-private val PERMISSION_FLAGS = mapOf(
-  "claude" to setOf("--permission-mode", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions"),
-  "codex" to setOf("-s", "--sandbox", "-a", "--ask-for-approval", "--full-auto", "--dangerously-bypass-approvals-and-sandbox", "--yolo"),
-)
-
-/** The permission nikol gives a worker of [name], or null when it gives none: the agent is not a default, runs another program, or already passes its own flag. */
+/** The permission nikol gives a worker of [name], or null when it gives none: the agent is not a default, or the user's agents setting replaces it. */
+// A replacement gets none, rather than one unless its arguments pass a known flag: a list of flags would miss some, such as Codex's
+// -c sandbox_mode=… or a profile, and nikol's -s and -a would then override a worker the user made read-only.
 fun workerPermission(name: String, configured: Map<String, AgentDefinition>?, chosen: Map<String, String>?): WorkerPermission? {
+  if (configured?.containsKey(name) == true) return null
   val choices = WorkerPermission.of(name).ifEmpty { return null }
-  val agent = configured?.get(name)
-  if (agent != null) {
-    if (agent.program != DEFAULT_AGENTS.getValue(name).program) return null
-    val flags = PERMISSION_FLAGS.getValue(name)
-    if (agent.args.any { arg -> arg in flags || flags.any { arg.startsWith("$it=") } }) return null
-  }
   return choices.firstOrNull { it.id == chosen?.get(name) } ?: choices.first()
 }
 
-// An agent of the settings that replaces a default keeps the default's ways of taking a model, an effort and settings where it gives none,
-// so that changing claude's arguments does not quietly drop a role's model. Only for the same program, since a wrapper may take none of them,
-// and no settings flag when the arguments already pass one: a second --settings could override the user's own rules.
-// A worker's permission is given only where the user's own arguments pass none, so that a flag they chose is never countered by a second one.
 fun agentsWith(configured: Map<String, AgentDefinition>?, permissions: Map<String, String>? = null): Map<String, AgentDefinition> =
   (DEFAULT_AGENTS + configured.orEmpty().mapValues { (name, agent) ->
     val default = DEFAULT_AGENTS[name]?.takeIf { it.program == agent.program } ?: return@mapValues agent
