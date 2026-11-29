@@ -363,7 +363,7 @@ fun main() {
       state.pendingClose?.let { pending ->
         val workspace = state.workspaceOf(pending.tab)
         val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
-        if (workspace != null && tab != null) CloseConfirmation(state.tabName(workspace, tab), run)
+        if (workspace != null && tab != null) CloseConfirmation(tab.id, state.tabName(workspace, tab), run)
       }
     }
     if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)

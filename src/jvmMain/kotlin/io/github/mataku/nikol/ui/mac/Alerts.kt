@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.ui.mac
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -41,13 +41,22 @@ fun interface Alerts {
 
 val LocalAlerts = staticCompositionLocalOf<Alerts> { NativeAlerts }
 
-/** Asks [question] once while it is in the composition; a different question asks again. */
+/**
+ * Asks once for each [key], the thing asked about, such as the tab to close, rather than for each wording: a tab whose name changes while it
+ * asks would otherwise stack a second alert. An answer that comes after the alert has left the composition is dropped, so that it cannot
+ * answer a later question in its place.
+ */
 @Composable
-fun Alert(question: AlertQuestion, onConfirm: () -> Unit, onCancel: () -> Unit) {
+fun Alert(key: Any, question: AlertQuestion, onConfirm: () -> Unit, onCancel: () -> Unit) {
   val alerts = LocalAlerts.current
+  val asked by rememberUpdatedState(question)
   val confirm by rememberUpdatedState(onConfirm)
   val cancel by rememberUpdatedState(onCancel)
-  LaunchedEffect(question) { alerts.ask(question) { if (it) confirm() else cancel() } }
+  DisposableEffect(key) {
+    var live = true
+    alerts.ask(asked) { if (live) if (it) confirm() else cancel() }
+    onDispose { live = false }
+  }
 }
 
 fun linkQuestion(url: String): AlertQuestion = AlertQuestion("Open this page in your browser?", "nikol leaves the app to open $url", "Open")
@@ -110,9 +119,14 @@ object NativeAlerts : Alerts {
       sendPointer.invokeExact(alert, sel("setMessageText:"), string(local, question.title)) as MemorySegment
       sendPointer.invokeExact(alert, sel("setInformativeText:"), string(local, question.text)) as MemorySegment
       val confirm = sendPointer.invokeExact(alert, sel("addButtonWithTitle:"), string(local, question.confirm)) as MemorySegment
-      sendPointer.invokeExact(alert, sel("addButtonWithTitle:"), string(local, question.cancel)) as MemorySegment
-      // NSAlert gives the first button Return; an empty key equivalent takes it away, and "Cancel" keeps Escape.
-      if (!question.returnConfirms) sendPointer.invokeExact(confirm, sel("setKeyEquivalent:"), string(local, "")) as MemorySegment
+      val cancel = sendPointer.invokeExact(alert, sel("addButtonWithTitle:"), string(local, question.cancel)) as MemorySegment
+      // NSAlert gives the first button Return; an empty key equivalent takes it away, and "Cancel" keeps Escape. With full keyboard access
+      // the first button would also take the focus and answer to Space, so the focus starts on Cancel.
+      if (!question.returnConfirms) {
+        sendPointer.invokeExact(confirm, sel("setKeyEquivalent:"), string(local, "")) as MemorySegment
+        val window = send.invokeExact(alert, sel("window")) as MemorySegment
+        sendPointer.invokeExact(window, sel("setInitialFirstResponder:"), cancel) as MemorySegment
+      }
       if (question.destructive) sendFlag.invokeExact(confirm, sel("setHasDestructiveAction:"), true) as Unit
       sendLong.invokeExact(alert, sel("runModal")) as Long == FIRST_BUTTON
     } finally {
@@ -120,9 +134,9 @@ object NativeAlerts : Alerts {
     }
   }
 
-  // Autoreleased, and released by the main queue's pool once the block returns.
+  // Autoreleased, and released by the main run loop's pool. A NUL would end the C string and hide the rest, so it is shown as ␀.
   private fun string(local: Arena, text: String): MemorySegment =
-    sendPointer.invokeExact(cls("NSString"), sel("stringWithUTF8String:"), local.allocateFrom(text)) as MemorySegment
+    sendPointer.invokeExact(cls("NSString"), sel("stringWithUTF8String:"), local.allocateFrom(text.replace('\u0000', '\u2400'))) as MemorySegment
 
   // An exception thrown out of an upcall ends the JVM, so nothing may leave here.
   @JvmStatic

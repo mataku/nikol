@@ -131,6 +131,7 @@ internal fun RoleRows(roles: RoleList, agents: List<String>) {
     }
     confirming?.let { name ->
       Alert(
+        name,
         deleteRoleQuestion(name),
         onConfirm = {
           confirming = null
