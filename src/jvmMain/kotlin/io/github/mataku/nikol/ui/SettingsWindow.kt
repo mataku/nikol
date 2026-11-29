@@ -30,6 +30,8 @@ import io.github.mataku.nikol.input.KeyMap
 import java.awt.Desktop
 import java.io.IOException
 import io.github.mataku.nikol.control.RoleFiles
+import io.github.mataku.nikol.control.RoleTemplates
+import io.github.mataku.nikol.control.defaultRoleTemplatesFolder
 import io.github.mataku.nikol.control.RunFolders
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +99,7 @@ fun SettingsWindow(
         rolesFolder = agentFolders?.roles?.let(::displayPath).orEmpty(),
         orchestratorFolder = agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
         onRevealRoles = { agentFolders?.roles?.let(::openFolder) },
-        roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles)) } },
+        roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles), RoleTemplates(defaultRoleTemplatesFolder())) } },
         runsFolder = runs?.folder?.let(::displayPath).orEmpty(),
         runUsage = runUsage,
         onCleanRuns = {
@@ -135,7 +137,7 @@ private fun revealInFinder(path: Path) {
   }
 }
 
-private class RoleFileEditor(private val files: RoleFiles) : RoleEditor {
+private class RoleFileEditor(private val files: RoleFiles, private val templates: RoleTemplates) : RoleEditor {
   override fun entries() = files.entries()
 
   override fun save(name: String, change: (RoleFields) -> RoleFields) = files.save(name, change)
@@ -143,6 +145,12 @@ private class RoleFileEditor(private val files: RoleFiles) : RoleEditor {
   override fun create(name: String) = files.create(name)
 
   override fun delete(name: String) = files.delete(name)
+
+  override fun showTemplates(): String? {
+    if (!templates.write()) return "nikol could not write the templates to ${displayPath(templates.folder)}"
+    openFolder(templates.folder)
+    return null
+  }
 
   // An md file may have no app of its own, and then it opens in the default text editor.
   override fun edit(name: String) {

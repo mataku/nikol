@@ -26,7 +26,7 @@ How much a worker may do unasked is the user's choice in the settings, per agent
 
 ## Roles and the orchestrator
 
-A role is one md file in the roles folder (`$XDG_CONFIG_HOME/nikol/roles/<name>.md`): its frontmatter names the agent, the model, the effort and what the role is for, and its body is put before the task in the worker's prompt. `roles/orchestrator.md` is the entry's own role, which Orchestrate with Agents puts into its agent's system prompt with the agent guide.
+A role is one md file in the roles folder (`$XDG_CONFIG_HOME/nikol/roles/<name>.md`): its frontmatter names the agent, the model, the effort and what the role is for, and its body is put before the task in the worker's prompt. `roles/orchestrator.md` is the entry's own role, which Orchestrate with Agents puts into its agent's system prompt with the agent guide. Templates for it and two workers come with the app (`src/jvmMain/resources/role-templates/`); Show Templates in the settings writes them to nikol's own folder (`~/Library/Application Support/nikol/role-templates/`) and opens it, and the user copies one into the roles folder. They are never written into the roles folder, so that no text reaches an agent before the user has read it, and they name no model, since model names change and depend on the user's plan.
 
 - The guide text exists once, in the `protocol` module (`AGENT_GUIDE`, `guideWith`), for both the orchestrator's system prompt and `nikol agent-guide`; do not copy it elsewhere.
 - The orchestrator's role is never listed or started as a worker, and the check is by name, so a role file linked to `orchestrator.md` does pass the entry's instructions to a worker. Only the user, who owns the roles folder, can set that up, so it is left as it is.

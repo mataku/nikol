@@ -59,6 +59,13 @@ class RoleRowsTest {
     override fun edit(name: String) {
       edited += name
     }
+
+    var templatesShown = 0
+
+    override fun showTemplates(): String? {
+      templatesShown++
+      return null
+    }
   }
 
   private val editor = FakeEditor(
@@ -121,6 +128,13 @@ class RoleRowsTest {
     onNodeWithTag("role-new-name").performTextInput("review")
     onNodeWithTag("role-add").performClick()
     waitUntil { onAllNodesWithText("review.md already exists").fetchSemanticsNodes().isNotEmpty() }
+  }
+
+  @Test
+  fun theTemplatesOpenFromTheRolesSection() = runComposeUiTest {
+    showScreen()
+    onNodeWithTag("role-templates").performScrollTo().performClick()
+    waitUntil { editor.templatesShown == 1 }
   }
 
   @Test

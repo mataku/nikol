@@ -60,6 +60,9 @@ interface RoleEditor {
 
   /** Opens the role's file in the app the user has for it, for the instructions. */
   fun edit(name: String)
+
+  /** Writes the bundled templates to nikol's own folder and shows it in the Finder; null when it did. */
+  fun showTemplates(): String?
 }
 
 // Off the UI thread, as the fonts and themes are: a dotfiles link may reach a slow disk, and the folder may hold many roles.
@@ -99,6 +102,14 @@ internal fun RoleRows(editor: RoleEditor, agents: List<String>) {
           confirming = null
           act({ editor.delete(entry.name) })
         })
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+      BasicText(
+        "Templates for orchestrator.md and two workers: copy one into the roles folder and edit it. Set a model and an effort here, after copying.",
+        style = note,
+        modifier = Modifier.weight(1f),
+      )
+      MacPushButton("Show Templates", { act({ editor.showTemplates() }) }, Modifier.testTag("role-templates"))
     }
     var name by remember(editor) { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
