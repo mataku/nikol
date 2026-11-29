@@ -11,6 +11,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxSize
+import io.github.mataku.nikol.ui.mac.GroupDivider
+import io.github.mataku.nikol.ui.mac.SettingsGroup
 import io.github.mataku.nikol.ui.mac.popupFill
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
@@ -107,13 +110,15 @@ fun SettingsScreen(
   initialPane: SettingsPage = SettingsPage.GENERAL,
   openRequest: Int = 0,
   onOpenLink: (String) -> Unit = {},
+  linkCommand: String? = null,
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   var pane by remember(initialPane, openRequest) { mutableStateOf(initialPane) }
   val scope = rememberCoroutineScope()
   val roles = remember(roleEditor) { roleEditor?.let { RoleList(it, scope) } }
   CompositionLocalProvider(LocalMacColors provides colors) {
-    Row(modifier.background(colors.background)) {
+    Box(modifier) {
+    Row(Modifier.fillMaxSize().background(colors.background)) {
       PaneList(pane) { pane = it }
       key(pane) {
     Column(
@@ -122,7 +127,7 @@ fun SettingsScreen(
         .fillMaxHeight()
         .verticalScroll(rememberScrollState())
         .padding(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 28.dp),
-      verticalArrangement = Arrangement.spacedBy(28.dp),
+      verticalArrangement = Arrangement.spacedBy(Spacing.xxl),
     ) {
       loadWarning(load)?.let { LoadBanner(it, onReveal) }
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -130,7 +135,7 @@ fun SettingsScreen(
         if (pane == SettingsPage.ORCHESTRATION) HelpButton(ORCHESTRATION_HELP, ORCHESTRATION_DOCS_URL, onOpenLink)
       }
       if (pane == SettingsPage.ORCHESTRATION) {
-        AgentPane(settings, rolesFolder, orchestratorFolder, roles, runsFolder, runUsage, onCommand, onRevealRoles, onCleanRuns)
+        AgentPane(settings, rolesFolder, orchestratorFolder, roles, runsFolder, runUsage, linkCommand, onCommand, onRevealRoles, onCleanRuns)
         return@Column
       }
       Section("Terminal") {
@@ -193,6 +198,8 @@ fun SettingsScreen(
     }
       }
     }
+    roles?.let { RoleSheet(it, agentsWith(settings.agents).keys.sorted()) }
+    }
   }
 }
 
@@ -227,6 +234,10 @@ private fun PaneList(selected: SettingsPage, onSelect: (SettingsPage) -> Unit) {
 }
 
 private val PANE_LIST_WIDTH = 160.dp
+
+private fun copyText(text: String) {
+  java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+}
 
 const val ORCHESTRATION_DOCS_URL = "https://github.com/mataku/nikol/blob/develop/docs/orchestration.md"
 
@@ -293,10 +304,10 @@ private fun LoadBanner(message: String, onReveal: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-  Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+private fun Section(title: String, grouped: Boolean = true, content: @Composable () -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
     BasicText(title, style = TextStyle(color = LocalMacColors.current.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
-    content()
+    if (grouped) SettingsGroup { content() } else content()
   }
 }
 
@@ -363,6 +374,7 @@ private fun AgentPane(
   roles: RoleList?,
   runsFolder: String,
   runUsage: RunFolders.Usage?,
+  linkCommand: String?,
   onCommand: (Command) -> Unit,
   onRevealRoles: () -> Unit,
   onCleanRuns: () -> Unit,
@@ -371,25 +383,27 @@ private fun AgentPane(
   val label = TextStyle(color = colors.text, fontSize = 13.sp)
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
   val code = note.copy(fontFamily = FontFamily.Monospace)
-  BasicText(
-    "Agents reach nikol through the nikol command: link ~/.local/bin/nikol to /Applications/nikol.app/Contents/app/resources/nikol, as make install does.",
-    style = note,
-  )
-  Section("Roles") {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      BasicText(
-        "Roles, one md file each, and orchestrator.md for the agent you talk to: $rolesFolder",
-        style = note,
-        maxLines = 1,
-        overflow = TextOverflow.MiddleEllipsis,
-        modifier = Modifier.weight(1f),
-      )
-      MacPushButton("Show in Finder", onRevealRoles, Modifier.testTag("reveal-roles"))
+  Section("Setup") {
+    BasicText("Agents reach nikol through the nikol command. Link it to the one inside the app, as make install does:", style = label)
+    if (linkCommand == null) {
+      BasicText("Open nikol from its app to see the command for it.", style = note)
+    } else {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        BasicText(linkCommand, style = code.copy(color = colors.text), modifier = Modifier.weight(1f))
+        MacPushButton("Copy", { copyText(linkCommand) }, Modifier.testTag("copy-link-command"))
+      }
     }
-    if (roles != null) RoleRows(roles, agentsWith(settings.agents).keys.sorted())
   }
-  Section("Workers") {
-    for ((name, title) in listOf("claude" to "Claude Code workers", "codex" to "Codex workers")) {
+  if (roles != null) {
+    Section("Agent you talk to", grouped = false) { OrchestratorGroup(roles) }
+    Section("Worker roles", grouped = false) {
+      WorkerRoleGroup(roles, onRevealRoles)
+      BasicText("Roles are md files in $rolesFolder", style = note, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+    }
+  }
+  Section("Worker permissions") {
+    listOf("claude" to "Claude Code workers", "codex" to "Codex workers").forEachIndexed { index, (name, title) ->
+      if (index > 0) GroupDivider()
       val permission = workerPermission(name, settings.agents, settings.workerPermissions)
       SettingRow(title, permission?.note ?: "Your agents setting replaces $name, so its own arguments decide; nikol adds no permission flags") {
         if (permission != null) {
@@ -402,8 +416,10 @@ private fun AgentPane(
   Section("What nikol runs") {
     BasicText("Orchestrate with Agents", style = label)
     orchestratorLines(settings, orchestratorFolder).forEach { BasicText(it, style = code) }
+    GroupDivider()
     BasicText("Around the task in a worker's prompt", style = label)
     workerPromptLines().forEach { BasicText(it, style = code) }
+    GroupDivider()
     BasicText("What nikol adds to a worker's command", style = label)
     workerLines(settings).forEach { BasicText(it, style = code) }
   }

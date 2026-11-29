@@ -51,6 +51,10 @@ import io.github.mataku.nikol.ui.mac.ChoicePicker
 import io.github.mataku.nikol.ui.mac.ControlShape
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacPushButton
+import io.github.mataku.nikol.ui.mac.GroupDivider
+import io.github.mataku.nikol.ui.mac.SettingsGroup
+import io.github.mataku.nikol.ui.mac.Sheet
+import io.github.mataku.nikol.run.RoleDraft
 
 /** The role files as the settings change them; each call reads or writes the files, and a non-null answer says what went wrong. */
 interface RoleEditor {
@@ -71,16 +75,20 @@ interface RoleEditor {
 }
 
 /**
- * The roles the settings show and the changes made to them. Kept above the panes in [scope], the settings window's, so that switching panes
- * neither reads the files again nor cancels a change before its problem is shown. The files are read off the UI thread, as the fonts and themes
- * are: a dotfiles link may reach a slow disk, and the folder may hold many roles. They are read when the settings open and after each change
- * made here; a file edited elsewhere shows after the settings open again.
+ * The roles the settings show, the changes made to them, and the role open in the sheet. Kept above the panes in [scope], the settings
+ * window's, so that switching panes neither reads the files again nor cancels a change before its problem is shown. The files are read off
+ * the UI thread, as the fonts and themes are: a dotfiles link may reach a slow disk, and the folder may hold many roles. They are read when
+ * the settings open and after each change made here; a file edited elsewhere shows after the settings open again.
  */
 class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope, private val io: CoroutineDispatcher = Dispatchers.IO) {
   private val mutableEntries = MutableStateFlow<List<RoleEntry>>(emptyList())
   private val mutableProblem = MutableStateFlow<String?>(null)
+  private val mutableDraft = MutableStateFlow<RoleDraft?>(null)
+  private val mutableDraftProblem = MutableStateFlow<String?>(null)
   val entries: StateFlow<List<RoleEntry>> = mutableEntries
   val problem: StateFlow<String?> = mutableProblem
+  val draft: StateFlow<RoleDraft?> = mutableDraft
+  val draftProblem: StateFlow<String?> = mutableDraftProblem
 
   // One change at a time: two saves at once would each read the file before the other wrote it, and the later write would undo the first.
   private val writes = Mutex()
@@ -89,12 +97,43 @@ class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope
     scope.launch { mutableEntries.value = withContext(io) { editor.entries() } }
   }
 
-  fun change(action: (RoleEditor) -> String?, done: (String?) -> Unit = {}) {
+  fun change(action: (RoleEditor) -> String?) {
     scope.launch {
       val (answer, read) = writes.withLock { withContext(io) { action(editor).let { it to editor.entries() } } }
       mutableProblem.value = answer
       mutableEntries.value = read
-      done(answer)
+    }
+  }
+
+  fun open(draft: RoleDraft) {
+    mutableDraftProblem.value = null
+    mutableDraft.value = draft
+  }
+
+  fun update(draft: RoleDraft) {
+    mutableDraft.value = draft
+  }
+
+  fun cancel() {
+    mutableDraft.value = null
+  }
+
+  /** Saves the sheet's role and closes the sheet, or keeps it open with the reason it could not. */
+  fun save() {
+    val draft = mutableDraft.value ?: return
+    draft.problem(taken = mutableEntries.value.filter { it.role != null || it.problem != null }.mapTo(HashSet()) { it.name })?.let {
+      mutableDraftProblem.value = it
+      return
+    }
+    scope.launch {
+      val (answer, read) = writes.withLock {
+        withContext(io) {
+          val made = if (draft.isNew) editor.create(draft.name) else null
+          (made ?: editor.save(draft.name, draft::change)) to editor.entries()
+        }
+      }
+      mutableEntries.value = read
+      if (answer == null) mutableDraft.value = null else mutableDraftProblem.value = answer
     }
   }
 
@@ -110,114 +149,168 @@ class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope
 fun deleteRoleQuestion(name: String): AlertQuestion =
   AlertQuestion("Delete $name.md?", "The role's file is removed from the roles folder. A link is removed, not the file it points to.", "Delete", destructive = true)
 
+private fun summary(fields: RoleFields): String = listOfNotNull(fields.agent ?: "the caller's agent", fields.model, fields.effort).joinToString(" · ") { visibleText(it) }
+
+/** The entry's own role, orchestrator.md, apart from the workers' since it is the agent the user talks to. */
 @Composable
-internal fun RoleRows(roles: RoleList, agents: List<String>) {
+internal fun OrchestratorGroup(roles: RoleList) {
+  val colors = LocalMacColors.current
+  val label = TextStyle(color = colors.text, fontSize = 13.sp)
+  val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
+  val entries by roles.entries.collectAsState()
+  val entry = entries.firstOrNull { it.name == ORCHESTRATOR_ROLE } ?: return
+  SettingsGroup {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        BasicText("orchestrator.md", style = label.copy(fontWeight = FontWeight.SemiBold))
+        val role = entry.role
+        BasicText(
+          when {
+            entry.problem != null -> "orchestrator.md ${entry.problem}"
+            role == null -> "No file yet: Orchestrate with Agents starts Claude Code with nikol's agent guide alone"
+            else -> listOfNotNull(role.agent ?: "claude", role.model, role.effort).joinToString(" · ") { visibleText(it) }
+          },
+          style = if (entry.problem != null) note.copy(color = colors.warning) else note,
+        )
+      }
+      val role = entry.role
+      when {
+        role == null && entry.problem == null -> MacPushButton("Create", { roles.change { it.create(ORCHESTRATOR_ROLE) } }, Modifier.testTag("role-create-orchestrator"))
+        role != null -> MacPushButton("Edit…", { roles.open(RoleDraft.edit(ORCHESTRATOR_ROLE, role.fields)) }, Modifier.testTag("role-edit-orchestrator"))
+        else -> MacPushButton("Open File…", { roles.edit(ORCHESTRATOR_ROLE) }, Modifier.testTag("role-open-orchestrator"))
+      }
+    }
+  }
+}
+
+/** The workers' roles as a list, one line each, with the sheet for the fields. */
+@Composable
+internal fun WorkerRoleGroup(roles: RoleList, onRevealRoles: () -> Unit) {
   val colors = LocalMacColors.current
   val label = TextStyle(color = colors.text, fontSize = 13.sp)
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
   val entries by roles.entries.collectAsState()
   val problem by roles.problem.collectAsState()
   var confirming by remember(roles) { mutableStateOf<String?>(null) }
-  Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+  val workers = entries.filter { it.name != ORCHESTRATOR_ROLE }
+  problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("role-problem")) }
+  SettingsGroup {
+    if (workers.isEmpty()) BasicText("No roles yet. Add one, or copy one of the templates into the roles folder.", style = note)
+    workers.forEachIndexed { index, entry ->
+      if (index > 0) GroupDivider()
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+          Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(entry.name, style = label.copy(fontWeight = FontWeight.SemiBold))
+            entry.role?.let { BasicText(summary(it.fields), style = note) }
+          }
+          val description = entry.problem?.let { "${entry.name}.md $it" } ?: entry.role?.description
+          if (description != null) {
+            BasicText(visibleText(description), style = if (entry.problem != null) note.copy(color = colors.warning) else note, maxLines = 2)
+          }
+        }
+        val role = entry.role
+        if (role != null) {
+          MacPushButton("Edit…", { roles.open(RoleDraft.edit(entry.name, role.fields)) }, Modifier.testTag("role-edit-${entry.name}"))
+        } else {
+          MacPushButton("Open File…", { roles.edit(entry.name) }, Modifier.testTag("role-open-${entry.name}"))
+        }
+        MacPushButton("−", { confirming = entry.name }, Modifier.testTag("role-remove-${entry.name}"))
+      }
+    }
+  }
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    MacPushButton("+", { roles.open(RoleDraft.new()) }, Modifier.testTag("role-add"))
+    MacPushButton("Show Templates", roles::showTemplates, Modifier.testTag("role-templates"))
+    Box(Modifier.weight(1f))
+    MacPushButton("Show in Finder", onRevealRoles, Modifier.testTag("reveal-roles"))
+  }
+  BasicText("A role's text goes before the task in a worker's prompt. Do not forbid writing files there: the worker writes its report to one.", style = note)
+  confirming?.let { name ->
+    Alert(
+      name,
+      deleteRoleQuestion(name),
+      onConfirm = {
+        confirming = null
+        roles.change { it.delete(name) }
+      },
+      onCancel = { confirming = null },
+    )
+  }
+}
+
+/** The sheet that adds a role or edits one's fields; the text below the frontmatter is edited in the user's own app, through Open File…. */
+@Composable
+internal fun RoleSheet(roles: RoleList, agents: List<String>) {
+  val draft by roles.draft.collectAsState()
+  val problem by roles.draftProblem.collectAsState()
+  val current = draft ?: return
+  val colors = LocalMacColors.current
+  val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
+  val isOrchestrator = current.name == ORCHESTRATOR_ROLE
+  val title = when {
+    current.isNew -> "New Role"
+    isOrchestrator -> "orchestrator.md"
+    else -> "${current.name}.md"
+  }
+  Sheet(title, onCancel = roles::cancel, tag = "role-sheet") {
+    if (current.isNew) {
+      SheetRow("Name") {
+        CommitField(current.name, "sheet-name", null, placeholder = "review", onChange = { roles.update(current.copy(name = it.trim())) }) {}
+      }
+    }
+    SheetRow("Agent") {
+      val shown = (listOf<String?>(null) + agents + listOfNotNull(current.fields.agent?.takeIf { it !in agents })).distinct()
+      ChoicePicker(
+        current.fields.agent,
+        shown,
+        { agent ->
+          when {
+            agent == null -> if (isOrchestrator) "claude (default)" else "The caller's agent"
+            agent !in agents -> "${visibleText(agent)} (not in agents)"
+            else -> agent
+          }
+        },
+        "sheet-agent",
+        { roles.update(current.copy(fields = current.fields.copy(agent = it))) },
+        width = 240.dp,
+      )
+    }
+    SheetRow("Model") {
+      CommitField(current.fields.model.orEmpty(), "sheet-model", null, placeholder = "the agent's default", onChange = { roles.update(current.copy(fields = current.fields.copy(model = it))) }) {}
+    }
+    SheetRow("Effort") {
+      CommitField(current.fields.effort.orEmpty(), "sheet-effort", null, placeholder = "the agent's default", onChange = { roles.update(current.copy(fields = current.fields.copy(effort = it))) }) {}
+    }
+    if (!isOrchestrator) {
+      SheetRow("Description") {
+        CommitField(current.fields.description.orEmpty(), "sheet-description", null, placeholder = "What the role is for", onChange = { roles.update(current.copy(fields = current.fields.copy(description = it))) }) {}
+      }
+    }
     BasicText(
-      "A role's text goes before the task in a worker's prompt. Do not forbid writing files there: the worker writes its report to one.",
+      if (isOrchestrator) "Its text goes into the system prompt of the agent you talk to." else "The entry agent picks a role by its description.",
       style = note,
     )
-    problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("role-problem")) }
-    for (entry in entries) {
-      RoleBlock(entry, agents, label, note, onSave = { change -> roles.change({ it.save(entry.name, change) }) },
-        onEdit = { roles.edit(entry.name) },
-        onCreate = { roles.change({ it.create(entry.name) }) }, onAskDelete = { confirming = entry.name })
-    }
-    confirming?.let { name ->
-      Alert(
-        name,
-        deleteRoleQuestion(name),
-        onConfirm = {
-          confirming = null
-          roles.change({ it.delete(name) })
-        },
-        onCancel = { confirming = null },
-      )
-    }
+    problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("sheet-problem")) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-      BasicText(
-        "Copy a template into the roles folder to start a role.",
-        style = note,
-        modifier = Modifier.weight(1f),
-      )
-      MacPushButton("Show Templates", roles::showTemplates, Modifier.testTag("role-templates"))
-    }
-    var name by remember(roles) { mutableStateOf("") }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-      CommitField(name, "role-new-name", 200.dp, placeholder = "new-role-name", onChange = { name = it.trim() }) {}
-      MacPushButton("+ Add Role", {
-        val typed = name
-        roles.change({ it.create(typed) }) { if (it == null && name == typed) name = "" }
-      }, Modifier.testTag("role-add"))
+      if (!current.isNew) MacPushButton("Open File…", { roles.edit(current.name) }, Modifier.testTag("sheet-open-file"))
+      Box(Modifier.weight(1f))
+      MacPushButton("Cancel", roles::cancel, Modifier.testTag("sheet-cancel"))
+      MacPushButton("Save", roles::save, Modifier.testTag("sheet-save"))
     }
   }
 }
 
 @Composable
-private fun RoleBlock(
-  entry: RoleEntry,
-  agents: List<String>,
-  label: TextStyle,
-  note: TextStyle,
-  onSave: ((RoleFields) -> RoleFields) -> Unit,
-  onEdit: () -> Unit,
-  onCreate: () -> Unit,
-  onAskDelete: () -> Unit,
-) {
+private fun SheetRow(label: String, field: @Composable () -> Unit) {
   val colors = LocalMacColors.current
-  val isOrchestrator = entry.name == ORCHESTRATOR_ROLE
-  val role = entry.role
-  Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-      BasicText(if (isOrchestrator) "orchestrator (Orchestrate with Agents)" else entry.name, style = label.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
-      when {
-        role == null && entry.problem == null -> MacPushButton("Create", onCreate, Modifier.testTag("role-create-${entry.name}"))
-        else -> {
-          MacPushButton("Edit…", onEdit, Modifier.testTag("role-edit-${entry.name}"))
-          MacPushButton("−", onAskDelete, Modifier.testTag("role-remove-${entry.name}"))
-        }
-      }
-    }
-    when {
-      entry.problem != null -> BasicText("${entry.name}.md ${entry.problem}", style = note.copy(color = colors.warning))
-      role == null -> BasicText("No orchestrator.md: Orchestrate with Agents starts Claude Code with nikol's agent guide alone.", style = note)
-      else -> {
-        val fields = role.fields
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-          val shownAgents = (listOf<String?>(null) + agents + listOfNotNull(fields.agent?.takeIf { it !in agents })).distinct()
-          ChoicePicker(
-            fields.agent,
-            shownAgents,
-            { agent ->
-              when {
-                agent == null -> if (isOrchestrator) "claude (default)" else "The caller's agent"
-                agent !in agents -> "${visibleText(agent)} (not in agents)"
-                else -> agent
-              }
-            },
-            "role-agent-${entry.name}",
-            { agent -> onSave { it.copy(agent = agent) } },
-          )
-          BasicText("Model", style = note)
-          CommitField(fields.model.orEmpty(), "role-model-${entry.name}", 120.dp) { model -> onSave { it.copy(model = model.ifBlank { null }) } }
-          BasicText("Effort", style = note)
-          CommitField(fields.effort.orEmpty(), "role-effort-${entry.name}", 80.dp) { effort -> onSave { it.copy(effort = effort.ifBlank { null }) } }
-        }
-        if (!isOrchestrator) {
-          CommitField(fields.description.orEmpty(), "role-description-${entry.name}", null, placeholder = "What the role is for, shown to the agent") {
-            description -> onSave { it.copy(description = description.ifBlank { null }) }
-          }
-        }
-      }
-    }
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+    BasicText(label, style = TextStyle(color = colors.text, fontSize = 13.sp), modifier = Modifier.width(SHEET_LABEL_WIDTH))
+    Box(Modifier.weight(1f)) { field() }
   }
 }
+
+private val SHEET_LABEL_WIDTH = 88.dp
 
 // Committed on Return or when the focus leaves, rather than on each key, so that a half-typed model is never written to the file.
 @Composable

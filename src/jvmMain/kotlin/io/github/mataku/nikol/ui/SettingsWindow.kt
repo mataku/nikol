@@ -105,6 +105,7 @@ fun SettingsWindow(
         initialPane = page,
         openRequest = frontRequests,
         onOpenLink = { openLink(it) },
+        linkCommand = agentFolders?.linkCommand,
         roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles), RoleTemplates(defaultRoleTemplatesFolder())) } },
         runsFolder = runs?.folder?.let(::displayPath).orEmpty(),
         runUsage = runUsage,
@@ -179,4 +180,4 @@ private class RoleFileEditor(private val files: RoleFiles, private val templates
 }
 
 /** The folders the Agents section names: the roles the user writes, and nikol's own folder for the orchestrator's launch files. */
-class AgentFolders(val roles: Path, val orchestrator: Path, val runs: RunFolders? = null)
+class AgentFolders(val roles: Path, val orchestrator: Path, val runs: RunFolders? = null, val linkCommand: String? = null)

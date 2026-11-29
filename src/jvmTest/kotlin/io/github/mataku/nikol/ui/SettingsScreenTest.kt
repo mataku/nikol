@@ -34,6 +34,9 @@ import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.run.AgentDefinition
+import io.github.mataku.nikol.run.Role
+import io.github.mataku.nikol.run.RoleFields
+import io.github.mataku.nikol.control.RoleEntry
 import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.settings.KeyBinding
 import io.github.mataku.nikol.settings.NoticeSetting
@@ -71,6 +74,7 @@ class SettingsScreenTest {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
         rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/o", onRevealRoles = { revealed++ }, initialPane = SettingsPage.ORCHESTRATION,
+        roleEditor = ReviewRoles,
       )
     }
     onNodeWithText("Claude Code: claude --model <model> --effort <effort> --append-system-prompt-file ~/o/prompt.md").performScrollTo().assertExists()
@@ -148,6 +152,18 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theSetupShowsTheLinkCommandItIsGivenAndNoneWithoutOne() = runComposeUiTest {
+    var command by mutableStateOf<String?>("ln -sf '/apps/nikol.app/nikol' ~/.local/bin/nikol")
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, linkCommand = command)
+    }
+    onNodeWithText("ln -sf '/apps/nikol.app/nikol' ~/.local/bin/nikol").assertExists()
+    command = null
+    onAllNodesWithTag("copy-link-command").assertCountEquals(0)
+    onNodeWithText("Open nikol from its app to see the command for it.").assertExists()
+  }
+
+  @Test
   fun theSidebarSwitchesBetweenGeneralAndOrchestration() = runComposeUiTest {
     setContent(screen())
     onNodeWithTag("font-picker").assertExists()
@@ -162,7 +178,7 @@ class SettingsScreenTest {
   @Test
   fun theOrchestrationPaneShowsWhatTheUserDecidesBeforeWhatNikolRuns() = runComposeUiTest {
     setContent(screen(pane = SettingsPage.ORCHESTRATION))
-    val order = listOf("Roles", "Workers", "Run folders", "What nikol runs").map { heading ->
+    val order = listOf("Setup", "Worker permissions", "Run folders", "What nikol runs").map { heading ->
       onNodeWithText(heading).fetchSemanticsNode().positionInRoot.y
     }
     assertEquals(order.sorted(), order)
@@ -368,12 +384,14 @@ class SettingsScreenTest {
   @Test
   fun drawsTheAgentsPaneForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
-    val shot = ImageComposeScene(1640, 1800, Density(2f)) {
+    val shot = ImageComposeScene(1640, 2600, Density(2f)) {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, Modifier.fillMaxSize(),
         rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/Library/Application Support/nikol/orchestrator",
         runsFolder = "~/Library/Application Support/nikol/runs", runUsage = RunFolders.Usage(4, 120_000, cleanable = true),
         initialPane = SettingsPage.ORCHESTRATION,
+        roleEditor = ReviewRoles,
+        linkCommand = "ln -sf '/Applications/nikol.app/Contents/app/resources/nikol' ~/.local/bin/nikol",
       )
     }
     try {
@@ -523,5 +541,23 @@ class SettingsScreenTest {
     onNodeWithTag("reveal-sounds").performScrollTo().performClick()
     assertEquals(1, sounds)
     assertEquals(0, revealed)
+  }
+
+  private object ReviewRoles : RoleEditor {
+    override fun entries() = listOf(
+      RoleEntry("orchestrator", Role("orchestrator", null, null, null, null, "Hand work out."), null),
+      RoleEntry("implement", Role("implement", "claude", "sonnet", null, "Writes and changes code, then runs the tests", "Make it."), null),
+      RoleEntry("review", Role("review", "codex", null, "high", "Reviews a change and reports problems, without editing", "Review it."), null),
+    )
+
+    override fun save(name: String, change: (RoleFields) -> RoleFields): String? = null
+
+    override fun create(name: String): String? = null
+
+    override fun delete(name: String): String? = null
+
+    override fun edit(name: String) {}
+
+    override fun showTemplates(): String? = null
   }
 }

@@ -117,6 +117,7 @@ import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
 import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RunFolders
+import io.github.mataku.nikol.control.CliLink
 import io.github.mataku.nikol.control.defaultRunsFolder
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.mataku.nikol.control.SocketPlatform
@@ -177,7 +178,7 @@ fun main() {
   }
   layoutFile?.source = store::snapshot
   val answersAgents = AtomicBoolean(false)
-  val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultRunsFolder(), { store.state.value }, answersAgents::get))
+  val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultRunsFolder(), { store.state.value }, answersAgents::get), CliLink.current.command())
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->

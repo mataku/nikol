@@ -107,20 +107,33 @@ class RoleRowsTest {
   }
 
   @Test
-  fun aModelIsSavedOnReturnWithTheOtherFieldsKept() = runComposeUiTest {
+  fun editingInTheSheetSavesOnlyOnSaveWithTheOtherFieldsKept() = runComposeUiTest {
     showScreen()
-    onNodeWithTag("role-model-review").performScrollTo().requestFocus()
-    onNodeWithTag("role-model-review").performTextReplacement("gpt-5-mini")
-    onNodeWithTag("role-model-review").performKeyInput { pressKey(Key.Enter) }
-    waitUntil { editor.saved.isNotEmpty() }
+    onNodeWithTag("role-edit-review").performScrollTo().performClick()
+    onNodeWithTag("sheet-model").performTextReplacement("gpt-5-mini")
+    assertEquals(emptyList(), editor.saved)
+    onNodeWithTag("sheet-save").performClick()
+    waitUntil { onAllNodesWithTag("role-sheet").fetchSemanticsNodes().isEmpty() }
     assertEquals(listOf("review" to RoleFields("codex", "gpt-5-mini", null, "Reviews the change")), editor.saved)
   }
 
   @Test
-  fun theAgentPopupOffersTheAgentsAndTheCallersAgent() = runComposeUiTest {
+  fun cancellingTheSheetSavesNothing() = runComposeUiTest {
     showScreen()
-    onNodeWithTag("role-agent-review").performScrollTo().assertTextEquals("codex").performClick()
-    onNodeWithTag("role-agent-review-item-The caller's agent").performClick()
+    onNodeWithTag("role-edit-review").performScrollTo().performClick()
+    onNodeWithTag("sheet-model").performTextReplacement("gpt-5-mini")
+    onNodeWithTag("sheet-cancel").performClick()
+    onAllNodesWithTag("role-sheet").assertCountEquals(0)
+    assertEquals(emptyList(), editor.saved)
+  }
+
+  @Test
+  fun theSheetsAgentPopupOffersTheAgentsAndTheCallersAgent() = runComposeUiTest {
+    showScreen()
+    onNodeWithTag("role-edit-review").performScrollTo().performClick()
+    onNodeWithTag("sheet-agent").assertTextEquals("codex").performClick()
+    onNodeWithTag("sheet-agent-item-The caller's agent").performClick()
+    onNodeWithTag("sheet-save").performClick()
     waitUntil { editor.saved.isNotEmpty() }
     assertEquals(null, editor.saved.single().second.agent)
   }
@@ -140,15 +153,20 @@ class RoleRowsTest {
   }
 
   @Test
-  fun addingARoleMakesItsFileAndSaysWhyWhenItCannot() = runComposeUiTest {
+  fun addingARoleMakesItsFileWithItsFieldsAndSaysWhyWhenItCannot() = runComposeUiTest {
     showScreen()
-    onNodeWithTag("role-new-name").performScrollTo().performTextInput("implement")
-    onNodeWithTag("role-add").performClick()
+    onNodeWithTag("role-add").performScrollTo().performClick()
+    onNodeWithTag("sheet-name").performTextInput("implement")
+    onNodeWithTag("sheet-description").performTextInput("Writes the code")
+    onNodeWithTag("sheet-save").performClick()
     waitUntil { onAllNodesWithTag("role-edit-implement").fetchSemanticsNodes().isNotEmpty() }
     assertEquals(listOf("implement"), editor.created)
-    onNodeWithTag("role-new-name").performTextInput("review")
+    assertEquals("Writes the code", editor.saved.single().second.description)
     onNodeWithTag("role-add").performClick()
-    waitUntil { onAllNodesWithText("review.md already exists").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("sheet-name").performTextInput("review")
+    onNodeWithTag("sheet-save").performClick()
+    onNodeWithTag("sheet-problem").assertTextEquals("review.md already exists")
+    assertEquals(listOf("implement"), editor.created)
   }
 
   @Test
@@ -168,9 +186,10 @@ class RoleRowsTest {
   }
 
   @Test
-  fun editOpensTheRolesFile() = runComposeUiTest {
+  fun openFileInTheSheetOpensTheRolesFile() = runComposeUiTest {
     showScreen()
     onNodeWithTag("role-edit-review").performScrollTo().performClick()
+    onNodeWithTag("sheet-open-file").performClick()
     waitUntil { editor.edited.isNotEmpty() }
     assertEquals(listOf("review"), editor.edited)
   }
