@@ -81,7 +81,7 @@ Paddings, gaps and layout sizes are multiples of 4dp, taken from `Spacing` in `u
 
 ## Reviews of a change
 
-A change that adds or changes code gets reviewed for security and for performance before it is done, by two agents working apart from each other and from the author, each given the diff and the rules here rather than the author's conclusions. Check each finding against the code and fix the real ones with a test. Review once the code of the change is written, before running all tests (`./gradlew jvmTest macosArm64Test`), so that the fixes are tested in the same run. A finding left as it is gets its reason in the commit message or in this file, so that the next review does not raise it again.
+A change that adds or changes code gets reviewed for security and for performance, memory leaks included, before it is done, by two agents working apart from each other and from the author, each given the diff and the rules here rather than the author's conclusions. Check each finding against the code and fix the real ones with a test. Review once the code of the change is written, before running all tests (`./gradlew jvmTest macosArm64Test`), so that the fixes are tested in the same run. A finding left as it is gets its reason in the commit message or in this file, so that the next review does not raise it again.
 
 ## Performance
 
