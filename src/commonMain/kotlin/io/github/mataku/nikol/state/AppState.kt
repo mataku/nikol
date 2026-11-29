@@ -130,7 +130,7 @@ data class AppState(
   // Claude Code's native build runs as a file named after its version, so its process name reads "2.1.332" and changes with every update.
   fun tabName(workspace: Workspace, tab: Tab): String {
     val info = terminals[tab.terminal]
-    return info?.runningAgent?.label ?: info?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${barTabs(workspace).indexOf(tab).takeIf { it >= 0 }?.plus(1) ?: (workspace.tabs.indexOf(tab) + 1)}"
+    return info?.runningAgent?.label ?: info?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${(barNumbers[tab.id] ?: workspace.tabs.indexOf(tab)) + 1}"
   }
 
   // The app's name rather than the first row's when a tab reports several agents: rows reorder by urgency, so the label would jump between them.
@@ -149,6 +149,10 @@ data class AppState(
       .filter { run -> run.caller != null && run.tab in openTabs && run.caller in openTabs }
       .sortedBy { it.id.value }
       .groupBy { it.caller!! }
+  }
+
+  private val barNumbers: Map<TabId, Int> by lazy {
+    workspaces.flatMap { workspace -> barTabs(workspace).mapIndexed { index, tab -> tab.id to index } }.toMap()
   }
 
   val workerTabs: Set<TabId> by lazy { workers.values.flatMapTo(HashSet()) { runs -> runs.map { it.tab } } }
