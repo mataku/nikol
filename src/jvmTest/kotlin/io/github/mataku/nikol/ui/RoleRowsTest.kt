@@ -46,7 +46,13 @@ class RoleRowsTest {
       return roles.map { (name, role) -> RoleEntry(name, role, null) }
     }
 
+    var failSaves = 0
+
     override fun save(name: String, change: (RoleFields) -> RoleFields): String? {
+      if (failSaves > 0) {
+        failSaves--
+        return "$name.md cannot be written (disk full)"
+      }
       val fields = change(roles.getValue(name)!!.let { RoleFields(it.agent, it.model, it.effort, it.description) })
       saved += name to fields
       roles = roles + (name to roles.getValue(name)!!.copy(agent = fields.agent, model = fields.model, effort = fields.effort, description = fields.description))
@@ -167,6 +173,21 @@ class RoleRowsTest {
     onNodeWithTag("sheet-save").performClick()
     onNodeWithTag("sheet-problem").assertTextEquals("review.md already exists")
     assertEquals(listOf("implement"), editor.created)
+  }
+
+  @Test
+  fun aNewRoleWhoseFieldsFailedToSaveIsSavedAgainRatherThanMadeAgain() = runComposeUiTest {
+    showScreen()
+    editor.failSaves = 1
+    onNodeWithTag("role-add").performScrollTo().performClick()
+    onNodeWithTag("sheet-name").performTextInput("implement")
+    onNodeWithTag("sheet-description").performTextInput("Writes the code")
+    onNodeWithTag("sheet-save").performClick()
+    waitUntil { onAllNodesWithTag("sheet-problem").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("sheet-save").performClick()
+    waitUntil { onAllNodesWithTag("role-sheet").fetchSemanticsNodes().isEmpty() }
+    assertEquals(listOf("implement"), editor.created)
+    assertEquals("Writes the code", editor.saved.single().second.description)
   }
 
   @Test

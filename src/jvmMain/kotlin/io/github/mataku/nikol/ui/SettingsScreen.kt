@@ -198,7 +198,8 @@ fun SettingsScreen(
     }
       }
     }
-    roles?.let { RoleSheet(it, agentsWith(settings.agents).keys.sorted()) }
+    val agentNames = remember(settings.agents) { agentsWith(settings.agents).keys.sorted() }
+    roles?.let { RoleSheet(it, agentNames) }
     }
   }
 }
@@ -386,7 +387,7 @@ private fun AgentPane(
   Section("Setup") {
     BasicText("Agents reach nikol through the nikol command. Link it to the one inside the app, as make install does:", style = label)
     if (linkCommand == null) {
-      BasicText("Open nikol from its app to see the command for it.", style = note)
+      BasicText("Open nikol from its app in Applications to see the command for it.", style = note)
     } else {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BasicText(linkCommand, style = code.copy(color = colors.text), modifier = Modifier.weight(1f))

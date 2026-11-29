@@ -153,14 +153,14 @@ class SettingsScreenTest {
 
   @Test
   fun theSetupShowsTheLinkCommandItIsGivenAndNoneWithoutOne() = runComposeUiTest {
-    var command by mutableStateOf<String?>("ln -sf '/apps/nikol.app/nikol' ~/.local/bin/nikol")
+    var command by mutableStateOf<String?>("ln -sfn '/apps/nikol.app/nikol' ~/.local/bin/nikol")
     setContent {
       SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, linkCommand = command)
     }
-    onNodeWithText("ln -sf '/apps/nikol.app/nikol' ~/.local/bin/nikol").assertExists()
+    onNodeWithText("ln -sfn '/apps/nikol.app/nikol' ~/.local/bin/nikol").assertExists()
     command = null
     onAllNodesWithTag("copy-link-command").assertCountEquals(0)
-    onNodeWithText("Open nikol from its app to see the command for it.").assertExists()
+    onNodeWithText("Open nikol from its app in Applications to see the command for it.").assertExists()
   }
 
   @Test

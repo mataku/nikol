@@ -20,6 +20,10 @@ fun interface CliLink {
 }
 
 // From the running app's own resources folder rather than /Applications, so that an app opened from elsewhere, such as a build folder,
-// shows the command that links to itself.
-fun macLinkCommand(resourcesDir: String?): String? =
-  resourcesDir?.takeIf { it.isNotBlank() }?.let { "ln -sf ${shellQuoted("${it.trimEnd('/')}/$CLI_PROGRAM")} ~/.local/bin/$CLI_PROGRAM" }
+// shows the command that links to itself. None for an app macOS runs from a random copy (App Translocation, for an app opened from
+// Downloads), whose link would break, nor for a path with a backslash or a control character, which fish reads inside single quotes.
+fun macLinkCommand(resourcesDir: String?): String? {
+  val folder = resourcesDir?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
+  if ("/AppTranslocation/" in folder || folder.any { it == '\\' || it < ' ' || it == '\u007F' }) return null
+  return "ln -sfn ${shellQuoted("$folder/$CLI_PROGRAM")} ~/.local/bin/$CLI_PROGRAM"
+}

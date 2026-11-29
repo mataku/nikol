@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -110,30 +111,48 @@ class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope
     mutableDraft.value = draft
   }
 
-  fun update(draft: RoleDraft) {
-    mutableDraft.value = draft
+  fun update(change: (RoleDraft) -> RoleDraft) {
+    mutableDraft.update { draft -> draft?.let(change) }
   }
 
   fun cancel() {
     mutableDraft.value = null
   }
 
-  /** Saves the sheet's role and closes the sheet, or keeps it open with the reason it could not. */
+  // Touched only on the UI thread, which runs both save and the coroutine's end.
+  private var saving = false
+
+  /** Saves the sheet's role and closes the sheet, or keeps it open with the reason it could not; a second Save while one runs is ignored. */
   fun save() {
     val draft = mutableDraft.value ?: return
+    if (saving) return
     draft.problem(taken = mutableEntries.value.filter { it.role != null || it.problem != null }.mapTo(HashSet()) { it.name })?.let {
       mutableDraftProblem.value = it
       return
     }
+    saving = true
     scope.launch {
-      val (answer, read) = writes.withLock {
-        withContext(io) {
-          val made = if (draft.isNew) editor.create(draft.name) else null
-          (made ?: editor.save(draft.name, draft::change)) to editor.entries()
+      try {
+        val (made, saved, read) = writes.withLock {
+          withContext(io) {
+            val made = if (draft.isNew) editor.create(draft.name) else null
+            val saved = if (made == null) editor.save(draft.name, draft::change) else null
+            Triple(made, saved, editor.entries())
+          }
         }
+        mutableEntries.value = read
+        when {
+          made != null -> mutableDraftProblem.value = made
+          saved != null -> {
+            // The file exists now, so a second Save edits it rather than failing to make it again; nothing in it is kept from the sheet.
+            if (draft.isNew) mutableDraft.value = RoleDraft(draft.name, isNew = false, RoleFields(), draft.fields)
+            mutableDraftProblem.value = saved
+          }
+          else -> mutableDraft.value = null
+        }
+      } finally {
+        saving = false
       }
-      mutableEntries.value = read
-      if (answer == null) mutableDraft.value = null else mutableDraftProblem.value = answer
     }
   }
 
@@ -256,7 +275,7 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
   Sheet(title, onCancel = roles::cancel, tag = "role-sheet") {
     if (current.isNew) {
       SheetRow("Name") {
-        CommitField(current.name, "sheet-name", null, placeholder = "review", onChange = { roles.update(current.copy(name = it.trim())) }) {}
+        CommitField(current.name, "sheet-name", null, placeholder = "review", onChange = { roles.update { d -> d.copy(name = it.trim()) } }) {}
       }
     }
     SheetRow("Agent") {
@@ -272,19 +291,19 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
           }
         },
         "sheet-agent",
-        { roles.update(current.copy(fields = current.fields.copy(agent = it))) },
+        { roles.update { d -> d.copy(fields = d.fields.copy(agent = it)) } },
         width = 240.dp,
       )
     }
     SheetRow("Model") {
-      CommitField(current.fields.model.orEmpty(), "sheet-model", null, placeholder = "the agent's default", onChange = { roles.update(current.copy(fields = current.fields.copy(model = it))) }) {}
+      CommitField(current.fields.model.orEmpty(), "sheet-model", null, placeholder = "the agent's default", onChange = { roles.update { d -> d.copy(fields = d.fields.copy(model = it)) } }) {}
     }
     SheetRow("Effort") {
-      CommitField(current.fields.effort.orEmpty(), "sheet-effort", null, placeholder = "the agent's default", onChange = { roles.update(current.copy(fields = current.fields.copy(effort = it))) }) {}
+      CommitField(current.fields.effort.orEmpty(), "sheet-effort", null, placeholder = "the agent's default", onChange = { roles.update { d -> d.copy(fields = d.fields.copy(effort = it)) } }) {}
     }
     if (!isOrchestrator) {
       SheetRow("Description") {
-        CommitField(current.fields.description.orEmpty(), "sheet-description", null, placeholder = "What the role is for", onChange = { roles.update(current.copy(fields = current.fields.copy(description = it))) }) {}
+        CommitField(current.fields.description.orEmpty(), "sheet-description", null, placeholder = "What the role is for", onChange = { roles.update { d -> d.copy(fields = d.fields.copy(description = it)) } }) {}
       }
     }
     BasicText(
