@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.ui
 
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -62,59 +64,69 @@ class RoleRowsTest {
     linkedMapOf("orchestrator" to null, "review" to Role("review", "codex", "gpt-5", null, "Reviews the change", "Review.")),
   )
 
+  private fun ComposeUiTest.showScreen() {
+    setContent(screen())
+    waitUntil { onAllNodesWithTag("role-edit-review").fetchSemanticsNodes().isNotEmpty() }
+  }
+
   private fun screen() = @androidx.compose.runtime.Composable {
     SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, roleEditor = editor)
   }
 
   @Test
   fun aMissingOrchestratorCanBeCreatedFromItsRow() = runComposeUiTest {
-    setContent(screen())
+    showScreen()
     onNodeWithTag("role-create-orchestrator").performScrollTo().performClick()
+    waitUntil { onAllNodesWithTag("role-create-orchestrator").fetchSemanticsNodes().isEmpty() }
     assertEquals(listOf("orchestrator"), editor.created)
-    onAllNodesWithTag("role-create-orchestrator").assertCountEquals(0)
   }
 
   @Test
   fun aModelIsSavedOnReturnWithTheOtherFieldsKept() = runComposeUiTest {
-    setContent(screen())
+    showScreen()
     onNodeWithTag("role-model-review").performScrollTo().requestFocus()
     onNodeWithTag("role-model-review").performTextReplacement("gpt-5-mini")
     onNodeWithTag("role-model-review").performKeyInput { pressKey(Key.Enter) }
+    waitUntil { editor.saved.isNotEmpty() }
     assertEquals(listOf("review" to RoleFields("codex", "gpt-5-mini", null, "Reviews the change")), editor.saved)
   }
 
   @Test
   fun theAgentPopupOffersTheAgentsAndTheCallersAgent() = runComposeUiTest {
-    setContent(screen())
+    showScreen()
     onNodeWithTag("role-agent-review").performScrollTo().assertTextEquals("codex").performClick()
     onNodeWithTag("role-agent-review-item-The caller's agent").performClick()
+    waitUntil { editor.saved.isNotEmpty() }
     assertEquals(null, editor.saved.single().second.agent)
   }
 
   @Test
   fun deletingAsksFirst() = runComposeUiTest {
-    setContent(screen())
+    showScreen()
     onNodeWithTag("role-remove-review").performScrollTo().performClick()
     assertEquals(emptyList(), editor.deleted)
     onNodeWithTag("role-delete-review").performClick()
+    waitUntil { editor.deleted.isNotEmpty() }
     assertEquals(listOf("review"), editor.deleted)
   }
 
   @Test
   fun addingARoleMakesItsFileAndSaysWhyWhenItCannot() = runComposeUiTest {
-    setContent(screen())
+    showScreen()
     onNodeWithTag("role-new-name").performScrollTo().performTextInput("implement")
     onNodeWithTag("role-add").performClick()
+    waitUntil { onAllNodesWithTag("role-edit-implement").fetchSemanticsNodes().isNotEmpty() }
     assertEquals(listOf("implement"), editor.created)
     onNodeWithTag("role-new-name").performTextInput("review")
     onNodeWithTag("role-add").performClick()
-    onNodeWithText("review.md already exists").assertExists()
+    waitUntil { onAllNodesWithText("review.md already exists").fetchSemanticsNodes().isNotEmpty() }
   }
 
   @Test
   fun editOpensTheRolesFile() = runComposeUiTest {
-    setContent(screen())
+    showScreen()
     onNodeWithTag("role-edit-review").performScrollTo().performClick()
+    waitUntil { editor.edited.isNotEmpty() }
     assertEquals(listOf("review"), editor.edited)
   }
 }
