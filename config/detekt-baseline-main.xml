@@ -3,17 +3,10 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>CyclomaticComplexMethod:AgentRun.kt:fun runOutcome: RunOutcome?</ID>
-    <ID>CyclomaticComplexMethod:AppModState.kt:fun modCommand: Command?</ID>
     <ID>CyclomaticComplexMethod:AppStore.kt:AppStore$private fun handle</ID>
-    <ID>CyclomaticComplexMethod:GhosttyTheme.kt:fun parseGhosttyTheme: ParsedTheme</ID>
-    <ID>CyclomaticComplexMethod:KeyMap.kt:fun keyMap: KeyMap</ID>
     <ID>CyclomaticComplexMethod:Main.kt:fun main</ID>
-    <ID>CyclomaticComplexMethod:ModPanelView.kt:@Composable internal fun NodeView</ID>
     <ID>CyclomaticComplexMethod:ModRuntime.kt:ModRuntime$private fun check</ID>
-    <ID>CyclomaticComplexMethod:ModTree.kt:Reader$fun node: ModNode</ID>
-    <ID>CyclomaticComplexMethod:QuickJsEngine.kt:QuickJsEngine$private fun createQuickJs: QuickJs</ID>
     <ID>CyclomaticComplexMethod:ScreenRows.kt:ScreenRows$private fun build: DrawnRow</ID>
-    <ID>CyclomaticComplexMethod:SettingsScreen.kt:@Composable private fun ShortcutRows</ID>
     <ID>CyclomaticComplexMethod:Slider.kt:@Composable fun MacSlider</ID>
     <ID>CyclomaticComplexMethod:TerminalView.kt:@OptIn(ExperimentalComposeUiApi::class) @Composable fun TerminalView</ID>
   </CurrentIssues>

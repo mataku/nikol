@@ -40,3 +40,4 @@ complexity:
   CyclomaticComplexMethod:
     active: true
     allowedComplexity: 14
+    ignoreSimpleWhenEntries: true
