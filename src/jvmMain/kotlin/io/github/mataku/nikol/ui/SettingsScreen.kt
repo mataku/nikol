@@ -42,6 +42,8 @@ import io.github.mataku.nikol.ui.mac.ChoicePicker
 import io.github.mataku.nikol.run.WorkerPermission
 import io.github.mataku.nikol.run.workerPermission
 import io.github.mataku.nikol.run.agentsWith
+import io.github.mataku.nikol.control.RunFolders
+import java.util.Locale
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
@@ -85,6 +87,9 @@ fun SettingsScreen(
   orchestratorFolder: String = "",
   onRevealRoles: () -> Unit = {},
   roleEditor: RoleEditor? = null,
+  runsFolder: String = "",
+  runUsage: RunFolders.Usage? = null,
+  onCleanRuns: () -> Unit = {},
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   CompositionLocalProvider(LocalMacColors provides colors) {
@@ -142,7 +147,10 @@ fun SettingsScreen(
           MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
         }
       }
-      Section("Agents") { AgentRows(settings, rolesFolder, orchestratorFolder, roleEditor, onCommand, onRevealRoles) }
+      Section("Agents") {
+        AgentRows(settings, rolesFolder, orchestratorFolder, roleEditor, onCommand, onRevealRoles)
+        RunFolderRow(runsFolder, runUsage, onCleanRuns)
+      }
       Section("Notifications") { NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds) }
       Section("Keyboard Shortcuts") { ShortcutRows(keys, onCommand) }
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -285,6 +293,30 @@ private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolde
     }
     if (roleEditor != null) RoleRows(roleEditor, agentsWith(settings.agents).keys.sorted())
   }
+}
+
+// Shown only with a usage, so that a window opened for a test or before the folder is measured offers no button.
+@Composable
+private fun RunFolderRow(folder: String, usage: RunFolders.Usage?, onClean: () -> Unit) {
+  val colors = LocalMacColors.current
+  if (usage == null) return
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    BasicText(
+      "Run folders: ${runUsageText(usage)} in $folder; folders older than 7 days go when nikol starts",
+      style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
+      modifier = Modifier.weight(1f).testTag("run-usage"),
+    )
+    MacPushButton("Clean Now", onClean, Modifier.testTag("clean-runs"))
+  }
+}
+
+internal fun runUsageText(usage: RunFolders.Usage): String {
+  val size = when {
+    usage.bytes < 1024 -> "${usage.bytes} B"
+    usage.bytes < 1024 * 1024 -> "${usage.bytes / 1024} KB"
+    else -> "${String.format(Locale.ROOT, "%.1f", usage.bytes / (1024.0 * 1024.0))} MB"
+  }
+  return "${usage.folders} ${if (usage.folders == 1) "folder" else "folders"}, $size"
 }
 
 @Composable

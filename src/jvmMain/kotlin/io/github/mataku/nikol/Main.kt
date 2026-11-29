@@ -116,6 +116,7 @@ import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
 import io.github.mataku.nikol.control.RoleFiles
+import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
@@ -157,7 +158,7 @@ fun main() {
   val sounds = platformSounds(soundFolder)
   val themeFolder = ThemeFolder(defaultConfigDirectory().resolve("themes"))
   val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
-  val agentFolders = AgentFolders(roleFiles.folder, defaultLayoutPath().parent.resolve("orchestrator"))
+  val orchestratorFolder = defaultLayoutPath().parent.resolve("orchestrator")
   val store = AppStore(
     host,
     AwtClipboard(),
@@ -168,11 +169,12 @@ fun main() {
     localHostName(),
     sounds,
     themeFolder,
-    orchestratorFiles = OrchestratorFolder(roleFiles, agentFolders.orchestrator),
+    orchestratorFiles = OrchestratorFolder(roleFiles, orchestratorFolder),
   ) {
     SwingUtilities.invokeLater(it)
   }
   layoutFile?.source = store::snapshot
+  val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultLayoutPath().parent.resolve("runs"), { store.state.value }))
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->

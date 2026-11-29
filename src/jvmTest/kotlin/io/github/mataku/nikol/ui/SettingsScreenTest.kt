@@ -34,6 +34,7 @@ import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.run.AgentDefinition
+import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.settings.KeyBinding
 import io.github.mataku.nikol.settings.NoticeSetting
 import io.github.mataku.nikol.settings.NoticeSettings
@@ -91,6 +92,20 @@ class SettingsScreenTest {
     setContent(screen(Settings(agents = mapOf("codex" to AgentDefinition("codex", listOf("--full-auto"))))))
     onNodeWithText("Your agents setting for codex passes its own permission flags, so nikol adds none").performScrollTo().assertExists()
     onAllNodesWithTag("permission-codex").assertCountEquals(0)
+  }
+
+  @Test
+  fun theRunFoldersShowWhatTheyUseAndCanBeCleaned() = runComposeUiTest {
+    var cleaned = 0
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
+        runsFolder = "~/runs", runUsage = RunFolders.Usage(3, 2 * 1024 * 1024), onCleanRuns = { cleaned++ },
+      )
+    }
+    onNodeWithText("Run folders: 3 folders, 2.0 MB in ~/runs; folders older than 7 days go when nikol starts").performScrollTo().assertExists()
+    onNodeWithTag("clean-runs").performClick()
+    assertEquals(1, cleaned)
   }
 
   @Test

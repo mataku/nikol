@@ -30,6 +30,11 @@ import io.github.mataku.nikol.input.KeyMap
 import java.awt.Desktop
 import java.io.IOException
 import io.github.mataku.nikol.control.RoleFiles
+import io.github.mataku.nikol.control.RunFolders
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import io.github.mataku.nikol.run.RoleFields
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -62,6 +67,10 @@ fun SettingsWindow(
     val interfaceFamilies by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { listOf(SYSTEM_INTERFACE_FONT) + installedFamilies().filter { it != SYSTEM_INTERFACE_FONT } } }
     val soundChoices by produceState<SoundChoices?>(null) { value = withContext(Dispatchers.IO) { sounds.choices() } }
     val themeFiles by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { themeFolder?.names().orEmpty() } }
+    val runs = agentFolders?.runs
+    val scope = rememberCoroutineScope()
+    var runUsage by remember { mutableStateOf<RunFolders.Usage?>(null) }
+    LaunchedEffect(runs) { if (runs != null) runUsage = withContext(Dispatchers.IO) { runs.usage() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
     val usedInterfaceFamily = remember(settings.interfaceFontFamily) { resolvedInterfaceFamily(settings.interfaceFontFamily) }
     Column(Modifier.fillMaxSize().crossfadeOnChange(theme).background(Color(opaque(theme.background))).padding(top = inset)) {
@@ -89,6 +98,18 @@ fun SettingsWindow(
         orchestratorFolder = agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
         onRevealRoles = { agentFolders?.roles?.let(::openFolder) },
         roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles)) } },
+        runsFolder = runs?.folder?.let(::displayPath).orEmpty(),
+        runUsage = runUsage,
+        onCleanRuns = {
+          if (runs != null) {
+            scope.launch {
+              runUsage = withContext(Dispatchers.IO) {
+                runs.clean()
+                runs.usage()
+              }
+            }
+          }
+        },
       )
     }
   }
@@ -135,4 +156,4 @@ private class RoleFileEditor(private val files: RoleFiles) : RoleEditor {
 }
 
 /** The folders the Agents section names: the roles the user writes, and nikol's own folder for the orchestrator's launch files. */
-class AgentFolders(val roles: Path, val orchestrator: Path)
+class AgentFolders(val roles: Path, val orchestrator: Path, val runs: RunFolders? = null)
