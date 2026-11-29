@@ -140,9 +140,10 @@ private fun MenuRow(item: NewTabItem, orchestrator: String, lit: Boolean, look: 
       .clickable(onClick = onClick)
       .padding(horizontal = Spacing.s, vertical = Spacing.xs),
     horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
     val firstLine = with(LocalDensity.current) { (look.text.fontSize * LINE_TO_FONT).toDp() }
-    Box(Modifier.size(ICON_SLOT, firstLine), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(ICON_SLOT, firstLine).testTag("new-tab-icon-${item.name.lowercase()}"), contentAlignment = Alignment.Center) {
       MenuIcon(item, textColor.copy(alpha = if (lit) 1f else 0.7f), look.onDark)
     }
     Column(Modifier.weight(1f)) {
