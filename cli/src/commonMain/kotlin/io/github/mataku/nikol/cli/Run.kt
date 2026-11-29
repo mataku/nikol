@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.cli
 
+import io.github.mataku.nikol.mod.ModLintFiles
+import io.github.mataku.nikol.mod.lintMods
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ListResult
 import io.github.mataku.nikol.protocol.Methods
@@ -15,11 +17,15 @@ import io.github.mataku.nikol.protocol.StartResult
 import io.github.mataku.nikol.protocol.WaitOutcome
 import io.github.mataku.nikol.protocol.WaitParams
 import io.github.mataku.nikol.protocol.WaitResult
+import io.github.mataku.nikol.settings.configDirectory
+import io.github.mataku.nikol.terminal.visibleText
 
 interface CliPlatform {
   fun cwd(): String
 
   fun home(): String
+
+  fun env(name: String): String?
 
   /** Null when [path] does not exist. */
   fun realpath(path: String): String?
@@ -31,6 +37,8 @@ interface CliPlatform {
 
   /** Sends [line] to the running nikol and returns its answer. */
   fun request(line: String): String
+
+  val modFiles: ModLintFiles
 }
 
 class TransportException(message: String) : Exception(message)
@@ -69,6 +77,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       "--help", "-h", "help" -> 0.also { out(USAGE) }
       "agent-guide" -> 0.also { out(guide()) }
       "agent" -> agent(args.drop(1))
+      "mod" -> mod(args.drop(1))
       else -> throw UsageException("unknown command '$command'")
     }
   }
@@ -83,6 +92,21 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       "roles" -> roles(options)
       else -> throw UsageException(if (command == null) "no agent command" else "unknown agent command '$command'")
     }
+  }
+
+  private fun mod(args: List<String>): Int = when (val command = args.firstOrNull()) {
+    "lint" -> lint(Options.parse(args.drop(1)))
+    else -> throw UsageException(if (command == null) "no mod command" else "unknown mod command '$command'")
+  }
+
+  private fun lint(options: Options): Int {
+    if (options.json || options.hasValues || options.positional.size > 1) throw UsageException("lint takes one folder and no options")
+    val given = options.positional.firstOrNull()
+    val folder = given?.let(::absolute) ?: "${configDirectory(platform.env("XDG_CONFIG_HOME"), platform.home())}/mods"
+    val problems = lintMods(folder, platform.modFiles) ?: throw CliException("no folder at ${printable(given ?: folder)}")
+    val shown = given?.trimEnd('/')?.ifEmpty { "/" } ?: folder
+    problems.forEach { out(printable("${if (shown == "/") "" else shown}/${it.path}: ${it.message}")) }
+    return if (problems.isEmpty()) 0 else EXIT_ERROR
   }
 
   private fun start(options: Options): Int {
@@ -184,6 +208,27 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   private fun absolute(path: String): String = normalized(if (path.startsWith("/")) path else "${platform.cwd()}/$path")
 }
 
+// Escaped rather than removed: a folder or field name is shown as written, and a control character in it would act on the terminal,
+// while a direction override would make the line read as something else.
+internal fun printable(text: String): String = buildString {
+  var at = 0
+  while (at < text.length) {
+    val c = text[at]
+    val low = text.getOrNull(at + 1)
+    if (c.isHighSurrogate() && low != null && low.isLowSurrogate()) {
+      val code = 0x10000 + ((c.code - 0xD800) shl 10) + (low.code - 0xDC00)
+      if (code in TAG_CHARACTERS) append("\\u{").append(code.toString(16)).append('}') else append(c).append(low)
+      at += 2
+      continue
+    }
+    val hidden = c < ' ' || c in '\u007f'..'\u009f' || visibleText(c.toString()).isEmpty()
+    if (hidden) append("\\u").append(c.code.toString(16).padStart(4, '0')) else append(c)
+    at++
+  }
+}
+
+private val TAG_CHARACTERS = 0xE0000..0xE007F
+
 fun normalized(path: String): String {
   val parts = ArrayList<String>()
   for (part in path.split('/')) {
@@ -198,6 +243,8 @@ fun normalized(path: String): String {
 
 private class Options(val positional: List<String>, private val values: Map<String, String>, val json: Boolean) {
   fun value(name: String): String? = values[name]
+
+  val hasValues: Boolean get() = values.isNotEmpty()
 
   companion object {
     private val WITH_VALUE = setOf("--agent", "--role", "--dir", "--prompt-file", "--timeout")

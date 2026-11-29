@@ -326,6 +326,7 @@ A mod that runs into a limit comes back as an error; it never stops nikol.
 
 | Limit | Value | When it is reached |
 |---|---|---|
+| `manifest.json` | 64 KB | the mod is not loaded, and the log says why |
 | Loading a mod and its `start` | 2 s | the mod is stopped |
 | Each `render` and `event` | 500 ms | the mod is stopped |
 | Memory | 64 MB | the call fails with an out-of-memory error |
@@ -339,6 +340,10 @@ A stopped mod is loaded again when one of its files changes.
 ## Errors and logs
 
 Errors and `console.log` lines go to `~/Library/Logs/nikol/mods.log`, one line each with the mod's name (also readable in Console.app); at 1 MB the file moves to `mods.log.1`. While the panel is open, the latest error also shows under the tree. A mod that fails before it ever draws does not open the panel, so check the log first when nothing appears.
+
+## Checking mods without nikol
+
+`nikol mod lint` checks the manifests in the mods folder nikol reads, without nikol running, so it also works on a dotfiles checkout before it is linked. Give it another mods folder, or one mod's folder, to check that instead: `nikol mod lint ~/dotfiles/nikol/mods`. It prints one line per problem with the file, and exits with 1 when it finds any, so a script or CI can run it. It reports a manifest that is not JSON or is larger than 64 KB, a field or value nikol does not know or would change (such as a `popup.width` above 1200, which nikol shows as 1200), a section the slot does not read, a `main` or SVG icon that is missing or leads outside the mod's folder, a folder without a `manifest.json`, and a panel or footer mod that never loads because another one comes first in name order. A disabled mod needs no `main`. It does not run `main.js`, so errors in the script still show only in the log.
 
 ## Testing a mod with node
 
