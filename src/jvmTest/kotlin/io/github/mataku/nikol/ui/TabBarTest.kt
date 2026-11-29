@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.chrome.tabBarModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.withOverlays
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.Tab
@@ -51,7 +53,7 @@ class TabBarTest {
   private var buttons by mutableStateOf(emptyList<HeaderButton>())
   private val scene = ImageComposeScene(600, 40, Density(1f)) {
     CompositionLocalProvider(LocalTitleBarRegions provides regions) {
-      TabBar(state, Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize(), buttons = buttons)
+      TabBar(state.tabBarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize(), buttons = buttons)
     }
   }
   private var time = 0L
@@ -110,7 +112,7 @@ class TabBarTest {
   fun anItemOfTheOpenMenuOpensATabForIt() = runComposeUiTest {
     setContent {
       CompositionLocalProvider(LocalTitleBarRegions provides regions) {
-        TabBar(tabs(2).copy(showingNewTabMenu = true), Theme.DEFAULT, { commands += it }, Modifier.fillMaxWidth().height(40.dp))
+        TabBar(tabs(2).withOverlays { it.copy(showingNewTabMenu = true) }.tabBarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxWidth().height(40.dp))
       }
     }
     onNodeWithTag("new-tab-item-codex").performClick()
@@ -158,7 +160,7 @@ class TabBarTest {
   @Test
   fun theCrossAndThePlusLineUpWithTheMiddleOfTheCapitals() {
     val shot = ImageComposeScene(600, 80, Density(2f)) {
-      TabBar(tabs(1).let { it.copy(terminals = mapOf(TerminalId(1) to TerminalInfo(process = "HHHH"))) }, Theme.DEFAULT, {}, Modifier.fillMaxSize())
+      TabBar(tabs(1).copy(terminals = mapOf(TerminalId(1) to TerminalInfo(process = "HHHH"))).tabBarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize())
     }
     try {
       val bitmap = Bitmap.makeFromImage(shot.render())
@@ -175,7 +177,7 @@ class TabBarTest {
   }
 
   private fun shot(state: AppState): Bitmap {
-    val scene = ImageComposeScene(600, 40, Density(1f)) { TabBar(state, Theme.DEFAULT, {}, Modifier.fillMaxSize()) }
+    val scene = ImageComposeScene(600, 40, Density(1f)) { TabBar(state.tabBarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize()) }
     try {
       return Bitmap.makeFromImage(scene.render())
     } finally {
@@ -232,7 +234,7 @@ class TabBarTest {
     }
     for ((name, theme) in listOf("tab-bar" to Theme.DEFAULT, "tab-bar-light" to Theme.LIGHT)) {
       val shot = ImageComposeScene(1400, 80, Density(2f)) {
-        TabBar(review.copy(workspaces = review.workspaces.map { it.copy(activeTab = TabId(2)) }), theme, {}, Modifier.fillMaxSize())
+        TabBar(review.copy(workspaces = review.workspaces.map { it.copy(activeTab = TabId(2)) }).tabBarModel(), theme, {}, Modifier.fillMaxSize())
       }
       try {
         File(directory, "$name.png").writeBytes(shot.render().encodeToData()!!.bytes)

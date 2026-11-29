@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.ui
+package io.github.mataku.nikol.chrome
 
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.agent.AgentRow
@@ -24,7 +24,7 @@ class AgentLinesTest {
         Triple("worker", true, false),
         Triple("other", false, false),
       ),
-      lines.map { Triple(it.row.name, it.joinsAbove, it.joinsBelow) },
+      lines.map { Triple(it.name, it.joinsAbove, it.joinsBelow) },
     )
   }
 

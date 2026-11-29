@@ -29,3 +29,30 @@ fun Workspace.withoutTab(tab: TabId): Workspace? {
   val active = activeAfterRemoving(ids, activeTab, tab) ?: return null
   return copy(tabs = tabs.filter { it.id != tab }, activeTab = active)
 }
+
+fun AppState.withoutTab(id: TabId): AppState {
+  val workspace = workspaceOf(id) ?: return this
+  val rest = workspace.withoutTab(id)?.let { rest ->
+    if (rest.activeTab == workspace.activeTab) rest else rest.copy(activeTab = activeAfterRemoving(barTabs(workspace).map { it.id }, workspace.activeTab, id) ?: rest.activeTab)
+  }
+  val removed = if (rest == null) withoutWorkspace(workspace) else copy(workspaces = workspaces.map { if (it.id == rest.id) rest else it })
+  return removed.copy(
+    overlays = removed.overlays.copy(pendingClose = removed.overlays.pendingClose?.takeIf { it.tab != id }),
+    shownWorker = removed.shownWorker?.takeIf { it != id },
+    notices = removed.notices.filterNot { it.tab == id },
+  )
+}
+
+fun AppState.withoutWorkspace(workspace: Workspace): AppState = copy(
+  workspaces = workspaces - workspace,
+  activeWorkspace = activeAfterRemoving(workspaces.map { it.id }, activeWorkspace, workspace.id),
+  overlays = overlays.copy(pendingClose = overlays.pendingClose?.takeIf { pending -> workspace.tabs.none { it.id == pending.tab } }),
+  notices = notices.filterNot { notice -> workspace.tabs.any { it.id == notice.tab } },
+)
+
+fun AppState.afterExit(id: TerminalId): AppState {
+  if (id !in terminals) return this
+  val gone = copy(terminals = terminals - id, overlays = overlays.copy(pendingPaste = overlays.pendingPaste?.takeIf { it.id != id }))
+  val tab = workspaces.firstNotNullOfOrNull { workspace -> workspace.tabs.firstOrNull { it.terminal == id } } ?: return gone
+  return gone.withoutTab(tab.id)
+}

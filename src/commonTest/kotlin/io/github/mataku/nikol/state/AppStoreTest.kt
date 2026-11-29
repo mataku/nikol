@@ -108,8 +108,8 @@ class AppStoreTest {
     store.run(Command.CreateWorkspace())
     store.run(Command.CreateTab(NewTab.Orchestrator))
     assertEquals(1, store.state.value.currentWorkspace!!.tabs.size)
-    assertTrue(store.state.value.showingNewTabMenu)
-    assertEquals("nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.orchestratorSummary)
+    assertTrue(store.state.value.overlays.showingNewTabMenu)
+    assertEquals("nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.overlays.orchestratorSummary)
   }
 
   @Test
@@ -119,8 +119,8 @@ class AppStoreTest {
     store.run(Command.OpenNewTabMenu)
     store.run(Command.CreateTab(NewTab.Orchestrator))
     assertEquals(1, state.currentWorkspace!!.tabs.size)
-    assertTrue(state.showingNewTabMenu)
-    assertEquals("roles/orchestrator.md names gemini; the menu starts only claude or codex", state.orchestratorSummary)
+    assertTrue(state.overlays.showingNewTabMenu)
+    assertEquals("roles/orchestrator.md names gemini; the menu starts only claude or codex", state.overlays.orchestratorSummary)
   }
 
   @Test
@@ -136,7 +136,7 @@ class AppStoreTest {
     orchestrator = Role(ORCHESTRATOR_ROLE, "codex", null, null, null, "")
     create()
     store.run(Command.OpenNewTabMenu)
-    assertEquals("Codex hands work to other agents in new tabs", state.orchestratorSummary)
+    assertEquals("Codex hands work to other agents in new tabs", state.overlays.orchestratorSummary)
   }
 
   @Test
@@ -150,9 +150,9 @@ class AppStoreTest {
   fun theNewTabMenuClosesWhenATabIsOpened() {
     create()
     store.run(Command.OpenNewTabMenu)
-    assertTrue(state.showingNewTabMenu)
+    assertTrue(state.overlays.showingNewTabMenu)
     store.run(Command.CreateTab(NewTab.Agent(AgentApp.CODEX)))
-    assertFalse(state.showingNewTabMenu)
+    assertFalse(state.overlays.showingNewTabMenu)
   }
 
   @Test
@@ -160,7 +160,7 @@ class AppStoreTest {
     create()
     store.run(Command.OpenNewTabMenu)
     store.run(Command.CloseNewTabMenu)
-    assertFalse(state.showingNewTabMenu)
+    assertFalse(state.overlays.showingNewTabMenu)
     assertEquals(1, state.currentWorkspace!!.tabs.size)
   }
 
@@ -301,18 +301,18 @@ class AppStoreTest {
     clipboard.text = "x\n"
     store.run(Command.Paste)
     send(first, TerminalEvent.Exited(0))
-    assertNull(state.pendingPaste)
+    assertNull(state.overlays.pendingPaste)
   }
 
   @Test
   fun theShortcutListOpensClosesAndHides() {
     store.run(Command.ToggleShortcuts)
-    assertTrue(state.showingShortcuts)
+    assertTrue(state.overlays.showingShortcuts)
     store.run(Command.ToggleShortcuts)
-    assertFalse(state.showingShortcuts)
+    assertFalse(state.overlays.showingShortcuts)
     store.run(Command.ToggleShortcuts)
     store.run(Command.HideShortcuts)
-    assertFalse(state.showingShortcuts)
+    assertFalse(state.overlays.showingShortcuts)
   }
 
   @Test
@@ -331,14 +331,14 @@ class AppStoreTest {
   fun aPopupOpensClosesAndGivesWayToAnother() {
     create()
     store.run(Command.TogglePopup("containers"))
-    assertEquals("containers", state.popupMod)
+    assertEquals("containers", state.overlays.popupMod)
     store.run(Command.TogglePopup("launcher"))
-    assertEquals("launcher", state.popupMod)
+    assertEquals("launcher", state.overlays.popupMod)
     store.run(Command.TogglePopup("launcher"))
-    assertNull(state.popupMod)
+    assertNull(state.overlays.popupMod)
     store.run(Command.TogglePopup("containers"))
     store.run(Command.ClosePopup)
-    assertNull(state.popupMod)
+    assertNull(state.overlays.popupMod)
   }
 
   @Test
@@ -365,21 +365,21 @@ class AppStoreTest {
     val first = create()
     store.run(Command.TogglePopup("containers"))
     createTab()
-    assertNull(state.popupMod)
+    assertNull(state.overlays.popupMod)
 
     store.run(Command.TogglePopup("containers"))
     store.run(Command.SelectTab(tabOf(first)))
-    assertNull(state.popupMod)
+    assertNull(state.overlays.popupMod)
 
     val other = create()
     store.run(Command.TogglePopup("containers"))
     store.run(Command.SelectWorkspace(workspaceOf(first)))
-    assertNull(state.popupMod)
+    assertNull(state.overlays.popupMod)
     store.run(Command.SelectWorkspace(workspaceOf(other)))
 
     store.run(Command.TogglePopup("containers"))
     store.run(Command.CloseWorkspace(workspaceOf(other)))
-    assertNull(state.popupMod)
+    assertNull(state.overlays.popupMod)
   }
 
   @Test
@@ -389,7 +389,7 @@ class AppStoreTest {
     send(id, TerminalEvent.TitleChanged("vim"))
     store.run(Command.WindowFocus(false))
     store.run(Command.SelectTab(tabOf(id)))
-    assertEquals("containers", state.popupMod)
+    assertEquals("containers", state.overlays.popupMod)
   }
 
   @Test
@@ -618,7 +618,7 @@ class AppStoreTest {
     assertEquals(listOf(second), host.closed)
     assertEquals(listOf(first), state.workspaces.single().tabs.map { it.terminal })
     assertEquals(first, state.active)
-    assertNull(state.pendingClose)
+    assertNull(state.overlays.pendingClose)
   }
 
   @Test
@@ -636,11 +636,11 @@ class AppStoreTest {
     val second = createTab()
     send(second, report(ProgramStatus.State.WORKING))
     store.run(Command.CloseTab())
-    assertEquals(PendingClose(tabOf(second)), state.pendingClose)
+    assertEquals(PendingClose(tabOf(second)), state.overlays.pendingClose)
     assertTrue(host.closed.isEmpty())
     store.run(Command.ConfirmCloseTab)
     assertEquals(listOf(second), host.closed)
-    assertNull(state.pendingClose)
+    assertNull(state.overlays.pendingClose)
   }
 
   @Test
@@ -650,7 +650,7 @@ class AppStoreTest {
     send(second, report(ProgramStatus.State.WORKING))
     store.run(Command.CloseTab())
     store.run(Command.CancelCloseTab)
-    assertNull(state.pendingClose)
+    assertNull(state.overlays.pendingClose)
     assertTrue(host.closed.isEmpty())
     assertEquals(2, state.workspaces.single().tabs.size)
   }
@@ -663,7 +663,7 @@ class AppStoreTest {
     send(second, report(ProgramStatus.State.DONE))
     send(second, TerminalEvent.PromptStarted)
     store.run(Command.CloseTab())
-    assertNull(state.pendingClose)
+    assertNull(state.overlays.pendingClose)
     assertEquals(listOf(second), host.closed)
   }
 
@@ -674,7 +674,7 @@ class AppStoreTest {
     send(second, report(ProgramStatus.State.WORKING))
     store.run(Command.CloseTab())
     send(second, TerminalEvent.Exited(0))
-    assertNull(state.pendingClose)
+    assertNull(state.overlays.pendingClose)
   }
 
   @Test
@@ -684,7 +684,7 @@ class AppStoreTest {
     send(second, report(ProgramStatus.State.WORKING))
     store.run(Command.CloseTab())
     store.run(Command.CloseWorkspace(workspaceOf(second)))
-    assertNull(state.pendingClose)
+    assertNull(state.overlays.pendingClose)
   }
 
   @Test
@@ -694,7 +694,7 @@ class AppStoreTest {
     send(second, report(ProgramStatus.State.WORKING))
     store.run(Command.CloseTab())
     store.run(Command.CloseTab(tabOf(first)))
-    assertEquals(PendingClose(tabOf(second)), state.pendingClose)
+    assertEquals(PendingClose(tabOf(second)), state.overlays.pendingClose)
     assertTrue(host.closed.isEmpty())
   }
 
@@ -715,6 +715,23 @@ class AppStoreTest {
     val second = createTab()
     send(second, TerminalEvent.DirectoryChanged("file:///tmp"))
     assertEquals("nikol", state.workspaceName(state.workspaces.single()))
+  }
+
+  @Test
+  fun aWorkspaceNamedByItsTitleLeavesOutTheSpinnerBeforeIt() {
+    val id = create()
+    send(id, TerminalEvent.TitleChanged("✳ Fix the login bug"))
+    val first = state.workspaceName(state.workspaces.single())
+    send(id, TerminalEvent.TitleChanged("⠋ Fix the login bug"))
+    assertEquals("Fix the login bug", first)
+    assertEquals(first, state.workspaceName(state.workspaces.single()))
+  }
+
+  @Test
+  fun aWorkspaceNamedByAHomePathKeepsItsTilde() {
+    val id = create()
+    send(id, TerminalEvent.TitleChanged("~/src"))
+    assertEquals("~/src", state.workspaceName(state.workspaces.single()))
   }
 
   @Test
@@ -887,9 +904,9 @@ class AppStoreTest {
   @Test
   fun theAboutWindowOpensAndCloses() {
     store.run(Command.OpenAbout)
-    assertTrue(state.showingAbout)
+    assertTrue(state.overlays.showingAbout)
     store.run(Command.CloseAbout)
-    assertFalse(state.showingAbout)
+    assertFalse(state.overlays.showingAbout)
   }
 
   @Test
@@ -921,7 +938,7 @@ class AppStoreTest {
     clipboard.text = "ls"
     store.run(Command.Paste)
     assertEquals(listOf(Triple(id, "ls", false)), host.pasted)
-    assertNull(state.pendingPaste)
+    assertNull(state.overlays.pendingPaste)
   }
 
   @Test
@@ -930,11 +947,11 @@ class AppStoreTest {
     host.unsafe = true
     clipboard.text = "rm -rf ~\n"
     store.run(Command.Paste)
-    assertEquals(PendingPaste(id, "rm -rf ~\n"), state.pendingPaste)
+    assertEquals(PendingPaste(id, "rm -rf ~\n"), state.overlays.pendingPaste)
     assertTrue(host.pasted.isEmpty())
     store.run(Command.ConfirmPaste)
     assertEquals(listOf(Triple(id, "rm -rf ~\n", true)), host.pasted)
-    assertNull(state.pendingPaste)
+    assertNull(state.overlays.pendingPaste)
   }
 
   @Test
@@ -944,7 +961,7 @@ class AppStoreTest {
     clipboard.text = "x\n"
     store.run(Command.Paste)
     store.run(Command.CancelPaste)
-    assertNull(state.pendingPaste)
+    assertNull(state.overlays.pendingPaste)
     assertTrue(host.pasted.isEmpty())
   }
 
@@ -1036,17 +1053,17 @@ class AppStoreTest {
   fun openingTheSettingsOnAPageShowsThatPage() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
     store.run(Command.OpenSettings(SettingsPage.ORCHESTRATION))
-    assertEquals(SettingsPage.ORCHESTRATION, store.state.value.settingsPage)
+    assertEquals(SettingsPage.ORCHESTRATION, store.state.value.overlays.settingsPage)
     store.run(Command.OpenSettings())
-    assertEquals(SettingsPage.GENERAL, store.state.value.settingsPage)
+    assertEquals(SettingsPage.GENERAL, store.state.value.overlays.settingsPage)
   }
 
   @Test
   fun openingAndClosingTheSettingsWindow() {
     store.run(Command.OpenSettings())
-    assertTrue(state.showingSettings)
+    assertTrue(state.overlays.showingSettings)
     store.run(Command.CloseSettings)
-    assertFalse(state.showingSettings)
+    assertFalse(state.overlays.showingSettings)
   }
 
   @Test

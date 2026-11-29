@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.chrome.sidebarModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,7 +67,7 @@ class CrossfadeTest {
       activeWorkspace = WorkspaceId(1),
     )
     val shot = ImageComposeScene(240, 160, Density(2f)) {
-      Box(Modifier.fillMaxSize().crossfadeOnChange(theme)) { Sidebar(state, theme, {}, Modifier.fillMaxSize()) }
+      Box(Modifier.fillMaxSize().crossfadeOnChange(theme)) { Sidebar(state.sidebarModel(), theme, {}, Modifier.fillMaxSize()) }
     }
     try {
       shot.render(0)

@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.chrome.sidebarModel
+import io.github.mataku.nikol.chrome.tabBarModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,9 +77,9 @@ class InterfaceReviewTest {
       val shot = ImageComposeScene(2400, 760, Density(2f)) {
         CompositionLocalProvider(LocalInterfaceText provides text) {
           Row(Modifier.fillMaxSize()) {
-            Sidebar(state, Theme.DEFAULT, {}, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight())
+            Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight()) {
-              TabBar(state, Theme.DEFAULT, {}, Modifier.fillMaxWidth().height(TITLE_BAR_HEIGHT))
+              TabBar(state.tabBarModel(), Theme.DEFAULT, {}, Modifier.fillMaxWidth().height(TITLE_BAR_HEIGHT))
               Box(Modifier.weight(1f).fillMaxWidth().background(Color(opaque(Theme.DEFAULT.background))))
               FooterView(ModPanel("Footer", footer, null), Theme.DEFAULT, {})
             }

@@ -70,6 +70,11 @@ import io.github.mataku.nikol.settings.SettingsSaver
 import io.github.mataku.nikol.settings.ThemeFolder
 import io.github.mataku.nikol.settings.defaultConfigDirectory
 import io.github.mataku.nikol.settings.defaultSettingsPath
+import io.github.mataku.nikol.state.workerTitle
+import io.github.mataku.nikol.chrome.sidebarModel
+import io.github.mataku.nikol.chrome.tabBarModel
+import io.github.mataku.nikol.state.workspaceOf
+import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.LayoutSaver
@@ -182,8 +187,8 @@ fun main() {
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->
-    if (command is Command.OpenSettings && store.state.value.showingSettings) settingsFrontRequests.intValue++
-    if (command == Command.OpenAbout && store.state.value.showingAbout) aboutFrontRequests.intValue++
+    if (command is Command.OpenSettings && store.state.value.overlays.showingSettings) settingsFrontRequests.intValue++
+    if (command == Command.OpenAbout && store.state.value.overlays.showingAbout) aboutFrontRequests.intValue++
     store.run(command)
   }
   routeAppMenuToCommands(run)
@@ -227,7 +232,7 @@ fun main() {
     terminals = modTerminals,
   )
   val mods = modRuntime("right").apply { start() }
-  val popups = modRuntime("popup", store.state.map { it.popupMod }).apply { start() }
+  val popups = modRuntime("popup", store.state.map { it.overlays.popupMod }).apply { start() }
   val footer = modRuntime("footer").apply { start() }
   val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
@@ -255,6 +260,8 @@ fun main() {
         exitApplication()
       }
     }
+    val sidebar = remember(state) { state.sidebarModel() }
+    val tabBar = remember(state) { state.tabBarModel() }
     val title = state.active?.let { state.terminals[it]?.title }?.let(::visibleText)?.ifBlank { null } ?: "Nikol"
     Window(
       onCloseRequest = { run(Command.Quit) },
@@ -289,12 +296,12 @@ fun main() {
         onDispose { window.removeWindowFocusListener(focus) }
       }
       CompositionLocalProvider(LocalTitleBarRegions provides installed.regions, LocalInterfaceText provides rememberInterfaceText(state.settings)) {
-        Box(Modifier.fillMaxSize().crossfadeOnChange(theme).closesPopupOnClickOutside(state.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
+        Box(Modifier.fillMaxSize().crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-            Sidebar(state, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
+            Sidebar(sidebar, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
             Column(Modifier.weight(1f).fillMaxHeight()) {
               TabBar(
-                state,
+                tabBar,
                 theme,
                 run,
                 Modifier.fillMaxWidth().height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
@@ -317,7 +324,7 @@ fun main() {
                   ) {
                     val workspace = state.currentWorkspace
                     val worker = state.shownWorkerTab
-                    val takesFocus = !state.showingShortcuts && !state.showingNewTabMenu && state.popupMod == null
+                    val takesFocus = !state.overlays.showingShortcuts && !state.overlays.showingNewTabMenu && state.overlays.popupMod == null
                     val active = workspace?.activeTerminal
                     val session = active?.let(host::session)
                     if (session != null) {
@@ -354,22 +361,22 @@ fun main() {
             }
           }
           AppName(titleBar, trafficLightsWidth, theme)
-          state.popupMod?.let { id ->
+          state.overlays.popupMod?.let { id ->
             ModPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, popups::click, popups::key, { popupBounds = it }, titleBar)
           }
-          if (state.showingShortcuts) ShortcutList(keys, theme, run)
+          if (state.overlays.showingShortcuts) ShortcutList(keys, theme, run)
         }
       }
-      state.pendingPaste?.let { PasteConfirmation(it, run) }
-      state.pendingClose?.let { pending ->
+      state.overlays.pendingPaste?.let { PasteConfirmation(it, run) }
+      state.overlays.pendingClose?.let { pending ->
         val workspace = state.workspaceOf(pending.tab)
         val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
         if (workspace != null && tab != null) CloseConfirmation(tab.id, state.tabName(workspace, tab), run)
       }
     }
-    if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
-    if (state.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentFolders, state.settingsPage)
+    if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
+    if (state.overlays.showingSettings) {
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentFolders, state.overlays.settingsPage)
     }
   }
 }
@@ -451,7 +458,7 @@ private fun Modifier.closesPopupOnClickOutside(open: Boolean, bounds: () -> List
 
 // Ordered by the mods' folder names, as the mods folder lists them.
 private fun headerButtons(popups: List<ListedMod>, panel: ModPanel?, sides: List<SideModView>, state: AppState): List<HeaderButton> = buildList {
-  popups.forEach { mod -> mod.button?.let { add(HeaderButton(mod.id, it, state.popupMod == mod.id, Command.TogglePopup(mod.id), isPopup = true)) } }
+  popups.forEach { mod -> mod.button?.let { add(HeaderButton(mod.id, it, state.overlays.popupMod == mod.id, Command.TogglePopup(mod.id), isPopup = true)) } }
   panel?.takeIf { it.id.isNotEmpty() }?.button?.let { add(HeaderButton(panel.id, it, !state.panelHidden && panel.isShown, Command.TogglePanel, isPopup = false)) }
   sides.forEach { side -> side.button?.let { add(HeaderButton(side.id, it, state.sideMod == side.id, Command.ToggleSide(side.id), isPopup = false, badge = side.badge)) } }
 }.sortedBy { it.id }

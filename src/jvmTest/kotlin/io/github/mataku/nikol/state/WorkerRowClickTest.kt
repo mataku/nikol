@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.chrome.sidebarModel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,7 +26,7 @@ class WorkerRowClickTest {
     store.run(Command.StartRun(RunId(1), caller, "codex", reportsStatus = true, folder = "/runs/1", directory = "/src"))
     setContent {
       val state by store.state.collectAsState()
-      Sidebar(state, Theme.DEFAULT, store::run, Modifier.fillMaxSize())
+      Sidebar(state.sidebarModel(), Theme.DEFAULT, store::run, Modifier.fillMaxSize())
     }
     onNodeWithText("Codex").performClick()
     waitForIdle()

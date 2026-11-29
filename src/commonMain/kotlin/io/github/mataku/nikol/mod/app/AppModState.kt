@@ -11,6 +11,8 @@ import io.github.mataku.nikol.mod.ModState
 import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
 import io.github.mataku.nikol.persist.isSessionId
+import io.github.mataku.nikol.state.tabName
+import io.github.mataku.nikol.state.workspaceName
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TabId
