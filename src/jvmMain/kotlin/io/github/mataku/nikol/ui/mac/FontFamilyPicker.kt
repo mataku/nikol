@@ -2,7 +2,6 @@ package io.github.mataku.nikol.ui.mac
 
 import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -32,8 +30,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import io.github.mataku.nikol.settings.fontChoices
 
 @Composable
@@ -49,7 +45,7 @@ fun FontFamilyPicker(
   Box(modifier) {
     MacPopupButton(selected ?: defaultLabel, onClick = { open = true }, modifier = Modifier.testTag(tag))
     if (open) {
-      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+      MacPopup(onDismiss = { open = false }) {
         FontPopupContent(selected, families, defaultLabel) {
           open = false
           onSelect(it)
@@ -70,10 +66,7 @@ private fun FontPopupContent(selected: String?, families: List<String>?, default
   Column(
     Modifier
       .width(220.dp)
-      .shadow(12.dp, PopupShape, clip = false)
-      .clip(PopupShape)
-      .background(colors.popupFill())
-      .border(0.5.dp, colors.border, PopupShape),
+      .popupSurface(colors),
   ) {
     Box(Modifier.fillMaxWidth().background(colors.text.copy(alpha = 0.06f)).padding(horizontal = Spacing.m, vertical = Spacing.s)) {
       if (query.isEmpty()) BasicText("Search", style = text.copy(color = colors.mutedText))
