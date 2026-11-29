@@ -35,3 +35,9 @@ nikol:
         reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
       - value: 'androidx.compose.ui.text.LinkAnnotation.Url'
         reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+complexity:
+  active: true
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 14
+    ignoreSimpleWhenEntries: true

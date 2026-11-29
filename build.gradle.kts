@@ -66,6 +66,7 @@ licensee {
 detekt {
   config.setFrom("config/detekt.yml")
   buildUponDefaultConfig = false
+  baseline = file("config/detekt-baseline.xml")
 }
 
 dependencies {

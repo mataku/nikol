@@ -64,10 +64,26 @@ private fun actionOf(binding: KeyBinding): KeyAction? = when (binding.command) {
 
 fun keyMap(bindings: List<KeyBinding>, popups: List<PopupMod> = emptyList()): KeyMap {
   val problems = mutableListOf<String>()
+  val overrides = overridesOf(bindings, problems)
+  val names = popups.associate { it.id to it.name }
+  val describe = { action: KeyAction -> descriptionOf(action, names) }
+  val assignment = assign(overrides, describe, problems)
+  val popupActions = (popups.map { KeyAction.Popup(it.id) } + overrides.keys.filterIsInstance<KeyAction.Popup>()).distinct()
+  return KeyMap(rowsOf(assignment, popupActions, describe), problems, commandsOf(assignment.chords))
+}
+
+private fun defaultOf(command: String): Default = DEFAULTS.first { it.command == command }
+
+private fun descriptionOf(action: KeyAction, popupNames: Map<String, String>): String = when (action) {
+  is KeyAction.Builtin -> defaultOf(action.command).description
+  is KeyAction.Popup -> "Open ${popupNames[action.id] ?: action.id}"
+}
+
+private fun overridesOf(bindings: List<KeyBinding>, problems: MutableList<String>): Map<KeyAction, KeyChord?> {
   val overrides = linkedMapOf<KeyAction, KeyChord?>()
   for (binding in bindings) {
     val action = actionOf(binding)
-    val default = (action as? KeyAction.Builtin)?.let { builtin -> DEFAULTS.first { it.command == builtin.command } }
+    val default = (action as? KeyAction.Builtin)?.let { defaultOf(it.command) }
     when {
       action == null && binding.command == POPUP_COMMAND -> problems += "$POPUP_COMMAND needs the popup mod's folder name as args.id"
       action == null -> problems += "${binding.command.ifBlank { "(no command)" }} cannot have a shortcut"
@@ -85,19 +101,18 @@ fun keyMap(bindings: List<KeyBinding>, popups: List<PopupMod> = emptyList()): Ke
       }
     }
   }
+  return overrides
+}
 
-  val names = popups.associate { it.id to it.name }
-  fun description(action: KeyAction): String = when (action) {
-    is KeyAction.Builtin -> DEFAULTS.first { it.command == action.command }.description
-    is KeyAction.Popup -> "Open ${names[action.id] ?: action.id}"
-  }
+private class Assignment(val chords: Map<KeyAction, List<KeyChord>>, val problems: Map<KeyAction, String>)
 
+private fun assign(overrides: Map<KeyAction, KeyChord?>, describe: (KeyAction) -> String, problems: MutableList<String>): Assignment {
   val claimed = mutableMapOf<KeyChord, String>()
   val assigned = mutableMapOf<KeyAction, List<KeyChord>>()
   val rowProblems = mutableMapOf<KeyAction, String>()
   fun claim(action: KeyAction, chords: List<KeyChord>): Boolean {
     if (chords.any { it in claimed }) return false
-    chords.forEach { claimed[it] = description(action) }
+    chords.forEach { claimed[it] = describe(action) }
     assigned[action] = chords
     return true
   }
@@ -112,34 +127,34 @@ fun keyMap(bindings: List<KeyBinding>, popups: List<PopupMod> = emptyList()): Ke
     val problem = "${chord.label} is used by ${claimed.getValue(chord)}"
     problems += problem
     rowProblems[action] = problem
-    val fallback = (action as? KeyAction.Builtin)?.let { builtin -> DEFAULTS.first { it.command == builtin.command }.keys }.orEmpty()
+    val fallback = (action as? KeyAction.Builtin)?.let { defaultOf(it.command).keys }.orEmpty()
     if (!claim(action, fallback)) assigned[action] = emptyList()
   }
+  return Assignment(assigned, rowProblems)
+}
 
-  val popupActions = (popups.map { KeyAction.Popup(it.id) } + overrides.keys.filterIsInstance<KeyAction.Popup>()).distinct()
-  val rows = DEFAULTS.map { default ->
+private fun rowsOf(assignment: Assignment, popupActions: List<KeyAction.Popup>, describe: (KeyAction) -> String): List<KeyRow> =
+  DEFAULTS.map { default ->
     val action = KeyAction.Builtin(default.command)
-    val keys = assigned[action].orEmpty()
-    KeyRow(action, default.description, keys, changed = keys != default.keys, fixed = default.fixed, problem = rowProblems[action])
+    val keys = assignment.chords[action].orEmpty()
+    KeyRow(action, default.description, keys, changed = keys != default.keys, fixed = default.fixed, problem = assignment.problems[action])
   } + popupActions.map { action ->
-    val keys = assigned[action].orEmpty()
-    KeyRow(action, description(action), keys, changed = keys.isNotEmpty(), fixed = false, problem = rowProblems[action])
+    val keys = assignment.chords[action].orEmpty()
+    KeyRow(action, describe(action), keys, changed = keys.isNotEmpty(), fixed = false, problem = assignment.problems[action])
   }
 
-  val commands = buildMap {
-    for ((action, chords) in assigned) {
-      chords.forEachIndexed { index, chord ->
-        put(
-          chord,
-          when (action) {
-            is KeyAction.Builtin -> DEFAULTS.first { it.command == action.command }.make(index)
-            is KeyAction.Popup -> Command.TogglePopup(action.id)
-          },
-        )
-      }
+private fun commandsOf(assigned: Map<KeyAction, List<KeyChord>>): Map<KeyChord, Command> = buildMap {
+  for ((action, chords) in assigned) {
+    chords.forEachIndexed { index, chord ->
+      put(
+        chord,
+        when (action) {
+          is KeyAction.Builtin -> defaultOf(action.command).make(index)
+          is KeyAction.Popup -> Command.TogglePopup(action.id)
+        },
+      )
     }
   }
-  return KeyMap(rows, problems, commands)
 }
 
 fun setKey(bindings: List<KeyBinding>, action: KeyAction, chord: KeyChord?): List<KeyBinding> {
