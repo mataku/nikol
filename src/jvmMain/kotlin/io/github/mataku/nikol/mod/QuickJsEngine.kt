@@ -93,40 +93,16 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
       define(HOST_MODULE) {
         function("message") { pendingMessage }
         function("log") { args -> log(args.joinToString(" ") { it.toString() }) }
-        function("readTextFile") { args -> guarded(null) { (args.getOrNull(0) as? String)?.let(host::readTextFile) } }
-        function("listFolder") { args -> guarded(null) { (args.getOrNull(0) as? String)?.let(host::listFolder) } }
-        function("watchFolder") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::watchFolder) } }
-        function("timerAfter") { args ->
-          guarded(Unit) {
-            val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded).jsonObject
-            val millis = fields["millis"]?.jsonPrimitive?.longOrNull ?: return@guarded
-            host.timerAfter(millis, fields["id"]?.jsonPrimitive?.content ?: "")
-          }
-        }
-        function("exec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::exec) } }
-        function("writeExec") { args ->
-          guarded(Unit) {
-            val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded).jsonObject
-            val id = (fields["id"] as? JsonPrimitive)?.contentOrNull ?: return@guarded
-            host.writeExec(id, (fields["text"] as? JsonPrimitive)?.contentOrNull ?: return@guarded)
-          }
-        }
-        function("stopExec") { args -> guarded(Unit) { (args.getOrNull(0) as? String)?.let(host::stopExec) } }
-        function("readData") { args -> guarded(null) { (args.getOrNull(0) as? String)?.let(host::readData) } }
-        function("writeData") { args ->
-          guarded(false) {
-            val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded false).jsonObject
-            val path = (fields["path"] as? JsonPrimitive)?.contentOrNull ?: return@guarded false
-            val text = (fields["text"] as? JsonPrimitive)?.contentOrNull ?: return@guarded false
-            host.writeData(path, text)
-          }
-        }
-        function("run") { args ->
-          guarded(Unit) {
-            val fields = Json.parseToJsonElement(args.getOrNull(0) as? String ?: return@guarded).jsonObject
-            host.run(fields["name"]?.jsonPrimitive?.content ?: return@guarded, (fields["args"] as? JsonObject ?: JsonObject(emptyMap())).toString())
-          }
-        }
+        function("readTextFile") { args -> guarded(null) { args.text()?.let(host::readTextFile) } }
+        function("listFolder") { args -> guarded(null) { args.text()?.let(host::listFolder) } }
+        function("watchFolder") { args -> guarded(Unit) { args.text()?.let(host::watchFolder) } }
+        function("timerAfter") { args -> guarded(Unit) { args.fields()?.let(::timerAfter) } }
+        function("exec") { args -> guarded(Unit) { args.text()?.let(host::exec) } }
+        function("writeExec") { args -> guarded(Unit) { args.fields()?.let(::writeExec) } }
+        function("stopExec") { args -> guarded(Unit) { args.text()?.let(host::stopExec) } }
+        function("readData") { args -> guarded(null) { args.text()?.let(host::readData) } }
+        function("writeData") { args -> guarded(false) { args.fields()?.let(::writeData) ?: false } }
+        function("run") { args -> guarded(Unit) { args.fields()?.let(::runCommand) } }
       }
     }
   }
@@ -145,6 +121,27 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
     }
     return parts.joinToString("/")
   }
+
+  private fun timerAfter(fields: JsonObject) {
+    val millis = fields["millis"]?.jsonPrimitive?.longOrNull ?: return
+    host.timerAfter(millis, fields["id"]?.jsonPrimitive?.content ?: "")
+  }
+
+  private fun writeExec(fields: JsonObject) {
+    host.writeExec(fields.text("id") ?: return, fields.text("text") ?: return)
+  }
+
+  private fun writeData(fields: JsonObject): Boolean = host.writeData(fields.text("path") ?: return false, fields.text("text") ?: return false)
+
+  private fun runCommand(fields: JsonObject) {
+    host.run(fields["name"]?.jsonPrimitive?.content ?: return, (fields["args"] as? JsonObject ?: JsonObject(emptyMap())).toString())
+  }
+
+  private fun Array<Any?>.text(): String? = getOrNull(0) as? String
+
+  private fun Array<Any?>.fields(): JsonObject? = text()?.let { Json.parseToJsonElement(it).jsonObject }
+
+  private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
   // A host function that throws would hand a Java exception to the mod; it gets the fallback instead.
   private inline fun <T> guarded(fallback: T, body: () -> T): T = try {
