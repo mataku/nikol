@@ -4,6 +4,7 @@ import io.github.mataku.nikol.mod.FileInfo
 import io.github.mataku.nikol.mod.FileState
 import io.github.mataku.nikol.mod.ModLintFiles
 import io.github.mataku.nikol.mod.ModLoader
+import io.github.mataku.nikol.settings.SettingsLintFiles
 import io.github.mataku.nikol.protocol.AGENT_GUIDE
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
@@ -53,6 +54,14 @@ class RunTest {
     var loadProblem: String? = null
 
     override val modLoader = ModLoader { _, _ -> loadProblem }
+
+    override val settingsFiles = object : SettingsLintFiles {
+      override fun size(path: String): Long? = modTexts[path]?.length?.toLong()
+
+      override fun exists(path: String): Boolean = path in modTexts
+
+      override fun read(path: String, maxBytes: Long): String? = modTexts[path]
+    }
 
     fun mod(folder: String, manifest: String, main: Boolean = true) {
       modFolders += folder.substringBeforeLast('/')
@@ -330,5 +339,47 @@ class RunTest {
     assertEquals(2, run("mod", "lint", "--dir", "mods"))
     assertEquals(2, run("mod", "dance"))
     assertEquals(2, run("mod"))
+  }
+
+  @Test
+  fun settingsLintReadsTheConfigFolderNikolReadsByDefault() {
+    platform.modTexts["/Users/me/.config/nikol/settings.json"] = """{"fontsize":12}"""
+    assertEquals(1, run("settings", "lint"))
+    assertEquals(listOf("/Users/me/.config/nikol/settings.json: unknown key \"fontsize\""), out)
+  }
+
+  @Test
+  fun settingsLintKnowsThePopupModsInTheConfigFolder() {
+    platform.mod("/Users/me/src/app/dotfiles/nikol/mods/inbox", """{"slot":"popup"}""")
+    platform.mod("/Users/me/src/app/dotfiles/nikol/mods/off", """{"slot":"popup","enabled":false}""")
+    val keys = listOf("inbox", "off").joinToString(",") { """{"key":"cmd+shift+${it.first()}","command":"mod.popup.toggle","args":{"id":"$it"}}""" }
+    platform.modTexts["/Users/me/src/app/dotfiles/nikol/settings.json"] = """{"keys":[$keys]}"""
+    assertEquals(1, run("settings", "lint", "dotfiles/nikol"))
+    assertEquals(listOf("dotfiles/nikol/settings.json: \"keys\": mod.popup.toggle names \"off\", but no enabled popup mod is in a folder of that name"), out)
+  }
+
+  @Test
+  fun settingsLintOfAFolderWithoutSettingsIsFine() {
+    assertEquals(0, run("settings", "lint", "dotfiles"))
+    assertEquals(emptyList(), out)
+  }
+
+  @Test
+  fun settingsLintOfAFolderThatIsNotThereIsAnError() {
+    assertEquals(1, run("settings", "lint", "/missing"))
+    assertEquals(listOf("nikol: no folder at /missing"), err)
+  }
+
+  @Test
+  fun settingsLintTakesOneFolder() {
+    assertEquals(2, run("settings", "lint", "a", "b"))
+    assertEquals(2, run("settings", "lint", "--json"))
+    assertEquals(2, run("settings", "dance"))
+  }
+
+  @Test
+  fun usageErrorsEscapeWhatWouldActOnTheTerminal() {
+    assertEquals(2, run("settings", "\u001b[31mx"))
+    assertEquals("nikol: unknown settings command '\\u001b[31mx'", err.first())
   }
 }

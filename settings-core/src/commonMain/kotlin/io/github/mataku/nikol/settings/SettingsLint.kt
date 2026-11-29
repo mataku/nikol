@@ -1,0 +1,139 @@
+package io.github.mataku.nikol.settings
+
+import io.github.mataku.nikol.input.KeyAction
+import io.github.mataku.nikol.input.actionOf
+import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.input.keyLayout
+import io.github.mataku.nikol.run.WorkerPermission
+import io.github.mataku.nikol.sound.BUILTIN_SOUNDS
+import io.github.mataku.nikol.sound.SoundRef
+import io.github.mataku.nikol.sound.isPlainFileName
+import io.github.mataku.nikol.terminal.BUILTIN_THEMES
+import io.github.mataku.nikol.terminal.MAX_THEME_BYTES
+import io.github.mataku.nikol.terminal.ThemeProblem
+import io.github.mataku.nikol.terminal.isThemeFileName
+import io.github.mataku.nikol.terminal.resolveTheme
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** A problem with [path], which is relative to the config folder the lint was given. */
+data class SettingsProblem(val path: String, val message: String)
+
+/** What the settings lint reads; every path is absolute, and links are followed, as nikol follows a dotfiles link. */
+interface SettingsLintFiles {
+  /** Null when [path] is not a regular file. */
+  fun size(path: String): Long?
+
+  /** Whether anything is at [path] once links are resolved, a folder or a named pipe included. */
+  fun exists(path: String): Boolean
+
+  /** Null when [path] is not a regular file or is longer than [maxBytes]. */
+  fun read(path: String, maxBytes: Long): String?
+}
+
+private const val SETTINGS = "settings.json"
+private const val MAX_MESSAGE = 300
+
+/**
+ * Lints `settings.json` in the config [folder] and the theme and sounds it names; a missing settings.json is nikol's defaults, so no problem.
+ * With [popups], a shortcut to a popup mod that is not among them is reported too.
+ */
+fun lintSettings(folder: String, files: SettingsLintFiles, popups: List<PopupMod>? = null): List<SettingsProblem> {
+  val root = folder.trimEnd('/').ifEmpty { "/" }
+  val path = "$root/$SETTINGS"
+  val size = files.size(path) ?: return if (files.exists(path)) listOf(SettingsProblem(SETTINGS, "not a regular file, so nikol uses its defaults")) else emptyList()
+  val text = if (size > MAX_SETTINGS_BYTES) null else files.read(path, MAX_SETTINGS_BYTES)
+  text ?: return listOf(SettingsProblem(SETTINGS, "cannot be read or is larger than ${MAX_SETTINGS_BYTES / 1024} KiB"))
+  val fields = try {
+    Json.parseToJsonElement(text) as? JsonObject
+  } catch (e: IllegalArgumentException) {
+    return listOf(SettingsProblem(SETTINGS, "not valid JSON: ${firstLine(e.message)}"))
+  } ?: return listOf(SettingsProblem(SETTINGS, "not a JSON object"))
+  val messages = ArrayList<String>()
+  unknownKeys(fields, Settings.serializer().descriptor, "", messages)
+  for ((key, value) in fields) {
+    SettingsCodec.problemOf(JsonObject(mapOf(key to value)))?.let { messages += "\"$key\" cannot be read, so nikol leaves it out: ${firstLine(it)}" }
+  }
+  val settings = SettingsCodec.load(text).settings
+  messages += valueProblems(fields, settings, popups)
+  val problems = messages.mapTo(ArrayList()) { SettingsProblem(SETTINGS, it.take(MAX_MESSAGE)) }
+  problems += themeProblems(root, settings.theme, files)
+  problems += soundProblems(root, settings.notices, files)
+  return problems
+}
+
+private fun firstLine(message: String?): String = message.orEmpty().lineSequence().firstOrNull().orEmpty().take(MAX_MESSAGE)
+
+// Taken from the serializers, so that a field added to Settings is known here without a list to keep in step.
+@OptIn(ExperimentalSerializationApi::class)
+private fun unknownKeys(element: JsonElement, descriptor: SerialDescriptor, at: String, messages: MutableList<String>) {
+  when (descriptor.kind) {
+    StructureKind.CLASS -> {
+      val fields = element as? JsonObject ?: return
+      for ((key, value) in fields) {
+        val index = descriptor.getElementIndex(key)
+        if (index < 0) messages += "unknown key \"$at$key\"" else unknownKeys(value, descriptor.getElementDescriptor(index), "$at$key.", messages)
+      }
+    }
+    StructureKind.LIST -> (element as? JsonArray)?.forEachIndexed { index, item -> unknownKeys(item, descriptor.getElementDescriptor(0), "$at$index.", messages) }
+    StructureKind.MAP -> (element as? JsonObject)?.forEach { (key, value) -> unknownKeys(value, descriptor.getElementDescriptor(1), "$at$key.", messages) }
+    else -> Unit
+  }
+}
+
+private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<PopupMod>?): List<String> = buildList {
+  // Read from the file rather than settings, which holds the values after nikol brought them into range.
+  fun outOfRange(key: String, range: IntRange) {
+    val value = (fields[key] as? JsonPrimitive)?.content?.toIntOrNull() ?: return
+    if (value !in range) add("\"$key\" must be from ${range.first} to ${range.last}; nikol uses ${value.coerceIn(range)}")
+  }
+  outOfRange("fontSize", FONT_SIZES)
+  outOfRange("interfaceFontSize", INTERFACE_FONT_SIZES)
+  addAll(keyLayout(settings.keys, popups.orEmpty()).problems.map { "\"keys\": $it" })
+  if (popups != null) {
+    val known = popups.map { it.id }.toSet()
+    settings.keys.mapNotNull { (actionOf(it) as? KeyAction.Popup)?.id }.filter { it !in known }.distinct()
+      .forEach { add("\"keys\": mod.popup.toggle names \"$it\", but no enabled popup mod is in a folder of that name") }
+  }
+  for ((agent, id) in settings.workerPermissions.orEmpty()) {
+    val choices = WorkerPermission.of(agent)
+    when {
+      choices.isEmpty() -> add("\"workerPermissions.$agent\": nikol has worker permissions only for ${WorkerPermission.entries.map { it.agent }.distinct().joinToString(" and ")}")
+      choices.none { it.id == id } -> add("\"workerPermissions.$agent\" must be one of ${choices.joinToString(", ") { it.id }}; nikol uses ${WorkerPermission.narrowest(agent)?.id}")
+    }
+  }
+  for ((name, agent) in settings.agents.orEmpty()) {
+    if (agent.program.isBlank()) add("\"agents.$name.program\" is empty")
+  }
+}
+
+private fun themeProblems(root: String, theme: String?, files: SettingsLintFiles): List<SettingsProblem> {
+  if (theme == null || theme in BUILTIN_THEMES) return emptyList()
+  if (!isThemeFileName(theme)) return listOf(SettingsProblem(SETTINGS, "\"theme\" must be ${BUILTIN_THEMES.joinToString(", ")} or the name of a file in themes/"))
+  val path = "themes/$theme"
+  val read = { name: String -> files.read("$root/themes/$name", MAX_THEME_BYTES) }
+  return when (val problem = resolveTheme(theme, systemDark = false, readFile = read).problem) {
+    null -> emptyList()
+    is ThemeProblem.Unreadable -> listOf(SettingsProblem(path, "cannot be read or is larger than ${MAX_THEME_BYTES / 1024} KiB, so nikol uses the default theme"))
+    is ThemeProblem.BadLines -> listOf(SettingsProblem(path, "nikol cannot read line${if (problem.lines.size > 1) "s" else ""} ${problem.lines.take(20).joinToString(", ")}"))
+  }
+}
+
+private fun soundProblems(root: String, notices: NoticeSettings, files: SettingsLintFiles): List<SettingsProblem> = buildList {
+  for ((key, setting) in listOf("done" to notices.done, "error" to notices.error, "blocked" to notices.blocked)) {
+    when (val sound = setting.sound) {
+      is SoundRef.Builtin -> if (sound.name !in BUILTIN_SOUNDS) add(SettingsProblem(SETTINGS, "\"notices.$key.sound\": nikol has no built-in sound \"${sound.name}\""))
+      is SoundRef.User -> when {
+        !isPlainFileName(sound.name) -> add(SettingsProblem(SETTINGS, "\"notices.$key.sound\" must name a file in sounds/"))
+        files.size("$root/sounds/${sound.name}") == null -> add(SettingsProblem("sounds/${sound.name}", "does not exist, so the $key notice plays no sound"))
+      }
+      is SoundRef.System, null -> Unit
+    }
+  }
+}

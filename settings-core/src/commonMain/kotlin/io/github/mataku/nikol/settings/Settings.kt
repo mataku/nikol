@@ -14,6 +14,9 @@ import kotlinx.serialization.json.decodeFromJsonElement
 
 val FONT_SIZES = 8..32
 
+/** The largest settings.json nikol reads; a file with every setting changed is a few kilobytes. */
+const val MAX_SETTINGS_BYTES = 256 * 1024L
+
 // fontFamily is null for the default font rather than "Menlo", so that a later change of the default reaches everyone who never picked one.
 @Serializable
 data class Settings(
@@ -102,6 +105,16 @@ object SettingsCodec {
   private fun decoded(text: String): Settings? = readOrNull { json.decodeFromString<Settings>(text) }
 
   private fun decoded(element: JsonElement): Settings? = readOrNull { json.decodeFromJsonElement<Settings>(element) }
+
+  /** Why nikol cannot read [element] as settings, or null when it can; the problem a partial load drops the key for. */
+  internal fun problemOf(element: JsonElement): String? = try {
+    json.decodeFromJsonElement<Settings>(element)
+    null
+  } catch (e: SerializationException) {
+    e.message ?: e.toString()
+  } catch (e: IllegalArgumentException) {
+    e.message ?: e.toString()
+  }
 
   private fun parsed(text: String): JsonObject? = readOrNull { json.parseToJsonElement(text) as? JsonObject }
 

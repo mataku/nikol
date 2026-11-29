@@ -6,6 +6,7 @@ import io.github.mataku.nikol.mod.FileInfo
 import io.github.mataku.nikol.mod.FileState
 import io.github.mataku.nikol.mod.LintProblem
 import io.github.mataku.nikol.mod.lintMods
+import io.github.mataku.nikol.settings.lintSettings
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
@@ -23,7 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class PosixModFilesTest {
+class PosixLintFilesTest {
   private val root: String = memScoped { mkdtemp("/tmp/nikol-lint-XXXXXX".cstr.getPointer(this))!!.toKString() }
 
   @AfterTest
@@ -51,12 +52,12 @@ class PosixModFilesTest {
     symlink("$root/mods/inbox/main.js", "$root/mods/inbox/in.js")
     symlink("$root/nowhere", "$root/mods/inbox/dangling.js")
     val inbox = "$root/mods/inbox"
-    assertEquals(FileInfo(FileState.REGULAR, 10), PosixModFiles.info("$inbox/main.js", inbox))
-    assertEquals(FileInfo(FileState.REGULAR, 10), PosixModFiles.info("$inbox/in.js", inbox))
-    assertEquals(FileState.OUTSIDE, PosixModFiles.info("$inbox/out.js", inbox).state)
-    assertEquals(FileState.MISSING, PosixModFiles.info("$inbox/none.js", inbox).state)
-    assertEquals(FileState.NOT_A_FILE, PosixModFiles.info("$inbox/dangling.js", inbox).state)
-    assertEquals(FileState.NOT_A_FILE, PosixModFiles.info("$root/mods/inbox", "$root/mods").state)
+    assertEquals(FileInfo(FileState.REGULAR, 10), PosixLintFiles.info("$inbox/main.js", inbox))
+    assertEquals(FileInfo(FileState.REGULAR, 10), PosixLintFiles.info("$inbox/in.js", inbox))
+    assertEquals(FileState.OUTSIDE, PosixLintFiles.info("$inbox/out.js", inbox).state)
+    assertEquals(FileState.MISSING, PosixLintFiles.info("$inbox/none.js", inbox).state)
+    assertEquals(FileState.NOT_A_FILE, PosixLintFiles.info("$inbox/dangling.js", inbox).state)
+    assertEquals(FileState.NOT_A_FILE, PosixLintFiles.info("$root/mods/inbox", "$root/mods").state)
   }
 
   @Test
@@ -66,18 +67,18 @@ class PosixModFilesTest {
     folder("dotfiles-mod")
     symlink("$root/dotfiles-mod", "$root/mods/b")
     file("mods/README.md")
-    assertEquals(listOf("a", "b"), PosixModFiles.folders("$root/mods")?.sorted())
-    assertNull(PosixModFiles.folders("$root/mods/README.md"))
-    assertNull(PosixModFiles.folders("$root/none"))
+    assertEquals(listOf("a", "b"), PosixLintFiles.folders("$root/mods")?.sorted())
+    assertNull(PosixLintFiles.folders("$root/mods/README.md"))
+    assertNull(PosixLintFiles.folders("$root/none"))
   }
 
   @Test
   fun readsWithinTheLimitAndNeverWaitsOnAPipe() {
     file("a.json", "{}")
     mkfifo("$root/pipe.json", 0x1a4u)
-    assertEquals("{}", PosixModFiles.read("$root/a.json", 2))
-    assertNull(PosixModFiles.read("$root/a.json", 1))
-    assertNull(PosixModFiles.read("$root/pipe.json", 1024))
+    assertEquals("{}", PosixLintFiles.read("$root/a.json", 2))
+    assertNull(PosixLintFiles.read("$root/a.json", 1))
+    assertNull(PosixLintFiles.read("$root/pipe.json", 1024))
   }
 
   @Test
@@ -87,6 +88,22 @@ class PosixModFilesTest {
     file("dotfiles-mod/manifest.json", """{"button":{"icon":"inbox.svg"}}""")
     file("dotfiles-mod/main.js")
     symlink("$root/dotfiles-mod", "$root/mods/inbox")
-    assertEquals(listOf(LintProblem("inbox/inbox.svg", "does not exist")), lintMods("$root/mods", PosixModFiles))
+    assertEquals(listOf(LintProblem("inbox/inbox.svg", "does not exist")), lintMods("$root/mods", PosixLintFiles))
+  }
+
+  @Test
+  fun settingsAndAThemeLinkedInFromADotfilesFolderAreFollowed() {
+    folder("dotfiles")
+    folder("dotfiles/themes")
+    file("dotfiles/settings.json", """{"theme":"Nord"}""")
+    file("dotfiles/themes/Nord", "background = #2e3440\n")
+    folder("config")
+    folder("config/themes")
+    symlink("$root/dotfiles/settings.json", "$root/config/settings.json")
+    symlink("$root/dotfiles/themes/Nord", "$root/config/themes/Nord")
+    assertEquals(emptyList(), lintSettings("$root/config", PosixLintFiles))
+    assertEquals(16L, PosixLintFiles.size("$root/config/settings.json"))
+    assertNull(PosixLintFiles.size("$root/config/themes"))
+    assertNull(PosixLintFiles.size("$root/config/none.json"))
   }
 }

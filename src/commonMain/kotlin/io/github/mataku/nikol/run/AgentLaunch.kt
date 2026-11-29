@@ -2,23 +2,9 @@ package io.github.mataku.nikol.run
 
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.runningAgent
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-
-@Serializable
-data class AgentDefinition(
-  val program: String,
-  val args: List<String> = emptyList(),
-  val writableDirFlag: String? = null,
-  val reportsStatus: Boolean = true,
-  /** How a model and an effort are passed, with `{value}` for the value; null when the agent takes none. */
-  val modelArgs: List<String>? = null,
-  val effortArgs: List<String>? = null,
-  /** The flag that takes settings as JSON, through which nikol allows writing the report; null when the agent can already write there, and "" to turn it off in a replacement of a default. */
-  val settingsFlag: String? = null,
-)
 
 /** A model and an effort to start an agent with; null leaves the agent's own default. */
 data class Choice(val model: String? = null, val effort: String? = null)
@@ -66,39 +52,6 @@ val DEFAULT_AGENTS: Map<String, AgentDefinition> = mapOf(
     effortArgs = listOf("-c", "model_reasoning_effort={value}"),
   ),
 )
-
-/** How a worker of a default agent may act without asking; the first of each agent is its default, and [narrowest] is used for an id nikol does not know. */
-enum class WorkerPermission(val id: String, val agent: String, val label: String, val args: List<String>, val note: String) {
-  CLAUDE_AUTO("auto", "claude", "Auto", listOf("--permission-mode", "auto"), "Claude Code decides which actions need your answer"),
-  CLAUDE_ASK("manual", "claude", "Ask every time", listOf("--permission-mode", "manual"), "The worker waits in its tab for your answer to each action"),
-  CLAUDE_BYPASS(
-    "bypass",
-    "claude",
-    "Bypass permissions",
-    listOf("--dangerously-skip-permissions"),
-    "Runs every action without asking; until you accept its warning once in Claude Code yourself, each worker stops at it",
-  ),
-  CODEX_WORKSPACE(
-    "workspace-write",
-    "codex",
-    "Workspace write with network",
-    listOf("-s", "workspace-write", "-a", "never", "-c", "sandbox_workspace_write.network_access=true"),
-    "Writes in the project and the run folder, never asks",
-  ),
-  CODEX_FULL("full-access", "codex", "Full access", listOf("-s", "danger-full-access", "-a", "never"), "No sandbox, never asks"),
-  ;
-
-  companion object {
-    fun of(agent: String): List<WorkerPermission> = entries.filter { it.agent == agent }
-
-    // An id written by hand that nikol does not know, such as "ask", was meant as some other choice; the default could give more than that one.
-    fun narrowest(agent: String): WorkerPermission? = when (agent) {
-      "claude" -> CLAUDE_ASK
-      "codex" -> CODEX_WORKSPACE
-      else -> null
-    }
-  }
-}
 
 /** The permission nikol gives a worker of [name], or null when it gives none: the agent is not a default, or the user's agents setting replaces it. */
 // A replacement gets none, rather than one unless its arguments pass a known flag: a list of flags would miss some, such as Codex's

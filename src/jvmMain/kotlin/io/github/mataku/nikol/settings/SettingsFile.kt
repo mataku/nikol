@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
+import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
@@ -20,7 +21,11 @@ fun defaultConfigDirectory(): Path = Path(configDirectory(System.getenv("XDG_CON
 fun defaultSettingsPath(): Path = defaultConfigDirectory().resolve("settings.json")
 
 class SettingsFile(val path: Path) {
+  /** Null when there is no file; a file that is not a regular one or is larger than [MAX_SETTINGS_BYTES] throws, so that it counts as unreadable and is never written over. */
   fun read(): String? = try {
+    // A named pipe would hold startup until something writes to it, and a link to /dev/zero would never end.
+    if (path.exists() && !path.isRegularFile()) throw IOException("$path is not a regular file")
+    if (Files.size(path) > MAX_SETTINGS_BYTES) throw IOException("$path is larger than ${MAX_SETTINGS_BYTES / 1024} KiB")
     path.readText()
   } catch (_: NoSuchFileException) {
     null

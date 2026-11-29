@@ -3,6 +3,10 @@ package io.github.mataku.nikol.cli
 import io.github.mataku.nikol.mod.ModLintFiles
 import io.github.mataku.nikol.mod.ModLoader
 import io.github.mataku.nikol.mod.lintMods
+import io.github.mataku.nikol.mod.modManifests
+import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.settings.SettingsLintFiles
+import io.github.mataku.nikol.settings.lintSettings
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ListResult
 import io.github.mataku.nikol.protocol.Methods
@@ -42,6 +46,8 @@ interface CliPlatform {
   val modFiles: ModLintFiles
 
   val modLoader: ModLoader
+
+  val settingsFiles: SettingsLintFiles
 }
 
 class TransportException(message: String) : Exception(message)
@@ -59,11 +65,11 @@ const val DEFAULT_WAIT_SECONDS = 540
 fun run(args: List<String>, platform: CliPlatform, out: (String) -> Unit, err: (String) -> Unit): Int = try {
   Cli(platform, out, err).run(args)
 } catch (e: UsageException) {
-  err("nikol: ${e.message}")
+  err("nikol: ${printable(e.message.orEmpty())}")
   err(USAGE)
   EXIT_USAGE
 } catch (e: CliException) {
-  err("nikol: ${e.message}")
+  err("nikol: ${printable(e.message.orEmpty())}")
   EXIT_ERROR
 } catch (e: TransportException) {
   err("nikol: cannot reach nikol (${e.message}); is nikol running?")
@@ -81,6 +87,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       "agent-guide" -> 0.also { out(guide()) }
       "agent" -> agent(args.drop(1))
       "mod" -> mod(args.drop(1))
+      "settings" -> settings(args.drop(1))
       else -> throw UsageException("unknown command '$command'")
     }
   }
@@ -103,12 +110,35 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   }
 
   private fun lint(options: Options): Int {
+    val given = lintFolder(options)
+    val folder = given?.let(::absolute) ?: "${configFolder()}/mods"
+    val problems = lintMods(folder, platform.modFiles, platform.modLoader) ?: throw CliException("no folder at ${given ?: folder}")
+    return report(given, folder, problems.map { it.path to it.message })
+  }
+
+  private fun settings(args: List<String>): Int = when (val command = args.firstOrNull()) {
+    "lint" -> settingsLint(Options.parse(args.drop(1)))
+    else -> throw UsageException(if (command == null) "no settings command" else "unknown settings command '$command'")
+  }
+
+  private fun settingsLint(options: Options): Int {
+    val given = lintFolder(options)
+    val folder = given?.let(::absolute) ?: configFolder()
+    if (platform.realpath(folder) == null) throw CliException("no folder at ${given ?: folder}")
+    val popups = modManifests("$folder/mods", platform.modFiles).filter { (_, manifest) -> manifest.enabled && manifest.slot == "popup" }.map { (id, manifest) -> PopupMod(id, manifest.name) }
+    return report(given, folder, lintSettings(folder, platform.settingsFiles, popups).map { it.path to it.message })
+  }
+
+  private fun lintFolder(options: Options): String? {
     if (options.json || options.hasValues || options.positional.size > 1) throw UsageException("lint takes one folder and no options")
-    val given = options.positional.firstOrNull()
-    val folder = given?.let(::absolute) ?: "${configDirectory(platform.env("XDG_CONFIG_HOME"), platform.home())}/mods"
-    val problems = lintMods(folder, platform.modFiles, platform.modLoader) ?: throw CliException("no folder at ${printable(given ?: folder)}")
+    return options.positional.firstOrNull()
+  }
+
+  private fun configFolder(): String = configDirectory(platform.env("XDG_CONFIG_HOME"), platform.home())
+
+  private fun report(given: String?, folder: String, problems: List<Pair<String, String>>): Int {
     val shown = given?.trimEnd('/')?.ifEmpty { "/" } ?: folder
-    problems.forEach { out(printable("${if (shown == "/") "" else shown}/${it.path}: ${it.message}")) }
+    problems.forEach { (path, message) -> out(printable("${if (shown == "/") "" else shown}/$path: $message")) }
     return if (problems.isEmpty()) 0 else EXIT_ERROR
   }
 

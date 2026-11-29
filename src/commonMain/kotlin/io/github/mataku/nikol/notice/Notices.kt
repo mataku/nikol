@@ -3,9 +3,6 @@ package io.github.mataku.nikol.notice
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 
-// Declaration order is urgency, most urgent first, so that min() picks the sound to play.
-enum class NoticeKind { BLOCKED, ERROR, DONE }
-
 data class FoundNotice(val kind: NoticeKind, val id: String)
 
 const val MAX_NOTICES = 3

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.settings
 
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -10,6 +11,7 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -28,6 +30,21 @@ class SettingsFileTest {
   @Test
   fun aMissingFileReadsAsNull() {
     assertNull(file.read())
+  }
+
+  @Test
+  fun aFileLargerThanTheLimitCannotBeReadAndIsNotTakenAsMissing() {
+    file.write("{}" + " ".repeat(MAX_SETTINGS_BYTES.toInt()))
+    assertFailsWith<IOException> { file.read() }
+  }
+
+  @Test
+  fun aSettingsPathThatIsNotARegularFileCannotBeRead() {
+    path.createDirectories()
+    assertFailsWith<IOException> { file.read() }
+    val pipe = directory.resolve("pipe.json")
+    ProcessBuilder("mkfifo", pipe.toString()).start().waitFor()
+    assertFailsWith<IOException> { SettingsFile(pipe).read() }
   }
 
   @Test
