@@ -50,7 +50,7 @@ sealed class Command(val name: String) {
 
   data object HideShortcuts : Command("app.shortcuts.hide")
 
-  data object OpenSettings : Command("app.settings.open")
+  data class OpenSettings(val page: SettingsPage = SettingsPage.GENERAL) : Command("app.settings.open")
 
   data object CloseSettings : Command("app.settings.close")
 

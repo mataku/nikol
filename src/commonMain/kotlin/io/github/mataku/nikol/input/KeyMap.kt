@@ -40,7 +40,7 @@ private val DEFAULTS = listOf(
   Default("tab.previous", "Previous tab", chords("cmd+shift+[")) { Command.PreviousTab },
   Default("terminal.copy", "Copy", chords("cmd+c")) { Command.Copy },
   Default("terminal.paste", "Paste", chords("cmd+v")) { Command.Paste },
-  Default("app.settings.open", "Settings", chords("cmd+,")) { Command.OpenSettings },
+  Default("app.settings.open", "Settings", chords("cmd+,")) { Command.OpenSettings() },
   Default("app.shortcuts.toggle", "Show shortcuts", chords("cmd+/")) { Command.ToggleShortcuts },
   Default("app.quit", "Quit", chords("cmd+q"), fixed = true) { Command.Quit },
 )

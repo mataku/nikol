@@ -43,6 +43,7 @@ import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.SettingsPage
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.ThemeProblem
 import kotlin.test.Test
@@ -59,7 +60,7 @@ class SettingsScreenTest {
     load: SettingsLoad = SettingsLoad.OK,
     usedFamily: String = "Menlo",
     families: List<String>? = this.families,
-    pane: SettingsPane = SettingsPane.GENERAL,
+    pane: SettingsPage = SettingsPage.GENERAL,
   ): @Composable () -> Unit = {
     SettingsScreen(settings, load, families, usedFamily, "~/Library/Application Support/nikol/settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, initialPane = pane)
   }
@@ -69,7 +70,7 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/o", onRevealRoles = { revealed++ }, initialPane = SettingsPane.AGENTS,
+        rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/o", onRevealRoles = { revealed++ }, initialPane = SettingsPage.ORCHESTRATION,
       )
     }
     onNodeWithText("Claude Code: claude --model <model> --effort <effort> --append-system-prompt-file ~/o/prompt.md").performScrollTo().assertExists()
@@ -81,7 +82,7 @@ class SettingsScreenTest {
 
   @Test
   fun choosingAWorkerPermissionSetsItAndTheWorkersLineFollows() = runComposeUiTest {
-    setContent(screen(Settings(workerPermissions = mapOf("claude" to "manual")), pane = SettingsPane.AGENTS))
+    setContent(screen(Settings(workerPermissions = mapOf("claude" to "manual")), pane = SettingsPage.ORCHESTRATION))
     onNodeWithText("claude: claude --permission-mode manual --settings <settings that allow writing its report> --model <model> --effort <effort>").performScrollTo().assertExists()
     onNodeWithTag("permission-claude").performScrollTo().assertTextEquals("Ask every time").performClick()
     onNodeWithTag("permission-claude-item-Bypass permissions").performClick()
@@ -90,7 +91,7 @@ class SettingsScreenTest {
 
   @Test
   fun anAgentTheUserReplacedHasNoPicker() = runComposeUiTest {
-    setContent(screen(Settings(agents = mapOf("codex" to AgentDefinition("codex", listOf("--verbose")))), pane = SettingsPane.AGENTS))
+    setContent(screen(Settings(agents = mapOf("codex" to AgentDefinition("codex", listOf("--verbose")))), pane = SettingsPage.ORCHESTRATION))
     onNodeWithText("Your agents setting replaces codex, so its own arguments decide; nikol adds no permission flags").performScrollTo().assertExists()
     onAllNodesWithTag("permission-codex").assertCountEquals(0)
   }
@@ -101,7 +102,7 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        runsFolder = "~/runs", runUsage = RunFolders.Usage(3, 2 * 1024 * 1024, cleanable = true), onCleanRuns = { cleaned++ }, initialPane = SettingsPane.AGENTS,
+        runsFolder = "~/runs", runUsage = RunFolders.Usage(3, 2 * 1024 * 1024, cleanable = true), onCleanRuns = { cleaned++ }, initialPane = SettingsPage.ORCHESTRATION,
       )
     }
     onNodeWithText("Run folders: 3 folders, 2.0 MB in ~/runs; folders older than 7 days go when nikol starts").performScrollTo().assertExists()
@@ -114,7 +115,7 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        runsFolder = "~/runs", runUsage = RunFolders.Usage(1, 10, cleanable = false), initialPane = SettingsPane.AGENTS,
+        runsFolder = "~/runs", runUsage = RunFolders.Usage(1, 10, cleanable = false), initialPane = SettingsPage.ORCHESTRATION,
       )
     }
     onNodeWithTag("run-usage").performScrollTo().assertExists()
@@ -122,11 +123,23 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theSidebarSwitchesBetweenGeneralAndAgents() = runComposeUiTest {
+  fun openingTheSettingsAgainOnAPageShowsItAfterTheUserMovedAway() = runComposeUiTest {
+    var request by mutableStateOf(0)
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, openRequest = request)
+    }
+    onNodeWithTag("settings-pane-general").performClick()
+    onNodeWithTag("font-picker").assertExists()
+    request++
+    onNodeWithTag("permission-claude").performScrollTo().assertExists()
+  }
+
+  @Test
+  fun theSidebarSwitchesBetweenGeneralAndOrchestration() = runComposeUiTest {
     setContent(screen())
     onNodeWithTag("font-picker").assertExists()
     onAllNodesWithTag("permission-claude").assertCountEquals(0)
-    onNodeWithTag("settings-pane-agents").performClick()
+    onNodeWithTag("settings-pane-orchestration").performClick()
     onNodeWithTag("permission-claude").performScrollTo().assertExists()
     onAllNodesWithTag("font-picker").assertCountEquals(0)
     onNodeWithTag("settings-pane-general").performClick()
@@ -134,8 +147,8 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theAgentsPaneTellsHowItWorksBeforeWhatNikolRuns() = runComposeUiTest {
-    setContent(screen(pane = SettingsPane.AGENTS))
+  fun theOrchestrationPaneTellsHowItWorksBeforeWhatNikolRuns() = runComposeUiTest {
+    setContent(screen(pane = SettingsPage.ORCHESTRATION))
     val order = listOf("How it works", "Roles", "Workers", "Run folders", "What nikol runs").map { heading ->
       onNodeWithText(heading).fetchSemanticsNode().positionInRoot.y
     }
@@ -347,7 +360,7 @@ class SettingsScreenTest {
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, Modifier.fillMaxSize(),
         rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/Library/Application Support/nikol/orchestrator",
         runsFolder = "~/Library/Application Support/nikol/runs", runUsage = RunFolders.Usage(4, 120_000, cleanable = true),
-        initialPane = SettingsPane.AGENTS,
+        initialPane = SettingsPage.ORCHESTRATION,
       )
     }
     try {

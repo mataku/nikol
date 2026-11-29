@@ -23,6 +23,7 @@ import io.github.mataku.nikol.terminal.ThemeProblem
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.SettingsPage
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,6 +57,7 @@ fun SettingsWindow(
   themeFolder: ThemeFolder? = null,
   themeProblem: ThemeProblem? = null,
   agentFolders: AgentFolders? = null,
+  page: SettingsPage = SettingsPage.GENERAL,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
@@ -99,6 +101,8 @@ fun SettingsWindow(
         rolesFolder = agentFolders?.roles?.let(::displayPath).orEmpty(),
         orchestratorFolder = agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
         onRevealRoles = { agentFolders?.roles?.let(::openFolder) },
+        initialPane = page,
+        openRequest = frontRequests,
         roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles), RoleTemplates(defaultRoleTemplatesFolder())) } },
         runsFolder = runs?.folder?.let(::displayPath).orEmpty(),
         runUsage = runUsage,

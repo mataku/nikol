@@ -181,7 +181,7 @@ fun main() {
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->
-    if (command == Command.OpenSettings && store.state.value.showingSettings) settingsFrontRequests.intValue++
+    if (command is Command.OpenSettings && store.state.value.showingSettings) settingsFrontRequests.intValue++
     if (command == Command.OpenAbout && store.state.value.showingAbout) aboutFrontRequests.intValue++
     store.run(command)
   }
@@ -368,7 +368,7 @@ fun main() {
     }
     if (state.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentFolders)
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentFolders, state.settingsPage)
     }
   }
 }
@@ -395,7 +395,7 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
     desktop.setAboutHandler { SwingUtilities.invokeLater { run(Command.OpenAbout) } }
   }
   if (desktop.isSupported(Desktop.Action.APP_PREFERENCES)) {
-    desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings) } }
+    desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings()) } }
   }
 }
 

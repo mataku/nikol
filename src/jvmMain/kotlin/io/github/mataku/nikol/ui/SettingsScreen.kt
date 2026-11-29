@@ -51,6 +51,7 @@ import java.util.Locale
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.SettingsPage
 import androidx.compose.ui.text.font.FontFamily
 import io.github.mataku.nikol.state.workerLines
 import io.github.mataku.nikol.state.workerPromptLines
@@ -94,10 +95,11 @@ fun SettingsScreen(
   runsFolder: String = "",
   runUsage: RunFolders.Usage? = null,
   onCleanRuns: () -> Unit = {},
-  initialPane: SettingsPane = SettingsPane.GENERAL,
+  initialPane: SettingsPage = SettingsPage.GENERAL,
+  openRequest: Int = 0,
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
-  var pane by remember { mutableStateOf(initialPane) }
+  var pane by remember(initialPane, openRequest) { mutableStateOf(initialPane) }
   val scope = rememberCoroutineScope()
   val roles = remember(roleEditor) { roleEditor?.let { RoleList(it, scope) } }
   CompositionLocalProvider(LocalMacColors provides colors) {
@@ -114,7 +116,7 @@ fun SettingsScreen(
     ) {
       loadWarning(load)?.let { LoadBanner(it, onReveal) }
       BasicText(pane.title, style = TextStyle(color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
-      if (pane == SettingsPane.AGENTS) {
+      if (pane == SettingsPage.ORCHESTRATION) {
         AgentPane(settings, rolesFolder, orchestratorFolder, roles, runsFolder, runUsage, onCommand, onRevealRoles, onCleanRuns)
         return@Column
       }
@@ -181,19 +183,20 @@ fun SettingsScreen(
   }
 }
 
-enum class SettingsPane(val title: String) {
-  GENERAL("General"),
-  AGENTS("Agents"),
-}
+private val SettingsPage.title: String
+  get() = when (this) {
+    SettingsPage.GENERAL -> "General"
+    SettingsPage.ORCHESTRATION -> "Orchestration"
+  }
 
 @Composable
-private fun PaneList(selected: SettingsPane, onSelect: (SettingsPane) -> Unit) {
+private fun PaneList(selected: SettingsPage, onSelect: (SettingsPage) -> Unit) {
   val colors = LocalMacColors.current
   Column(
     Modifier.width(PANE_LIST_WIDTH).fillMaxHeight().background(colors.text.copy(alpha = 0.04f)).padding(horizontal = Spacing.s, vertical = Spacing.m),
     verticalArrangement = Arrangement.spacedBy(Spacing.xs),
   ) {
-    for (pane in SettingsPane.entries) {
+    for (pane in SettingsPage.entries) {
       val isSelected = pane == selected
       BasicText(
         pane.title,

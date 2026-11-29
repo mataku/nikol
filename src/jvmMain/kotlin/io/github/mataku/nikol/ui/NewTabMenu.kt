@@ -166,7 +166,7 @@ private fun label(item: NewTabItem): String = when (item) {
   NewTabItem.CLAUDE_CODE -> AgentApp.CLAUDE_CODE.label
   NewTabItem.CODEX -> AgentApp.CODEX.label
   NewTabItem.ORCHESTRATE -> "Orchestrate with Agents"
-  NewTabItem.SETTINGS -> "Agent Settings…"
+  NewTabItem.SETTINGS -> "Orchestration Settings…"
 }
 
 @Composable

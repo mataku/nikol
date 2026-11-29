@@ -85,6 +85,7 @@ data class AppState(
   val settings: Settings = Settings(),
   val settingsLoad: SettingsLoad = SettingsLoad.OK,
   val showingSettings: Boolean = false,
+  val settingsPage: SettingsPage = SettingsPage.GENERAL,
   val showingAbout: Boolean = false,
   val popupMod: String? = null,
   val notices: List<Notice> = emptyList(),
@@ -182,6 +183,9 @@ data class AppState(
 }
 
 private fun placeholderRow(name: String, app: String) = AgentRow("", name, app, AgentMark.IDLE, "", null, emptyList())
+
+/** A page of the settings window; [OpenSettings][Command.OpenSettings] names the one to show. */
+enum class SettingsPage { GENERAL, ORCHESTRATION }
 
 data class PendingPaste(val id: TerminalId, val text: String)
 

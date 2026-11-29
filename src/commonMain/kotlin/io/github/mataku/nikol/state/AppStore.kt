@@ -115,7 +115,7 @@ class AppStore(
       is Command.Quit -> quit()
       is Command.ToggleShortcuts -> mutableState.update { it.copy(showingShortcuts = !it.showingShortcuts) }
       is Command.HideShortcuts -> mutableState.update { it.copy(showingShortcuts = false) }
-      is Command.OpenSettings -> mutableState.update { it.copy(showingSettings = true) }
+      is Command.OpenSettings -> mutableState.update { it.copy(showingSettings = true, settingsPage = command.page) }
       is Command.CloseSettings -> mutableState.update { it.copy(showingSettings = false) }
       is Command.OpenAbout -> mutableState.update { it.copy(showingAbout = true) }
       is Command.CloseAbout -> mutableState.update { it.copy(showingAbout = false) }

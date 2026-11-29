@@ -22,6 +22,7 @@ import io.github.mataku.nikol.run.Role
 import io.github.mataku.nikol.run.RoleFields
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.state.SettingsPage
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,7 +84,7 @@ class RoleRowsTest {
   }
 
   private fun screen() = @androidx.compose.runtime.Composable {
-    SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, roleEditor = editor, initialPane = SettingsPane.AGENTS)
+    SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, roleEditor = editor, initialPane = SettingsPage.ORCHESTRATION)
   }
 
   @Test
@@ -146,7 +147,7 @@ class RoleRowsTest {
   fun switchingPanesKeepsTheRolesWithoutReadingThemAgain() = runComposeUiTest {
     showScreen()
     onNodeWithTag("settings-pane-general").performClick()
-    onNodeWithTag("settings-pane-agents").performClick()
+    onNodeWithTag("settings-pane-orchestration").performClick()
     onNodeWithTag("role-edit-review").performScrollTo().assertExists()
     assertEquals(1, editor.reads)
   }

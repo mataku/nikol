@@ -14,6 +14,7 @@ import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.NewTab
 import io.github.mataku.nikol.state.NewTabItem
+import io.github.mataku.nikol.state.SettingsPage
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -62,7 +63,7 @@ class NewTabMenuTest {
   fun agentSettingsOpensTheSettings() = runComposeUiTest {
     menu()
     onNodeWithTag("new-tab-item-settings").performClick()
-    assertEquals(listOf<Command>(Command.OpenSettings), commands)
+    assertEquals(listOf<Command>(Command.OpenSettings(SettingsPage.ORCHESTRATION)), commands)
   }
 
   @Test
