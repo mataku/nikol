@@ -41,6 +41,7 @@ import io.github.mataku.nikol.ui.mac.SoundPicker
 import io.github.mataku.nikol.ui.mac.ChoicePicker
 import io.github.mataku.nikol.run.WorkerPermission
 import io.github.mataku.nikol.run.workerPermission
+import io.github.mataku.nikol.run.agentsWith
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
@@ -83,6 +84,7 @@ fun SettingsScreen(
   rolesFolder: String = "",
   orchestratorFolder: String = "",
   onRevealRoles: () -> Unit = {},
+  roleEditor: RoleEditor? = null,
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   CompositionLocalProvider(LocalMacColors provides colors) {
@@ -140,7 +142,7 @@ fun SettingsScreen(
           MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
         }
       }
-      Section("Agents") { AgentRows(settings, rolesFolder, orchestratorFolder, onCommand, onRevealRoles) }
+      Section("Agents") { AgentRows(settings, rolesFolder, orchestratorFolder, roleEditor, onCommand, onRevealRoles) }
       Section("Notifications") { NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds) }
       Section("Keyboard Shortcuts") { ShortcutRows(keys, onCommand) }
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -239,7 +241,7 @@ private fun NoticeRows(
 
 // Told in full, since nikol starts the user's own agents on their login: what it types and adds is theirs to see.
 @Composable
-private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolder: String, onCommand: (Command) -> Unit, onRevealRoles: () -> Unit) {
+private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolder: String, roleEditor: RoleEditor?, onCommand: (Command) -> Unit, onRevealRoles: () -> Unit) {
   val colors = LocalMacColors.current
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
   val code = note.copy(fontFamily = FontFamily.Monospace)
@@ -281,6 +283,7 @@ private fun AgentRows(settings: Settings, rolesFolder: String, orchestratorFolde
       )
       MacPushButton("Show in Finder", onRevealRoles, Modifier.testTag("reveal-roles"))
     }
+    if (roleEditor != null) RoleRows(roleEditor, agentsWith(settings.agents).keys.sorted())
   }
 }
 

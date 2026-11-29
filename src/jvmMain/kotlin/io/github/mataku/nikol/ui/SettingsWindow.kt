@@ -28,6 +28,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.mataku.nikol.input.KeyMap
 import java.awt.Desktop
+import java.io.IOException
+import io.github.mataku.nikol.control.RoleFiles
+import io.github.mataku.nikol.run.RoleFields
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
@@ -85,6 +88,7 @@ fun SettingsWindow(
         rolesFolder = agentFolders?.roles?.let(::displayPath).orEmpty(),
         orchestratorFolder = agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
         onRevealRoles = { agentFolders?.roles?.let(::openFolder) },
+        roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles)) } },
       )
     }
   }
@@ -107,6 +111,26 @@ private fun revealInFinder(path: Path) {
     desktop.browseFileDirectory(path.toFile())
   } else {
     desktop.open(path.toAbsolutePath().parent.createDirectories().toFile())
+  }
+}
+
+private class RoleFileEditor(private val files: RoleFiles) : RoleEditor {
+  override fun entries() = files.entries()
+
+  override fun save(name: String, fields: RoleFields) = files.save(name, fields)
+
+  override fun create(name: String) = files.create(name)
+
+  override fun delete(name: String) = files.delete(name)
+
+  // An md file may have no app of its own, and then it opens in the default text editor.
+  override fun edit(name: String) {
+    val file = files.path(name).toFile()
+    try {
+      Desktop.getDesktop().open(file)
+    } catch (_: IOException) {
+      ProcessBuilder("open", "-t", file.path).start()
+    }
   }
 }
 
