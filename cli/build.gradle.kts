@@ -12,6 +12,7 @@ kotlin {
   sourceSets {
     commonMain.dependencies {
       implementation(project(":protocol"))
+      implementation(project(":mod-core"))
     }
     commonTest.dependencies {
       implementation(libs.kotlin.test)
