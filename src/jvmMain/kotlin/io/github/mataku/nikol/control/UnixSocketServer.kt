@@ -105,17 +105,19 @@ class UnixSocketServer(
     }
   }
 
-  private fun serve(client: Int) = Arena.ofConfined().use { arena ->
-    platform.prepare(arena, client, readTimeoutSeconds)
-    val pid = platform.peerProcessId(arena, client) ?: return
-    if (!admits(pid)) return
-    val line = readLine(arena, client) ?: return
-    val response = try {
-      handle(pid, line) { peerGone(client) }
-    } catch (e: RuntimeException) {
-      return
+  private fun serve(client: Int) {
+    Arena.ofConfined().use { arena ->
+      platform.prepare(arena, client, readTimeoutSeconds)
+      val pid = platform.peerProcessId(arena, client) ?: return
+      if (!admits(pid)) return
+      val line = readLine(arena, client) ?: return
+      val response = try {
+        handle(pid, line) { peerGone(client) }
+      } catch (e: RuntimeException) {
+        return
+      }
+      writeAll(arena, client, (response + "\n").toByteArray())
     }
-    writeAll(arena, client, (response + "\n").toByteArray())
   }
 
   // The peer sends nothing after its request line, so anything to read now is the end of the stream.

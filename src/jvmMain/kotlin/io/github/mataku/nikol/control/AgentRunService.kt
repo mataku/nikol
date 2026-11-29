@@ -271,7 +271,9 @@ class AgentRunService(
     } else {
       Files.newByteChannel(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
         val buffer = ByteBuffer.allocate(MAX_RESULT_BYTES + 1)
-        while (buffer.hasRemaining() && channel.read(buffer) >= 0) Unit
+        while (buffer.hasRemaining()) {
+          if (channel.read(buffer) < 0) break
+        }
         val cut = buffer.position() > MAX_RESULT_BYTES
         val text = String(buffer.array(), 0, minOf(buffer.position(), MAX_RESULT_BYTES), Charsets.UTF_8)
         (if (cut) "$text\n[nikol: the report was cut at 4 MiB]" else text).takeIf { it.isNotBlank() }
