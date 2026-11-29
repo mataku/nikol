@@ -21,7 +21,8 @@ interface CliPlatform {
 
   fun readFile(path: String): String?
 
-  fun readStdin(): String
+  /** Null when it cannot be read or is too long. */
+  fun readStdin(): String?
 
   /** Sends [line] to the running nikol and returns its answer. */
   fun request(line: String): String
@@ -83,8 +84,8 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val dir = options.value("--dir") ?: throw UsageException("start needs --dir")
     val promptFile = options.value("--prompt-file")
     val prompt = when {
-      promptFile != null -> platform.readFile(absolute(promptFile)) ?: throw CliException("cannot read $promptFile")
-      options.positional.singleOrNull() == "-" -> platform.readStdin()
+      promptFile != null -> platform.readFile(absolute(promptFile)) ?: throw CliException("cannot read $promptFile; a prompt is a file of at most 1 MiB")
+      options.positional.singleOrNull() == "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most 1 MiB"))
       else -> throw UsageException("start needs --prompt-file <path> or - for standard input")
     }
     if (prompt.isBlank()) throw CliException("the prompt is empty")
@@ -118,7 +119,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     if (options.positional.size > 2) throw UsageException("send takes the text as one argument; quote it, or use - for standard input")
     val text = when (val given = options.positional.getOrNull(1)) {
       null -> throw UsageException("send needs the text, or - for standard input")
-      "-" -> platform.readStdin()
+      "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most 1 MiB"))
       else -> given
     }
     if (text.isBlank()) throw CliException("the text is empty")

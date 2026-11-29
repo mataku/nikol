@@ -31,7 +31,7 @@ class RunTest {
 
     override fun readFile(path: String): String? = files[path]
 
-    override fun readStdin(): String = stdin
+    override fun readStdin(): String? = stdin
 
     override fun request(line: String): String {
       if (!reachable) throw TransportException("connect: Connection refused")

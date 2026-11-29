@@ -30,7 +30,8 @@ fun main(args: Array<String>) {
 }
 
 private const val READ_CHUNK = 65536
-private const val MAX_FILE_BYTES = 8 * 1024 * 1024
+// A prompt reaches the agent as an argument, and macOS takes at most 1 MiB of arguments and environment together.
+private const val MAX_FILE_BYTES = 1024 * 1024
 
 object PosixPlatform : CliPlatform {
   override fun cwd(): String = memScoped {
@@ -55,7 +56,7 @@ object PosixPlatform : CliPlatform {
     }
   }
 
-  override fun readStdin(): String = readAll(0)?.decodeToString().orEmpty()
+  override fun readStdin(): String? = readAll(0)?.decodeToString()
 
   override fun request(line: String): String {
     val fd = connectSocket(socketPath(home()))
@@ -68,7 +69,7 @@ object PosixPlatform : CliPlatform {
   }
 
   private fun readAll(fd: Int): ByteArray? {
-    var result = ByteArray(0)
+    val result = Bytes()
     val chunk = ByteArray(READ_CHUNK)
     while (true) {
       val count = chunk.usePinned { read(fd, it.addressOf(0), chunk.size.convert()) }.toInt()
@@ -76,8 +77,8 @@ object PosixPlatform : CliPlatform {
         if (errno == EINTR) continue
         return null
       }
-      if (count == 0) return result
-      result += chunk.copyOfRange(0, count)
+      if (count == 0) return result.toByteArray()
+      result.add(chunk, count)
       if (result.size > MAX_FILE_BYTES) return null
     }
   }
@@ -97,7 +98,7 @@ object PosixPlatform : CliPlatform {
   }
 
   private fun readLine(fd: Int): String {
-    var result = ByteArray(0)
+    val result = Bytes()
     val chunk = ByteArray(READ_CHUNK)
     while (true) {
       val count = chunk.usePinned { read(fd, it.addressOf(0), chunk.size.convert()) }.toInt()
@@ -106,12 +107,12 @@ object PosixPlatform : CliPlatform {
         throw TransportException(errnoMessage("read"))
       }
       if (count == 0) throw TransportException("nikol closed the connection")
-      val newline = (0 until count).firstOrNull { chunk[it] == '\n'.code.toByte() }
-      if (newline != null) return (result + chunk.copyOfRange(0, newline)).decodeToString()
-      result += chunk.copyOfRange(0, count)
+      val from = result.size
+      result.add(chunk, count)
+      val newline = result.indexOf('\n'.code.toByte(), from)
+      if (newline >= 0) return result.toByteArray(newline).decodeToString()
     }
   }
-
 }
 
 internal fun errnoMessage(prefix: String): String = "$prefix: ${strerror(errno)?.toKString()}"
