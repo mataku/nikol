@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.key
@@ -97,6 +98,8 @@ fun SettingsScreen(
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   var pane by remember { mutableStateOf(initialPane) }
+  val scope = rememberCoroutineScope()
+  val roles = remember(roleEditor) { roleEditor?.let { RoleList(it, scope) } }
   CompositionLocalProvider(LocalMacColors provides colors) {
     Row(modifier.background(colors.background)) {
       PaneList(pane) { pane = it }
@@ -112,7 +115,7 @@ fun SettingsScreen(
       loadWarning(load)?.let { LoadBanner(it, onReveal) }
       BasicText(pane.title, style = TextStyle(color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
       if (pane == SettingsPane.AGENTS) {
-        AgentPane(settings, rolesFolder, orchestratorFolder, roleEditor, runsFolder, runUsage, onCommand, onRevealRoles, onCleanRuns)
+        AgentPane(settings, rolesFolder, orchestratorFolder, roles, runsFolder, runUsage, onCommand, onRevealRoles, onCleanRuns)
         return@Column
       }
       Section("Terminal") {
@@ -296,7 +299,7 @@ private fun AgentPane(
   settings: Settings,
   rolesFolder: String,
   orchestratorFolder: String,
-  roleEditor: RoleEditor?,
+  roles: RoleList?,
   runsFolder: String,
   runUsage: RunFolders.Usage?,
   onCommand: (Command) -> Unit,
@@ -311,7 +314,8 @@ private fun AgentPane(
     BasicText(
       "Orchestrate with Agents, in the + menu, starts the agent you talk to. It hands tasks to other agents, the workers, " +
         "and picks one by its role: a md file that names the agent and says what the role is for. " +
-        "Workers are listed under the agent that started them in the sidebar; click one to see its terminal.",
+        "Workers are listed under the agent that started them in the sidebar; click one to see its terminal. " +
+        "What nikol runs, at the bottom, shows every command nikol types and every argument it adds.",
       style = label,
     )
     BasicText(
@@ -331,7 +335,7 @@ private fun AgentPane(
       )
       MacPushButton("Show in Finder", onRevealRoles, Modifier.testTag("reveal-roles"))
     }
-    if (roleEditor != null) RoleRows(roleEditor, agentsWith(settings.agents).keys.sorted())
+    if (roles != null) RoleRows(roles, agentsWith(settings.agents).keys.sorted())
   }
   Section("Workers") {
     for ((name, title) in listOf("claude" to "Claude Code workers", "codex" to "Codex workers")) {

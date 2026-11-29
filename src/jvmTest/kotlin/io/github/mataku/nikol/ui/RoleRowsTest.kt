@@ -34,7 +34,12 @@ class RoleRowsTest {
     val deleted = ArrayList<String>()
     val edited = ArrayList<String>()
 
-    override fun entries() = roles.map { (name, role) -> RoleEntry(name, role, null) }
+    var reads = 0
+
+    override fun entries(): List<RoleEntry> {
+      reads++
+      return roles.map { (name, role) -> RoleEntry(name, role, null) }
+    }
 
     override fun save(name: String, change: (RoleFields) -> RoleFields): String? {
       val fields = change(roles.getValue(name)!!.let { RoleFields(it.agent, it.model, it.effort, it.description) })
@@ -135,6 +140,15 @@ class RoleRowsTest {
     showScreen()
     onNodeWithTag("role-templates").performScrollTo().performClick()
     waitUntil { editor.templatesShown == 1 }
+  }
+
+  @Test
+  fun switchingPanesKeepsTheRolesWithoutReadingThemAgain() = runComposeUiTest {
+    showScreen()
+    onNodeWithTag("settings-pane-general").performClick()
+    onNodeWithTag("settings-pane-agents").performClick()
+    onNodeWithTag("role-edit-review").performScrollTo().assertExists()
+    assertEquals(1, editor.reads)
   }
 
   @Test

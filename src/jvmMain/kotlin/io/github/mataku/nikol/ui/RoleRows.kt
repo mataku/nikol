@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -65,28 +68,51 @@ interface RoleEditor {
   fun showTemplates(): String?
 }
 
-// Off the UI thread, as the fonts and themes are: a dotfiles link may reach a slow disk, and the folder may hold many roles.
-// Read when the section first shows and again after each change made here; a file edited elsewhere shows after the settings open again.
-@Composable
-internal fun RoleRows(editor: RoleEditor, agents: List<String>) {
-  val colors = LocalMacColors.current
-  val label = TextStyle(color = colors.text, fontSize = 13.sp)
-  val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
-  var entries by remember(editor) { mutableStateOf<List<RoleEntry>>(emptyList()) }
-  var problem by remember(editor) { mutableStateOf<String?>(null) }
-  var confirming by remember(editor) { mutableStateOf<String?>(null) }
-  val scope = rememberCoroutineScope()
-  LaunchedEffect(editor) { entries = withContext(Dispatchers.IO) { editor.entries() } }
-  val writes = remember(editor) { Mutex() }
+/**
+ * The roles the settings show and the changes made to them. Kept above the panes in [scope], the settings window's, so that switching panes
+ * neither reads the files again nor cancels a change before its problem is shown. The files are read off the UI thread, as the fonts and themes
+ * are: a dotfiles link may reach a slow disk, and the folder may hold many roles. They are read when the settings open and after each change
+ * made here; a file edited elsewhere shows after the settings open again.
+ */
+class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope, private val io: CoroutineDispatcher = Dispatchers.IO) {
+  private val mutableEntries = MutableStateFlow<List<RoleEntry>>(emptyList())
+  private val mutableProblem = MutableStateFlow<String?>(null)
+  val entries: StateFlow<List<RoleEntry>> = mutableEntries
+  val problem: StateFlow<String?> = mutableProblem
+
   // One change at a time: two saves at once would each read the file before the other wrote it, and the later write would undo the first.
-  fun act(action: () -> String?, done: (String?) -> Unit = {}) {
+  private val writes = Mutex()
+
+  init {
+    scope.launch { mutableEntries.value = withContext(io) { editor.entries() } }
+  }
+
+  fun change(action: (RoleEditor) -> String?, done: (String?) -> Unit = {}) {
     scope.launch {
-      val (answer, read) = writes.withLock { withContext(Dispatchers.IO) { action().let { it to editor.entries() } } }
-      problem = answer
-      entries = read
+      val (answer, read) = writes.withLock { withContext(io) { action(editor).let { it to editor.entries() } } }
+      mutableProblem.value = answer
+      mutableEntries.value = read
       done(answer)
     }
   }
+
+  fun edit(name: String) {
+    scope.launch(io) { editor.edit(name) }
+  }
+
+  fun showTemplates() {
+    scope.launch { mutableProblem.value = withContext(io) { editor.showTemplates() } }
+  }
+}
+
+@Composable
+internal fun RoleRows(roles: RoleList, agents: List<String>) {
+  val colors = LocalMacColors.current
+  val label = TextStyle(color = colors.text, fontSize = 13.sp)
+  val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
+  val entries by roles.entries.collectAsState()
+  val problem by roles.problem.collectAsState()
+  var confirming by remember(roles) { mutableStateOf<String?>(null) }
   Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
     BasicText(
       "A role's text goes before the task in the worker's prompt. Do not tell a worker to write no files there: it writes its report to one.",
@@ -94,12 +120,12 @@ internal fun RoleRows(editor: RoleEditor, agents: List<String>) {
     )
     problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("role-problem")) }
     for (entry in entries) {
-      RoleBlock(entry, agents, confirming == entry.name, label, note, onSave = { change -> act({ editor.save(entry.name, change) }) },
-        onEdit = { scope.launch(Dispatchers.IO) { editor.edit(entry.name) } },
-        onCreate = { act({ editor.create(entry.name) }) }, onAskDelete = { confirming = entry.name }, onCancelDelete = { confirming = null },
+      RoleBlock(entry, agents, confirming == entry.name, label, note, onSave = { change -> roles.change({ it.save(entry.name, change) }) },
+        onEdit = { roles.edit(entry.name) },
+        onCreate = { roles.change({ it.create(entry.name) }) }, onAskDelete = { confirming = entry.name }, onCancelDelete = { confirming = null },
         onDelete = {
           confirming = null
-          act({ editor.delete(entry.name) })
+          roles.change({ it.delete(entry.name) })
         })
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -108,18 +134,14 @@ internal fun RoleRows(editor: RoleEditor, agents: List<String>) {
         style = note,
         modifier = Modifier.weight(1f),
       )
-      MacPushButton("Show Templates", {
-        scope.launch {
-          problem = withContext(Dispatchers.IO) { editor.showTemplates() }
-        }
-      }, Modifier.testTag("role-templates"))
+      MacPushButton("Show Templates", roles::showTemplates, Modifier.testTag("role-templates"))
     }
-    var name by remember(editor) { mutableStateOf("") }
+    var name by remember(roles) { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
       CommitField(name, "role-new-name", 200.dp, placeholder = "new-role-name", onChange = { name = it.trim() }) {}
       MacPushButton("+ Add Role", {
         val typed = name
-        act({ editor.create(typed) }) { if (it == null && name == typed) name = "" }
+        roles.change({ it.create(typed) }) { if (it == null && name == typed) name = "" }
       }, Modifier.testTag("role-add"))
     }
   }
