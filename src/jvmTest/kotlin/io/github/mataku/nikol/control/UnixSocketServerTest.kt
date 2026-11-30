@@ -92,8 +92,10 @@ class UnixSocketServerTest {
 
   @Test
   fun aHandlerLearnsThatItsCallerHasGone() {
+    val handling = CountDownLatch(1)
     val gone = CountDownLatch(1)
     UnixSocketServer(path, handle = { _, _, peerGone ->
+      handling.countDown()
       while (!peerGone()) Thread.sleep(20)
       gone.countDown()
       ""
@@ -101,6 +103,8 @@ class UnixSocketServerTest {
     SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
       channel.connect(UnixDomainSocketAddress.of(path))
       channel.write(ByteBuffer.wrap("wait\n".toByteArray()))
+      // macOS answers LOCAL_PEERPID only while the peer is connected, so hanging up before the server asks would refuse the call.
+      assertTrue(handling.await(5, TimeUnit.SECONDS))
     }
     assertTrue(gone.await(5, TimeUnit.SECONDS))
   }

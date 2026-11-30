@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.jvm.toolchain.JavaInstallationMetadata
 import org.gradle.jvm.toolchain.JavaLauncher
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
@@ -86,11 +87,16 @@ val cliForTests = project(":cli").layout.buildDirectory.file("bin/macosArm64/deb
 tasks.named<Test>("jvmTest") {
   dependsOn(":cli:linkDebugExecutableMacosArm64")
   systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
+  maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
 }
 
 tasks.withType<Test>().configureEach {
   jvmArgs(nativeArgs)
-  testLogging { events("failed") }
+  testLogging {
+    events("failed")
+    exceptionFormat = TestExceptionFormat.FULL
+    showStackTraces = false
+  }
   providers.gradleProperty("shots").orNull?.let { systemProperty("nikol.shots", it) }
 }
 
