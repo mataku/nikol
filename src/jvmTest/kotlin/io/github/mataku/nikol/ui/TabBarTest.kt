@@ -205,7 +205,7 @@ class TabBarTest {
   }
 
   @Test
-  fun anAgentTabShowsTheAgentsLogoAndAShellTabAPrompt() {
+  fun anAgentTabShowsTheAgentsIconAndAShellTabAPrompt() {
     val claude = TerminalInfo(process = "2.1.332", foregroundIsShell = false, agent = AgentRecords().report(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""), 1))
     val state = tabs(2).let { it.copy(terminals = it.terminals + (TerminalId(1) to claude)) }
     val bitmap = shot(state)
@@ -213,7 +213,7 @@ class TabBarTest {
     val iconColumns = 12 until 24
     fun inked(columns: IntRange) = columns.flatMap { x -> (0 until 40).map { y -> bitmap.getColor(x, y) } }
     val orange = inked(iconColumns).any { (it shr 16 and 0xFF) - (it and 0xFF) > 80 }
-    assertTrue(orange, "Claude's logo in the first tab")
+    assertTrue(orange, "Claude Code's icon in the first tab")
     val secondTab = (0 until 600).first { x -> x > 40 && bitmap.getColor(x, 39) == chrome && bitmap.getColor(x - 1, 39) != chrome }
     assertTrue(inked(secondTab + 12 until secondTab + 24).any { it != chrome }, "a prompt mark in the second tab")
   }

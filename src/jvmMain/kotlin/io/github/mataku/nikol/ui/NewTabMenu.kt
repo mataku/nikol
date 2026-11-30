@@ -59,7 +59,7 @@ private val ICON_SLOT = Spacing.l
 private val ICON_HEIGHT = Spacing.m
 private const val LINE_TO_FONT = 1.25f
 
-private class MenuLook(val colors: MacColors, val text: TextStyle, val note: TextStyle, val onDark: Boolean)
+private class MenuLook(val colors: MacColors, val text: TextStyle, val note: TextStyle)
 
 // The colors come from the window's theme, not LocalMacColors, which only the settings window provides.
 @OptIn(ExperimentalComposeUiApi::class)
@@ -67,7 +67,7 @@ private class MenuLook(val colors: MacColors, val text: TextStyle, val note: Tex
 fun NewTabMenu(theme: Theme, orchestrator: String, offset: IntOffset, onCommand: (Command) -> Unit) {
   val colors = MacColors.from(theme)
   val type = LocalInterfaceText.current
-  val look = MenuLook(colors, type.style(type.type.body, colors.text), type.style(type.type.note, colors.mutedText), theme.isDark)
+  val look = MenuLook(colors, type.style(type.type.body, colors.text), type.style(type.type.note, colors.mutedText))
   var highlighted by remember { mutableStateOf<Int?>(null) }
   val focusRequester = remember { FocusRequester() }
   val items = NewTabItem.entries
@@ -138,7 +138,7 @@ private fun MenuRow(item: NewTabItem, orchestrator: String, lit: Boolean, look: 
   ) {
     val firstLine = with(LocalDensity.current) { (look.text.fontSize * LINE_TO_FONT).toDp() }
     Box(Modifier.size(ICON_SLOT, firstLine).testTag("new-tab-icon-${item.name.lowercase()}"), contentAlignment = Alignment.Center) {
-      MenuIcon(item, textColor.copy(alpha = if (lit) 1f else 0.7f), look.onDark)
+      MenuIcon(item, textColor.copy(alpha = if (lit) 1f else 0.7f))
     }
     Column(Modifier.weight(1f)) {
       BasicText(label(item), style = look.text.copy(color = textColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -164,7 +164,7 @@ private fun label(item: NewTabItem): String = when (item) {
 }
 
 @Composable
-private fun MenuIcon(item: NewTabItem, color: Color, onDark: Boolean) {
+private fun MenuIcon(item: NewTabItem, color: Color) {
   when (item) {
     NewTabItem.SHELL -> Canvas(Modifier.size(ICON_SLOT, ICON_HEIGHT)) {
       val arm = 3.dp.toPx()
@@ -173,8 +173,8 @@ private fun MenuIcon(item: NewTabItem, color: Color, onDark: Boolean) {
       drawLine(color, tip - Offset(arm, arm), tip, stroke, StrokeCap.Round)
       drawLine(color, tip - Offset(arm, -arm), tip, stroke, StrokeCap.Round)
     }
-    NewTabItem.CLAUDE_CODE -> AgentLogo(AgentApp.CLAUDE_CODE.id, onDark)
-    NewTabItem.CODEX -> AgentLogo(AgentApp.CODEX.id, onDark)
+    NewTabItem.CLAUDE_CODE -> AgentIconView(AgentApp.CLAUDE_CODE.id)
+    NewTabItem.CODEX -> AgentIconView(AgentApp.CODEX.id)
     NewTabItem.ORCHESTRATE -> Prism(color)
     NewTabItem.SETTINGS -> Unit
   }

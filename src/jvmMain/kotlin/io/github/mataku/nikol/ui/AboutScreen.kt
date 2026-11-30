@@ -76,9 +76,8 @@ private fun Header(icon: ImageBitmap?) {
 }
 
 private const val TRADEMARKS =
-  "Claude, Claude Code and the Claude logo are trademarks of Anthropic, PBC. OpenAI, Codex and the OpenAI logo are trademarks of OpenAI. " +
-    "Nikol shows these logos only to tell which agent runs in a tab, and is not affiliated with, endorsed by, or sponsored by Anthropic or OpenAI. " +
-    "The logos are not covered by Nikol's MIT License."
+  "Claude and Claude Code are trademarks of Anthropic, PBC. OpenAI and Codex are trademarks of OpenAI. " +
+    "Nikol names these agents only to tell which one runs in a tab, and is not affiliated with, endorsed by, or sponsored by Anthropic or OpenAI."
 
 @Composable
 private fun Trademarks() {

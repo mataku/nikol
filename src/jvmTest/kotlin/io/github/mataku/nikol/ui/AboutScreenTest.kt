@@ -43,7 +43,7 @@ class AboutScreenTest {
   }
 
   @Test
-  fun theOwnersOfTheAgentLogosAreNamed() = runComposeUiTest {
+  fun theOwnersOfTheAgentNamesAreNamed() = runComposeUiTest {
     setContent { AboutScreen(entries, texts::get, Theme.DEFAULT) }
     onNodeWithTag("trademarks").assertTextContains("trademarks of Anthropic, PBC", substring = true)
     onNodeWithTag("trademarks").assertTextContains("trademarks of OpenAI", substring = true)

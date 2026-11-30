@@ -55,8 +55,8 @@ private val TAB_MAX_WIDTH = 200.dp
 private val TAB_HEIGHT = TITLE_BAR_HEIGHT
 private val TAB_SHAPE = RoundedCornerShape(topStart = Corners.surface, topEnd = Corners.surface)
 private val NEW_TAB_WIDTH = Spacing.xxl
-private val ICON_SIZE = AGENT_LOGO_SIZE
-private val CLOSE_SIZE = ICON_SIZE
+private val ICON_SIZE = AGENT_ICON_SIZE
+private val CLOSE_SIZE = Spacing.m
 private val CLOSE_ARM = 3.5.dp
 private val PLUS_ARM = 5.dp
 private val PROMPT_ARM = 3.dp
@@ -91,7 +91,6 @@ fun TabBar(
               background = Color(opaque(theme.background)),
               text = text,
               middle = middle,
-              onDark = theme.isDark,
               onSelect = { onCommand(Command.SelectTab(tab.id)) },
               onClose = { onCommand(Command.CloseTab(tab.id)) },
             )
@@ -133,7 +132,6 @@ private fun TabItem(
   background: Color,
   text: TextStyle,
   middle: Dp,
-  onDark: Boolean,
   onSelect: () -> Unit,
   onClose: () -> Unit,
 ) {
@@ -161,7 +159,7 @@ private fun TabItem(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      TabIcon(label, nameColor.copy(alpha = nameColor.alpha * 0.7f), middle, onDark, Modifier.padding(end = Spacing.s))
+      TabIcon(label, nameColor.copy(alpha = nameColor.alpha * 0.7f), middle, Modifier.padding(end = Spacing.s))
       BasicText(
         label.name,
         style = text.copy(color = nameColor),
@@ -190,10 +188,10 @@ private fun TabItem(
 }
 
 @Composable
-private fun TabIcon(label: TabLabel, color: Color, middle: Dp, onDark: Boolean, modifier: Modifier) {
+private fun TabIcon(label: TabLabel, color: Color, middle: Dp, modifier: Modifier) {
   Box(modifier.size(ICON_SIZE, TAB_HEIGHT)) {
     when (label) {
-      is TabLabel.Agent -> AgentLogo(label.app, onDark, Modifier.offset(y = middle - ICON_SIZE / 2))
+      is TabLabel.Agent -> AgentIconView(label.app, Modifier.offset(y = middle - ICON_SIZE / 2))
       is TabLabel.Program -> Canvas(Modifier.fillMaxSize()) {
         val arm = PROMPT_ARM.toPx()
         val tip = Offset(size.width / 2 + arm / 2, middle.toPx())

@@ -48,7 +48,7 @@ import kotlinx.coroutines.delay
 
 val SIDEBAR_WIDTH = 200.dp
 private val HEADER_BUTTON_SIZE = Spacing.xl
-private val AGENT_INDENT = AGENT_LOGO_SIZE + Spacing.s
+private val AGENT_INDENT = AGENT_ICON_SIZE + Spacing.s
 private val MARK_SIZE = Spacing.s
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
@@ -127,7 +127,7 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupN
       row.highlighted(line.shown, text.color, agentShape(line)).runs(line.select, onCommand).padding(start = Spacing.m + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      AgentLogo(line.app, theme.isDark, Modifier.padding(end = Spacing.s))
+      AgentIconView(line.app, Modifier.padding(end = Spacing.s))
       Column(Modifier.weight(1f)) {
         BasicText(line.name, style = if (line.shown) text else text.copy(color = groupName.color), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (line.message.isNotEmpty()) {

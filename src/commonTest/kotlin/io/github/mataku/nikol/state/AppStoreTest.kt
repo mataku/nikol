@@ -811,7 +811,7 @@ class AppStoreTest {
   }
 
   @Test
-  fun anAgentTabIsLabelledWithItsLogoAndTheAgentsTitle() {
+  fun anAgentTabIsLabelledWithItsIconAndTheAgentsTitle() {
     val id = create()
     send(id, report(ProgramStatus.State.WORKING))
     send(id, TerminalEvent.ForegroundChanged("2.1.332", isShell = false))
