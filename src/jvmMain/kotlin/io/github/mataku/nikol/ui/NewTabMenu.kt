@@ -2,12 +2,9 @@ package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -37,8 +33,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -51,6 +45,8 @@ import io.github.mataku.nikol.state.NewTabItem
 import io.github.mataku.nikol.state.menuStep
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.mac.MacColors
+import io.github.mataku.nikol.ui.mac.MacMenuRow
+import io.github.mataku.nikol.ui.mac.menuText
 import io.github.mataku.nikol.ui.mac.MacPopup
 import io.github.mataku.nikol.ui.mac.popupSurface
 
@@ -118,24 +114,10 @@ private fun MenuDivider(colors: MacColors) {
   Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs).height(1.dp).background(colors.border))
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun MenuRow(item: NewTabItem, orchestrator: String, lit: Boolean, look: MenuLook, onHover: (Boolean) -> Unit, onClick: () -> Unit) {
-  val textColor = if (lit) Color.White else look.colors.text
-  Row(
-    Modifier
-      .testTag("new-tab-item-${item.name.lowercase()}")
-      .fillMaxWidth()
-      .padding(horizontal = Spacing.xs)
-      .clip(Corners.controlShape)
-      .background(if (lit) look.colors.accent else Color.Transparent)
-      .onPointerEvent(PointerEventType.Enter) { onHover(true) }
-      .onPointerEvent(PointerEventType.Exit) { onHover(false) }
-      .clickable(onClick = onClick)
-      .padding(horizontal = Spacing.s, vertical = Spacing.xs),
-    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
+  val textColor = look.colors.menuText(lit)
+  MacMenuRow(lit, look.colors, onHover, onClick, Modifier.testTag("new-tab-item-${item.name.lowercase()}")) {
     val firstLine = with(LocalDensity.current) { (look.text.fontSize * LINE_TO_FONT).toDp() }
     Box(Modifier.size(ICON_SLOT, firstLine).testTag("new-tab-icon-${item.name.lowercase()}"), contentAlignment = Alignment.Center) {
       MenuIcon(item, textColor.copy(alpha = if (lit) 1f else 0.7f))

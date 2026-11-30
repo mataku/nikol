@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import androidx.compose.foundation.LocalContextMenuRepresentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,6 +73,7 @@ import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacPopup
 import io.github.mataku.nikol.ui.mac.popupSurface
 import io.github.mataku.nikol.ui.mac.MacColors
+import io.github.mataku.nikol.ui.mac.MacContextMenuRepresentation
 import io.github.mataku.nikol.ui.mac.MacPushButton
 import io.github.mataku.nikol.ui.mac.MacShortcutRecorder
 import io.github.mataku.nikol.ui.mac.MacSlider
@@ -116,7 +118,8 @@ fun SettingsScreen(
   var pane by remember(initialPane, openRequest) { mutableStateOf(initialPane) }
   val scope = rememberCoroutineScope()
   val roles = remember(roleEditor) { roleEditor?.let { RoleList(it, scope) } }
-  CompositionLocalProvider(LocalMacColors provides colors) {
+  val contextMenu = remember(colors) { MacContextMenuRepresentation(colors) }
+  CompositionLocalProvider(LocalMacColors provides colors, LocalContextMenuRepresentation provides contextMenu) {
     Box(modifier) {
     Row(Modifier.fillMaxSize().background(colors.background)) {
       PaneList(pane) { pane = it }

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol
 
+import androidx.compose.foundation.LocalContextMenuRepresentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +77,8 @@ import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.workerTitle
 import io.github.mataku.nikol.chrome.agentIconSvgs
 import io.github.mataku.nikol.chrome.findBarModel
+import io.github.mataku.nikol.ui.mac.MacColors
+import io.github.mataku.nikol.ui.mac.MacContextMenuRepresentation
 import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.state.workspaceOf
@@ -323,7 +326,13 @@ fun main() {
         window.addWindowFocusListener(focus)
         onDispose { window.removeWindowFocusListener(focus) }
       }
-      CompositionLocalProvider(LocalTitleBarRegions provides installed.regions, LocalInterfaceText provides rememberInterfaceText(state.settings), LocalAgentIcons provides rememberAgentIcons(agentIconSvgs)) {
+      val contextMenu = remember(theme) { MacContextMenuRepresentation(MacColors.from(theme)) }
+      CompositionLocalProvider(
+        LocalTitleBarRegions provides installed.regions,
+        LocalInterfaceText provides rememberInterfaceText(state.settings),
+        LocalAgentIcons provides rememberAgentIcons(agentIconSvgs),
+        LocalContextMenuRepresentation provides contextMenu,
+      ) {
         Box(Modifier.fillMaxSize().crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
             Sidebar(sidebar, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
