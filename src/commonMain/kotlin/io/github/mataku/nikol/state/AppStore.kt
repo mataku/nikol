@@ -19,6 +19,7 @@ import io.github.mataku.nikol.persist.savedTab
 import io.github.mataku.nikol.persist.tabDirectory
 import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.run.MonotonicClock
+import kotlin.time.Clock
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.run.startInput
 import io.github.mataku.nikol.settings.LoadedSettings
@@ -51,6 +52,7 @@ class AppStore(
   private val sounds: Sounds = Sounds.NONE,
   private val themeFiles: ThemeFiles = ThemeFiles.NONE,
   private val clock: () -> Long = MonotonicClock::millis,
+  private val wallClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
   private val orchestratorFiles: OrchestratorFiles = OrchestratorFiles.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
@@ -204,7 +206,8 @@ class AppStore(
     state.workspaces,
     state.activeWorkspace,
     state.terminals.mapValues { (_, info) ->
-      listOf(info.directory, info.directoryHost, info.process) + info.agent.records.values.filterNot { it.ended }.map { it.app }.sorted()
+      val running = info.agent.records.values.filterNot { it.ended }
+      listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
     },
   )
 
@@ -307,7 +310,8 @@ class AppStore(
     // is in the foreground. The system is asked rather than the state, which learns of a new foreground up to a second late. A clear only removes, so it is taken from anyone.
     if (status.state != ProgramStatus.State.CLEAR && host.probe(id)?.foreground?.isShell == true) return
     val order = nextReport++
-    change(id) { it.copy(agent = it.agent.report(status, order), restoredAgent = null) }
+    val stoppedBeforeRestart = state.value.terminals[id]?.restoredAgent?.since?.takeIf { status.state != ProgramStatus.State.WORKING }
+    change(id) { it.copy(agent = it.agent.report(status, order, stoppedBeforeRestart ?: wallClock()), restoredAgent = null) }
     changeRuns(id) { it.reported(status, order, clock()) }
     notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
   }

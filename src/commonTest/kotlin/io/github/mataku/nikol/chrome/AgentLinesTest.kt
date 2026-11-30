@@ -36,4 +36,13 @@ class AgentLinesTest {
       .filterIsInstance<AgentLine.Agent>()
     assertEquals(listOf(false to false, false to false), lines.map { it.joinsAbove to it.joinsBelow })
   }
+
+  @Test
+  fun aLineCountsItsAgeOnlyWhileTheAgentIsNotWorking() {
+    val idle = AgentRow("idle", "idle", "claude", AgentMark.IDLE_UNREAD, "", null, emptyList(), stateSince = 1_000)
+    val working = AgentRow("working", "working", "claude", AgentMark.WORKING, "", null, emptyList(), stateSince = 2_000)
+    val group = AgentGroup(WorkspaceId(1), "app", listOf(TabAgent(TabId(1), idle), TabAgent(TabId(2), working)))
+    val lines = agentLines(listOf(group), isShown = { false }).filterIsInstance<AgentLine.Agent>()
+    assertEquals(listOf(1_000L, null), lines.map { it.idleSince })
+  }
 }

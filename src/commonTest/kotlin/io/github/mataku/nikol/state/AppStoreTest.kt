@@ -38,7 +38,8 @@ class AppStoreTest {
 
     override fun write(files: Map<String, String>) = true.also { written += files }
   }
-  private val store = AppStore(host, clipboard, orchestratorFiles = orchestratorFiles) { posted += it }
+  private var wallTime = 0L
+  private val store = AppStore(host, clipboard, orchestratorFiles = orchestratorFiles, wallClock = { wallTime }) { posted += it }
   private val state get() = store.state.value
 
   private fun send(id: TerminalId, event: TerminalEvent) {
@@ -400,6 +401,14 @@ class AppStoreTest {
     assertEquals("", state.terminals.getValue(id).title)
     posted.single()()
     assertEquals("vim", state.terminals.getValue(id).title)
+  }
+
+  @Test
+  fun aReportKeepsTheWallClockTimeItArrived() {
+    val id = create()
+    wallTime = 1_700_000_000_000
+    send(id, report(ProgramStatus.State.DONE))
+    assertEquals(1_700_000_000_000, state.terminals.getValue(id).agent.agents.single().stateSince)
   }
 
   @Test

@@ -19,7 +19,7 @@ enum class AgentApp(val id: String, val label: String, val program: String) {
 }
 
 @Serializable
-data class SavedAgent(val app: String, val session: String? = null)
+data class SavedAgent(val app: String, val session: String? = null, val since: Long? = null)
 
 @Serializable
 data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null)
@@ -52,7 +52,7 @@ fun isSessionId(text: String): Boolean = SESSION_ID.matches(text)
 
 fun SavedAgent.normalized(): SavedAgent? {
   if (AgentApp.of(app) == null) return null
-  return copy(session = session?.takeIf(::isSessionId))
+  return copy(session = session?.takeIf(::isSessionId), since = since?.takeIf { it > 0 })
 }
 
 fun SavedTab.normalized(): SavedTab = SavedTab(directory = directory?.takeIf { it.startsWith("/") }, agent = agent?.normalized())

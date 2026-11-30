@@ -27,11 +27,12 @@ class AppStoreLayoutTest {
     if (app == AgentApp.CLAUDE_CODE && group == 200) AgentSession("/Users/me/nikol", session) else null
   }
   private val savedSettings = ArrayList<Settings>()
+  private var wallTime = 0L
   private var store = store(Settings())
   private val state get() = store.state.value
 
   private fun store(settings: Settings) =
-    AppStore(host, FakeClipboard(), LoadedSettings(settings, SettingsLoad.OK), { savedSettings += it }, saver, sessions, "mamac") { posted += it }
+    AppStore(host, FakeClipboard(), LoadedSettings(settings, SettingsLoad.OK), { savedSettings += it }, saver, sessions, "mamac", wallClock = { wallTime }) { posted += it }
 
   private fun send(id: TerminalId, event: TerminalEvent) {
     host.listeners.getValue(id)(event)
@@ -91,6 +92,42 @@ class AppStoreLayoutTest {
     restore()
     val terminals = state.workspaces.flatMap { it.tabs }.map { it.terminal }
     assertEquals(listOf(null, null, "claude --resume $session\r", "codex resume\r"), terminals.map { host.inputs[it] })
+  }
+
+  private fun reportFromRestoredClaude(state: ProgramStatus.State): Long? {
+    val stopped = layout.copy(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/Users/me/nikol", SavedAgent("claude-code", session, since = 1_000))))))
+    restore(stopped)
+    val agent = this.state.workspaces.single().tabs.single().terminal
+    host.probes[agent] = TerminalProbe("/Users/me/nikol", Foreground(200, "claude", isShell = false))
+    wallTime = 9_000
+    send(agent, TerminalEvent.StatusReported(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "")))
+    return this.state.terminals.getValue(agent).agent.agents.single().stateSince
+  }
+
+  @Test
+  fun anAgentThatStopsIsSavedButOneThatReportsTheSameStateAgainIsNot() {
+    restore()
+    val agent = state.workspaces[1].tabs[1].terminal
+    host.probes[agent] = TerminalProbe("/Users/me/nikol", Foreground(200, "claude", isShell = false))
+    fun report(reported: ProgramStatus.State) = send(agent, TerminalEvent.StatusReported(ProgramStatus(reported, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "")))
+    report(ProgramStatus.State.WORKING)
+    val working = saver.changes
+    wallTime = 5_000
+    report(ProgramStatus.State.DONE)
+    val stopped = saver.changes
+    wallTime = 9_000
+    report(ProgramStatus.State.DONE)
+    assertEquals(listOf(working + 1, stopped), listOf(stopped, saver.changes))
+  }
+
+  @Test
+  fun aResumedAgentThatIsStillStoppedKeepsTheTimeItStopped() {
+    assertEquals(1_000, reportFromRestoredClaude(ProgramStatus.State.IDLE))
+  }
+
+  @Test
+  fun aResumedAgentThatStartsWorkingCountsFromNow() {
+    assertEquals(9_000, reportFromRestoredClaude(ProgramStatus.State.WORKING))
   }
 
   @Test

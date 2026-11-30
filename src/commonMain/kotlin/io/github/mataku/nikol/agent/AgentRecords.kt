@@ -18,6 +18,7 @@ data class StatusRecord(
   val message: String,
   val created: Long,
   val updated: Long,
+  val stateSince: Long = 0,
   val seen: Boolean = false,
   val ended: Boolean = false,
 ) {
@@ -41,6 +42,7 @@ data class AgentRow(
   val message: String,
   val progress: Int?,
   val children: List<AgentRow>,
+  val stateSince: Long? = null,
 ) {
   val urgency: AgentMark = (children.map { it.urgency } + mark).min()
 
@@ -67,9 +69,10 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
     records.values.filter { it.id.isNotEmpty() }.groupBy { parents[it.id] ?: "" }
   }
 
-  /** [order] must grow with every report; it decides which record is the oldest. */
-  fun report(status: ProgramStatus, order: Long): AgentRecords {
+  /** [order] must grow with every report; it decides which record is the oldest. [at] is the wall clock time of the report. */
+  fun report(status: ProgramStatus, order: Long, at: Long = 0): AgentRecords {
     if (status.state == State.CLEAR) return clear(status.id)
+    val before = records[status.id]
     val record = StatusRecord(
       id = status.id,
       state = status.state,
@@ -78,8 +81,9 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
       app = status.app,
       title = visibleText(status.title),
       message = visibleText(status.message),
-      created = records[status.id]?.created ?: order,
+      created = before?.created ?: order,
       updated = order,
+      stateSince = if (before != null && before.state == status.state) before.stateSince else at,
     )
     var next = records + (status.id to record)
     if (next.size > LIMIT) next = next - next.values.minBy { it.updated }.id
@@ -129,6 +133,7 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
       message = if (record.state == State.BLOCKED) record.message else "",
       progress = record.progress,
       children = sorted(children[record.id].orEmpty().map { row(it, app) }),
+      stateSince = record.stateSince,
     )
   }
 

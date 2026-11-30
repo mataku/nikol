@@ -27,6 +27,24 @@ class AgentRecordsTest {
   private fun List<AgentRow>.marks(): List<Pair<String, AgentMark>> = flatMap { listOf(it.name to it.mark) + it.children.marks() }
 
   @Test
+  fun aReportOfTheSameStateKeepsTheTimeTheStateBegan() {
+    val records = AgentRecords()
+      .report(status(State.DONE, app = "claude-code"), 0, at = 1_000)
+      .report(status(State.DONE, app = "claude-code", message = "again"), 1, at = 9_000)
+    assertEquals(1_000, records.agents.single().stateSince)
+  }
+
+  @Test
+  fun aRowCarriesTheTimeItsStateBegan() {
+    val records = AgentRecords()
+      .report(status(State.WORKING, app = "claude-code"), 0, at = 1_000)
+      .report(status(State.DONE, app = "claude-code", title = "fix"), 1, at = 5_000)
+      .report(status(State.WORKING, id = "fix/helper"), 2, at = 7_000)
+    val row = records.agents.single()
+    assertEquals(5_000, row.stateSince)
+  }
+
+  @Test
   fun aReportReplacesTheWholeRecord() {
     val records = AgentRecords().report(
       status(State.BLOCKED, app = "claude-code", message = "approve Write: a.kt", kind = Kind.PERMISSION),
