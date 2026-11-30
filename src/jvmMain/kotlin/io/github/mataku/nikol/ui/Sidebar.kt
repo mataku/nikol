@@ -66,7 +66,6 @@ import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
 
-val SIDEBAR_WIDTH = 240.dp
 private val HEADER_BUTTON_SIZE = Spacing.xl
 private val AGENT_INDENT = AGENT_ICON_SIZE + Spacing.s
 private val MARK_SIZE = Spacing.s

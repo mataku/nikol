@@ -29,6 +29,8 @@ sealed class Command(val name: String) {
 
   data class RenameWorkspace(val id: WorkspaceId, val text: String) : Command("workspace.rename")
 
+  data class SetSidebarWidth(val width: Int) : Command("sidebar.width.set")
+
   data object CancelRenameWorkspace : Command("workspace.rename.cancel")
 
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")

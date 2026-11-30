@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.input.resetKey
 import io.github.mataku.nikol.notice.FoundNotice
 import io.github.mataku.nikol.notice.MAX_NOTICES
@@ -91,6 +92,7 @@ class AppStore(
     when (command) {
       is Command.CreateWorkspace -> createWorkspace(command.size)
       is Command.RestoreWorkspaces -> restore(command.layout, command.size)
+      is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
       is Command.SelectWorkspace -> select(command.id)
       is Command.SelectWorkspaceAt -> state.value.workspaces.getOrNull(command.index)?.let { select(it.id) }
       is Command.NextWorkspace -> stepWorkspace(1)
@@ -205,13 +207,14 @@ class AppStore(
   private fun layoutInputs(state: AppState) = LayoutInputs(
     state.workspaces,
     state.activeWorkspace,
+    state.sidebarWidth,
     state.terminals.mapValues { (_, info) ->
       val running = info.agent.records.values.filterNot { it.ended }
       listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
     },
   )
 
-  private data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val terminals: Map<TerminalId, List<String>>)
+  private data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val sidebarWidth: Int, val terminals: Map<TerminalId, List<String>>)
 
   private fun markActiveSeen() {
     val state = state.value
@@ -228,6 +231,7 @@ class AppStore(
 
   private fun restore(saved: SavedLayout, size: GridSize?) {
     val layout = saved.normalized()
+    layout.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
     if (layout.workspaces.isEmpty()) return createWorkspace(size)
     val workspaces = layout.workspaces.map { workspace ->
       val tabs = workspace.tabs.map { tab -> Tab(TabId(nextTab++), startTerminal(size, tab.directory, tab.agent)) }

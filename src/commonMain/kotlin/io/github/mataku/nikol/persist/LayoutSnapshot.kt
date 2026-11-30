@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.persist
 
 import io.github.mataku.nikol.agent.AgentMark
+import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
@@ -39,4 +40,5 @@ fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout = S
   workspaces = state.workspaces.map { workspace ->
     SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, workspace.tabs.map { tab(it.terminal) }, workspace.name)
   },
+  sidebarWidth = state.sidebarWidth.takeIf { it != SIDEBAR_DEFAULT_WIDTH },
 )

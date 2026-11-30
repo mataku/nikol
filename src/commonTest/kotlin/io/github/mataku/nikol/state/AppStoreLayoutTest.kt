@@ -131,6 +131,33 @@ class AppStoreLayoutTest {
   }
 
   @Test
+  fun aNewSidebarWidthIsSaved() {
+    restore()
+    val before = saver.changes
+    store.run(Command.SetSidebarWidth(320))
+    assertTrue(saver.changes > before)
+    assertEquals(320, store.snapshot()!!.sidebarWidth)
+  }
+
+  @Test
+  fun restoreBringsBackTheSidebarWidth() {
+    restore(layout.copy(sidebarWidth = 320))
+    assertEquals(320, state.sidebarWidth)
+  }
+
+  @Test
+  fun restoringNoWorkspacesStillBringsBackTheSidebarWidth() {
+    restore(SavedLayout(sidebarWidth = 320))
+    assertEquals(320, state.sidebarWidth)
+  }
+
+  @Test
+  fun aSavedSidebarWidthOutsideTheLimitsIsBroughtWithinThem() {
+    restore(layout.copy(sidebarWidth = 5))
+    assertEquals(180, state.sidebarWidth)
+  }
+
+  @Test
   fun restoringNothingOpensOneWorkspace() {
     restore(SavedLayout())
     assertEquals(1, state.workspaces.size)

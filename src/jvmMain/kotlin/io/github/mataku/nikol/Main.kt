@@ -30,6 +30,11 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.rememberUpdatedState
+import io.github.mataku.nikol.ui.widthDp
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -120,7 +125,10 @@ import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
 import io.github.mataku.nikol.ui.TabBar
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.PasteConfirmation
-import io.github.mataku.nikol.ui.SIDEBAR_WIDTH
+import io.github.mataku.nikol.ui.SIDEBAR_HANDLE_WIDTH
+import io.github.mataku.nikol.ui.SidebarHandle
+import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
+import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.ui.AgentFolders
 import io.github.mataku.nikol.ui.SettingsWindow
 import io.github.mataku.nikol.ui.ShortcutList
@@ -294,7 +302,7 @@ fun main() {
     Window(
       onCloseRequest = { run(Command.Quit) },
       title = title,
-      state = rememberWindowState(size = DpSize(1050.dp + SIDEBAR_WIDTH, 720.dp)),
+      state = rememberWindowState(size = DpSize(1050.dp + SIDEBAR_DEFAULT_WIDTH.dp, 720.dp)),
       alwaysOnTop = probe != null || command != null,
     ) {
       val installed = remember { installTitleBar(window) }
@@ -327,15 +335,23 @@ fun main() {
         onDispose { window.removeWindowFocusListener(focus) }
       }
       val contextMenu = remember(theme) { MacContextMenuRepresentation(MacColors.from(theme)) }
+      val density = LocalDensity.current
+      // Read only in layout and in the drag's callbacks, never here: a read in composition would recompose the whole window on each frame of a drag or a window resize.
+      val windowWidth = remember { mutableStateOf<Int?>(null) }
+      val draggedWidth = remember { mutableStateOf<Int?>(null) }
+      val storedWidth by rememberUpdatedState(state.sidebarWidth)
+      fun fitted(wanted: Int) = windowWidth.value?.let { sidebarWidth(wanted, it) } ?: sidebarWidth(wanted)
+      // Made once: a new function on each recomposition would make the sidebar's modifier unequal and stop Compose from skipping the sidebar.
+      val shownSidebarWidth = remember { { fitted(draggedWidth.value ?: storedWidth) } }
       CompositionLocalProvider(
         LocalTitleBarRegions provides installed.regions,
         LocalInterfaceText provides rememberInterfaceText(state.settings),
         LocalAgentIcons provides rememberAgentIcons(agentIconSvgs),
         LocalContextMenuRepresentation provides contextMenu,
       ) {
-        Box(Modifier.fillMaxSize().crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
+        Box(Modifier.fillMaxSize().onSizeChanged { windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-            Sidebar(sidebar, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
+            Sidebar(sidebar, theme, run, Modifier.widthDp(shownSidebarWidth).fillMaxHeight(), topInset = titleBar)
             Column(Modifier.weight(1f).fillMaxHeight()) {
               TabBar(
                 tabBar,
@@ -403,6 +419,20 @@ fun main() {
               ModPanelView(panel, theme, mods::click, Modifier.width(MOD_PANEL_WIDTH).fillMaxHeight(), topInset = titleBar)
             }
           }
+          // Below the title bar: the strip above moves the window when dragged.
+          SidebarHandle(
+            shownSidebarWidth,
+            onResize = { draggedWidth.value = fitted(it) },
+            onRelease = {
+              draggedWidth.value?.let { run(Command.SetSidebarWidth(it)) }
+              draggedWidth.value = null
+            },
+            Modifier
+              .padding(top = titleBar)
+              .offset { IntOffset((shownSidebarWidth().dp - SIDEBAR_HANDLE_WIDTH / 2).roundToPx(), 0) }
+              .width(SIDEBAR_HANDLE_WIDTH)
+              .fillMaxHeight(),
+          )
           AppName(titleBar, trafficLightsWidth, theme)
           state.overlays.popupMod?.let { id ->
             ModPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, popups::click, popups::key, { popupBounds = it }, titleBar)

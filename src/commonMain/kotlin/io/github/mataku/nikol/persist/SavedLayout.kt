@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.persist
 
+import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.state.workspaceNameInput
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -32,6 +33,7 @@ data class SavedLayout(
   val version: Int = VERSION,
   val activeWorkspace: Int = 0,
   val workspaces: List<SavedWorkspace> = emptyList(),
+  val sidebarWidth: Int? = null,
 ) {
   companion object {
     const val VERSION = 1
@@ -70,6 +72,7 @@ fun SavedLayout.normalized(): SavedLayout {
         name = workspace.name?.let(::workspaceNameInput),
       )
     },
+    sidebarWidth = sidebarWidth?.let(::sidebarWidth),
   )
 }
 

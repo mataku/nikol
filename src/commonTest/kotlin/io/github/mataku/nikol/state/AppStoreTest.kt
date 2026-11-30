@@ -932,7 +932,7 @@ class AppStoreTest {
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
         "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
         "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
-        "workspace.rename.start", "workspace.rename", "workspace.rename.cancel",
+        "workspace.rename.start", "workspace.rename", "workspace.rename.cancel", "sidebar.width.set",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -945,8 +945,18 @@ class AppStoreTest {
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
         Command.StartRenameWorkspace(WorkspaceId(1)), Command.RenameWorkspace(WorkspaceId(1), "a"), Command.CancelRenameWorkspace,
+        Command.SetSidebarWidth(240),
       ).map { it.name },
     )
+  }
+
+  @Test
+  fun theSidebarWidthIsKeptWithinItsLimits() {
+    assertEquals(240, state.sidebarWidth)
+    store.run(Command.SetSidebarWidth(300))
+    assertEquals(300, state.sidebarWidth)
+    store.run(Command.SetSidebarWidth(1000))
+    assertEquals(400, state.sidebarWidth)
   }
 
   @Test
