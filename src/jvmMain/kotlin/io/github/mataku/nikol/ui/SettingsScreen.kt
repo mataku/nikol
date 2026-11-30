@@ -98,6 +98,8 @@ fun SettingsScreen(
   themeProblem: ThemeProblem? = null,
   themeFolder: String = "",
   onRevealThemes: () -> Unit = {},
+  iconFolder: String = "",
+  onRevealIcons: () -> Unit = {},
   rolesFolder: String = "",
   orchestratorFolder: String = "",
   onRevealRoles: () -> Unit = {},
@@ -170,6 +172,7 @@ fun SettingsScreen(
         SettingRow("Font size") {
           FontSizeSlider(settings.interfaceFontSize, INTERFACE_FONT_SIZES, "interface-font-size") { onCommand(Command.SetInterfaceFontSize(it)) }
         }
+        AgentIconRow(iconFolder, onRevealIcons)
       }
       Section("Selection") {
         SettingRow("Copy on select", "Copy selected text to the clipboard automatically") {
@@ -321,6 +324,18 @@ private fun SettingRow(
       if (description != null) BasicText(description, style = TextStyle(color = descriptionColor, fontSize = 12.sp))
     }
     control()
+  }
+}
+
+@Composable
+private fun AgentIconRow(iconFolder: String, onRevealIcons: () -> Unit) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    BasicText(
+      "Replace the agent icons with claude-code.svg or codex.svg (or -dark.svg, -light.svg for one theme) in $iconFolder; read at launch and when Settings opens or closes",
+      style = TextStyle(color = LocalMacColors.current.mutedText, fontSize = 12.sp),
+      modifier = Modifier.weight(1f),
+    )
+    MacPushButton("Show in Finder", onRevealIcons, Modifier.testTag("reveal-icons"))
   }
 }
 

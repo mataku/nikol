@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.Density
 import java.io.File
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertTextEquals
@@ -531,6 +532,20 @@ class SettingsScreenTest {
   fun theSoundFolderAndItsExtensionsAreShown() = runComposeUiTest {
     setContent(noticeScreen())
     onNodeWithText("Add your own sounds (mp3, wav) to ~/.config/nikol/sounds").performScrollTo().assertExists()
+  }
+
+  @Test
+  fun theAgentIconFolderIsNamedAndRevealed() = runComposeUiTest {
+    var icons = 0
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ },
+        iconFolder = "~/.config/nikol/icons", onRevealIcons = { icons++ },
+      )
+    }
+    onNodeWithText("claude-code.svg", substring = true).performScrollTo().assertTextContains("~/.config/nikol/icons", substring = true)
+    onNodeWithTag("reveal-icons").performScrollTo().performClick()
+    assertEquals(1, icons)
   }
 
   @Test

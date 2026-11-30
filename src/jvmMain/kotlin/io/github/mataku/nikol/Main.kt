@@ -69,10 +69,12 @@ import io.github.mataku.nikol.settings.SettingsCodec
 import io.github.mataku.nikol.settings.SettingsFile
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.settings.SettingsSaver
+import io.github.mataku.nikol.settings.AgentIconFolder
 import io.github.mataku.nikol.settings.ThemeFolder
 import io.github.mataku.nikol.settings.defaultConfigDirectory
 import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.workerTitle
+import io.github.mataku.nikol.chrome.agentIconSvgs
 import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.state.workspaceOf
@@ -101,6 +103,8 @@ import io.github.mataku.nikol.ui.ModPanelView
 import io.github.mataku.nikol.ui.ModPopupView
 import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.CloseConfirmation
+import io.github.mataku.nikol.ui.LocalAgentIcons
+import io.github.mataku.nikol.ui.rememberAgentIcons
 import io.github.mataku.nikol.ui.LocalInterfaceText
 import io.github.mataku.nikol.ui.LocalTitleBarRegions
 import io.github.mataku.nikol.ui.rememberInterfaceText
@@ -136,12 +140,14 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -167,6 +173,7 @@ fun main() {
   val soundFolder = defaultConfigDirectory().resolve("sounds")
   val sounds = platformSounds(soundFolder)
   val themeFolder = ThemeFolder(defaultConfigDirectory().resolve("themes"))
+  val agentIconFolder = AgentIconFolder(defaultConfigDirectory().resolve("icons"))
   val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
   val orchestratorFolder = defaultLayoutPath().parent.resolve("orchestrator")
   val store = AppStore(
@@ -292,6 +299,9 @@ fun main() {
       val glyphs = rememberGlyphs(state.settings)
       val inset = terminalInset()
       var started by remember { mutableStateOf(false) }
+      var agentIconFiles by remember { mutableStateOf(emptyMap<String, String>()) }
+      LaunchedEffect(state.overlays.showingSettings) { agentIconFiles = withContext(Dispatchers.IO) { agentIconFolder.read() } }
+      val agentIconSvgs = remember(agentIconFiles, theme.isDark) { agentIconSvgs(agentIconFiles, theme.isDark) }
       if (probe != null) LaunchedEffect(Unit) { probe.run(window) { run(Command.Quit) } }
       DisposableEffect(window) {
         val focus = object : WindowAdapter() {
@@ -302,7 +312,7 @@ fun main() {
         window.addWindowFocusListener(focus)
         onDispose { window.removeWindowFocusListener(focus) }
       }
-      CompositionLocalProvider(LocalTitleBarRegions provides installed.regions, LocalInterfaceText provides rememberInterfaceText(state.settings)) {
+      CompositionLocalProvider(LocalTitleBarRegions provides installed.regions, LocalInterfaceText provides rememberInterfaceText(state.settings), LocalAgentIcons provides rememberAgentIcons(agentIconSvgs)) {
         Box(Modifier.fillMaxSize().crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
             Sidebar(sidebar, theme, run, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight(), topInset = titleBar)
@@ -383,7 +393,7 @@ fun main() {
     }
     if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.overlays.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentFolders, state.overlays.settingsPage)
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage)
     }
   }
 }

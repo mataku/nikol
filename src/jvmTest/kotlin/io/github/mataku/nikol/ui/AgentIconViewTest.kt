@@ -50,6 +50,29 @@ class AgentIconViewTest {
     assertEquals(bundled.colors, monospace.colors)
   }
 
+  @Test
+  fun anSvgOfTheUsersOwnTakesThePlaceOfTheLetters() {
+    val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#00ff00"/></svg>"""
+    val pixels = draw("codex") { CompositionLocalProvider(LocalAgentIcons provides rememberAgentIcons(mapOf("codex" to svg))) { it() } }
+    assertTrue(0xFF00FF00.toInt() in pixels.opaque, "the svg's green")
+    assertTrue(agentIcon("codex")!!.fill !in pixels.opaque, "no letters' fill")
+  }
+
+  @Test
+  fun anSvgThatCannotBeReadLeavesTheLetters() {
+    val pixels = draw("codex") { CompositionLocalProvider(LocalAgentIcons provides rememberAgentIcons(mapOf("codex" to "not svg"))) { it() } }
+    assertTrue(agentIcon("codex")!!.fill in pixels.opaque)
+  }
+
+  @Test
+  fun anSvgOfTheUsersOwnLoadsNoOtherFile() {
+    val picture = java.io.File("src/jvmMain/resources/icon/nikol.png").absoluteFile
+    assertTrue(picture.isFile)
+    val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 16 16"><image href="${picture.toURI()}" xlink:href="${picture.toURI()}" width="16" height="16"/></svg>"""
+    val pixels = draw("codex") { CompositionLocalProvider(LocalAgentIcons provides rememberAgentIcons(mapOf("codex" to svg))) { it() } }
+    assertTrue(pixels.opaque.isEmpty(), "drew ${pixels.opaque.size} colors from another file")
+  }
+
   private class Pixels(val corner: Int, val opaque: Set<Int>, val width: Int, val height: Int, val colors: List<Int>)
 
   private fun draw(app: String, wrap: @Composable (@Composable () -> Unit) -> Unit = { it() }): Pixels {

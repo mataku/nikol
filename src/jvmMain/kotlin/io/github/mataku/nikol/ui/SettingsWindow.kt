@@ -57,6 +57,7 @@ fun SettingsWindow(
   soundFolder: Path? = null,
   themeFolder: ThemeFolder? = null,
   themeProblem: ThemeProblem? = null,
+  iconFolder: Path? = null,
   agentFolders: AgentFolders? = null,
   page: SettingsPage = SettingsPage.GENERAL,
 ) {
@@ -99,6 +100,8 @@ fun SettingsWindow(
         themeProblem = themeProblem,
         themeFolder = themeFolder?.folder?.let(::displayPath).orEmpty(),
         onRevealThemes = { themeFolder?.folder?.let(::openFolder) },
+        iconFolder = iconFolder?.let(::displayPath).orEmpty(),
+        onRevealIcons = { iconFolder?.let(::openFolder) },
         rolesFolder = agentFolders?.roles?.let(::displayPath).orEmpty(),
         orchestratorFolder = agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
         onRevealRoles = { agentFolders?.roles?.let(::openFolder) },

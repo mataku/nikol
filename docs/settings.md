@@ -1,8 +1,14 @@
 # Settings
 
-nikol keeps its settings in `settings.json` in its config folder: `$XDG_CONFIG_HOME/nikol`, or `~/.config/nikol` without it. Settings writes the file as you change things, and you can edit it by hand or link it from a dotfiles repository; nikol follows the link when it saves. Theme files go in `themes/` next to it (see [Themes](themes.md)), your own notice sounds in `sounds/`, and mods in `mods/` (see [Mods](mods/README.md)).
+nikol keeps its settings in `settings.json` in its config folder: `$XDG_CONFIG_HOME/nikol`, or `~/.config/nikol` without it. Settings writes the file as you change things, and you can edit it by hand or link it from a dotfiles repository; nikol follows the link when it saves. Theme files go in `themes/` next to it (see [Themes](themes.md)), your own notice sounds in `sounds/`, your own agent icons in `icons/`, and mods in `mods/` (see [Mods](mods/README.md)).
 
 A key nikol cannot read is left out and its default used, so that one typo does not cost the rest of the file; Settings then says so, and keeps a copy of the file as `settings.json.bak` before it next saves. A file that cannot be read at all, or is larger than 256 KB, leaves every setting at its default, and nikol does not save over it.
+
+## Agent icons
+
+The sidebar, the tabs and the new tab menu mark Claude Code with "Cc" and Codex with "Cx". To show an icon of your own instead, put an SVG named after the agent in `icons/`: `claude-code.svg` or `codex.svg`. A file named `claude-code-dark.svg` or `codex-light.svg` is used with dark or light themes only, and comes before the file for both. nikol draws the file at 16 points with the colors the file sets, without tinting it to the theme, reads it at launch and again when Settings opens or closes, and leaves out a file larger than 64 KB, one that links outside `icons/`, or one it cannot read, showing the letters instead.
+
+nikol does not ship such files: the agents' logos belong to their makers, whose terms do not allow nikol to hand them out.
 
 ## Checking settings without nikol
 

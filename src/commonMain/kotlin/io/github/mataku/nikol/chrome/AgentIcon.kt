@@ -14,3 +14,10 @@ private val icons = mapOf(
 )
 
 fun agentIcon(app: String): AgentIcon? = icons[app]
+
+val AGENT_ICON_FILE_NAMES: List<String> = AgentApp.entries.flatMap { listOf("${it.id}.svg", "${it.id}-dark.svg", "${it.id}-light.svg") }
+
+fun agentIconSvgs(files: Map<String, String>, onDark: Boolean): Map<String, String> {
+  val theme = if (onDark) "dark" else "light"
+  return AgentApp.entries.mapNotNull { app -> (files["${app.id}-$theme.svg"] ?: files["${app.id}.svg"])?.let { app.id to it } }.toMap()
+}

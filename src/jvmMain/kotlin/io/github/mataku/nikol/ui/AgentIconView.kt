@@ -1,21 +1,37 @@
 package io.github.mataku.nikol.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.chrome.agentIcon
+import org.jetbrains.compose.resources.decodeToSvgPainter
 
 internal val AGENT_ICON_SIZE = Spacing.l
+
+val LocalAgentIcons = staticCompositionLocalOf<Map<String, Painter>> { emptyMap() }
+
+// Decoded once for the window rather than in each AgentIconView: the sidebar, the tabs and the menu show the same icon many times, and a sidebar row scrolled back into view would decode it again.
+@Composable
+fun rememberAgentIcons(svgs: Map<String, String>): Map<String, Painter> {
+  val density = LocalDensity.current
+  return remember(svgs, density) {
+    svgs.mapNotNull { (app, svg) -> runCatching { svg.encodeToByteArray().decodeToSvgPainter(density) }.getOrNull()?.let { app to it } }.toMap()
+  }
+}
 
 private val ICON_SHAPE = RoundedCornerShape(4.dp)
 
@@ -24,6 +40,11 @@ private val ICON_SHAPE = RoundedCornerShape(4.dp)
 @Composable
 internal fun AgentIconView(app: String, modifier: Modifier = Modifier) {
   val icon = agentIcon(app) ?: return
+  val painter = LocalAgentIcons.current[app]
+  if (painter != null) {
+    Image(painter, contentDescription = null, modifier.requiredSize(AGENT_ICON_SIZE))
+    return
+  }
   val fontSize = with(LocalDensity.current) { 9.dp.toSp() }
   Box(modifier.requiredSize(AGENT_ICON_SIZE).background(Color(icon.fill), ICON_SHAPE), contentAlignment = Alignment.Center) {
     BasicText(
