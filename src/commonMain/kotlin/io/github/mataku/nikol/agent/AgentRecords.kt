@@ -52,6 +52,9 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
 
   val hasUnread: Boolean get() = records.values.any { it.isUnread }
 
+  /** The most urgent way a program here waits for the user, or null when none does: it asks for input, failed, or finished unseen. */
+  val waiting: AgentMark? get() = records.values.map { it.mark }.filter { it < AgentMark.WORKING }.minOrNull()
+
   val isRunning: Boolean get() = records.values.any { !it.ended }
 
   // Built once per value rather than per row: the rows are read on every change of state, a title spinner's included, and a

@@ -195,6 +195,17 @@ class AppStoreRunTest {
   }
 
   @Test
+  fun aWaitingWorkerIsShownOverItsCaller() {
+    val caller = create()
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    send(run.terminal, report(State.BLOCKED))
+    store.run(Command.NextWaitingTab)
+    assertEquals(run.tab, state.shownWorker)
+    assertEquals(run.terminal, state.active)
+  }
+
+  @Test
   fun closingTheTabNextToAWorkerMakesItsCallerActiveRatherThanTheWorker() {
     val caller = create()
     store.run(Command.CreateTab())

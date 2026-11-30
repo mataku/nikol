@@ -580,6 +580,42 @@ class AppStoreTest {
   }
 
   @Test
+  fun nextWaitingTabGoesToBlockedAndFailedAgentsBeforeFinishedOnes() {
+    val done = create()
+    val quiet = createTab()
+    val blocked = create()
+    val failed = createTab()
+    createTab().also { send(it, report(ProgramStatus.State.WORKING)) }
+    store.run(Command.WindowFocus(false))
+    send(done, report(ProgramStatus.State.DONE))
+    send(blocked, report(ProgramStatus.State.BLOCKED))
+    send(failed, report(ProgramStatus.State.ERROR))
+    store.run(Command.WindowFocus(true))
+    store.run(Command.SelectTab(tabOf(quiet)))
+
+    store.run(Command.NextWaitingTab)
+    assertEquals(blocked, state.active)
+    store.run(Command.NextWaitingTab)
+    assertEquals(failed, state.active)
+    // The blocked tab still comes before the finished one, and once it is shown the failure, now seen, no longer waits.
+    store.run(Command.NextWaitingTab)
+    assertEquals(blocked, state.active)
+    store.run(Command.NextWaitingTab)
+    assertEquals(done, state.active)
+    store.run(Command.NextWaitingTab)
+    assertEquals(blocked, state.active)
+  }
+
+  @Test
+  fun nextWaitingTabStaysWhenNothingWaits() {
+    val first = create()
+    createTab()
+    store.run(Command.SelectTab(tabOf(first)))
+    store.run(Command.NextWaitingTab)
+    assertEquals(first, state.active)
+  }
+
+  @Test
   fun switchingWorkspacesKeepsTheTabEachShows() {
     val first = create()
     createTab()
@@ -882,7 +918,7 @@ class AppStoreTest {
         "workspace.create", "workspace.select", "workspace.selectAt", "workspace.next", "workspace.previous", "workspace.close",
         "terminal.close", "app.quit", "app.shortcuts.toggle", "app.shortcuts.hide", "app.window.focus",
         "app.settings.open", "app.settings.close", "settings.fontFamily.set", "settings.fontSize.set", "settings.copyOnSelect.set",
-        "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.close", "tab.close.confirm",
+        "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.nextWaiting", "tab.close", "tab.close.confirm",
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
         "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
         "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
@@ -892,7 +928,7 @@ class AppStoreTest {
         Command.PreviousWorkspace, Command.CloseWorkspace(WorkspaceId(1)), Command.CloseTerminal(TerminalId(1)), Command.Quit,
         Command.ToggleShortcuts, Command.HideShortcuts, Command.WindowFocus(true),
         Command.OpenSettings(), Command.CloseSettings, Command.SetFontFamily(null), Command.SetFontSize(14), Command.SetCopyOnSelect(true),
-        Command.SelectionFinished, Command.CreateTab(), Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab,
+        Command.SelectionFinished, Command.CreateTab(), Command.SelectTab(TabId(1)), Command.NextTab, Command.PreviousTab, Command.NextWaitingTab,
         Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab, Command.RestoreWorkspaces(SavedLayout()),
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),

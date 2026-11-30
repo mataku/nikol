@@ -13,6 +13,7 @@ private val COMMANDS: Map<String, (Int) -> Command> = mapOf(
   "tab.close" to { _ -> Command.CloseTab() },
   "tab.next" to { _ -> Command.NextTab },
   "tab.previous" to { _ -> Command.PreviousTab },
+  "tab.nextWaiting" to { _ -> Command.NextWaitingTab },
   "terminal.copy" to { _ -> Command.Copy },
   "terminal.paste" to { _ -> Command.Paste },
   "app.settings.open" to { _ -> Command.OpenSettings() },
