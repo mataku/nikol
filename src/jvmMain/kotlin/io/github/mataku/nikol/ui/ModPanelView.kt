@@ -64,7 +64,6 @@ import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.math.floor
 
-val MOD_PANEL_WIDTH = 280.dp
 private val ITEM_STEP = Spacing.l
 private val ITEM_CENTER = ITEM_STEP / 2
 private val ITEM_PADDING = Spacing.xs

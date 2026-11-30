@@ -15,18 +15,21 @@ import androidx.compose.ui.platform.testTag
 import java.awt.Cursor
 import kotlin.math.roundToInt
 
-val SIDEBAR_HANDLE_WIDTH = Spacing.s
+val PANE_HANDLE_WIDTH = Spacing.s
 
 private val RESIZE_ICON = PointerIcon(Cursor(Cursor.E_RESIZE_CURSOR))
 
-/** The edge between the sidebar and the terminal: dragging it reports the width it asks for in dp, and [onRelease] when the drag ends. */
+/**
+ * The edge between a pane and the terminal: dragging it reports the width the pane asks for in dp, and [onRelease] when the drag ends.
+ * A pane on the right of the terminal has its edge on its left, so it [growsLeft].
+ */
 @Composable
-fun SidebarHandle(width: () -> Int, onResize: (Int) -> Unit, onRelease: () -> Unit, modifier: Modifier = Modifier) {
+fun PaneHandle(width: () -> Int, growsLeft: Boolean, onResize: (Int) -> Unit, onRelease: () -> Unit, modifier: Modifier = Modifier) {
   val current by rememberUpdatedState(width)
   val resize by rememberUpdatedState(onResize)
   val release by rememberUpdatedState(onRelease)
   Box(
-    modifier.testTag("sidebar-handle").pointerHoverIcon(RESIZE_ICON).pointerInput(Unit) {
+    modifier.testTag("pane-handle").pointerHoverIcon(RESIZE_ICON).pointerInput(Unit) {
       var start = 0
       var moved = 0f
       detectHorizontalDragGestures(
@@ -39,7 +42,8 @@ fun SidebarHandle(width: () -> Int, onResize: (Int) -> Unit, onRelease: () -> Un
       ) { change, amount ->
         change.consume()
         moved += amount
-        resize(start + moved.toDp().value.roundToInt())
+        val delta = moved.toDp().value.roundToInt()
+        resize(if (growsLeft) start - delta else start + delta)
       }
     },
   )

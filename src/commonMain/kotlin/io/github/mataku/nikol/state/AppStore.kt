@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.chrome.PANEL_MOD_WIDTHS
+import io.github.mataku.nikol.chrome.SIDE_MOD_WIDTHS
 import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.input.resetKey
 import io.github.mataku.nikol.notice.FoundNotice
@@ -93,6 +95,8 @@ class AppStore(
       is Command.CreateWorkspace -> createWorkspace(command.size)
       is Command.RestoreWorkspaces -> restore(command.layout, command.size)
       is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
+      is Command.SetPanelModWidth -> mutableState.update { it.copy(panelModWidth = command.width.coerceIn(PANEL_MOD_WIDTHS)) }
+      is Command.SetSideModWidth -> mutableState.update { it.copy(sideModWidths = it.sideModWidths + (command.id to command.width.coerceIn(SIDE_MOD_WIDTHS))) }
       is Command.SelectWorkspace -> select(command.id)
       is Command.SelectWorkspaceAt -> state.value.workspaces.getOrNull(command.index)?.let { select(it.id) }
       is Command.NextWorkspace -> stepWorkspace(1)

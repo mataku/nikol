@@ -34,7 +34,7 @@ nikol watches the mods folder. Saving a file of the running mod loads it again w
 | `enabled` | `false` keeps the mod from loading | `true` |
 | `popup.width` | For a popup, its width in dp, from 320 to 1200 | `640` |
 | `popup.maxHeight` | For a popup, the most of the window's height it may take, from 0.2 to 0.9 | `0.7` |
-| `side.width` | For a side mod, its width in dp, from 280 to 640 | `360` |
+| `side.width` | For a side mod, the width in dp it opens at, from 280 to 640; the user can drag its edge within that range, and nikol keeps the dragged width until it quits | `360` |
 | `side.background` | For a side mod, `true` keeps it running while it is not shown | `false` |
 | `button` | For a panel, side or popup mod, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon` or an SVG file of the mod, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
 

@@ -65,6 +65,9 @@ data class AppState(
   val windowFocused: Boolean = true,
   val theme: Theme = Theme.DEFAULT,
   val sidebarWidth: Int = SIDEBAR_DEFAULT_WIDTH,
+  // Kept for the session only, by the user's choice; null and a missing id mean the default and the manifest's width.
+  val panelModWidth: Int? = null,
+  val sideModWidths: Map<String, Int> = emptyMap(),
   val themeProblem: ThemeProblem? = null,
   val systemDark: Boolean = true,
   val panelHidden: Boolean = false,

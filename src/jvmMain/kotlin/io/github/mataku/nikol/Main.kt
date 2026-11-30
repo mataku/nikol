@@ -111,7 +111,6 @@ import io.github.mataku.nikol.sound.platformSounds
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import io.github.mataku.nikol.ui.MOD_PANEL_WIDTH
 import io.github.mataku.nikol.ui.ModPanelView
 import io.github.mataku.nikol.ui.ModPopupView
 import io.github.mataku.nikol.ui.AwtClipboard
@@ -125,10 +124,16 @@ import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
 import io.github.mataku.nikol.ui.TabBar
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.PasteConfirmation
-import io.github.mataku.nikol.ui.SIDEBAR_HANDLE_WIDTH
-import io.github.mataku.nikol.ui.SidebarHandle
+import io.github.mataku.nikol.ui.PANE_HANDLE_WIDTH
+import io.github.mataku.nikol.ui.PaneHandle
+import io.github.mataku.nikol.chrome.PaneWants
+import io.github.mataku.nikol.chrome.PANEL_MOD_DEFAULT_WIDTH
+import io.github.mataku.nikol.chrome.PANEL_MOD_WIDTHS
+import io.github.mataku.nikol.chrome.SIDE_MOD_WIDTHS
+import io.github.mataku.nikol.chrome.SIDEBAR_WIDTHS
+import io.github.mataku.nikol.chrome.draggedWidth
+import io.github.mataku.nikol.chrome.sizes
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
-import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.ui.AgentFolders
 import io.github.mataku.nikol.ui.SettingsWindow
 import io.github.mataku.nikol.ui.ShortcutList
@@ -336,13 +341,27 @@ fun main() {
       }
       val contextMenu = remember(theme) { MacContextMenuRepresentation(MacColors.from(theme)) }
       val density = LocalDensity.current
+      val shownSide = sideMods.firstOrNull { it.id == state.sideMod }?.takeIf { it.panel?.isShown == true }
+      val shownPanel = modPanel?.takeIf { it.isShown && !state.panelHidden }
+      val wants by rememberUpdatedState(
+        PaneWants(state.sidebarWidth, shownSide?.let { state.sideModWidths[it.id] ?: it.width }, shownPanel?.let { state.panelModWidth ?: PANEL_MOD_DEFAULT_WIDTH }),
+      )
+      val shownSideId by rememberUpdatedState(shownSide?.id)
       // Read only in layout and in the drag's callbacks, never here: a read in composition would recompose the whole window on each frame of a drag or a window resize.
       val windowWidth = remember { mutableStateOf<Int?>(null) }
-      val draggedWidth = remember { mutableStateOf<Int?>(null) }
-      val storedWidth by rememberUpdatedState(state.sidebarWidth)
-      fun fitted(wanted: Int) = windowWidth.value?.let { sidebarWidth(wanted, it) } ?: sidebarWidth(wanted)
-      // Made once: a new function on each recomposition would make the sidebar's modifier unequal and stop Compose from skipping the sidebar.
-      val shownSidebarWidth = remember { { fitted(draggedWidth.value ?: storedWidth) } }
+      val draggedSidebar = remember { mutableStateOf<Int?>(null) }
+      val draggedSide = remember { mutableStateOf<Int?>(null) }
+      val draggedPanel = remember { mutableStateOf<Int?>(null) }
+      // A pane that closes or changes in the middle of a drag gets no end of the drag, and its dragged width would go to the next pane opened there.
+      LaunchedEffect(shownSide?.id) { draggedSide.value = null }
+      LaunchedEffect(shownPanel != null) { draggedPanel.value = null }
+      // Made once: a new function on each recomposition would make the panes' modifiers unequal and stop Compose from skipping them.
+      val paneSizes = remember {
+        { PaneWants(draggedSidebar.value ?: wants.sidebar, wants.side?.let { draggedSide.value ?: it }, wants.panel?.let { draggedPanel.value ?: it }).sizes(windowWidth.value) }
+      }
+      val sidebarWidthNow = remember { { paneSizes().sidebar } }
+      val sideWidthNow = remember { { paneSizes().side } }
+      val panelWidthNow = remember { { paneSizes().panel } }
       CompositionLocalProvider(
         LocalTitleBarRegions provides installed.regions,
         LocalInterfaceText provides rememberInterfaceText(state.settings),
@@ -351,7 +370,7 @@ fun main() {
       ) {
         Box(Modifier.fillMaxSize().onSizeChanged { windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
           Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-            Sidebar(sidebar, theme, run, Modifier.widthDp(shownSidebarWidth).fillMaxHeight(), topInset = titleBar)
+            Sidebar(sidebar, theme, run, Modifier.widthDp(sidebarWidthNow).fillMaxHeight(), topInset = titleBar)
             Column(Modifier.weight(1f).fillMaxHeight()) {
               TabBar(
                 tabBar,
@@ -409,30 +428,53 @@ fun main() {
                     }
                   }
                   CompositionLocalProvider(LocalModTerminal provides terminal) {
-                    ModPanelView(panel, theme, { id -> sides.click(side.id, id) }, Modifier.width(side.width.dp).fillMaxHeight())
+                    ModPanelView(panel, theme, { id -> sides.click(side.id, id) }, Modifier.widthDp(sideWidthNow).fillMaxHeight())
                   }
                   }
                 }
               }
             }
             modPanel?.takeIf { it.isShown && !state.panelHidden }?.let { panel ->
-              ModPanelView(panel, theme, mods::click, Modifier.width(MOD_PANEL_WIDTH).fillMaxHeight(), topInset = titleBar)
+              ModPanelView(panel, theme, mods::click, Modifier.widthDp(panelWidthNow).fillMaxHeight(), topInset = titleBar)
             }
           }
           // Below the title bar: the strip above moves the window when dragged.
-          SidebarHandle(
-            shownSidebarWidth,
-            onResize = { draggedWidth.value = fitted(it) },
+          val handle = Modifier.padding(top = if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT).width(PANE_HANDLE_WIDTH).fillMaxHeight()
+          PaneHandle(
+            sidebarWidthNow,
+            growsLeft = false,
+            onResize = { draggedSidebar.value = draggedWidth(it, SIDEBAR_WIDTHS, windowWidth.value, paneSizes().let { s -> s.side + s.panel }) },
             onRelease = {
-              draggedWidth.value?.let { run(Command.SetSidebarWidth(it)) }
-              draggedWidth.value = null
+              draggedSidebar.value?.let { run(Command.SetSidebarWidth(it)) }
+              draggedSidebar.value = null
             },
-            Modifier
-              .padding(top = titleBar)
-              .offset { IntOffset((shownSidebarWidth().dp - SIDEBAR_HANDLE_WIDTH / 2).roundToPx(), 0) }
-              .width(SIDEBAR_HANDLE_WIDTH)
-              .fillMaxHeight(),
+            handle.offset { IntOffset((sidebarWidthNow().dp - PANE_HANDLE_WIDTH / 2).roundToPx(), 0) },
           )
+          if (shownSide != null) {
+            PaneHandle(
+              sideWidthNow,
+              growsLeft = true,
+              onResize = { draggedSide.value = draggedWidth(it, SIDE_MOD_WIDTHS, windowWidth.value, paneSizes().let { s -> s.sidebar + s.panel }) },
+              onRelease = {
+                val id = shownSideId
+                draggedSide.value?.let { width -> if (id != null) run(Command.SetSideModWidth(id, width)) }
+                draggedSide.value = null
+              },
+              Modifier.align(Alignment.TopEnd).then(handle).offset { IntOffset(-(paneSizes().let { it.side + it.panel }.dp - PANE_HANDLE_WIDTH / 2).roundToPx(), 0) },
+            )
+          }
+          if (shownPanel != null) {
+            PaneHandle(
+              panelWidthNow,
+              growsLeft = true,
+              onResize = { draggedPanel.value = draggedWidth(it, PANEL_MOD_WIDTHS, windowWidth.value, paneSizes().let { s -> s.sidebar + s.side }) },
+              onRelease = {
+                draggedPanel.value?.let { run(Command.SetPanelModWidth(it)) }
+                draggedPanel.value = null
+              },
+              Modifier.align(Alignment.TopEnd).then(handle).offset { IntOffset(-(panelWidthNow().dp - PANE_HANDLE_WIDTH / 2).roundToPx(), 0) },
+            )
+          }
           AppName(titleBar, trafficLightsWidth, theme)
           state.overlays.popupMod?.let { id ->
             ModPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, popups::click, popups::key, { popupBounds = it }, titleBar)

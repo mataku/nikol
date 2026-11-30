@@ -31,6 +31,10 @@ sealed class Command(val name: String) {
 
   data class SetSidebarWidth(val width: Int) : Command("sidebar.width.set")
 
+  data class SetPanelModWidth(val width: Int) : Command("mod.panel.width.set")
+
+  data class SetSideModWidth(val id: String, val width: Int) : Command("mod.side.width.set")
+
   data object CancelRenameWorkspace : Command("workspace.rename.cancel")
 
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")

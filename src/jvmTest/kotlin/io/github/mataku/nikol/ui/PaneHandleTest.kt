@@ -12,13 +12,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
-class SidebarHandleTest {
+class PaneHandleTest {
   @Test
   fun draggingTheEdgeAsksForTheWidthItWasMovedTo() = runComposeUiTest {
     val asked = ArrayList<Int>()
     var released = 0
-    setContent { SidebarHandle({ 240 }, { asked += it }, { released++ }, Modifier.size(8.dp, 200.dp)) }
-    onNodeWithTag("sidebar-handle").performMouseInput {
+    setContent { PaneHandle({ 240 }, growsLeft = false, { asked += it }, { released++ }, Modifier.size(8.dp, 200.dp)) }
+    onNodeWithTag("pane-handle").performMouseInput {
       moveTo(Offset(4f, 100f))
       press()
       moveBy(Offset(30f, 0f))
@@ -29,5 +29,19 @@ class SidebarHandleTest {
     val px = density.density
     assertEquals(240 + Math.round(-20 / px), asked.last())
     assertEquals(1, released)
+  }
+
+  @Test
+  fun aPaneOnTheRightGrowsWhenItsEdgeMovesLeft() = runComposeUiTest {
+    val asked = ArrayList<Int>()
+    setContent { PaneHandle({ 280 }, growsLeft = true, { asked += it }, {}, Modifier.size(8.dp, 200.dp)) }
+    onNodeWithTag("pane-handle").performMouseInput {
+      moveTo(Offset(4f, 100f))
+      press()
+      moveBy(Offset(-40f, 0f))
+      release()
+    }
+    waitForIdle()
+    assertEquals(280 + Math.round(40 / density.density), asked.last())
   }
 }
