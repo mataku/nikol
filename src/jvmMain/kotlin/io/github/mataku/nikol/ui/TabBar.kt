@@ -139,7 +139,7 @@ private fun TabItem(
   val hovered by hover.collectIsHoveredAsState()
   val nameColor = if (active) text.color else text.color.copy(alpha = 0.6f)
   val separator = text.color.copy(alpha = 0.12f)
-  ContextMenuArea(items = { listOf(ContextMenuItem("Close Tab", onClose)) }) {
+  ContextMenuArea(items = { listOf(ContextMenuItem("Close", onClose)) }) {
     Row(
       Modifier
         .widthIn(TAB_MIN_WIDTH, TAB_MAX_WIDTH)

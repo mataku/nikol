@@ -86,6 +86,12 @@ class ChromeModelTest {
   }
 
   @Test
+  fun theSidebarMarksTheWorkspaceBeingRenamed() {
+    val model = state.withOverlays { it.copy(renamingWorkspace = WorkspaceId(2)) }.sidebarModel()
+    assertEquals(listOf(false, true), model.workspaces.map { it.renaming })
+  }
+
+  @Test
   fun theTabBarSeparatesOnlyTabsThatAreBothInactive() {
     val three = state.copy(
       terminals = state.terminals + (TerminalId(4) to TerminalInfo(process = "top")),

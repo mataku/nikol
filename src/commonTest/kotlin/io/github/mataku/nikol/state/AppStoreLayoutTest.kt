@@ -72,6 +72,21 @@ class AppStoreLayoutTest {
   }
 
   @Test
+  fun restoreBringsBackWorkspaceNames() {
+    restore(layout.copy(workspaces = listOf(layout.workspaces[0].copy(name = "home"), layout.workspaces[1])))
+    assertEquals(listOf("home", null), state.workspaces.map { it.name })
+  }
+
+  @Test
+  fun aRenameIsSavedAndIsAChange() {
+    restore()
+    val before = saver.changes
+    store.run(Command.RenameWorkspace(state.workspaces[0].id, "home"))
+    assertTrue(saver.changes > before)
+    assertEquals(listOf("home", null), store.snapshot()!!.workspaces.map { it.name })
+  }
+
+  @Test
   fun restoreTypesTheResumeCommandOnlyIntoAgentTabs() {
     restore()
     val terminals = state.workspaces.flatMap { it.tabs }.map { it.terminal }

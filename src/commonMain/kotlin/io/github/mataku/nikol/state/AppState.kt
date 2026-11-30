@@ -43,7 +43,7 @@ val TerminalInfo.runningAgent: AgentApp?
 
 data class Tab(val id: TabId, val terminal: TerminalId)
 
-data class Workspace(val id: WorkspaceId, val tabs: List<Tab>, val activeTab: TabId) {
+data class Workspace(val id: WorkspaceId, val tabs: List<Tab>, val activeTab: TabId, val name: String? = null) {
   init {
     require(tabs.any { it.id == activeTab }) { "workspace ${id.value} has no tab ${activeTab.value}" }
   }
@@ -109,6 +109,7 @@ data class Overlays(
   val showingAbout: Boolean = false,
   val popupMod: String? = null,
   val find: FindBar? = null,
+  val renamingWorkspace: WorkspaceId? = null,
 )
 
 fun AppState.withOverlays(change: (Overlays) -> Overlays): AppState = copy(overlays = change(overlays))

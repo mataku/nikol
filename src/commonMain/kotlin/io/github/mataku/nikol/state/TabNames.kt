@@ -17,7 +17,9 @@ fun AppState.barTabs(workspace: Workspace): List<Tab> = workspace.tabs.filter { 
 
 fun AppState.workspaceOf(tab: TabId): Workspace? = workspaces.firstOrNull { workspace -> workspace.tabs.any { it.id == tab } }
 
-fun AppState.workspaceName(workspace: Workspace): String {
+fun AppState.workspaceName(workspace: Workspace): String = workspace.name ?: automaticWorkspaceName(workspace)
+
+fun AppState.automaticWorkspaceName(workspace: Workspace): String {
   val info = terminals[workspace.tabs.first().terminal]
   return info?.directory?.let(::directoryName)?.let(::visibleText)?.ifBlank { null }
     ?: info?.title?.let(::titleTopic)?.ifBlank { null }

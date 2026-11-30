@@ -25,6 +25,12 @@ sealed class Command(val name: String) {
 
   data class CloseWorkspace(val id: WorkspaceId) : Command("workspace.close")
 
+  data class StartRenameWorkspace(val id: WorkspaceId) : Command("workspace.rename.start")
+
+  data class RenameWorkspace(val id: WorkspaceId, val text: String) : Command("workspace.rename")
+
+  data object CancelRenameWorkspace : Command("workspace.rename.cancel")
+
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
 
   data object OpenNewTabMenu : Command("tab.menu.open")

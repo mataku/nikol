@@ -13,7 +13,7 @@ import io.github.mataku.nikol.state.workspaceName
 
 data class SidebarModel(val workspaces: List<WorkspaceRow>, val agents: List<AgentLine>, val anyWorking: Boolean)
 
-data class WorkspaceRow(val id: WorkspaceId, val name: String, val active: Boolean)
+data class WorkspaceRow(val id: WorkspaceId, val name: String, val active: Boolean, val renaming: Boolean = false)
 
 sealed interface AgentLine {
   val select: Command
@@ -41,7 +41,7 @@ sealed interface AgentLine {
 fun AppState.sidebarModel(): SidebarModel {
   val groups = agentGroups
   return SidebarModel(
-    workspaces = workspaces.map { WorkspaceRow(it.id, workspaceName(it), it.id == activeWorkspace) },
+    workspaces = workspaces.map { WorkspaceRow(it.id, workspaceName(it), it.id == activeWorkspace, it.id == overlays.renamingWorkspace) },
     agents = agentLines(groups, ::isShown),
     anyWorking = groups.any { group -> group.agents.any { it.isWorking } },
   )
