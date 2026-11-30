@@ -27,6 +27,7 @@ private const val FEED_BUFFER = 65536
 private const val SCROLLBACK_BYTES = 10_000_000L
 private const val KEY_BUFFER = 256L
 private const val GRAPHEME_BUFFER = 1024L
+private const val FIND_TICK_NANOS = 250_000L
 
 class TerminalEngine(private var size: GridSize, theme: Theme, private val events: Events) : AutoCloseable {
   /** Called on the thread that called [feed], after the terminal lock is released. */
@@ -49,6 +50,11 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
 
   // Taken before lock. Keeps close() from freeing the render state under a running readFrame.
   private val frameLock = ReentrantLock()
+
+  // Taken after lock when both are needed. Ticking a search does not read the terminal, so it takes only this and leaves the reader free.
+  // Fair, or the search thread, which takes it again at once after each tick, could keep a frame waiting through several ticks.
+  private val searchLock = ReentrantLock(true)
+  private var search: TerminalSearch? = null
 
   private val feedBuffer = arena.allocate(FEED_BUFFER.toLong())
   private val out = arena.allocate(16, 8)
@@ -231,6 +237,36 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     }
   }
 
+  /** A null or empty [query] ends the search and frees what it holds. */
+  fun find(query: String?): Unit = lock.withLock {
+    if (closed) return
+    searchLock.withLock {
+      if (query.isNullOrEmpty()) {
+        search?.close()
+        search = null
+      } else {
+        (search ?: TerminalSearch(terminal).also { search = it }).needle(query)
+      }
+    }
+  }
+
+  /** Selects the next match toward older output, or toward newer when [older] is false, and scrolls to it; false when there is none. */
+  fun findStep(older: Boolean): Boolean = lock.withLock {
+    if (closed) return false
+    searchLock.withLock { search?.step(older) ?: false }
+  }
+
+  /** Does a bounded part of the search; null when no search is open. */
+  fun advanceFind(): FindCount? {
+    val (status, count) = searchLock.withLock {
+      val search = search ?: return null
+      search.tick(FIND_TICK_NANOS) { searchLock.hasQueuedThreads() } to search.count()
+    }
+    if (status != Vt.SEARCH_FEED_REQUIRED) return count
+    lock.withLock { if (!closed) searchLock.withLock { search?.feed() } }
+    return searchLock.withLock { search?.count() }
+  }
+
   val isMouseTracking: Boolean get() = lock.withLock {
     if (closed) return false
     checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_MOUSE_TRACKING, valueOut) as Int, "mouse_tracking")
@@ -370,8 +406,11 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   /** Reading consumes the change flags, so a view that did not see every earlier frame must pass [all]. */
   fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame = frameLock.withLock {
     var readAll = all
+    var found: Found? = null
     val begun = lock.withLock {
       if (!closed) checkOk(Vt.beginUpdate.invoke(state, terminal) as Int, "begin_update")
+      // Read under the same hold as the rows: the matches are only valid until the terminal next changes.
+      if (!closed) found = searchLock.withLock { search?.let { it.feed(); it.found(size.rows, size.cols) } }
       // libghostty-vt does not mark rows dirty when only the selection changes.
       readAll = readAll || selectionChanged || themeChanged
       selectionChanged = false
@@ -390,7 +429,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     val placed = images.placements(state)
     val pixels = if (placed.isEmpty()) images.pixels(terminal, placed, readAll) else lock.withLock { if (closed) emptyList() else images.pixels(terminal, placed, readAll) }
     checkOk(Vt.stateClean.invoke(state) as Int, "clean")
-    readFrameInfo().copy(images = placed, pixels = pixels)
+    readFrameInfo().copy(images = placed, pixels = pixels, found = found)
   }
 
   // Not a new terminal per theme: libghostty-vt keeps the colors a program set (OSC 4, 10 and 11) apart from these defaults, so setting them again keeps those.
@@ -418,6 +457,10 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
       Vt.gestureEventFree.invoke(releaseEvent)
       Vt.gestureEventFree.invoke(pressEvent)
       Vt.gestureFree.invoke(gesture, terminal)
+      searchLock.withLock {
+        search?.close()
+        search = null
+      }
       Vt.eventFree.invoke(keyEvent)
       Vt.encoderFree.invoke(encoder)
       images.close()

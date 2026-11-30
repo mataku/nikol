@@ -8,6 +8,7 @@ import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
+import io.github.mataku.nikol.vt.FindCount
 
 sealed class Command(val name: String) {
   data class CreateWorkspace(val size: GridSize? = null) : Command("workspace.create")
@@ -121,6 +122,17 @@ sealed class Command(val name: String) {
 
   data object CancelPaste : Command("terminal.paste.cancel")
 
+  data object OpenFind : Command("terminal.find")
+
+  data class SetFindQuery(val query: String) : Command("terminal.find.query")
+
+  /** Goes to the next match toward older output. */
+  data object FindNext : Command("terminal.findNext")
+
+  data object FindPrevious : Command("terminal.findPrevious")
+
+  data object CloseFind : Command("terminal.find.close")
+
   internal data object SelectionFinished : Command("terminal.selection.finished")
 
   internal data class TerminalExited(val id: TerminalId, val code: Int) : Command("terminal.exited")
@@ -134,6 +146,8 @@ sealed class Command(val name: String) {
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
 
   internal data class TerminalForeground(val id: TerminalId, val process: String, val isShell: Boolean) : Command("terminal.foreground")
+
+  internal data class TerminalFound(val id: TerminalId, val count: FindCount) : Command("terminal.found")
 
   internal data class WindowFocus(val focused: Boolean) : Command("app.window.focus")
 

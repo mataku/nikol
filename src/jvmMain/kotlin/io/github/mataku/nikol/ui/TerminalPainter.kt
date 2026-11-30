@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.view.RowSpan
+import io.github.mataku.nikol.view.matchSpans
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.ImageLayer
 import org.jetbrains.skia.Canvas
@@ -11,6 +13,11 @@ import org.jetbrains.skia.SamplingMode
 
 class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, private val density: Float) {
   private val paint = Paint()
+  private val matchColor = MATCH_ALPHA or (theme.ansi[YELLOW] and 0xFFFFFF)
+  private val selectedColor = opaque(theme.ansi[BRIGHT_YELLOW])
+  private val selectedText = opaque(if (brightness(theme.ansi[BRIGHT_YELLOW]) > HALF) 0x000000 else 0xFFFFFF)
+
+  private class Marks(val matches: Map<Int, List<RowSpan>>, val selected: Map<Int, List<RowSpan>>)
 
   fun paint(canvas: Canvas, width: Float, height: Float, screen: ScreenRows, composing: String, focused: Boolean, inset: Float = 0f) {
     val frame = screen.frame
@@ -18,14 +25,25 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
     if (frame == null) return
     canvas.save()
     canvas.translate(inset, inset)
+    val marks = marks(frame, screen)
     if (frame.images.isEmpty()) {
-      screen.rows.forEachIndexed { y, row -> if (row != null) drawRow(canvas, row, y * glyphs.cellHeight) }
+      screen.rows.forEachIndexed { y, row -> if (row != null) drawRow(canvas, row, y, marks) }
     } else {
       // Images go between the passes that libghostty-vt's layers name: under the cell colors, between them and the text, and over the text.
       drawImages(canvas, frame, screen, ImageLayer.BELOW_BACKGROUND)
-      screen.rows.forEachIndexed { y, row -> if (row != null) drawFills(canvas, row, y * glyphs.cellHeight) }
+      screen.rows.forEachIndexed { y, row ->
+        if (row != null) {
+          drawFills(canvas, row, y * glyphs.cellHeight)
+          drawMarks(canvas, y, marks)
+        }
+      }
       drawImages(canvas, frame, screen, ImageLayer.BELOW_TEXT)
-      screen.rows.forEachIndexed { y, row -> if (row != null) drawText(canvas, row, y * glyphs.cellHeight) }
+      screen.rows.forEachIndexed { y, row ->
+        if (row != null) {
+          drawText(canvas, row, y * glyphs.cellHeight)
+          drawSelectedText(canvas, row, y, marks)
+        }
+      }
       drawImages(canvas, frame, screen, ImageLayer.ABOVE_TEXT)
     }
     if (composing.isNotEmpty()) {
@@ -36,9 +54,42 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
     canvas.restore()
   }
 
-  private fun drawRow(canvas: Canvas, row: DrawnRow, top: Float) {
+  private fun drawRow(canvas: Canvas, row: DrawnRow, y: Int, marks: Marks?) {
+    val top = y * glyphs.cellHeight
     drawFills(canvas, row, top)
+    drawMarks(canvas, y, marks)
     drawText(canvas, row, top)
+    drawSelectedText(canvas, row, y, marks)
+  }
+
+  private fun marks(frame: Frame, screen: ScreenRows): Marks? {
+    val found = frame.found ?: return null
+    val cellsAt = { row: Int, col: Int -> screen.rows.getOrNull(row)?.cellsAt(col) ?: 1 }
+    val selected = found.selected?.let { matchSpans(it, frame.cols, cellsAt) }.orEmpty()
+    val matches = found.matches.filter { it != found.selected }.flatMap { matchSpans(it, frame.cols, cellsAt) }
+    return Marks(matches.groupBy { it.row }, selected.groupBy { it.row })
+  }
+
+  private fun spanRect(span: RowSpan): Rect =
+    Rect.makeLTRB(span.from * glyphs.cellWidth, span.row * glyphs.cellHeight, span.to * glyphs.cellWidth, (span.row + 1) * glyphs.cellHeight)
+
+  private fun drawMarks(canvas: Canvas, y: Int, marks: Marks?) {
+    if (marks == null) return
+    marks.matches[y]?.forEach { fill(canvas, spanRect(it), matchColor) }
+    marks.selected[y]?.forEach { fill(canvas, spanRect(it), selectedColor) }
+  }
+
+  // Drawn again in one color rather than in the cells' own, which may be as light as the selected match's fill.
+  private fun drawSelectedText(canvas: Canvas, row: DrawnRow, y: Int, marks: Marks?) {
+    val spans = marks?.selected?.get(y) ?: return
+    val top = y * glyphs.cellHeight
+    for (span in spans) {
+      canvas.save()
+      canvas.clipRect(spanRect(span))
+      for ((blob, _) in row.texts) canvas.drawTextBlob(blob, 0f, top, colored(selectedText))
+      for (cluster in row.clusters) canvas.drawTextLine(cluster.line, cluster.x * glyphs.cellWidth, top + glyphs.ascent, colored(selectedText))
+      canvas.restore()
+    }
   }
 
   private fun drawFills(canvas: Canvas, row: DrawnRow, top: Float) {
@@ -117,7 +168,17 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
 
   private fun colored(color: Int): Paint = paint.also { it.color = color }
 
+  private fun brightness(rgb: Int): Float =
+    (((rgb shr 16) and 0xFF) * RED_WEIGHT + ((rgb shr 8) and 0xFF) * GREEN_WEIGHT + (rgb and 0xFF) * BLUE_WEIGHT) / 255f
+
   private companion object {
     const val FIRST_WIDE = 0x1100
+    const val YELLOW = 3
+    const val BRIGHT_YELLOW = 11
+    const val MATCH_ALPHA = 0x66000000
+    const val HALF = 0.5f
+    const val RED_WEIGHT = 0.299f
+    const val GREEN_WEIGHT = 0.587f
+    const val BLUE_WEIGHT = 0.114f
   }
 }

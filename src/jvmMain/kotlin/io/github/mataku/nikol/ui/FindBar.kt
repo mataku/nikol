@@ -1,0 +1,114 @@
+package io.github.mataku.nikol.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.mataku.nikol.chrome.FindBarModel
+import io.github.mataku.nikol.input.FindKey
+import io.github.mataku.nikol.input.KeyMap
+import io.github.mataku.nikol.input.findKey
+import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.terminal.Theme
+
+private val FIND_BAR_WIDTH = 320.dp
+
+// Buttons take taps through pointerInput rather than clickable, which is focusable and would take focus away from the field.
+@Composable
+fun FindBar(model: FindBarModel, theme: Theme, keys: KeyMap, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
+  val foreground = Color(opaque(theme.foreground))
+  val muted = foreground.copy(alpha = 0.6f)
+  val type = LocalInterfaceText.current
+  val text = type.style(type.type.body, foreground)
+  var value by remember { mutableStateOf(TextFieldValue(model.query)) }
+  val focusRequester = remember { FocusRequester() }
+  LaunchedEffect(model.focusRequest) {
+    value = value.copy(selection = TextRange(0, value.text.length))
+    focusRequester.requestFocus()
+  }
+  Row(
+    modifier
+      .testTag("find-bar")
+      .width(FIND_BAR_WIDTH)
+      .shadow(12.dp, Corners.surfaceShape, clip = false)
+      .background(Color(opaque(theme.chrome)), Corners.surfaceShape)
+      .border(0.5.dp, foreground.copy(alpha = 0.18f), Corners.surfaceShape)
+      .padding(start = Spacing.m, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+  ) {
+    Box(Modifier.weight(1f).padding(vertical = Spacing.xs)) {
+      if (value.text.isEmpty()) BasicText("Find", style = text.copy(color = muted))
+      BasicTextField(
+        value,
+        { next ->
+          value = next
+          // The query waits for the IME to commit, so that half-typed readings are not searched.
+          if (next.composition == null && next.text != model.query) onCommand(Command.SetFindQuery(next.text))
+        },
+        singleLine = true,
+        textStyle = text,
+        cursorBrush = SolidColor(foreground),
+        modifier = Modifier
+          .testTag("find-field")
+          .focusRequester(focusRequester)
+          .onPreviewKeyEvent { event ->
+            val chord = event.chord() ?: return@onPreviewKeyEvent false
+            when (val routed = findKey(keys, chord, composing = value.composition != null)) {
+              is FindKey.Run -> {
+                routed.commands.forEach(onCommand)
+                true
+              }
+
+              FindKey.ToField -> false
+            }
+          },
+      )
+    }
+    BasicText(model.label, style = type.style(type.type.small, muted), maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.testTag("find-count"))
+    FindButton("↑", "find-older", muted) { onCommand(Command.FindNext) }
+    FindButton("↓", "find-newer", muted) { onCommand(Command.FindPrevious) }
+    FindButton("×", "find-close", muted) { onCommand(Command.CloseFind) }
+  }
+}
+
+@Composable
+private fun FindButton(label: String, tag: String, color: Color, onTap: () -> Unit) {
+  val type = LocalInterfaceText.current
+  val tap by rememberUpdatedState(onTap)
+  BasicText(
+    label,
+    style = type.style(type.type.body, color),
+    modifier = Modifier
+      .testTag(tag)
+      .pointerInput(Unit) { detectTapGestures { tap() } }
+      .padding(horizontal = Spacing.s, vertical = Spacing.xs),
+  )
+}

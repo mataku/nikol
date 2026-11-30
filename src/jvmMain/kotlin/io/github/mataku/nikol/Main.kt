@@ -75,6 +75,7 @@ import io.github.mataku.nikol.settings.defaultConfigDirectory
 import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.workerTitle
 import io.github.mataku.nikol.chrome.agentIconSvgs
+import io.github.mataku.nikol.chrome.findBarModel
 import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.state.workspaceOf
@@ -93,10 +94,13 @@ import io.github.mataku.nikol.mod.ListedMod
 import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.ui.crossfadeOnChange
+import io.github.mataku.nikol.ui.FindBar
+import io.github.mataku.nikol.ui.Spacing
 import io.github.mataku.nikol.ui.NoticeStack
 import io.github.mataku.nikol.ui.WorkerPopup
 import io.github.mataku.nikol.sound.platformSounds
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import io.github.mataku.nikol.ui.MOD_PANEL_WIDTH
 import io.github.mataku.nikol.ui.ModPanelView
@@ -157,6 +161,9 @@ import java.nio.file.Path
 import javax.swing.SwingUtilities
 
 private const val FOREGROUND_WATCH_MILLIS = 1000L
+private val FIND_INSET = PaddingValues(Spacing.s)
+
+private val FIND_OVER_WORKER = PaddingValues(top = Spacing.xl + Spacing.grid(10), end = Spacing.xl + Spacing.s)
 
 fun main() {
   val command = System.getenv("NIKOL_COMMAND")
@@ -276,6 +283,7 @@ fun main() {
     }
     val sidebar = remember(state) { state.sidebarModel() }
     val tabBar = remember(state) { state.tabBarModel() }
+    val findBar = remember(state) { findBarModel(state) }
     val title = state.active?.let { state.terminals[it]?.title }?.let(::visibleText)?.ifBlank { null } ?: "Nikol"
     Window(
       onCloseRequest = { run(Command.Quit) },
@@ -341,7 +349,7 @@ fun main() {
                   ) {
                     val workspace = state.currentWorkspace
                     val worker = state.shownWorkerTab
-                    val takesFocus = !state.overlays.showingShortcuts && !state.overlays.showingNewTabMenu && state.overlays.popupMod == null
+                    val takesFocus = !state.overlays.showingShortcuts && !state.overlays.showingNewTabMenu && state.overlays.popupMod == null && findBar == null
                     val active = workspace?.activeTerminal
                     val session = active?.let(host::session)
                     if (session != null) {
@@ -353,6 +361,11 @@ fun main() {
                     if (workspace != null && worker != null && workerSession != null) {
                       WorkerPopup(state.workerTitle(workspace, worker), theme, run) { modifier ->
                         key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, modifier, takesFocus = takesFocus, keyMap = keys) }
+                      }
+                    }
+                    findBar?.let { model ->
+                      key(state.overlays.find?.terminal) {
+                        FindBar(model, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (model.overWorker) FIND_OVER_WORKER else FIND_INSET))
                       }
                     }
                     NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))

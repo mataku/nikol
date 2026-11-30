@@ -56,6 +56,17 @@ internal class FakeHost : TerminalHost {
     submitted += id to text
   }
 
+  val finds = ArrayList<Pair<TerminalId, String?>>()
+  val steps = ArrayList<Pair<TerminalId, Boolean>>()
+
+  override fun find(id: TerminalId, query: String?) {
+    finds += id to query
+  }
+
+  override fun findStep(id: TerminalId, older: Boolean) {
+    steps += id to older
+  }
+
   override fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult {
     if (unsafe && !allowUnsafe) return PasteResult.REJECTED
     pasted += Triple(id, text, allowUnsafe)

@@ -66,4 +66,6 @@ data class Frame(
   val background: Int,
   val images: List<ImagePlacement> = emptyList(),
   val pixels: List<ImagePixels> = emptyList(),
+  /** Null while no search is open. */
+  val found: Found? = null,
 )

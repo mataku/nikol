@@ -565,4 +565,112 @@ class TerminalEngineTest {
     sendImage(id = 2, width = width, height = height, cols = 200, rows = 50, rgb = frame)
     assertEquals(listOf(1, 2), frame().images.map { it.image }.sorted())
   }
+  private fun found(): Found? = engine.readFrame(true) { _, _ -> }.found
+
+  private fun findAll(query: String): Found {
+    engine.find(query)
+    var count = found()?.count
+    while (count?.searching == true) count = engine.advanceFind()
+    return checkNotNull(found())
+  }
+
+  @Test
+  fun noSearchAddsNothingToTheFrame() {
+    feed("hello")
+    assertNull(found())
+  }
+
+  @Test
+  fun findsTheMatchesOnScreenIgnoringAsciiCase() {
+    feed("foo bar\r\nBAR baz")
+    val result = findAll("bar")
+    assertEquals(FindCount(2, null, false), result.count)
+    assertEquals(
+      setOf(FoundRange(GridCell(4, 0), GridCell(6, 0)), FoundRange(GridCell(0, 1), GridCell(2, 1))),
+      result.matches.toSet(),
+    )
+    assertNull(result.selected)
+  }
+
+  @Test
+  fun findsJapaneseText() {
+    feed("あいう")
+    assertEquals(GridCell(2, 0), findAll("い").matches.single().start)
+  }
+
+  @Test
+  fun aMatchCanRunOntoTheNextRow() {
+    feed("x".repeat(18) + "abcd")
+    assertEquals(FoundRange(GridCell(18, 0), GridCell(1, 1)), findAll("abcd").matches.single())
+  }
+
+  @Test
+  fun steppingGoesTowardOlderMatchesAndBack() {
+    feedLines(4)
+    assertEquals(4, findAll("line").count.total)
+    assertTrue(engine.findStep(older = true))
+    assertEquals(0, found()?.count?.selected)
+    assertEquals(FoundRange(GridCell(0, 3), GridCell(3, 3)), found()?.selected)
+    engine.findStep(older = true)
+    assertEquals(1, found()?.count?.selected)
+    engine.findStep(older = false)
+    assertEquals(0, found()?.count?.selected)
+  }
+
+  @Test
+  fun steppingScrollsToAMatchInTheScrollback() {
+    feedLines(20)
+    assertEquals(1, findAll("line3").count.total)
+    rows()
+    engine.findStep(older = true)
+    assertFalse(engine.isAtBottom)
+    assertEquals(5, rows(all = false).size)
+    val selected = checkNotNull(found()?.selected)
+    assertEquals(0, selected.start.col)
+    assertTrue(selected.start.row in 0 until 5)
+  }
+
+  @Test
+  fun steppingWithoutMatchesSelectsNothing() {
+    feed("hello")
+    findAll("absent")
+    assertFalse(engine.findStep(older = true))
+  }
+
+  @Test
+  fun endingTheSearchRemovesItFromTheFrame() {
+    feed("hello")
+    findAll("hello")
+    engine.find(null)
+    assertNull(found())
+    assertNull(engine.advanceFind())
+  }
+
+  @Test
+  fun anEmptyQueryEndsTheSearch() {
+    feed("hello")
+    findAll("hello")
+    engine.find("")
+    assertNull(found())
+  }
+
+  @Test
+  fun closingWhileTheSearchAdvancesIsSafe() {
+    feedLines(2000)
+    engine.find("line")
+    val advancing = Thread { while (engine.advanceFind() != null) Unit }
+    advancing.start()
+    engine.close()
+    advancing.join(5000)
+    assertFalse(advancing.isAlive)
+    assertNull(engine.advanceFind())
+  }
+  @Test
+  fun aScrolledViewportShowsOnlyItsOwnMatches() {
+    feedLines(30)
+    engine.scroll(-10)
+    val result = findAll("line")
+    assertEquals(30, result.count.total)
+    assertEquals((0 until 5).toList(), result.matches.map { it.start.row }.sorted())
+  }
 }

@@ -32,6 +32,7 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.resolveTheme
 import io.github.mataku.nikol.terminal.directoryHost
 import io.github.mataku.nikol.terminal.workingDirectory
+import io.github.mataku.nikol.vt.FindCount
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +77,7 @@ class AppStore(
     val previous = state.value
     handle(command)
     popupAfter(previous, state.value).let { popup -> if (popup != state.value.overlays.popupMod) mutableState.update { it.withOverlays { it.copy(popupMod = popup) } } }
+    if (findAfter(previous, state.value) == null) closeFind()
     markActiveSeen()
     if (savesLayout() && layoutInputs(state.value) != before) layoutSaver.changed()
   }
@@ -151,6 +153,14 @@ class AppStore(
       is Command.OpenNotice -> state.value.notices.firstOrNull { it.id == command.id }?.let { notice ->
         mutableState.update { state -> state.copy(notices = state.notices - notice) }
         selectTab(notice.tab)
+      }
+      is Command.OpenFind -> openFind()
+      is Command.SetFindQuery -> setFindQuery(command.query)
+      is Command.FindNext -> stepFind(older = true)
+      is Command.FindPrevious -> stepFind(older = false)
+      is Command.CloseFind -> closeFind()
+      is Command.TerminalFound -> state.value.overlays.find?.takeIf { it.terminal == command.id && it.query.isNotEmpty() }?.let { find ->
+        mutableState.update { it.withOverlays { it.copy(find = find.copy(count = command.count)) } }
       }
       is Command.Copy -> state.value.active?.let(host::selectedText)?.let(clipboard::write)
       is Command.SelectionFinished -> if (state.value.settings.copyOnSelect) copySelection()
@@ -277,6 +287,7 @@ class AppStore(
             is TerminalEvent.DirectoryChanged -> Command.TerminalDirectory(id, event.reported)
             is TerminalEvent.PromptStarted -> Command.TerminalPrompt(id)
             is TerminalEvent.ForegroundChanged -> Command.TerminalForeground(id, event.process, event.isShell)
+            is TerminalEvent.FindCounted -> Command.TerminalFound(id, event.count)
           },
         )
       }
@@ -386,6 +397,29 @@ class AppStore(
       appliedTheme = resolved.theme
       host.setTheme(resolved.theme)
     }
+  }
+
+  private fun openFind() {
+    val terminal = state.value.active ?: return
+    val open = state.value.overlays.find
+    val find = if (open?.terminal == terminal) open.copy(focusRequest = open.focusRequest + 1) else FindBar(terminal)
+    mutableState.update { it.withOverlays { it.copy(find = find) } }
+  }
+
+  private fun setFindQuery(query: String) {
+    val find = state.value.overlays.find?.takeIf { it.query != query } ?: return
+    mutableState.update { it.withOverlays { it.copy(find = find.copy(query = query, count = FindCount.NONE)) } }
+    host.find(find.terminal, query)
+  }
+
+  private fun stepFind(older: Boolean) {
+    state.value.overlays.find?.takeIf { it.query.isNotEmpty() }?.let { host.findStep(it.terminal, older) }
+  }
+
+  private fun closeFind() {
+    val find = state.value.overlays.find ?: return
+    mutableState.update { it.withOverlays { it.copy(find = null) } }
+    host.find(find.terminal, null)
   }
 
   // A blank selection is skipped so that a stray click never wipes what another app put on the clipboard.

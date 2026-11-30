@@ -108,6 +108,7 @@ data class Overlays(
   val settingsPage: SettingsPage = SettingsPage.GENERAL,
   val showingAbout: Boolean = false,
   val popupMod: String? = null,
+  val find: FindBar? = null,
 )
 
 fun AppState.withOverlays(change: (Overlays) -> Overlays): AppState = copy(overlays = change(overlays))
