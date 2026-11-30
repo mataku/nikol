@@ -923,6 +923,7 @@ class AppStoreTest {
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
         "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
         "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
+        "workspace.rename.start", "workspace.rename", "workspace.rename.cancel",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -934,8 +935,35 @@ class AppStoreTest {
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
+        Command.StartRenameWorkspace(WorkspaceId(1)), Command.RenameWorkspace(WorkspaceId(1), "a"), Command.CancelRenameWorkspace,
       ).map { it.name },
     )
+  }
+
+  @Test
+  fun aWorkspaceIsRenamedThroughItsEdit() {
+    val id = workspaceOf(create())
+    store.run(Command.StartRenameWorkspace(id))
+    assertEquals(id, state.overlays.renamingWorkspace)
+    store.run(Command.RenameWorkspace(id, "api"))
+    assertNull(state.overlays.renamingWorkspace)
+    assertEquals("api", state.workspaceName(state.workspaces.single()))
+  }
+
+  @Test
+  fun cancellingARenameKeepsTheName() {
+    val id = workspaceOf(create())
+    store.run(Command.StartRenameWorkspace(id))
+    store.run(Command.CancelRenameWorkspace)
+    assertNull(state.overlays.renamingWorkspace)
+    assertEquals("Workspace 1", state.workspaceName(state.workspaces.single()))
+  }
+
+  @Test
+  fun anUnknownWorkspaceStartsNoRename() {
+    create()
+    store.run(Command.StartRenameWorkspace(WorkspaceId(99)))
+    assertNull(state.overlays.renamingWorkspace)
   }
 
   @Test

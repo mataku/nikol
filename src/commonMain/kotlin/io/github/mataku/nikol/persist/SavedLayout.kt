@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.persist
 
+import io.github.mataku.nikol.state.workspaceNameInput
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -24,7 +25,7 @@ data class SavedAgent(val app: String, val session: String? = null)
 data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null)
 
 @Serializable
-data class SavedWorkspace(val activeTab: Int = 0, val tabs: List<SavedTab>)
+data class SavedWorkspace(val activeTab: Int = 0, val tabs: List<SavedTab>, val name: String? = null)
 
 @Serializable
 data class SavedLayout(
@@ -63,7 +64,11 @@ fun SavedLayout.normalized(): SavedLayout {
     version = SavedLayout.VERSION,
     activeWorkspace = active,
     workspaces = kept.map { (_, workspace) ->
-      SavedWorkspace(activeTab = workspace.activeTab.takeIf { it in workspace.tabs.indices } ?: 0, tabs = workspace.tabs.map { it.normalized() })
+      SavedWorkspace(
+        activeTab = workspace.activeTab.takeIf { it in workspace.tabs.indices } ?: 0,
+        tabs = workspace.tabs.map { it.normalized() },
+        name = workspace.name?.let(::workspaceNameInput),
+      )
     },
   )
 }

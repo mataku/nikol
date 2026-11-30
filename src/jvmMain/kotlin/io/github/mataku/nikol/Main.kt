@@ -352,7 +352,8 @@ fun main() {
                   ) {
                     val workspace = state.currentWorkspace
                     val worker = state.shownWorkerTab
-                    val takesFocus = !state.overlays.showingShortcuts && !state.overlays.showingNewTabMenu && state.overlays.popupMod == null && findBar == null
+                    val takesFocus = !state.overlays.showingShortcuts && !state.overlays.showingNewTabMenu && state.overlays.popupMod == null && findBar == null &&
+                      state.overlays.renamingWorkspace == null
                     val active = workspace?.activeTerminal
                     val session = active?.let(host::session)
                     if (session != null) {

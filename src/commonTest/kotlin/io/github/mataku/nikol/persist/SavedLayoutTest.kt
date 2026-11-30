@@ -12,7 +12,7 @@ class SavedLayoutTest {
   private val layout = SavedLayout(
     activeWorkspace = 1,
     workspaces = listOf(
-      SavedWorkspace(activeTab = 0, tabs = listOf(SavedTab("/Users/me"))),
+      SavedWorkspace(activeTab = 0, tabs = listOf(SavedTab("/Users/me")), name = "home"),
       SavedWorkspace(
         activeTab = 1,
         tabs = listOf(
@@ -60,6 +60,19 @@ class SavedLayoutTest {
     ).normalized()
     assertEquals(listOf("/a", "/b"), loaded.workspaces.map { it.tabs.single().directory })
     assertEquals(1, loaded.activeWorkspace)
+  }
+
+  @Test
+  fun aWorkspaceNameIsCleanedLikeOneTyped() {
+    val loaded = SavedLayout(workspaces = listOf(SavedWorkspace(tabs = listOf(SavedTab("/a")), name = " a‮b\n "))).normalized()
+    assertEquals("ab", loaded.workspaces.single().name)
+    assertNull(SavedLayout(workspaces = listOf(SavedWorkspace(tabs = listOf(SavedTab("/a")), name = "  "))).normalized().workspaces.single().name)
+  }
+
+  @Test
+  fun aFileWithoutNamesLoads() {
+    val loaded = LayoutCodec.load("{\"version\": 1, \"workspaces\": [{\"activeTab\": 0, \"tabs\": [{\"directory\": \"/a\"}]}]}")
+    assertNull(assertIs<LayoutLoad.Loaded>(loaded).layout.workspaces.single().name)
   }
 
   @Test

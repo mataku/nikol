@@ -34,6 +34,6 @@ fun savedTab(info: TerminalInfo, probe: TerminalProbe?, hostName: String, sessio
 fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout = SavedLayout(
   activeWorkspace = state.workspaces.indexOfFirst { it.id == state.activeWorkspace }.coerceAtLeast(0),
   workspaces = state.workspaces.map { workspace ->
-    SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, workspace.tabs.map { tab(it.terminal) })
+    SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, workspace.tabs.map { tab(it.terminal) }, workspace.name)
   },
 )

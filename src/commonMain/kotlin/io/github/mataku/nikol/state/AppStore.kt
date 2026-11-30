@@ -94,6 +94,11 @@ class AppStore(
       is Command.NextWorkspace -> stepWorkspace(1)
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
+      is Command.StartRenameWorkspace -> if (state.value.workspaces.any { it.id == command.id }) {
+        mutableState.update { it.withOverlays { it.copy(renamingWorkspace = command.id) } }
+      }
+      is Command.RenameWorkspace -> mutableState.update { it.withWorkspaceRenamed(command.id, command.text) }
+      is Command.CancelRenameWorkspace -> mutableState.update { it.withOverlays { it.copy(renamingWorkspace = null) } }
       is Command.CreateTab -> createTab(command.tab)
       is Command.OpenNewTabMenu -> {
         // Read outside update, which may run its block again when it races.
@@ -223,7 +228,7 @@ class AppStore(
     if (layout.workspaces.isEmpty()) return createWorkspace(size)
     val workspaces = layout.workspaces.map { workspace ->
       val tabs = workspace.tabs.map { tab -> Tab(TabId(nextTab++), startTerminal(size, tab.directory, tab.agent)) }
-      Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id)
+      Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id, workspace.name)
     }
     mutableState.update { it.copy(workspaces = it.workspaces + workspaces, activeWorkspace = workspaces[layout.activeWorkspace].id) }
     hasOpened = true

@@ -17,11 +17,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +55,9 @@ import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.chrome.AgentLine
 import io.github.mataku.nikol.chrome.SidebarModel
+import io.github.mataku.nikol.chrome.WorkspaceRow
+import io.github.mataku.nikol.input.RenameKey
+import io.github.mataku.nikol.input.renameKey
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
@@ -77,7 +93,14 @@ fun Sidebar(model: SidebarModel, theme: Theme, onCommand: (Command) -> Unit, mod
       }
       LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = Spacing.xs)) {
         items(model.workspaces, key = { it.id.value }) { workspace ->
-          ContextMenuArea(items = { listOf(ContextMenuItem("Close Workspace") { onCommand(Command.CloseWorkspace(workspace.id)) }) }) {
+          ContextMenuArea(
+            items = {
+              listOf(
+                ContextMenuItem("Rename") { onCommand(Command.StartRenameWorkspace(workspace.id)) },
+                ContextMenuItem("Close") { onCommand(Command.CloseWorkspace(workspace.id)) },
+              )
+            },
+          ) {
             Box(
               Modifier
                 .fillMaxWidth()
@@ -86,7 +109,11 @@ fun Sidebar(model: SidebarModel, theme: Theme, onCommand: (Command) -> Unit, mod
                 .runs(Command.SelectWorkspace(workspace.id), onCommand)
                 .padding(horizontal = Spacing.m, vertical = Spacing.s),
             ) {
-              BasicText(workspace.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              if (workspace.renaming) {
+                WorkspaceNameField(workspace, text, onCommand)
+              } else {
+                BasicText(workspace.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
             }
           }
         }
@@ -109,6 +136,47 @@ fun Sidebar(model: SidebarModel, theme: Theme, onCommand: (Command) -> Unit, mod
       }
     }
   }
+}
+
+@Composable
+private fun WorkspaceNameField(row: WorkspaceRow, style: TextStyle, onCommand: (Command) -> Unit) {
+  var value by remember { mutableStateOf(TextFieldValue(row.name, TextRange(0, row.name.length))) }
+  val focusRequester = remember { FocusRequester() }
+  var focused by remember { mutableStateOf(false) }
+  // Only the first end counts: leaving the composition takes the focus away, which would otherwise rename after Escape.
+  var ended by remember { mutableStateOf(false) }
+  fun end(command: Command) {
+    if (ended) return
+    ended = true
+    onCommand(command)
+  }
+  LaunchedEffect(Unit) { focusRequester.requestFocus() }
+  // A field that never had the focus, such as one scrolled out of the list, gets no focus change, and the terminal would stay without the focus.
+  DisposableEffect(Unit) { onDispose { end(Command.RenameWorkspace(row.id, value.text)) } }
+  BasicTextField(
+    value,
+    { value = it },
+    singleLine = true,
+    textStyle = style,
+    cursorBrush = SolidColor(style.color),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("workspace-name-field")
+      .focusRequester(focusRequester)
+      .onFocusChanged {
+        if (focused && !it.isFocused) end(Command.RenameWorkspace(row.id, value.text))
+        focused = it.isFocused
+      }
+      .onPreviewKeyEvent { event ->
+        val chord = event.chord() ?: return@onPreviewKeyEvent false
+        when (renameKey(chord, composing = value.composition != null)) {
+          RenameKey.COMMIT -> end(Command.RenameWorkspace(row.id, value.text))
+          RenameKey.CANCEL -> end(Command.CancelRenameWorkspace)
+          RenameKey.TO_FIELD -> return@onPreviewKeyEvent false
+        }
+        true
+      },
+  )
 }
 
 @Composable
