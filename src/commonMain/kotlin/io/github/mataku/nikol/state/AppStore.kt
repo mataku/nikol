@@ -102,6 +102,7 @@ class AppStore(
       is Command.SelectTab -> selectTab(command.id)
       is Command.NextTab -> stepTab(1)
       is Command.PreviousTab -> stepTab(-1)
+      is Command.NextWaitingTab -> state.value.nextWaitingTab()?.let(::selectTab)
       is Command.CloseTab -> requestCloseTab(command.id ?: state.value.shownWorkerTab?.id ?: state.value.currentWorkspace?.activeTab)
       is Command.StartRun -> startRun(command)
       is Command.SendToRun -> sendToRun(command.id, command.text)

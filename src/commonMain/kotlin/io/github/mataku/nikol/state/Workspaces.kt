@@ -1,10 +1,28 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.agent.AgentMark
+
 fun <T> stepped(ids: List<T>, active: T?, by: Int): T? {
   if (ids.isEmpty()) return null
   val at = ids.indexOf(active)
   return ids[(at + by).mod(ids.size)]
 }
+
+/**
+ * Another tab whose agent waits for the user: one that asks for input or failed before one that finished, and among equals the
+ * first after the tab taking input, across workspaces in their order and around to the start.
+ * Seeing a tab clears its unread marks, so running this again moves on; a blocked tab stays until it is answered.
+ */
+fun AppState.nextWaitingTab(): TabId? {
+  val tabs = workspaces.flatMap { it.tabs }
+  val at = tabs.indexOfFirst { it.terminal == active }
+  return (1 until tabs.size + if (at < 0) 1 else 0).map { tabs[(at + it).mod(tabs.size)] }
+    .mapNotNull { tab -> terminals[tab.terminal]?.agent?.waiting?.let { tab to urgencyOf(it) } }
+    .minByOrNull { it.second }?.first?.id
+}
+
+// A failure needs the user as much as a question does; a finished agent can wait.
+private fun urgencyOf(mark: AgentMark): Int = if (mark == AgentMark.IDLE_UNREAD) 1 else 0
 
 fun <T> activeAfterRemoving(ids: List<T>, active: T?, removed: T): T? {
   if (active != removed) return active
