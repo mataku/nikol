@@ -311,6 +311,15 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theSwitchTurnsOffWaitingAgentsOnTheDock() = runComposeUiTest {
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {})
+    }
+    onNodeWithTag("dock-badge-waiting").performScrollTo().performClick()
+    assertEquals(listOf<Command>(Command.SetDockBadgeWaitingAgents(false)), commands)
+  }
+
+  @Test
   fun theSwitchTogglesCopyOnSelect() = runComposeUiTest {
     var settings by mutableStateOf(Settings())
     setContent {

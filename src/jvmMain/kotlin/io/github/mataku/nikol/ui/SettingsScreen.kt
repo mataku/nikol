@@ -184,7 +184,12 @@ fun SettingsScreen(
           MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
         }
       }
-      Section("Notifications") { NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds) }
+      Section("Notifications") {
+        NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds)
+        SettingRow("Show waiting agents on the Dock icon", "Count tabs whose agent waits for your answer, added to the mods' count") {
+          MacSwitch(settings.dockBadge.waitingAgents, { onCommand(Command.SetDockBadgeWaitingAgents(it)) }, Modifier.testTag("dock-badge-waiting"))
+        }
+      }
       Section("Keyboard Shortcuts") { ShortcutRows(keys, onCommand) }
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BasicText(

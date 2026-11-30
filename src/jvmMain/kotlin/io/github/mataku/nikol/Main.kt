@@ -79,6 +79,7 @@ import io.github.mataku.nikol.chrome.findBarModel
 import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.state.workspaceOf
+import io.github.mataku.nikol.state.waitingDockCount
 import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
@@ -252,7 +253,9 @@ fun main() {
   val footer = modRuntime("footer").apply { start() }
   val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
   val dockBadges = DockBadges(
-    combine(mods.dockBadge, popups.dockBadge, footer.dockBadge, sides.dockBadges) { right, popup, foot, side -> listOf(right, popup, foot) + side },
+    combine(mods.dockBadge, popups.dockBadge, footer.dockBadge, sides.dockBadges, store.state.map { it.waitingDockCount }.distinctUntilChanged()) { right, popup, foot, side, waiting ->
+      listOf(right, popup, foot, waiting) + side
+    },
     taskbarDockBadge(),
   )
   modStateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }

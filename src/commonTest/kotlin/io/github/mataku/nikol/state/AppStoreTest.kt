@@ -3,6 +3,7 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
+import io.github.mataku.nikol.settings.DockBadgeSettings
 import io.github.mataku.nikol.settings.KeyBinding
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -1030,6 +1031,14 @@ class AppStoreTest {
     val expected = Settings("Cica", 16, true)
     assertEquals(expected, store.state.value.settings)
     assertEquals(listOf(Settings(fontSize = 16), Settings("Cica", 16), expected), saved)
+  }
+
+  @Test
+  fun turningOffWaitingAgentsOnTheDockIsSaved() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetDockBadgeWaitingAgents(false))
+    assertEquals(Settings(dockBadge = DockBadgeSettings(waitingAgents = false)), store.state.value.settings)
+    assertEquals(store.state.value.settings, saved.last())
   }
 
   @Test

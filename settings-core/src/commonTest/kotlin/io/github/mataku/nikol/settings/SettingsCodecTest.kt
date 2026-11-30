@@ -22,6 +22,13 @@ class SettingsCodecTest {
   }
 
   @Test
+  fun waitingAgentsShowOnTheDockUnlessTurnedOff() {
+    assertTrue(SettingsCodec.load("{}").settings.dockBadge.waitingAgents)
+    val off = Settings(dockBadge = DockBadgeSettings(waitingAgents = false))
+    assertEquals(LoadedSettings(off, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(off)))
+  }
+
+  @Test
   fun keysSurviveASaveAndLoad() {
     val keys = listOf(
       KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers")))),
