@@ -24,5 +24,6 @@ class AcknowledgementResourcesTest {
     assertTrue("Kotlin Stdlib" in names, names.toString())
     assertTrue("libghostty-vt" in names, names.toString())
     assertTrue("Skia" in names, names.toString())
+    assertTrue("JetBrains Runtime" in names, names.toString())
   }
 }
