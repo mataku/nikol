@@ -133,7 +133,11 @@ compose.desktop {
         dockName = "Nikol"
         iconFile.set(project.file("packaging/nikol.icns"))
         infoPlist {
+          // Compose already writes CFBundleName from packageName, and the menu bar shows CFBundleName, not CFBundleDisplayName.
+          // The second CFBundleName here wins, since macOS keeps the last of duplicate keys; changing packageName instead would rename the bundle and its paths.
           extraKeysRawXml = """
+            |  <key>CFBundleName</key>
+            |  <string>Nikol</string>
             |  <key>CFBundleDisplayName</key>
             |  <string>Nikol</string>
           """.trimMargin()
