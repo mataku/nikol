@@ -85,6 +85,12 @@
     "texts": ["native/iterm2-color-schemes.txt"]
   },
   {
+    "name": "JetBrains Runtime",
+    "url": "https://github.com/JetBrains/JetBrainsRuntime",
+    "licenses": ["GNU General Public License v2.0 with Classpath Exception"],
+    "texts": ["native/jetbrains-runtime.txt"]
+  },
+  {
     "name": "Figtree",
     "version": "2.001",
     "url": "https://github.com/erikdkennedy/figtree",
