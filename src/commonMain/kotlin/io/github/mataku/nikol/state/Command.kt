@@ -36,6 +36,8 @@ sealed class Command(val name: String) {
 
   data object PreviousTab : Command("tab.previous")
 
+  data object NextWaitingTab : Command("tab.nextWaiting")
+
   data class CloseTab(val id: TabId? = null) : Command("tab.close")
 
   data object ConfirmCloseTab : Command("tab.close.confirm")

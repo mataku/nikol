@@ -37,6 +37,7 @@ private val DEFAULTS = listOf(
   Default("tab.close", "Close tab", chords("cmd+w")),
   Default("tab.next", "Next tab", chords("cmd+shift+]")),
   Default("tab.previous", "Previous tab", chords("cmd+shift+[")),
+  Default("tab.nextWaiting", "Next agent waiting for you", chords("cmd+j")),
   Default("terminal.copy", "Copy", chords("cmd+c")),
   Default("terminal.paste", "Paste", chords("cmd+v")),
   Default("app.settings.open", "Settings", chords("cmd+,")),
