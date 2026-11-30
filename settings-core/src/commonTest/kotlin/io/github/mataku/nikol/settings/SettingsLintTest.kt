@@ -34,7 +34,13 @@ class SettingsLintTest {
   @Test
   fun whatNikolWritesHasNoProblems() {
     assertEquals(emptyList(), lint(SettingsCodec.encode(Settings())))
-    val changed = Settings(fontSize = 16, keys = listOf(KeyBinding("cmd+shift+t", "tab.create")), theme = "Dark", workerPermissions = mapOf("claude" to "manual"))
+    val changed = Settings(
+      fontSize = 16,
+      keys = listOf(KeyBinding("cmd+shift+t", "tab.create")),
+      theme = "Dark",
+      workerPermissions = mapOf("claude" to "manual"),
+      dockBadge = DockBadgeSettings(waitingAgents = false),
+    )
     assertEquals(emptyList(), lint(SettingsCodec.encode(changed)))
   }
 

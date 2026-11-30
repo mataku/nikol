@@ -100,6 +100,8 @@ sealed class Command(val name: String) {
 
   data class SetRestoreWorkspaces(val on: Boolean) : Command("settings.restoreWorkspaces.set")
 
+  data class SetDockBadgeWaitingAgents(val on: Boolean) : Command("settings.dockBadge.waitingAgents.set")
+
   data class SetKey(val action: KeyAction, val chord: KeyChord?) : Command("settings.keys.set")
 
   data class ResetKey(val action: KeyAction) : Command("settings.keys.reset")

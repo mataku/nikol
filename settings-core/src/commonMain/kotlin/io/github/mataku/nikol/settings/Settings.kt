@@ -34,7 +34,12 @@ data class Settings(
   val agents: Map<String, AgentDefinition>? = null,
   /** A `WorkerPermission` id by agent name, for the workers of `claude` and `codex`; an agent left out gets its default. */
   val workerPermissions: Map<String, String>? = null,
+  val dockBadge: DockBadgeSettings = DockBadgeSettings(),
 )
+
+// Not a field of `notices.blocked`: done and error would carry it unused, and the badge and the sound are turned off for different reasons.
+@Serializable
+data class DockBadgeSettings(val waitingAgents: Boolean = true)
 
 @Serializable
 data class NoticeSetting(val enabled: Boolean = true, val sound: SoundRef? = null)
