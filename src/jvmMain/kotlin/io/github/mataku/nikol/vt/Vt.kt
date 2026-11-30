@@ -31,6 +31,15 @@ internal object Vt {
   @JvmField val terminalResize = library.function("ghostty_terminal_resize", JAVA_INT, ADDRESS, JAVA_SHORT, JAVA_SHORT, JAVA_INT, JAVA_INT)
   @JvmField val terminalScrollViewport = library.function("ghostty_terminal_scroll_viewport", JAVA_INT, ADDRESS, scrollViewport)
   @JvmField val terminalGridRef = library.function("ghostty_terminal_grid_ref", JAVA_INT, ADDRESS, point, ADDRESS)
+  @JvmField val pointFromGridRef = library.function("ghostty_terminal_point_from_grid_ref", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
+  @JvmField val searchNew = library.function("ghostty_search_new", JAVA_INT, ADDRESS, ADDRESS, ADDRESS)
+  @JvmField val searchFree = library.function("ghostty_search_free", null, ADDRESS)
+  @JvmField val searchTick = library.function("ghostty_search_tick", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val searchFeed = library.function("ghostty_search_feed", JAVA_INT, ADDRESS)
+  @JvmField val searchSelectNext = library.function("ghostty_search_select_next", JAVA_INT, ADDRESS)
+  @JvmField val searchSelectPrev = library.function("ghostty_search_select_prev", JAVA_INT, ADDRESS)
+  @JvmField val searchSet = library.function("ghostty_search_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
+  @JvmField val searchGet = library.function("ghostty_search_get", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val gestureNew = library.function("ghostty_selection_gesture_new", JAVA_INT, ADDRESS, ADDRESS)
   @JvmField val gestureFree = library.function("ghostty_selection_gesture_free", null, ADDRESS, ADDRESS)
   @JvmField val gestureReset = library.function("ghostty_selection_gesture_reset", null, ADDRESS, ADDRESS)
@@ -170,7 +179,16 @@ internal object Vt {
   const val FORMATTER_OPT_TRIM = 3
   const val FORMATTER_OPT_SELECTION = 4
   const val FORMAT_PLAIN = 0
+  const val RESULT_OUT_OF_SPACE = -3
   const val RESULT_NO_VALUE = -4
+  const val SEARCH_RUNNING = 0
+  const val SEARCH_FEED_REQUIRED = 1
+  const val SEARCH_OPT_NEEDLE = 1
+  const val SEARCH_DATA_STATUS = 1
+  const val SEARCH_DATA_TOTAL_MATCHES = 3
+  const val SEARCH_DATA_SELECTED_INDEX = 4
+  const val SEARCH_DATA_SELECTED_MATCH = 5
+  const val SEARCH_DATA_VIEWPORT_MATCHES = 7
   const val RESULT_REJECTED = -7
 
   fun typeJson(): String = (typeJson.invoke() as MemorySegment).reinterpret(1 shl 20).getString(0)

@@ -7,7 +7,8 @@ internal object Layouts {
     "GhosttyPoint" to listOf(SIZE + "24", field("tag", 0), field("value", 8, 16)),
     "GhosttyPointCoordinate" to listOf(SIZE + "8", field("x", 0, 2), field("y", 4, 4)),
     "GhosttyGridRef" to listOf(SIZE + "16"),
-    "GhosttySelection" to listOf(SIZE + "40"),
+    "GhosttySelection" to listOf(SIZE + "40", field("start", 0, 16), field("end", 16, 16), field("rectangle", 32, 1)),
+    "GhosttySelectionBuffer" to listOf(SIZE + "24", field("ptr", 0, 8), field("cap", 8, 8), field("len", 16, 8)),
     "GhosttySurfacePosition" to listOf(SIZE + "16", field("x", 0, 8), field("y", 8, 8)),
     "GhosttySelectionGestureGeometry" to listOf(
       SIZE + "16",

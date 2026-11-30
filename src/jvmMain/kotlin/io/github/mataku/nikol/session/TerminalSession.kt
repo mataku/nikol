@@ -8,6 +8,7 @@ import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.vt.Autoscroll
+import io.github.mataku.nikol.vt.FindCount
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.GhosttyKey
 import io.github.mataku.nikol.vt.MouseAction
@@ -18,7 +19,9 @@ import io.github.mataku.nikol.vt.RowData
 import io.github.mataku.nikol.vt.TerminalEngine
 import io.github.mataku.nikol.view.ViewedTerminal
 import io.github.mataku.nikol.terminal.SynchronizedOutput
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.channels.Channel
@@ -61,6 +64,10 @@ class TerminalSession(
 
   @Volatile
   private var foreground: Pair<String, Boolean>? = null
+
+  private val finding = AtomicBoolean(false)
+  private val findWanted = AtomicBoolean(false)
+  private var reportedCount: FindCount? = null
 
   override val changed: ReceiveChannel<Unit> get() = changes
 
@@ -147,6 +154,16 @@ class TerminalSession(
 
   fun setTheme(theme: Theme) = changed { engine.setTheme(theme) }
 
+  /** A null or empty [query] ends the search. */
+  fun find(query: String?) {
+    engine.find(query)
+    synchronized(lock) { reportedCount = null }
+    if (!query.isNullOrEmpty()) advanceFind()
+    changes.trySend(Unit)
+  }
+
+  fun findStep(older: Boolean): Boolean = engine.findStep(older).also { if (it) changes.trySend(Unit) }
+
   fun selectedText(): String? = engine.selectedText()
 
   fun paste(text: String, allowUnsafe: Boolean): PasteResult =
@@ -167,7 +184,12 @@ class TerminalSession(
     changes.trySend(Unit)
   }
 
-  override fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame = engine.readFrame(all, onRow)
+  override fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame = engine.readFrame(all, onRow).also { frame ->
+    frame.found?.count?.let { count ->
+      report(count)
+      if (count.searching) advanceFind()
+    }
+  }
 
   override fun close() {
     if (synchronized(lock) { !exited }) process.close()
@@ -186,6 +208,39 @@ class TerminalSession(
     HELD_OUTPUT.schedule({ changes.trySend(Unit) }, deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
   }
 
+  // Asked for again while it runs, it goes round once more, so that work a frame's feed found just as it stopped is not left undone.
+  private fun advanceFind() {
+    findWanted.set(true)
+    if (finding.compareAndSet(false, true)) FIND.execute(::advanceFindUntilCaughtUp)
+  }
+
+  // While the scrollback is searched the total changes on nearly every step, so counts go out at most every FIND_REPORT_NANOS and once more at the end.
+  private fun advanceFindUntilCaughtUp() {
+    do {
+      findWanted.set(false)
+      try {
+        var reportedAt = 0L
+        while (true) {
+          val count = engine.advanceFind() ?: break
+          val now = System.nanoTime()
+          if ((!count.searching || now - reportedAt >= FIND_REPORT_NANOS) && report(count)) {
+            reportedAt = now
+            changes.trySend(Unit)
+          }
+          if (!count.searching) break
+        }
+      } finally {
+        finding.set(false)
+      }
+    } while (findWanted.get() && finding.compareAndSet(false, true))
+  }
+
+  private fun report(count: FindCount): Boolean {
+    val changed = synchronized(lock) { (count != reportedCount).also { reportedCount = count } }
+    if (changed) events(TerminalEvent.FindCounted(count))
+    return changed
+  }
+
   private fun typed() {
     var moved = engine.clearSelection()
     if (!engine.isAtBottom) {
@@ -199,6 +254,12 @@ class TerminalSession(
     action()
     changes.trySend(Unit)
   }
+}
+
+private const val FIND_REPORT_NANOS = 100_000_000L
+
+private val FIND: ExecutorService = Executors.newSingleThreadExecutor { task ->
+  Thread(task, "nikol-find").apply { isDaemon = true }
 }
 
 private val HELD_OUTPUT: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->

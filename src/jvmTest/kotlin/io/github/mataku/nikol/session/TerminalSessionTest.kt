@@ -9,6 +9,7 @@ import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
+import io.github.mataku.nikol.vt.FindCount
 import io.github.mataku.nikol.vt.GhosttyKey
 import io.github.mataku.nikol.vt.GridPoint
 import io.github.mataku.nikol.vt.KeyInput
@@ -393,5 +394,38 @@ class TerminalSessionTest {
     host.create(TerminalId(3), GridSize(50, 10), null, null) { events += it }
     assertEquals(GridSize(50, 10), host.session(TerminalId(3))!!.size)
     (1..3).forEach { host.release(TerminalId(it)) }
+  }
+  private fun counts() = events.filterIsInstance<TerminalEvent.FindCounted>().map { it.count }
+
+  @Test
+  fun findingReportsTheCountWhenItChangesWithoutAView() {
+    val session = scrolledShell()
+    session.find("line1")
+    await("count") { counts().lastOrNull() == FindCount(11, null, false) }
+    screen(session)
+    assertEquals(1, counts().count { it == FindCount(11, null, false) })
+    assertTrue(session.findStep(older = true))
+    screen(session)
+    assertEquals(FindCount(11, 0, false), counts().last())
+  }
+
+  @Test
+  fun aStepSignalsAChangeAndEndingTheSearchClearsTheHighlights() {
+    val session = scrolledShell()
+    session.find("ready")
+    await("count") { counts().lastOrNull()?.total == 1 }
+    while (session.changed.tryReceive().isSuccess) continue
+    session.findStep(older = true)
+    assertTrue(session.changed.tryReceive().isSuccess)
+    session.find(null)
+    assertNull(session.readFrame(true) { _, _ -> }.found)
+  }
+  @Test
+  fun aNewQueryReportsItsCountEvenWhenItMatchesTheLastOne() {
+    val session = scrolledShell()
+    session.find("ready")
+    await("first count") { counts().lastOrNull() == FindCount(1, null, false) }
+    session.find("read")
+    await("second count") { counts().count { it == FindCount(1, null, false) } == 2 }
   }
 }

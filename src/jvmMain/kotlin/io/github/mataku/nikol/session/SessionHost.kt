@@ -57,6 +57,14 @@ class SessionHost(
     )
   }
 
+  override fun find(id: TerminalId, query: String?) {
+    sessions[id]?.find(query)
+  }
+
+  override fun findStep(id: TerminalId, older: Boolean) {
+    sessions[id]?.findStep(older)
+  }
+
   override fun probe(id: TerminalId): TerminalProbe? = sessions[id]?.probe()
 
   override fun setTheme(theme: Theme) {

@@ -6,6 +6,7 @@ import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.vt.FindCount
 
 interface TerminalHost {
   /** [events] may be called from any thread. */
@@ -20,6 +21,11 @@ interface TerminalHost {
   fun paste(id: TerminalId, text: String, allowUnsafe: Boolean): PasteResult
 
   fun submit(id: TerminalId, text: String)
+
+  /** A null or empty [query] ends the terminal's search. */
+  fun find(id: TerminalId, query: String?)
+
+  fun findStep(id: TerminalId, older: Boolean)
 
   /** May be called from any thread. */
   fun probe(id: TerminalId): TerminalProbe?
@@ -73,4 +79,6 @@ sealed interface TerminalEvent {
   data object PromptStarted : TerminalEvent
 
   data class ForegroundChanged(val process: String, val isShell: Boolean) : TerminalEvent
+
+  data class FindCounted(val count: FindCount) : TerminalEvent
 }
