@@ -30,12 +30,28 @@
       ],
     },
     {
-      // Listed after `test` so kotlin-test and compose ui-test, which share these version.refs, stay in this group.
       groupName: 'kotlin-compose',
       matchPackageNames: [
         'org.jetbrains.kotlin{.,:}**',
         'org.jetbrains.compose{.,:}**',
       ],
+    },
+    {
+      // These share a version.ref with another dependency that Renovate still looks up, so updating that one bumps them too.
+      // Skipping them cuts Maven Central requests, which the shared Mend runners keep hitting 429 on.
+      matchPackageNames: [
+        'org.jetbrains.compose.runtime:runtime',
+        'org.jetbrains.compose.foundation:foundation',
+        'org.jetbrains.compose.ui:ui',
+        'org.jetbrains.compose.ui:ui-test',
+        'org.jetbrains.compose.components:components-resources',
+        'org.jetbrains.kotlin:kotlin-test',
+        'org.jetbrains.kotlin:kotlin-gradle-plugin',
+        'org.jetbrains.kotlinx:kotlinx-coroutines-swing',
+        'dev.detekt:detekt-test',
+        'dev.detekt:detekt-gradle-plugin',
+      ],
+      enabled: false,
     },
   ],
 }
