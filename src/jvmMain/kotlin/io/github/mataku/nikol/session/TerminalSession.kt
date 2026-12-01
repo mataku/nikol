@@ -176,6 +176,11 @@ class TerminalSession(
     changes.trySend(Unit)
   }
 
+  override fun scrollToRow(row: Long) {
+    engine.scrollToRow(row)
+    changes.trySend(Unit)
+  }
+
   override fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) {
     val sizeChanged = synchronized(lock) { (size != this.size).also { this.size = size } }
     engine.resize(size, cellWidth, cellHeight)

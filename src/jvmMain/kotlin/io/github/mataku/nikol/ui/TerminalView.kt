@@ -44,6 +44,7 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.vt.KeyMods
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.view.CellMetrics
+import io.github.mataku.nikol.view.ScrollbarMetrics
 import io.github.mataku.nikol.view.TerminalViewState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -95,8 +96,19 @@ fun TerminalView(
   val screen = remember(session, glyphs) { ScreenRows(glyphs) }
   val painter = remember(glyphs, theme, density) { TerminalPainter(glyphs, theme, density) }
   var frames by remember { mutableLongStateOf(0L) }
-  val state = remember(session, cells, onCommand) {
-    TerminalViewState(session, cells, onCommand, onKeySent = { probe?.keyArrived() }, onCompositionChanged = { frames++ }, keyMap = { currentKeyMap })
+  // The thumb stays clear of the half of a right pane's resize handle that lies over the terminal, so that a pane opened beside it does not take the thumb's drag.
+  val scrollbar = with(LocalDensity.current) { ScrollbarMetrics(INSET.toPx(), Spacing.xs.toPx(), (PANE_HANDLE_WIDTH / 2).toPx(), Spacing.xs.toPx(), Spacing.xxl.toPx()) }
+  val state = remember(session, cells, onCommand, scrollbar) {
+    TerminalViewState(
+      session,
+      cells,
+      onCommand,
+      onKeySent = { probe?.keyArrived() },
+      onCompositionChanged = { frames++ },
+      keyMap = { currentKeyMap },
+      scrollbar = scrollbar,
+      onScrollbarChanged = { frames++ },
+    )
   }
   val focusRequester = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }
@@ -139,21 +151,23 @@ fun TerminalView(
             while (true) {
               val event = awaitPointerEvent()
               val change = event.changes.firstOrNull() ?: continue
-              val point = cells.pointAt(change.position.x, change.position.y)
+              val (x, y) = change.position
               val mods = event.keyboardModifiers.toKeyMods()
               when (event.type) {
-                PointerEventType.Scroll -> pointer.scroll(event.changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat(), point, mods)
+                PointerEventType.Scroll -> pointer.scroll(event.changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat(), cells.pointAt(x, y), mods)
 
                 PointerEventType.Press -> {
                   focusRequester.requestFocus()
-                  pointer.press(event.button.toMouseButton(), point, mods, System.nanoTime())
+                  state.press(event.button.toMouseButton(), x, y, mods, System.nanoTime())
                 }
 
-                PointerEventType.Move -> pointer.move(point, mods)
+                PointerEventType.Move -> state.move(x, y, mods)
 
-                PointerEventType.Enter, PointerEventType.Exit -> pointer.move(point, mods, crossingEdge = true)
+                PointerEventType.Enter -> state.move(x, y, mods, crossingEdge = true)
 
-                PointerEventType.Release -> pointer.release(event.button.toMouseButton(), point, mods)
+                PointerEventType.Exit -> state.exit(x, y, mods)
+
+                PointerEventType.Release -> state.release(event.button.toMouseButton(), x, y, mods)
               }
               if (pointer.needsAutoscroll && ticker?.isActive != true) {
                 ticker = launch {
@@ -170,7 +184,10 @@ fun TerminalView(
       },
   ) {
     if (frames < 0) return@Canvas
-    drawIntoCanvas { painter.paint(it.skiaCanvas, size.width, size.height, screen, state.composition.text, focused, cells.inset) }
+    drawIntoCanvas {
+      painter.paint(it.skiaCanvas, size.width, size.height, screen, state.composition.text, focused, cells.inset)
+      state.scrollbar.thumb()?.let { thumb -> painter.paintThumb(it.skiaCanvas, screen, thumb, state.scrollbar.active) }
+    }
     probe?.drawn()
   }
 }

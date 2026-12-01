@@ -31,6 +31,9 @@ class PointerRouter(private val target: PointerTarget, private val onSelectionFi
 
   val needsAutoscroll: Boolean get() = selecting && target.autoscroll != Autoscroll.NONE
 
+  /** A button is held for a selection or a program, so the press that started it owns the gesture until release. */
+  val busy: Boolean get() = selecting || reporting != null
+
   fun press(button: MouseButton?, at: GridPoint, mods: Int, timeNanos: Long) {
     if (button == null || selecting || reporting != null) return
     last = at

@@ -195,6 +195,42 @@ class TerminalEngineTest {
     assertEquals("line3", text(rows().getValue(0)))
   }
 
+  private fun scrollbar(): Scrollbar = engine.readFrame(true) { _, _ -> }.scrollbar
+
+  @Test
+  fun theScrollbarFollowsTheViewportThroughTheScrollback() {
+    feedLines(10)
+    assertEquals(Scrollbar(total = 10, offset = 5, length = 5), scrollbar())
+    engine.scroll(-3)
+    assertEquals(Scrollbar(total = 10, offset = 2, length = 5), scrollbar())
+  }
+
+  @Test
+  fun scrollingToARowPutsItAtTheTop() {
+    feedLines(10)
+    engine.scrollToRow(1)
+    assertEquals("line2", text(rows().getValue(0)))
+    assertFalse(engine.isAtBottom)
+  }
+
+  @Test
+  fun scrollingToTheLastRowKeepsFollowingNewOutput() {
+    feedLines(10)
+    engine.scroll(-3)
+    engine.scrollToRow(5)
+    assertTrue(engine.isAtBottom)
+    feed("\r\nmore")
+    assertTrue(engine.isAtBottom)
+    assertEquals("more", text(rows().getValue(4)))
+  }
+
+  @Test
+  fun aClosedEngineHasNoScrollbar() {
+    feedLines(10)
+    engine.close()
+    assertEquals(Scrollbar.NONE, scrollbar())
+  }
+
   private fun at(col: Int, row: Int) = GridPoint(col, row, col * 10.0 + 2, row * 20.0 + 5)
 
   private fun rightOf(col: Int, row: Int) = GridPoint(col, row, col * 10.0 + 8, row * 20.0 + 5)

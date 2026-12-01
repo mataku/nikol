@@ -5,6 +5,7 @@ import io.github.mataku.nikol.input.KeyRouter
 import io.github.mataku.nikol.input.PointerRouter
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.vt.Frame
+import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
 import kotlinx.coroutines.channels.ReceiveChannel
 
@@ -15,6 +16,8 @@ class TerminalViewState(
   onKeySent: () -> Unit = {},
   onCompositionChanged: () -> Unit = {},
   keyMap: () -> KeyMap = { KeyMap.DEFAULT },
+  scrollbar: ScrollbarMetrics = ScrollbarMetrics(0f, 0f, 0f, 0f, 0f),
+  onScrollbarChanged: () -> Unit = {},
 ) {
   private var attached = true
   private var readEveryRow = true
@@ -27,6 +30,7 @@ class TerminalViewState(
   }
   val pointer = PointerRouter(terminal) { onCommand(Command.SelectionFinished) }
   val composition = Composition(onCompositionChanged) { if (attached) terminal.input(it.toByteArray()) }
+  val scrollbar = ScrollbarControl(scrollbar, scrollTo = { if (attached) terminal.scrollToRow(it) }, onChanged = onScrollbarChanged)
 
   val changed: ReceiveChannel<Unit> get() = terminal.changed
 
@@ -35,11 +39,41 @@ class TerminalViewState(
     readEveryRow = false
     cursorX = frame.cursorX
     cursorY = frame.cursorY
+    scrollbar.update(frame.scrollbar)
     return frame
   }
 
-  fun resize(widthPx: Int, heightPx: Int) =
+  fun resize(widthPx: Int, heightPx: Int) {
+    scrollbar.resize(widthPx, heightPx)
     terminal.resize(cells.gridFor(widthPx, heightPx), cells.width.toInt(), cells.height.toInt())
+  }
+
+  fun press(button: MouseButton?, x: Float, y: Float, mods: Int, timeNanos: Long) {
+    if (scrollbar.dragging) return
+    if (button == MouseButton.LEFT && !pointer.busy && scrollbar.owns(x, y)) {
+      scrollbar.press(y)
+    } else {
+      pointer.press(button, cells.pointAt(x, y), mods, timeNanos)
+    }
+  }
+
+  fun move(x: Float, y: Float, mods: Int, crossingEdge: Boolean = false) {
+    scrollbar.hover(x, y)
+    if (scrollbar.dragging) scrollbar.drag(y) else pointer.move(cells.pointAt(x, y), mods, crossingEdge)
+  }
+
+  fun exit(x: Float, y: Float, mods: Int) {
+    scrollbar.leave()
+    if (scrollbar.dragging) scrollbar.drag(y) else pointer.move(cells.pointAt(x, y), mods, crossingEdge = true)
+  }
+
+  fun release(button: MouseButton?, x: Float, y: Float, mods: Int) {
+    if (scrollbar.dragging) {
+      if (button == MouseButton.LEFT) scrollbar.release()
+    } else {
+      pointer.release(button, cells.pointAt(x, y), mods)
+    }
+  }
 
   fun imeCursor(): CellRect = cells.cellRect(cursorX, cursorY)
 
@@ -49,6 +83,7 @@ class TerminalViewState(
     composition.finish()
     attached = false
     pointer.cancel()
+    scrollbar.release()
     keys.reset()
   }
 }

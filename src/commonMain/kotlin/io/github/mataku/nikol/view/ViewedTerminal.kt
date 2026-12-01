@@ -18,4 +18,7 @@ interface ViewedTerminal : PointerTarget {
   fun input(bytes: ByteArray)
 
   fun resize(size: GridSize, cellWidth: Int, cellHeight: Int)
+
+  /** [row] counts from the top of the scrollback, as [io.github.mataku.nikol.vt.Scrollbar.offset] does. */
+  fun scrollToRow(row: Long)
 }

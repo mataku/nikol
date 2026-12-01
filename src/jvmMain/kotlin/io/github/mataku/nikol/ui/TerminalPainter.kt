@@ -2,12 +2,14 @@ package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.view.RowSpan
+import io.github.mataku.nikol.view.ThumbRect
 import io.github.mataku.nikol.view.matchSpans
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.ImageLayer
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
+import org.jetbrains.skia.RRect
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
 
@@ -52,6 +54,12 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
       drawCursor(canvas, frame, screen.rows.getOrNull(frame.cursorY), focused)
     }
     canvas.restore()
+  }
+
+  fun paintThumb(canvas: Canvas, screen: ScreenRows, thumb: ThumbRect, active: Boolean) {
+    val color = (if (active) ACTIVE_THUMB_ALPHA else THUMB_ALPHA) or ((screen.frame?.foreground ?: theme.foreground) and 0xFFFFFF)
+    val radius = thumb.width / 2
+    canvas.drawRRect(RRect.makeXYWH(thumb.left, thumb.top, thumb.width, thumb.height, radius), colored(color))
   }
 
   private fun drawRow(canvas: Canvas, row: DrawnRow, y: Int, marks: Marks?) {
@@ -176,6 +184,8 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
     const val YELLOW = 3
     const val BRIGHT_YELLOW = 11
     const val MATCH_ALPHA = 0x66000000
+    const val THUMB_ALPHA = 0x59000000
+    const val ACTIVE_THUMB_ALPHA = 0x99000000.toInt()
     const val HALF = 0.5f
     const val RED_WEIGHT = 0.299f
     const val GREEN_WEIGHT = 0.587f
