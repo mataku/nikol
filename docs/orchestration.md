@@ -46,14 +46,18 @@ How much a worker may do without asking is set per agent in Settings:
 
 If you replace `claude` or `codex` under `agents` in `settings.json`, your arguments decide and nikol adds no permission flags.
 
+A worker that needs a decision it cannot make itself can ask the entry with `nikol agent ask`; it waits for the answer and carries on. When only you can decide, the entry stops the worker, asks you, and sends your answer to it afterwards. A worker can do nothing else with `nikol agent`: it cannot start or steer runs.
+
+When nikol restarts with Restore workspaces on, a worker's tab resumes its session in the folder it was started in, with the permission flags Settings gives workers at that time, and the entry can still wait for it and send it more. A worker whose run cannot come back (its run folder is gone, its session is unknown, or its agent is no longer in the settings) opens as a plain shell and is not resumed, since a resume typed by hand would run with your own defaults rather than a worker's. That tab still cannot use `nikol agent`.
+
 ## Run folders
 
-Each worker's prompt and report are kept in a folder under `~/Library/Application Support/nikol/runs/`. Folders older than seven days go when nikol starts, and Clean Now in Settings removes those of earlier sessions at once.
+Each worker's prompt and report are kept in a folder under `~/Library/Application Support/nikol/runs/`. Folders older than seven days go when nikol starts, unless their run came back after a restart, and Clean Now in Settings removes those of earlier sessions at once. The scripts that resume workers after a restart are in `~/Library/Application Support/nikol/resume/`, a folder no worker is given, and go after seven days too.
 
 ## What nikol adds
 
 nikol changes nothing in Claude Code's or Codex's own settings, and starts every agent from a command you can see in its terminal. Settings lists the exact commands under What nikol runs.
 
 - The entry starts with nikol's agent guide and the text of `orchestrator.md` in its system prompt: Claude Code through `--append-system-prompt-file`, Codex through `developer_instructions`. nikol writes these files into `~/Library/Application Support/nikol/orchestrator/`. Open a new tab after editing `orchestrator.md`.
-- A worker's prompt gets the role's text before the task, and after it a line asking for the report file.
+- A worker's prompt gets the role's text before the task, and after it a line asking for the report file and saying how to ask the entry a question.
 - A Claude Code worker also gets settings that allow writing that one report file, passed with `--settings`.
