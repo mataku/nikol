@@ -214,7 +214,7 @@ internal fun WorkerRoleGroup(roles: RoleList, onRevealRoles: () -> Unit) {
   val workers = entries.filter { it.name != ORCHESTRATOR_ROLE }
   problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("role-problem")) }
   SettingsGroup {
-    if (workers.isEmpty()) BasicText("No roles yet. Add one, or copy one of the templates into the roles folder.", style = note)
+    if (workers.isEmpty()) BasicText("No roles yet. Add one, or copy a set of templates into the roles folder: any-agent runs every worker on the entry's agent, claude-and-codex runs them on Claude Code and reviews on Codex.", style = note)
     workers.forEachIndexed { index, entry ->
       if (index > 0) GroupDivider()
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {

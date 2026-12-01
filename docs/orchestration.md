@@ -2,6 +2,22 @@
 
 Orchestrate with Agents, in the `+` menu, starts a coding agent that hands work to other agents. You talk to that agent, the entry; it decides which tasks to hand out, starts a worker for each, waits for its report, and tells you the result. Everything runs on your own Claude Code and Codex logins, in terminals inside nikol.
 
+## What it is for
+
+nikol's orchestration is a way of handing work between coding agents that belongs to none of them. Three parts make it:
+
+- **Roles you write.** A role is one md file: which agent runs it, with which model and effort, what it is for, and how it should work. The same roles serve every agent, so moving a role from one agent to another is a change of one line.
+- **An entry that orchestrates.** The agent you talk to gets nikol's guide and your `orchestrator.md` in its system prompt, and from then on it hands work out by role. It does so through the `nikol agent` command in its shell, not through a plugin, an MCP server or an agent's own subagents, so nothing has to be installed into the agent.
+- **Workers that need nothing from their agent but a terminal.** A worker is an agent started in a tab of its own with a prompt, and nikol reads only what any agent can give: the report the worker writes to a file, and its status when the agent reports one (OSC 7501). It never follows a run through an agent's screen or transcript, so an agent's update cannot break a run, and an agent you add in `settings.json` can be a worker as well as Claude Code and Codex.
+
+What follows from that:
+
+- One task can use several agents, for example a change written by Claude Code and reviewed by Codex, each on its own login.
+- Every worker runs where you can see it, as the same TUI you would start by hand, and you can watch it or answer it at any time.
+- Your roles stay yours: nikol ships templates to copy, never writes into the roles folder, and changes nothing in the agents' own settings.
+
+For now the entry is Claude Code or Codex, and only their sessions come back after nikol restarts, since resuming needs each agent's own session id; workers can be any agent nikol knows.
+
 ## Before you start
 
 Agents reach nikol through the `nikol` command. Link it to the one inside the app, so that it is updated with the app:
@@ -11,6 +27,8 @@ ln -sf /Applications/nikol.app/Contents/app/resources/nikol ~/.local/bin/nikol
 ```
 
 `make install` does this for you when you build nikol yourself. Any folder on your `PATH` works in place of `~/.local/bin`.
+
+Codex reaches nikol only when its sandbox allows network access. Workers get it from the Codex permission in Settings; when the entry is Codex, turn it on in your own Codex configuration (`sandbox_workspace_write.network_access=true`) or run it with full access.
 
 ## Roles
 
@@ -33,7 +51,9 @@ A worker writes its report to a file, so do not tell it to write no files at all
 
 `orchestrator.md` in the same folder is the entry's own role: its text goes into the entry's system prompt, so write there how you want work handed out. It is never started as a worker.
 
-In Settings, Orchestration shows every role, lets you change its agent, model, effort and description, and opens its file for the rest. Show Templates writes example roles to a folder of nikol's own and opens it; copy the ones you want into the roles folder and edit them. nikol never writes a template into the roles folder by itself.
+In Settings, Orchestration shows every role, lets you change its agent, model, effort and description, and opens its file for the rest. Show Templates writes example roles to a folder of nikol's own and opens it. They come in two sets, each with `orchestrator.md` and seven workers: `investigate` (reads and answers, changes nothing), `architect` (works out a design before any code is written, changes nothing), `implement` (adds or changes what the program does), `bugfix` (reproduces a bug before it fixes it), `perf` (measures before and after, and keeps only what the numbers support), `refactor` (changes structure, not behaviour) and `review` (reviews a change with the lens the entry names, and never edits). The roles in `any-agent/` name no agent, so every worker runs on the entry's agent, whichever it is. In `claude-and-codex/` the workers run on Claude Code and the reviewer on Codex, so that a change is reviewed by another model than the one that wrote it; to do the same with `any-agent/`, add an `agent:` line to `review.md` that names an agent other than the entry's. Copy the files of one set into the roles folder and edit them. nikol never writes a template into the roles folder by itself.
+
+The templates are kept short on purpose and leave the rest to the model's judgment and the project's instruction files. Their `orchestrator.md` has the entry read the project's instruction files first, start a new review worker for every change, send fixes back to the worker that made the change, and follow the project's instructions and yours on commits and pushes. The worker roles tell each worker to run nothing that reaches beyond your machine, such as a push or a deploy; that is an instruction to the agent, so the permissions you give workers in Settings still decide what they can do. A Codex reviewer in the workspace-write sandbox may be unable to run a project's build, for example when the build writes outside the project; its findings are then marked as read only, not proven by a run.
 
 ## Workers
 
