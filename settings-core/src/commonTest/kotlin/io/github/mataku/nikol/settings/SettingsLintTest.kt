@@ -69,8 +69,12 @@ class SettingsLintTest {
   @Test
   fun reportsSizesNikolBringsIntoRange() {
     assertEquals(
-      listOf("\"fontSize\" must be from 8 to 32; nikol uses 32", "\"interfaceFontSize\" must be from 10 to 18; nikol uses 10"),
-      messages("""{"fontSize":40,"interfaceFontSize":4}"""),
+      listOf(
+        "\"fontSize\" must be from 8 to 32; nikol uses 32",
+        "\"interfaceFontSize\" must be from 10 to 18; nikol uses 10",
+        "\"interfaceLetterSpacing\" must be from -5 to 10; nikol uses 10",
+      ),
+      messages("""{"fontSize":40,"interfaceFontSize":4,"interfaceLetterSpacing":12}"""),
     )
   }
 

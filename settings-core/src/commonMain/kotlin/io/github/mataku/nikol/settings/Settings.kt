@@ -29,6 +29,7 @@ data class Settings(
   val notices: NoticeSettings = NoticeSettings(),
   val interfaceFontFamily: String? = null,
   val interfaceFontSize: Int = DEFAULT_INTERFACE_FONT_SIZE,
+  val interfaceLetterSpacing: Int = 0,
   val theme: String? = null,
   /** Only the agents added or changed, so that a later change of a default reaches everyone who never touched it. */
   val agents: Map<String, AgentDefinition>? = null,
@@ -76,6 +77,7 @@ fun Settings.normalized(): Settings = copy(
   fontSize = fontSize.coerceIn(FONT_SIZES),
   interfaceFontFamily = interfaceFontFamily?.trim()?.ifEmpty { null },
   interfaceFontSize = interfaceFontSize.coerceIn(INTERFACE_FONT_SIZES),
+  interfaceLetterSpacing = interfaceLetterSpacing.coerceIn(INTERFACE_LETTER_SPACINGS),
   theme = theme?.trim()?.ifEmpty { null },
 )
 

@@ -234,6 +234,14 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theLetterSpacingSliderSetsTheInterfaceLetterSpacing() = runComposeUiTest {
+    setContent(screen(Settings(interfaceLetterSpacing = 0)))
+    onNodeWithTag("interface-letter-spacing-value").assertTextEquals("0%")
+    onNodeWithTag("interface-letter-spacing-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(-3f) }
+    assertEquals(listOf<Command>(Command.SetInterfaceLetterSpacing(-3)), commands)
+  }
+
+  @Test
   fun aMissingInterfaceFamilyIsReported() = runComposeUiTest {
     setContent {
       SettingsScreen(Settings(interfaceFontFamily = "Gone Sans"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = null)

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyMap
@@ -47,6 +48,7 @@ import io.github.mataku.nikol.input.recordKey
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.settings.FONT_SIZES
 import io.github.mataku.nikol.settings.INTERFACE_FONT_SIZES
+import io.github.mataku.nikol.settings.INTERFACE_LETTER_SPACINGS
 import io.github.mataku.nikol.settings.NoticeSettings
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.label
@@ -174,6 +176,9 @@ fun SettingsScreen(
         }
         SettingRow("Font size") {
           FontSizeSlider(settings.interfaceFontSize, INTERFACE_FONT_SIZES, "interface-font-size") { onCommand(Command.SetInterfaceFontSize(it)) }
+        }
+        SettingRow("Letter spacing", "Space between letters, as a percentage of the font size") {
+          LetterSpacingSlider(settings.interfaceLetterSpacing) { onCommand(Command.SetInterfaceLetterSpacing(it)) }
         }
         AgentIconRow(iconFolder, onRevealIcons)
       }
@@ -567,6 +572,21 @@ private fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
         )
       }
     }
+  }
+}
+
+@Composable
+private fun LetterSpacingSlider(percent: Int, onChange: (Int) -> Unit) {
+  val colors = LocalMacColors.current
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    BasicText("AB", style = TextStyle(color = colors.mutedText, fontSize = 11.sp, letterSpacing = (-0.05).em))
+    MacSlider(percent, INTERFACE_LETTER_SPACINGS, onChange, Modifier.testTag("interface-letter-spacing-slider"))
+    BasicText("AB", style = TextStyle(color = colors.mutedText, fontSize = 11.sp, letterSpacing = 0.2.em))
+    BasicText(
+      "$percent%",
+      style = TextStyle(color = colors.text, fontSize = 13.sp, textAlign = TextAlign.End),
+      modifier = Modifier.width(36.dp).testTag("interface-letter-spacing-value"),
+    )
   }
 }
 
