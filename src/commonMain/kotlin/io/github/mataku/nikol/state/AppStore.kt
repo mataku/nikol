@@ -16,6 +16,8 @@ import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.persist.SavedRun
+import io.github.mataku.nikol.persist.callerResumes
+import io.github.mataku.nikol.persist.keepingTabs
 import io.github.mataku.nikol.persist.SavedTab
 import io.github.mataku.nikol.persist.normalized
 import io.github.mataku.nikol.persist.resumeInput
@@ -204,8 +206,13 @@ class AppStore(
       }
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
       is Command.TerminalForeground -> {
-        change(command.id) { it.copy(process = command.process, foregroundIsShell = command.isShell) }
+        val before = state.value.terminals[command.id]
+        change(command.id) {
+          it.copy(process = command.process, foregroundIsShell = command.isShell, agentReportedSinceShell = it.agentReportedSinceShell && !command.isShell)
+        }
         changeRuns(command.id) { it.foreground(command.isShell, clock()) }
+        // Only an agent heard from before the shell came back counts: nikol typed into the shell, and a restored tab before its resume, also go back to it.
+        if (command.isShell && before?.agentReportedSinceShell == true) closeWorkersOf(command.id)
       }
       is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
     }
@@ -246,20 +253,32 @@ class AppStore(
   }
 
   private fun restore(saved: SavedLayout, size: GridSize?) {
-    val layout = saved.normalized()
-    layout.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
-    if (layout.workspaces.isEmpty()) return createWorkspace(size)
+    val normalized = saved.normalized()
+    normalized.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
     val agents = state.value.settings.let { agentsWith(it.agents, it.workerPermissions) }
     val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
+    // Decided before any tab starts: a worker resumed with its rights must have a run, or nothing would stop it from starting runs of its own.
+    val workerInputs = HashMap<Int, String>()
+    val resuming = HashSet<Pair<Int, Int>>()
+    normalized.workspaces.forEachIndexed { w, workspace ->
+      workspace.tabs.forEachIndexed { index, tab ->
+        val run = tab.run?.takeIf { workspace.callerResumes(it, index) && claimed.add(it.id) }
+        run?.let { workerResumeInput(tab, agents, resumeScripts) }?.let { input ->
+          workerInputs[run.id] = input
+          resuming += w to index
+        }
+      }
+    }
+    // A worker whose run does not come back is left out rather than opened as a shell: nothing would list it under its caller, and resumed by hand it
+    // would run with the user's own defaults, which may give it more than it was started with.
+    val layout = normalized.keepingTabs { w, index -> !normalized.workspaces[w].tabs[index].worker || (w to index) in resuming }
+    if (layout.workspaces.isEmpty()) return createWorkspace(size)
     val runs = ArrayList<AgentRun>()
     val workspaces = layout.workspaces.map { workspace ->
       val resumed = ArrayList<Pair<Tab, SavedRun>>()
-      val tabs = workspace.tabs.mapIndexed { index, saved ->
-        // Checked before the tab starts: a worker resumed with its rights must have a run, or nothing would stop it from starting runs of its own.
-        val run = saved.run?.takeIf { it.callerTab in workspace.tabs.indices && it.callerTab != index && claimed.add(it.id) }
-        val input = run?.let { workerResumeInput(saved, agents, resumeScripts) }
-        // A worker whose run does not come back gets a shell only: resumed by hand it would run with the user's own defaults, which may give it more
-        // than it was started with, and a worker could bring that about by removing its own run folder.
+      val tabs = workspace.tabs.map { saved ->
+        val run = saved.run?.takeIf { saved.worker }
+        val input = run?.let { workerInputs[it.id] }
         val typed = input ?: saved.agent?.takeUnless { saved.worker }?.resumeInput()
         val tab = Tab(TabId(nextTab++), startTerminal(size, saved.directory, saved.agent, input = typed, worker = saved.worker))
         if (run != null && input != null) resumed += tab to run
@@ -394,7 +413,14 @@ class AppStore(
     if (status.state != ProgramStatus.State.CLEAR && host.probe(id)?.foreground?.isShell == true) return
     val order = nextReport++
     val stoppedBeforeRestart = state.value.terminals[id]?.restoredAgent?.since?.takeIf { status.state != ProgramStatus.State.WORKING }
-    change(id) { it.copy(agent = it.agent.report(status, order, stoppedBeforeRestart ?: wallClock()), restoredAgent = null) }
+    change(id) {
+      it.copy(
+        agent = it.agent.report(status, order, stoppedBeforeRestart ?: wallClock()),
+        restoredAgent = null,
+        // Also checked against the state: a program that ends before nikol sees it in the foreground would never reset the mark.
+        agentReportedSinceShell = it.agentReportedSinceShell || (status.state != ProgramStatus.State.CLEAR && !it.foregroundIsShell),
+      )
+    }
     changeRuns(id) { it.reported(status, order, clock()) }
     notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
   }
@@ -448,11 +474,21 @@ class AppStore(
     }
   }
 
+  // The workers leave the state with their caller rather than at their own exit, so that none is an ordinary tab in between, to be shown or saved.
   private fun closeTab(id: TabId) {
     val terminal = state.value.workspaceOf(id)?.tabs?.first { it.id == id }?.terminal ?: return
-    mutableState.update { it.withoutTab(id) }
+    val workers = state.value.workersOf(id)
+    mutableState.update { it.withoutTabs(workers).withoutTab(id) }
     quitIfEmpty()
-    run(Command.CloseTerminal(terminal))
+    (workers.map { it.terminal } + terminal).forEach { run(Command.CloseTerminal(it)) }
+  }
+
+  private fun closeWorkersOf(caller: TerminalId) {
+    val tab = state.value.tabOf(caller) ?: return
+    val workers = state.value.workersOf(tab)
+    if (workers.isEmpty()) return
+    mutableState.update { it.withoutTabs(workers) }
+    workers.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
   private fun replace(workspace: Workspace) {
@@ -533,9 +569,11 @@ class AppStore(
 
   private fun exited(id: TerminalId) {
     if (id !in state.value.terminals) return
-    mutableState.update { it.afterExit(id) }
+    val workers = state.value.tabOf(id)?.let { state.value.workersOf(it) }.orEmpty()
+    mutableState.update { it.withoutTabs(workers).afterExit(id) }
     quitIfEmpty()
     host.release(id)
+    workers.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
   // Saved before the terminals close: agent sessions can only be found while the agents run, and each exit that follows removes a tab.

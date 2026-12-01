@@ -59,7 +59,7 @@ nikol follows the status of the coding agents in its tabs, and a coding agent in
 
 - Agent status comes only from OSC 7501 reports, never from screen text, since screen text differs between agents and their versions.
 - A worker's report comes only from `result.md` in its run folder, never from its screen or its transcript, so that any agent works and a change to an agent's transcript format cannot break it.
-- A worker can call only `nikol agent ask`, which reaches only the agent that started it, and a run answers only callers in the workspace that started it, so that a worker with fewer rights cannot start or steer one with more. A tab stays a worker for its lifetime and across restarts, also when its run does not come back.
+- A worker can call only `nikol agent ask`, which reaches only the agent that started it, and a run answers only callers in the workspace that started it, so that a worker with fewer rights cannot start or steer one with more. A tab stays a worker for its lifetime, also after its run is gone, and goes with the agent that started it: when that agent exits or its tab closes, and at a restart when either does not come back.
 - Workers run as TUIs in tabs, never headless: the TUI asks before it uses an API key in the environment, while `claude -p` uses one without asking.
 - Everything a worker can write is untrusted: read it without following links, only as a regular file, and with a size limit.
 
