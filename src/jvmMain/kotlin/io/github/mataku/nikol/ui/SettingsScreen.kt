@@ -437,6 +437,11 @@ private fun AgentPane(
       }
     }
   }
+  Section("Notices") {
+    SettingRow("When a worker finishes", "Show a notice in the window; no sound plays, since the agent you talk to reports the result") {
+      MacSwitch(settings.notices.workerDone, { onCommand(Command.SetWorkerDoneNotice(it)) }, Modifier.testTag("notice-worker-done"))
+    }
+  }
   Section("Run folders") { RunFolderRow(runsFolder, runUsage, onCleanRuns) }
   Section("What nikol runs") {
     BasicText("Orchestrate with Agents", style = label)

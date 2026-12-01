@@ -4,7 +4,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-const val PROTOCOL_VERSION = 1
+const val PROTOCOL_VERSION = 2
+
+const val MAX_WAIT_RUNS = 16
+
+const val MAX_QUESTION_KIB = 64
 
 @Serializable
 data class Request(val version: Int, val method: String, val params: JsonObject = JsonObject(emptyMap()))
@@ -22,6 +26,8 @@ object Methods {
   const val LIST = "agent.list"
   const val ROLES = "agent.roles"
   const val GUIDE = "agent.guide"
+  const val ASK = "agent.ask"
+  const val ANSWER = "agent.answer"
 }
 
 object ErrorCodes {
@@ -36,6 +42,8 @@ object ErrorCodes {
   const val UNKNOWN_RUN = "unknown-run"
   const val NOT_RUNNING = "not-running"
   const val FAILED = "failed"
+  const val NO_QUESTION = "no-question"
+  const val NOT_A_WORKER = "not-a-worker"
 }
 
 @Serializable
@@ -45,7 +53,7 @@ data class StartParams(val agent: String? = null, val directory: String, val pro
 data class StartResult(val run: Int, val tab: Int)
 
 @Serializable
-data class WaitParams(val run: Int, val timeoutSeconds: Int)
+data class WaitParams(val runs: List<Int>, val timeoutSeconds: Int)
 
 @Serializable
 enum class WaitOutcome(val exitCode: Int) {
@@ -54,10 +62,27 @@ enum class WaitOutcome(val exitCode: Int) {
   ATTENTION(4),
   NO_RESULT(5),
   ENDED(6),
+  QUESTION(7),
 }
 
 @Serializable
-data class WaitResult(val outcome: WaitOutcome, val result: String? = null)
+data class WaitResult(val outcome: WaitOutcome, val result: String? = null, val run: Int? = null)
+
+@Serializable
+data class AskParams(val text: String, val timeoutSeconds: Int)
+
+@Serializable
+enum class AskOutcome(val exitCode: Int) {
+  ANSWER(0),
+  TIMEOUT(3),
+  GONE(6),
+}
+
+@Serializable
+data class AskResult(val outcome: AskOutcome, val answer: String? = null)
+
+@Serializable
+data class AnswerParams(val run: Int, val text: String)
 
 @Serializable
 data class SendParams(val run: Int, val text: String)

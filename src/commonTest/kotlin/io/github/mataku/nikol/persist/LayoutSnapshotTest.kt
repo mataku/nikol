@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.persist
 
 import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.run.AgentRun
+import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.RestoredTitle
 import io.github.mataku.nikol.state.Tab
@@ -169,5 +171,38 @@ class LayoutSnapshotTest {
   @Test
   fun anEmptyStateIsAnEmptyLayout() {
     assertEquals(SavedLayout(), savedLayout(AppState()) { SavedTab() })
+  }
+
+  private val workerState = AppState(
+    terminals = mapOf(TerminalId(1) to TerminalInfo(), TerminalId(2) to TerminalInfo(worker = true), TerminalId(3) to TerminalInfo(worker = true)),
+    workspaces = listOf(Workspace(WorkspaceId(1), listOf(Tab(TabId(1), TerminalId(1)), Tab(TabId(2), TerminalId(2)), Tab(TabId(3), TerminalId(3))), TabId(1))),
+    activeWorkspace = WorkspaceId(1),
+    runs = mapOf(
+      RunId(4) to AgentRun(RunId(4), "claude", TabId(2), TerminalId(2), "/runs/4-1", true, 0, workspace = WorkspaceId(1), caller = TabId(1), model = "opus", effort = "high", directory = "/src/app"),
+    ),
+  )
+
+  @Test
+  fun aWorkersRunIsSavedWithItsCallersPlace() {
+    val tabs = savedLayout(workerState) { SavedTab("/w") }.workspaces.single().tabs
+    assertEquals(SavedTab("/w"), tabs[0])
+    assertEquals(SavedTab("/w", worker = true, run = SavedRun(4, "claude", "/runs/4-1", 0, "opus", "high", "/src/app")), tabs[1])
+  }
+
+  @Test
+  fun aWorkerTabWithoutItsRunIsStillSavedAsAWorker() {
+    assertEquals(SavedTab("/w", worker = true), savedLayout(workerState) { SavedTab("/w") }.workspaces.single().tabs[2])
+  }
+
+  @Test
+  fun aRunWhoseCallerIsGoneIsNotSaved() {
+    val orphan = workerState.copy(runs = workerState.runs.mapValues { (_, run) -> run.copy(caller = TabId(9)) })
+    assertEquals(SavedTab("/w", worker = true), savedLayout(orphan) { SavedTab("/w") }.workspaces.single().tabs[1])
+  }
+
+  @Test
+  fun theNextRunIdIsAboveEveryRunEvenOnesWhoseTabsClosed() {
+    assertEquals(5, savedLayout(workerState) { SavedTab() }.nextRun)
+    assertEquals(9, savedLayout(workerState.copy(nextRun = 9)) { SavedTab() }.nextRun)
   }
 }

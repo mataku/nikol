@@ -50,6 +50,8 @@ data class NoticeSettings(
   val done: NoticeSetting = NoticeSetting(sound = SoundRef.Builtin("done")),
   val error: NoticeSetting = NoticeSetting(sound = SoundRef.Builtin("error")),
   val blocked: NoticeSetting = NoticeSetting(sound = SoundRef.Builtin("blocked")),
+  // A switch rather than a NoticeSetting with a sound: a worker's done never plays one, since the agent that started it reports the result.
+  val workerDone: Boolean = true,
 ) {
   operator fun get(kind: NoticeKind): NoticeSetting = when (kind) {
     NoticeKind.DONE -> done

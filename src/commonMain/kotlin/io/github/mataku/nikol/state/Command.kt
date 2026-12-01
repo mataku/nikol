@@ -80,11 +80,19 @@ sealed class Command(val name: String) {
     val reportsStatus: Boolean,
     val folder: String,
     val directory: String,
+    val model: String? = null,
+    val effort: String? = null,
   ) : Command("agent.run.start")
 
   data object HideWorker : Command("agent.worker.hide")
 
   data class SendToRun(val id: RunId, val text: String) : Command("agent.run.send")
+
+  data class AskRun(val id: RunId, val text: String) : Command("agent.run.ask")
+
+  data class AnswerRun(val id: RunId, val question: Int, val text: String) : Command("agent.run.answer")
+
+  data class TakeAnswer(val id: RunId, val question: Int) : Command("agent.run.answer.take")
 
   data class TogglePopup(val id: String) : Command("mod.popup.toggle")
 
@@ -123,6 +131,8 @@ sealed class Command(val name: String) {
   data class SetWorkerPermission(val agent: String, val permission: String) : Command("settings.workerPermission.set")
 
   data class SetNotice(val kind: NoticeKind, val on: Boolean) : Command("settings.notice.set")
+
+  data class SetWorkerDoneNotice(val on: Boolean) : Command("settings.notice.workerDone.set")
 
   data class SetNoticeSound(val kind: NoticeKind, val sound: SoundRef?) : Command("settings.notice.sound.set")
 

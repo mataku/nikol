@@ -18,9 +18,9 @@ class CodecTest {
 
   @Test
   fun aSuccessCarriesItsResult() {
-    val response = Codec.decodeResponse(Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "done")))
+    val response = Codec.decodeResponse(Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "done", run = 4)))
     assertTrue(response.ok)
-    assertEquals(WaitResult(WaitOutcome.RESULT, "done"), Codec.result(response, WaitResult.serializer()))
+    assertEquals(WaitResult(WaitOutcome.RESULT, "done", run = 4), Codec.result(response, WaitResult.serializer()))
   }
 
   @Test
@@ -38,6 +38,17 @@ class CodecTest {
 
   @Test
   fun waitOutcomesHaveTheExitCodesTheGuideDocuments() {
-    assertEquals(listOf(0, 3, 4, 5, 6), WaitOutcome.entries.map { it.exitCode })
+    assertEquals(listOf(0, 3, 4, 5, 6, 7), WaitOutcome.entries.map { it.exitCode })
+  }
+
+  @Test
+  fun aWaitCarriesTheRunsInTheOrderGiven() {
+    val line = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(9, 7, 8), 30))
+    assertEquals(WaitParams(listOf(9, 7, 8), 30), Codec.params(Codec.decodeRequest(line), WaitParams.serializer()))
+  }
+
+  @Test
+  fun askOutcomesHaveTheExitCodesTheWorkerSentenceDocuments() {
+    assertEquals(listOf(0, 3, 6), AskOutcome.entries.map { it.exitCode })
   }
 }

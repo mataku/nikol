@@ -7,6 +7,7 @@ import io.github.mataku.nikol.input.resetKey
 import io.github.mataku.nikol.notice.FoundNotice
 import io.github.mataku.nikol.notice.MAX_NOTICES
 import io.github.mataku.nikol.notice.noticesBetween
+import io.github.mataku.nikol.notice.noticesToShow
 import io.github.mataku.nikol.notice.soundKindOf
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -14,16 +15,23 @@ import io.github.mataku.nikol.input.setKey
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.persist.SavedRun
+import io.github.mataku.nikol.persist.callerResumes
+import io.github.mataku.nikol.persist.keepingTabs
 import io.github.mataku.nikol.persist.SavedTab
 import io.github.mataku.nikol.persist.normalized
 import io.github.mataku.nikol.persist.resumeInput
 import io.github.mataku.nikol.persist.savedLayout
 import io.github.mataku.nikol.persist.savedTab
 import io.github.mataku.nikol.persist.tabDirectory
+import io.github.mataku.nikol.run.AgentDefinition
 import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.run.MonotonicClock
 import kotlin.time.Clock
+import io.github.mataku.nikol.run.ResumeScripts
 import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.run.agentsWith
+import io.github.mataku.nikol.run.workerResumeInput
 import io.github.mataku.nikol.run.startInput
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
@@ -57,6 +65,7 @@ class AppStore(
   private val clock: () -> Long = MonotonicClock::millis,
   private val wallClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
   private val orchestratorFiles: OrchestratorFiles = OrchestratorFiles.NONE,
+  private val resumeScripts: ResumeScripts = ResumeScripts.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
@@ -121,6 +130,9 @@ class AppStore(
       is Command.CloseTab -> requestCloseTab(command.id ?: state.value.shownWorkerTab?.id ?: state.value.currentWorkspace?.activeTab)
       is Command.StartRun -> startRun(command)
       is Command.SendToRun -> sendToRun(command.id, command.text)
+      is Command.AskRun -> changeRun(command.id) { it.asked(command.text) }
+      is Command.AnswerRun -> changeRun(command.id) { it.answered(command.question, command.text) }
+      is Command.TakeAnswer -> changeRun(command.id) { run -> if (run.question?.number == command.question) run.answerTaken() else run }
       is Command.HideWorker -> mutableState.update { it.copy(shownWorker = null) }
       is Command.ConfirmCloseTab -> state.value.overlays.pendingClose?.let {
         mutableState.update { it.withOverlays { it.copy(pendingClose = null) } }
@@ -160,6 +172,7 @@ class AppStore(
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
       is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }
       is Command.SetNotice -> changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(enabled = command.on))) }
+      is Command.SetWorkerDoneNotice -> changeSettings { it.copy(notices = it.notices.copy(workerDone = command.on)) }
       is Command.SetNoticeSound -> {
         changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(sound = command.sound))) }
         command.sound?.let(sounds::play)
@@ -193,8 +206,13 @@ class AppStore(
       }
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
       is Command.TerminalForeground -> {
-        change(command.id) { it.copy(process = command.process, foregroundIsShell = command.isShell) }
+        val before = state.value.terminals[command.id]
+        change(command.id) {
+          it.copy(process = command.process, foregroundIsShell = command.isShell, agentReportedSinceShell = it.agentReportedSinceShell && !command.isShell)
+        }
         changeRuns(command.id) { it.foreground(command.isShell, clock()) }
+        // Only an agent heard from before the shell came back counts: nikol typed into the shell, and a restored tab before its resume, also go back to it.
+        if (command.isShell && before?.agentReportedSinceShell == true) closeWorkersOf(command.id)
       }
       is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
     }
@@ -235,16 +253,68 @@ class AppStore(
   }
 
   private fun restore(saved: SavedLayout, size: GridSize?) {
-    val layout = saved.normalized()
-    layout.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
-    if (layout.workspaces.isEmpty()) return createWorkspace(size)
-    val workspaces = layout.workspaces.map { workspace ->
-      val tabs = workspace.tabs.map { tab -> Tab(TabId(nextTab++), startTerminal(size, tab.directory, tab.agent)) }
-      Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id, workspace.name)
+    val normalized = saved.normalized()
+    normalized.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
+    val agents = state.value.settings.let { agentsWith(it.agents, it.workerPermissions) }
+    val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
+    // Decided before any tab starts: a worker resumed with its rights must have a run, or nothing would stop it from starting runs of its own.
+    val workerInputs = HashMap<Int, String>()
+    val resuming = HashSet<Pair<Int, Int>>()
+    normalized.workspaces.forEachIndexed { w, workspace ->
+      workspace.tabs.forEachIndexed { index, tab ->
+        val run = tab.run?.takeIf { workspace.callerResumes(it, index) && claimed.add(it.id) }
+        run?.let { workerResumeInput(tab, agents, resumeScripts) }?.let { input ->
+          workerInputs[run.id] = input
+          resuming += w to index
+        }
+      }
     }
-    mutableState.update { it.copy(workspaces = it.workspaces + workspaces, activeWorkspace = workspaces[layout.activeWorkspace].id) }
+    // A worker whose run does not come back is left out rather than opened as a shell: nothing would list it under its caller, and resumed by hand it
+    // would run with the user's own defaults, which may give it more than it was started with.
+    val layout = normalized.keepingTabs { w, index -> !normalized.workspaces[w].tabs[index].worker || (w to index) in resuming }
+    if (layout.workspaces.isEmpty()) return createWorkspace(size)
+    val runs = ArrayList<AgentRun>()
+    val workspaces = layout.workspaces.map { workspace ->
+      val resumed = ArrayList<Pair<Tab, SavedRun>>()
+      val tabs = workspace.tabs.map { saved ->
+        val run = saved.run?.takeIf { saved.worker }
+        val input = run?.let { workerInputs[it.id] }
+        val typed = input ?: saved.agent?.takeUnless { saved.worker }?.resumeInput()
+        val tab = Tab(TabId(nextTab++), startTerminal(size, saved.directory, saved.agent, input = typed, worker = saved.worker))
+        if (run != null && input != null) resumed += tab to run
+        tab
+      }
+      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id, workspace.name)
+      resumed.mapTo(runs) { (tab, run) -> restoredRun(run, tab, restored, tabs[run.callerTab], agents) }
+      restored
+    }
+    val nextRun = maxOf(layout.nextRun ?: 1, (runs.maxOfOrNull { it.id.value } ?: 0) + 1)
+    mutableState.update { state ->
+      state.copy(
+        workspaces = state.workspaces + workspaces,
+        activeWorkspace = workspaces[layout.activeWorkspace].id,
+        runs = state.runs + runs.associateBy { it.id },
+        nextRun = maxOf(state.nextRun, nextRun),
+      )
+    }
     hasOpened = true
   }
+
+  private fun restoredRun(run: SavedRun, tab: Tab, workspace: Workspace, caller: Tab, agents: Map<String, AgentDefinition>) = AgentRun(
+    RunId(run.id),
+    run.agent,
+    tab.id,
+    tab.terminal,
+    run.folder,
+    agents.getValue(run.agent).reportsStatus,
+    phaseSince = clock(),
+    workspace = workspace.id,
+    caller = caller.id,
+    model = run.model,
+    effort = run.effort,
+    directory = run.directory,
+    restored = true,
+  )
 
   private fun createTab(launch: NewTab) {
     mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = false) } }
@@ -271,9 +341,22 @@ class AppStore(
   private fun startRun(command: Command.StartRun) {
     val workspace = state.value.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == command.caller } } ?: return
     val after = workspace.tabs.first { it.terminal == command.caller }.id
-    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = startInput(command.folder)))
+    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = startInput(command.folder), worker = true))
     replace(workspace.withTabAfter(tab, after))
-    val run = AgentRun(command.id, command.agent, tab.id, tab.terminal, command.folder, command.reportsStatus, phaseSince = clock(), workspace = workspace.id, caller = after)
+    val run = AgentRun(
+      command.id,
+      command.agent,
+      tab.id,
+      tab.terminal,
+      command.folder,
+      command.reportsStatus,
+      phaseSince = clock(),
+      workspace = workspace.id,
+      caller = after,
+      model = command.model,
+      effort = command.effort,
+      directory = command.directory,
+    )
     mutableState.update { it.copy(runs = it.runs + (run.id to run)) }
   }
 
@@ -287,14 +370,24 @@ class AppStore(
     mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock()))) }
   }
 
+  private fun changeRun(id: RunId, transform: (AgentRun) -> AgentRun) {
+    val run = state.value.runs[id] ?: return
+    mutableState.update { it.copy(runs = it.runs + (id to transform(run))) }
+  }
+
   private fun changeRuns(terminal: TerminalId, transform: (AgentRun) -> AgentRun) {
     if (state.value.runs.values.none { it.terminal == terminal }) return
     mutableState.update { state -> state.copy(runs = state.runs.mapValues { (_, run) -> if (run.terminal == terminal) transform(run) else run }) }
   }
 
-  private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null, input: String? = agent?.resumeInput()): TerminalId {
+  private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null, input: String? = agent?.resumeInput(), worker: Boolean = false): TerminalId {
     val id = TerminalId(nextTerminal++)
-    mutableState.update { it.copy(terminals = it.terminals + (id to TerminalInfo(restoredAgent = agent?.takeIf { input != null }, restoredTitle = agent?.title?.takeIf { input != null }?.let { RestoredTitle(it, agent.app) }))) }
+    val info = TerminalInfo(
+      restoredAgent = agent?.takeIf { input != null },
+      restoredTitle = agent?.title?.takeIf { input != null }?.let { RestoredTitle(it, agent.app) },
+      worker = worker,
+    )
+    mutableState.update { it.copy(terminals = it.terminals + (id to info)) }
     host.create(id, size, directory, input) { event ->
       post {
         run(
@@ -320,24 +413,33 @@ class AppStore(
     if (status.state != ProgramStatus.State.CLEAR && host.probe(id)?.foreground?.isShell == true) return
     val order = nextReport++
     val stoppedBeforeRestart = state.value.terminals[id]?.restoredAgent?.since?.takeIf { status.state != ProgramStatus.State.WORKING }
-    change(id) { it.copy(agent = it.agent.report(status, order, stoppedBeforeRestart ?: wallClock()), restoredAgent = null) }
+    change(id) {
+      it.copy(
+        agent = it.agent.report(status, order, stoppedBeforeRestart ?: wallClock()),
+        restoredAgent = null,
+        // Also checked against the state: a program that ends before nikol sees it in the foreground would never reset the mark.
+        agentReportedSinceShell = it.agentReportedSinceShell || (status.state != ProgramStatus.State.CLEAR && !it.foregroundIsShell),
+      )
+    }
     changeRuns(id) { it.reported(status, order, clock()) }
     notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
   }
 
   private fun notify(terminal: TerminalId, found: List<FoundNotice>) {
-    val settings = state.value.settings.notices
-    val shown = found.filter { settings[it.kind].enabled }
-    if (shown.isEmpty()) return
+    if (found.isEmpty()) return
     val state = state.value
-    val info = state.terminals.getValue(terminal)
+    val settings = state.settings.notices
     val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == terminal } } ?: return
     val tab = workspace.tabs.first { it.terminal == terminal }.id
+    val worker = state.terminals[terminal]?.worker == true
+    val shown = noticesToShow(found, settings, worker)
+    if (shown.isEmpty()) return
+    val info = state.terminals.getValue(terminal)
     val rows = info.agentRows().associateBy { it.id }
     val notices = shown.map { Notice(NoticeId(nextNotice++), it.kind, tab, rows[it.id]?.name.orEmpty(), state.workspaceName(workspace)) }
     mutableState.update { it.copy(notices = (it.notices + notices).takeLast(MAX_NOTICES)) }
     val watched = state.windowFocused && state.active == terminal
-    soundKindOf(shown, watched)?.let { settings[it].sound }?.let(sounds::play)
+    soundKindOf(shown, quietDone = watched || worker)?.let { settings[it].sound }?.let(sounds::play)
   }
 
   private fun select(id: WorkspaceId) {
@@ -372,11 +474,21 @@ class AppStore(
     }
   }
 
+  // The workers leave the state with their caller rather than at their own exit, so that none is an ordinary tab in between, to be shown or saved.
   private fun closeTab(id: TabId) {
     val terminal = state.value.workspaceOf(id)?.tabs?.first { it.id == id }?.terminal ?: return
-    mutableState.update { it.withoutTab(id) }
+    val workers = state.value.workersOf(id)
+    mutableState.update { it.withoutTabs(workers).withoutTab(id) }
     quitIfEmpty()
-    run(Command.CloseTerminal(terminal))
+    (workers.map { it.terminal } + terminal).forEach { run(Command.CloseTerminal(it)) }
+  }
+
+  private fun closeWorkersOf(caller: TerminalId) {
+    val tab = state.value.tabOf(caller) ?: return
+    val workers = state.value.workersOf(tab)
+    if (workers.isEmpty()) return
+    mutableState.update { it.withoutTabs(workers) }
+    workers.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
   private fun replace(workspace: Workspace) {
@@ -457,9 +569,11 @@ class AppStore(
 
   private fun exited(id: TerminalId) {
     if (id !in state.value.terminals) return
-    mutableState.update { it.afterExit(id) }
+    val workers = state.value.tabOf(id)?.let { state.value.workersOf(it) }.orEmpty()
+    mutableState.update { it.withoutTabs(workers).afterExit(id) }
     quitIfEmpty()
     host.release(id)
+    workers.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
   // Saved before the terminals close: agent sessions can only be found while the agents run, and each exit that follows removes a tab.

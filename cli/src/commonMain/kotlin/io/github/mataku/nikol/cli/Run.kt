@@ -7,12 +7,17 @@ import io.github.mataku.nikol.mod.modManifests
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.settings.SettingsLintFiles
 import io.github.mataku.nikol.settings.lintSettings
+import io.github.mataku.nikol.protocol.AnswerParams
+import io.github.mataku.nikol.protocol.AskOutcome
+import io.github.mataku.nikol.protocol.AskParams
+import io.github.mataku.nikol.protocol.AskResult
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ListResult
 import io.github.mataku.nikol.protocol.Methods
 import io.github.mataku.nikol.protocol.AGENT_GUIDE
 import io.github.mataku.nikol.protocol.GuideResult
 import io.github.mataku.nikol.protocol.MAX_PROMPT_KIB
+import io.github.mataku.nikol.protocol.MAX_WAIT_RUNS
 import io.github.mataku.nikol.protocol.guideWith
 import io.github.mataku.nikol.protocol.Response
 import io.github.mataku.nikol.protocol.RolesResult
@@ -62,6 +67,9 @@ const val EXIT_USAGE = 2
 // Below the 10-minute limit Claude Code puts on a command it runs in the foreground.
 const val DEFAULT_WAIT_SECONDS = 540
 
+// Below the 2 minutes Claude Code gives a command it runs when no timeout is named: a worker knows of ask only from one sentence in its prompt.
+const val DEFAULT_ASK_SECONDS = 100
+
 fun run(args: List<String>, platform: CliPlatform, out: (String) -> Unit, err: (String) -> Unit): Int = try {
   Cli(platform, out, err).run(args)
 } catch (e: UsageException) {
@@ -98,6 +106,8 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       "start" -> start(options)
       "wait" -> wait(options)
       "send" -> send(options)
+      "ask" -> ask(options)
+      "answer" -> answer(options)
       "list" -> list(options)
       "roles" -> roles(options)
       else -> throw UsageException(if (command == null) "no agent command" else "unknown agent command '$command'")
@@ -160,35 +170,64 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   }
 
   private fun wait(options: Options): Int {
-    val run = runId(options)
-    val timeout = options.value("--timeout")?.let { it.toIntOrNull()?.takeIf { seconds -> seconds > 0 } ?: throw UsageException("--timeout needs a number of seconds") }
-    val result = Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, timeout ?: DEFAULT_WAIT_SECONDS))), WaitResult.serializer())
+    val runs = options.positional.ifEmpty { throw UsageException("missing the run id") }.map(::runNumber).distinct()
+    if (runs.size > MAX_WAIT_RUNS) throw UsageException("wait takes at most $MAX_WAIT_RUNS runs")
+    val timeout = timeout(options) ?: DEFAULT_WAIT_SECONDS
+    val result = Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(runs, timeout))), WaitResult.serializer())
     if (options.json) {
       out(Codec.json.encodeToString(WaitResult.serializer(), result))
       return result.outcome.exitCode
     }
+    val run = result.run ?: runs.first()
+    if (runs.size > 1 && result.outcome != WaitOutcome.TIMEOUT) err("nikol: run $run")
     result.result?.let(out)
     when (result.outcome) {
       WaitOutcome.RESULT -> Unit
-      WaitOutcome.TIMEOUT -> err("nikol: run $run is still working; run nikol agent wait $run again")
+      WaitOutcome.TIMEOUT -> err("nikol: ${if (runs.size > 1) "the runs are" else "run $run is"} still working; run nikol agent wait ${runs.joinToString(" ")} again")
       WaitOutcome.ATTENTION -> err("nikol: run $run is waiting for an answer in its tab; ask the user to look at it, then wait again")
       WaitOutcome.NO_RESULT -> err("nikol: run $run finished without writing its result; ask it to with nikol agent send $run")
       WaitOutcome.ENDED -> err("nikol: the agent of run $run has exited or its tab was closed")
+      WaitOutcome.QUESTION -> err("nikol: run $run asks a question; answer it with nikol agent answer $run, then wait again")
     }
     return result.outcome.exitCode
   }
 
+  private fun timeout(options: Options): Int? =
+    options.value("--timeout")?.let { it.toIntOrNull()?.takeIf { seconds -> seconds > 0 } ?: throw UsageException("--timeout needs a number of seconds") }
+
   private fun send(options: Options): Int {
     val run = runId(options)
-    if (options.positional.size > 2) throw UsageException("send takes the text as one argument; quote it, or use - for standard input")
-    val text = when (val given = options.positional.getOrNull(1)) {
-      null -> throw UsageException("send needs the text, or - for standard input")
+    call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, text(options, "send", at = 1))))
+    return 0
+  }
+
+  private fun answer(options: Options): Int {
+    val run = runId(options)
+    call(Codec.request(Methods.ANSWER, AnswerParams.serializer(), AnswerParams(run, text(options, "answer", at = 1))))
+    return 0
+  }
+
+  private fun ask(options: Options): Int {
+    val question = text(options, "ask", at = 0)
+    val timeout = timeout(options) ?: DEFAULT_ASK_SECONDS
+    val result = Codec.result(call(Codec.request(Methods.ASK, AskParams.serializer(), AskParams(question, timeout))), AskResult.serializer())
+    when (result.outcome) {
+      AskOutcome.ANSWER -> result.answer?.let(out)
+      AskOutcome.TIMEOUT -> err("nikol: no answer yet; run the same command again to keep waiting")
+      AskOutcome.GONE -> err("nikol: the agent that started you is gone; decide yourself and say so in your report")
+    }
+    return result.outcome.exitCode
+  }
+
+  private fun text(options: Options, command: String, at: Int): String {
+    if (options.positional.size > at + 1) throw UsageException("$command takes the text as one argument; quote it, or use - for standard input")
+    val text = when (val given = options.positional.getOrNull(at)) {
+      null -> throw UsageException("$command needs the text, or - for standard input")
       "-" -> (platform.readStdin() ?: throw CliException("cannot read standard input; a prompt or a text is at most $MAX_PROMPT_KIB KiB"))
       else -> given
     }
     if (text.isBlank()) throw CliException("the text is empty")
-    call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, text)))
-    return 0
+    return text
   }
 
   private fun list(options: Options): Int {
@@ -227,10 +266,9 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     return 0
   }
 
-  private fun runId(options: Options): Int {
-    val given = options.positional.firstOrNull() ?: throw UsageException("missing the run id")
-    return given.toIntOrNull() ?: throw UsageException("'$given' is not a run id")
-  }
+  private fun runId(options: Options): Int = runNumber(options.positional.firstOrNull() ?: throw UsageException("missing the run id"))
+
+  private fun runNumber(given: String): Int = given.toIntOrNull() ?: throw UsageException("'$given' is not a run id")
 
   private fun call(line: String): Response {
     val response = Codec.decodeResponse(platform.request(line))

@@ -40,6 +40,7 @@ class SettingsLintTest {
       theme = "Dark",
       workerPermissions = mapOf("claude" to "manual"),
       dockBadge = DockBadgeSettings(waitingAgents = false),
+      notices = NoticeSettings(workerDone = false),
     )
     assertEquals(emptyList(), lint(SettingsCodec.encode(changed)))
   }

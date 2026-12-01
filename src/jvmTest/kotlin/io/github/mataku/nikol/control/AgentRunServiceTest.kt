@@ -1,5 +1,12 @@
 package io.github.mataku.nikol.control
 
+import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.persist.SavedTab
+import io.github.mataku.nikol.persist.SavedWorkspace
+import io.github.mataku.nikol.protocol.AnswerParams
+import io.github.mataku.nikol.protocol.AskOutcome
+import io.github.mataku.nikol.protocol.AskParams
+import io.github.mataku.nikol.protocol.AskResult
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
 import io.github.mataku.nikol.protocol.GuideResult
@@ -86,8 +93,29 @@ class AgentRunServiceTest {
 
   private fun started(): StartResult = Codec.result(start(), StartResult.serializer())
 
-  private fun waitFor(run: Int, seconds: Int = 5, pid: Int = CALLER_PID): WaitResult =
-    Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, seconds)), pid), WaitResult.serializer())
+  private fun waitFor(run: Int, seconds: Int = 5, pid: Int = CALLER_PID): WaitResult = waitForAll(listOf(run), seconds, pid)
+
+  private fun waitForAll(runs: List<Int>, seconds: Int = 5, pid: Int = CALLER_PID): WaitResult =
+    Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(runs, seconds)), pid), WaitResult.serializer())
+
+  private fun ask(pid: Int, text: String, seconds: Int = 5): Response = call(Codec.request(Methods.ASK, AskParams.serializer(), AskParams(text, seconds)), pid)
+
+  private fun answer(run: Int, text: String): Response = call(Codec.request(Methods.ANSWER, AnswerParams.serializer(), AnswerParams(run, text)))
+
+  private fun finished(run: Int, report: String) {
+    val terminal = worker(run)
+    agentInForeground(terminal)
+    folder(run).resolve("result.md").writeText(report)
+    report(terminal, State.DONE)
+  }
+
+  private fun waitUntil(done: () -> Boolean) {
+    val until = System.nanoTime() + 5_000_000_000L
+    while (!done()) {
+      check(System.nanoTime() < until) { "timed out" }
+      Thread.sleep(20)
+    }
+  }
 
   private fun agentInForeground(terminal: TerminalId) {
     event(terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
@@ -132,6 +160,13 @@ class AgentRunServiceTest {
     assertTrue(folder.resolve("start.sh").readText().contains("exec 'codex' '--add-dir' '$folder'"))
     assertEquals("sh '$folder/start.sh'\r", host.inputs[worker(run.run)])
     assertEquals(store.state.value.workspaces.single().tabs[1].id.value, run.tab)
+  }
+
+  @Test
+  fun aNewRunTakesAnIdAboveTheRestoredOnes() {
+    onStore { store.run(Command.RestoreWorkspaces(SavedLayout(workspaces = listOf(SavedWorkspace(tabs = listOf(SavedTab()))), nextRun = 12), null)) }
+    assertEquals(12, started().run)
+    assertEquals(13, started().run)
   }
 
   @Test
@@ -281,7 +316,7 @@ class AgentRunServiceTest {
     report(terminal, State.WORKING)
     folder(run).resolve("result.md").writeText("All done.")
     report(terminal, State.DONE)
-    assertEquals(WaitResult(WaitOutcome.RESULT, "All done."), waitFor(run))
+    assertEquals(WaitResult(WaitOutcome.RESULT, "All done.", run), waitFor(run))
   }
 
   @Test
@@ -305,12 +340,12 @@ class AgentRunServiceTest {
   fun aClosedWorkerTabEndsTheWait() {
     val run = started().run
     event(worker(run), TerminalEvent.Exited(0))
-    assertEquals(WaitResult(WaitOutcome.ENDED), waitFor(run))
+    assertEquals(WaitResult(WaitOutcome.ENDED, run = run), waitFor(run))
   }
 
   @Test
   fun anUnknownRunIsAnError() {
-    val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(99, 1)))
+    val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(99), 1)))
     assertEquals(ErrorCodes.UNKNOWN_RUN, response.error?.code)
   }
 
@@ -365,7 +400,7 @@ class AgentRunServiceTest {
     host.probes[store.state.value.active!!] = TerminalProbe(null, null, OTHER_SHELL_PID)
     parents[OTHER_PID] = OTHER_SHELL_PID
     parents[OTHER_SHELL_PID] = 1
-    val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, 1)), OTHER_PID)
+    val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 1)), OTHER_PID)
     assertEquals(ErrorCodes.UNKNOWN_RUN, response.error?.code)
   }
 
@@ -375,7 +410,7 @@ class AgentRunServiceTest {
     agentInForeground(worker(run))
     report(worker(run), State.WORKING)
     val started = System.nanoTime()
-    call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(run, 30)), peerGone = { true })
+    call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 30)), peerGone = { true })
     assertTrue(System.nanoTime() - started < 5_000_000_000L)
   }
 
@@ -387,7 +422,7 @@ class AgentRunServiceTest {
     val secret = root.resolve("secret.txt").apply { writeText("secret") }
     Files.createSymbolicLink(folder(run).resolve("result.md"), secret)
     report(terminal, State.DONE)
-    assertEquals(WaitResult(WaitOutcome.RESULT, null), waitFor(run))
+    assertEquals(WaitResult(WaitOutcome.RESULT, null, run), waitFor(run))
   }
 
   @Test
@@ -432,6 +467,14 @@ class AgentRunServiceTest {
   }
 
   @Test
+  fun anOldFolderOfARunInTheStateIsKept() {
+    val run = started().run
+    Files.setLastModifiedTime(folder(run), java.nio.file.attribute.FileTime.fromMillis(0))
+    service.removeOldRunFolders()
+    assertTrue(folder(run).exists())
+  }
+
+  @Test
   fun oldRunFoldersAreRemoved() {
     val old = Files.createDirectories(runsDir.resolve("1-1"))
     Files.setLastModifiedTime(old, java.nio.file.attribute.FileTime.fromMillis(0))
@@ -439,6 +482,186 @@ class AgentRunServiceTest {
     service.removeOldRunFolders()
     assertFalse(old.exists())
     assertTrue(recent.exists())
+  }
+
+  @Test
+  fun waitForSeveralRunsReturnsTheOneThatFinished() {
+    val first = started().run
+    val second = started().run
+    agentInForeground(worker(first))
+    report(worker(first), State.WORKING)
+    finished(second, "Second.")
+    assertEquals(WaitResult(WaitOutcome.RESULT, "Second.", second), waitForAll(listOf(first, second)))
+  }
+
+  @Test
+  fun waitForSeveralRunsSkipsAReturnedRunUntilItIsSentMore() {
+    val first = started().run
+    val second = started().run
+    finished(first, "First.")
+    finished(second, "Second.")
+    assertEquals(first, waitForAll(listOf(first, second)).run)
+    assertEquals(second, waitForAll(listOf(first, second)).run)
+    assertEquals(first, waitForAll(listOf(first, second)).run)
+    assertTrue(call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(second, "And the docs."))).ok)
+    finished(second, "Docs.")
+    assertEquals(WaitResult(WaitOutcome.RESULT, "Docs.", second), waitForAll(listOf(first, second)))
+  }
+
+  @Test
+  fun waitForSeveralRunsKeepsWaitingForTheOnesNotReturned() {
+    val first = started().run
+    val second = started().run
+    finished(first, "First.")
+    agentInForeground(worker(second))
+    report(worker(second), State.WORKING)
+    assertEquals(first, waitForAll(listOf(first, second)).run)
+    assertEquals(WaitResult(WaitOutcome.TIMEOUT), waitForAll(listOf(first, second), seconds = 1))
+  }
+
+  @Test
+  fun aQuestionOfARunNotReturnedIsStillToldLater() {
+    agentInForeground(caller)
+    val first = started().run
+    val second = started().run
+    finished(first, "First.")
+    val pid = inWorkerTab(second)
+    agentInForeground(worker(second))
+    report(worker(second), State.WORKING)
+    ask(pid, "String or number?", seconds = 1)
+    assertEquals(first, waitForAll(listOf(first, second)).run)
+    assertEquals(WaitResult(WaitOutcome.QUESTION, "String or number?", second), waitForAll(listOf(first, second)))
+  }
+
+  @Test
+  fun aBlockedRunNotReturnedIsStillToldLater() {
+    val first = started().run
+    val second = started().run
+    finished(first, "First.")
+    agentInForeground(worker(second))
+    report(worker(second), State.BLOCKED)
+    assertEquals(first, waitForAll(listOf(first, second)).run)
+    assertEquals(WaitOutcome.ATTENTION, waitForAll(listOf(first, second)).outcome)
+  }
+
+  @Test
+  fun waitsBeyondTheLimitAreRefusedSoThatShortRequestsStillGetThrough() {
+    val limited = AgentRunService(runsDir, RoleFiles(rolesDir), { store.state.value }, { storeThread.execute { store.run(it) } }, host::probe, parents::get, MonotonicClock::millis, maxWaiting = 1)
+    val run = started().run
+    agentInForeground(worker(run))
+    report(worker(run), State.WORKING)
+    val waitLine = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 2))
+    val holder = Executors.newSingleThreadExecutor()
+    try {
+      val held = holder.submit<String> { limited.handle(CALLER_PID, waitLine) }
+      Thread.sleep(300)
+      assertEquals(ErrorCodes.FAILED, Codec.decodeResponse(limited.handle(CALLER_PID, waitLine)).error?.code)
+      assertTrue(Codec.decodeResponse(limited.handle(CALLER_PID, Codec.request(Methods.LIST))).ok)
+      assertEquals(WaitOutcome.TIMEOUT, Codec.result(Codec.decodeResponse(held.get(5, TimeUnit.SECONDS)), WaitResult.serializer()).outcome)
+      assertEquals(WaitOutcome.TIMEOUT, Codec.result(Codec.decodeResponse(limited.handle(CALLER_PID, waitLine)), WaitResult.serializer()).outcome)
+    } finally {
+      holder.shutdownNow()
+    }
+  }
+
+  @Test
+  fun waitRefusesAllRunsWhenOneIsUnknown() {
+    val run = started().run
+    finished(run, "Done.")
+    val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run, 99), 1)))
+    assertEquals(ErrorCodes.UNKNOWN_RUN, response.error?.code)
+  }
+
+  @Test
+  fun waitRefusesMoreRunsThanItTakes() {
+    val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams((1..17).toList(), 1)))
+    assertEquals(ErrorCodes.BAD_REQUEST, response.error?.code)
+  }
+
+  @Test
+  fun aWorkersQuestionReachesItsCallerAndTheAnswerComesBack() {
+    agentInForeground(caller)
+    val run = started().run
+    val pid = inWorkerTab(run)
+    agentInForeground(worker(run))
+    report(worker(run), State.WORKING)
+    val asking = Executors.newSingleThreadExecutor()
+    try {
+      val asked = asking.submit<Response> { ask(pid, "String or number?") }
+      assertEquals(WaitResult(WaitOutcome.QUESTION, "String or number?", run), waitFor(run))
+      assertTrue(answer(run, "A string.").ok)
+      assertEquals(AskResult(AskOutcome.ANSWER, "A string."), Codec.result(asked.get(5, TimeUnit.SECONDS), AskResult.serializer()))
+      waitUntil { store.state.value.runs.getValue(RunId(run)).question == null }
+    } finally {
+      asking.shutdownNow()
+    }
+  }
+
+  @Test
+  fun theSameQuestionAskedAgainReachesTheCallerOnce() {
+    agentInForeground(caller)
+    val run = started().run
+    val pid = inWorkerTab(run)
+    agentInForeground(worker(run))
+    report(worker(run), State.WORKING)
+    assertEquals(AskOutcome.TIMEOUT, Codec.result(ask(pid, "String or number?", seconds = 1), AskResult.serializer()).outcome)
+    assertEquals(WaitOutcome.QUESTION, waitFor(run).outcome)
+    assertEquals(AskOutcome.TIMEOUT, Codec.result(ask(pid, "String or number?", seconds = 1), AskResult.serializer()).outcome)
+    assertEquals(WaitOutcome.TIMEOUT, waitFor(run, seconds = 1).outcome)
+  }
+
+  @Test
+  fun anAnswerThatArrivedWhileTheWorkerWasAwayIsTakenWhenItAsksAgain() {
+    agentInForeground(caller)
+    val run = started().run
+    val pid = inWorkerTab(run)
+    ask(pid, "String or number?", seconds = 1)
+    assertTrue(answer(run, "A string.").ok)
+    assertEquals(AskResult(AskOutcome.ANSWER, "A string."), Codec.result(ask(pid, "String or number?"), AskResult.serializer()))
+  }
+
+  @Test
+  fun aWorkerWaitsForOneAnswerAtATime() {
+    agentInForeground(caller)
+    val run = started().run
+    val pid = inWorkerTab(run)
+    val asking = Executors.newSingleThreadExecutor()
+    try {
+      val held = asking.submit<Response> { ask(pid, "String or number?", seconds = 2) }
+      Thread.sleep(300)
+      assertEquals(ErrorCodes.FAILED, ask(pid, "String or number?").error?.code)
+      assertEquals(AskOutcome.TIMEOUT, Codec.result(held.get(5, TimeUnit.SECONDS), AskResult.serializer()).outcome)
+    } finally {
+      asking.shutdownNow()
+    }
+  }
+
+  @Test
+  fun askTellsTheWorkerWhenItsCallerIsGone() {
+    val run = started().run
+    val pid = inWorkerTab(run)
+    assertEquals(AskOutcome.GONE, Codec.result(ask(pid, "String or number?"), AskResult.serializer()).outcome)
+  }
+
+  @Test
+  fun onlyAWorkerCanAsk() {
+    assertEquals(ErrorCodes.NOT_A_WORKER, ask(CALLER_PID, "String or number?").error?.code)
+  }
+
+  @Test
+  fun answerWithoutAQuestionIsRefused() {
+    val run = started().run
+    assertEquals(ErrorCodes.NO_QUESTION, answer(run, "A string.").error?.code)
+  }
+
+  @Test
+  fun aWorkerCannotAnswer() {
+    agentInForeground(caller)
+    val run = started().run
+    val pid = inWorkerTab(run)
+    ask(pid, "String or number?", seconds = 1)
+    val response = call(Codec.request(Methods.ANSWER, AnswerParams.serializer(), AnswerParams(run, "Myself.")), pid)
+    assertEquals(ErrorCodes.WORKER, response.error?.code)
   }
 
   private companion object {

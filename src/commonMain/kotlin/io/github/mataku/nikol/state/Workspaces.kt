@@ -74,6 +74,13 @@ fun AppState.withoutWorkspace(workspace: Workspace): AppState = copy(
 fun AppState.afterExit(id: TerminalId): AppState {
   if (id !in terminals) return this
   val gone = copy(terminals = terminals - id, overlays = overlays.copy(pendingPaste = overlays.pendingPaste?.takeIf { it.id != id }))
-  val tab = workspaces.firstNotNullOfOrNull { workspace -> workspace.tabs.firstOrNull { it.terminal == id } } ?: return gone
-  return gone.withoutTab(tab.id)
+  val tab = tabOf(id) ?: return gone
+  return gone.withoutTab(tab)
 }
+
+/** The open tabs of the workers that the agent in tab [caller] started, found while [caller] is still open. */
+fun AppState.workersOf(caller: TabId): List<Tab> = workers[caller].orEmpty().map { Tab(it.tab, it.terminal) }
+
+fun AppState.withoutTabs(tabs: List<Tab>): AppState = tabs.fold(this) { state, tab -> state.withoutTab(tab.id) }
+
+fun AppState.tabOf(terminal: TerminalId): TabId? = workspaces.firstNotNullOfOrNull { workspace -> workspace.tabs.firstOrNull { it.terminal == terminal } }?.id

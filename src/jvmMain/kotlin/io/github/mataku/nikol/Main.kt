@@ -87,6 +87,7 @@ import io.github.mataku.nikol.ui.mac.MacContextMenuRepresentation
 import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.state.workspaceOf
+import io.github.mataku.nikol.state.workersOf
 import io.github.mataku.nikol.state.waitingDockCount
 import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.AppStore
@@ -147,6 +148,7 @@ import io.github.mataku.nikol.ui.installTitleBar
 import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
+import io.github.mataku.nikol.control.defaultResumeScriptFolder
 import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.control.CliLink
@@ -211,6 +213,7 @@ fun main() {
     sounds,
     themeFolder,
     orchestratorFiles = OrchestratorFolder(roleFiles, orchestratorFolder),
+    resumeScripts = defaultResumeScriptFolder(),
   ) {
     SwingUtilities.invokeLater(it)
   }
@@ -486,7 +489,7 @@ fun main() {
       state.overlays.pendingClose?.let { pending ->
         val workspace = state.workspaceOf(pending.tab)
         val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
-        if (workspace != null && tab != null) CloseConfirmation(tab.id, state.tabName(workspace, tab), run)
+        if (workspace != null && tab != null) CloseConfirmation(tab.id, state.tabName(workspace, tab), state.workersOf(tab.id).size, run)
       }
     }
     if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
@@ -541,6 +544,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
       if (server.start()) {
         answers.set(true)
         service.removeOldRunFolders()
+        defaultResumeScriptFolder().removeOld()
       } else {
         System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
       }

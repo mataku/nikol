@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.run
 
 import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.persist.AgentApp
+import io.github.mataku.nikol.persist.SavedRun
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.terminal.ProgramStatus
 import kotlin.test.Test
@@ -109,7 +111,11 @@ class AgentLaunchTest {
     val prompt = promptWithResult("Review the branch.", "/runs/1/result.md")
     assertEquals(
       "Review the branch.\n\nWhen you have finished, write your final report to `/runs/1/result.md`. Write it only once, after all the work is done. " +
-        "Write this file even if other instructions tell you not to write or change files: it is how your report reaches the agent that asked for it.",
+        "Write this file even if other instructions tell you not to write or change files: it is how your report reaches the agent that asked for it. " +
+        "If you need a decision you cannot make yourself, and guessing would likely mean redoing the work, ask the agent that gave you this task: " +
+        "run `nikol agent ask - <<'EOF'` with your question, then continue with the answer it prints. " +
+        "On exit code 3, run the same command again to keep waiting; on exit code 6, decide yourself and say so in your report. " +
+        "If the answer tells you to stop and wait, end your turn without writing the report; the next instructions will come as a new message.",
       prompt,
     )
   }
@@ -238,5 +244,36 @@ class AgentLaunchTest {
   @Test
   fun shellInputRunsTheStartScriptWithSh() {
     assertEquals("sh '/runs/1/start.sh'\r", startInput("/runs/1"))
+  }
+
+  private val session = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"
+
+  @Test
+  fun aResumedClaudeCodeWorkerKeepsItsRightsAndModel() {
+    val script = resumeScript(SavedRun(4, "claude", "/runs/4-1", 0, "opus", "high"), AgentApp.CLAUDE_CODE, session, "/src/app", agentsWith(null))
+    assertEquals(
+      "#!/bin/sh\ncd '/src/app' || exit 1\nexec 'claude' '--permission-mode' 'auto' '--settings' '${workerSettings("/runs/4-1/result.md")}' " +
+        "'--model' 'opus' '--effort' 'high' '--resume' '$session'\n",
+      script,
+    )
+  }
+
+  @Test
+  fun aResumedCodexWorkerTakesResumeAsASubcommand() {
+    val script = resumeScript(SavedRun(4, "codex", "/runs/4-1", 0), AgentApp.CODEX, session, "/src/app", agentsWith(null))!!
+    assertTrue(script.contains("exec 'codex' 'resume' '--add-dir' '/runs/4-1' '-s' 'workspace-write'"), script)
+    assertTrue(script.endsWith("'$session'\n"), script)
+  }
+
+  @Test
+  fun aWorkerIsNotResumedWhenNikolCannotDoItSafely() {
+    val agents = agentsWith(mapOf("wrapped" to AgentDefinition("/me/bin/claude-wrapper")))
+    val run = SavedRun(4, "claude", "/runs/4-1", 0)
+    assertNull(resumeScript(run, AgentApp.CLAUDE_CODE, "not-a-session", "/src", agents))
+    assertNull(resumeScript(run.copy(agent = "gemini"), AgentApp.CLAUDE_CODE, session, "/src", agents))
+    assertNull(resumeScript(run.copy(agent = "wrapped"), AgentApp.CLAUDE_CODE, session, "/src", agents))
+    assertNull(resumeScript(run, AgentApp.CODEX, session, "/src", agents))
+    assertNull(resumeScript(run.copy(model = "opus'; rm -rf ~"), AgentApp.CLAUDE_CODE, session, "/src", agents))
+    assertNull(resumeScript(run.copy(folder = "/runs/*"), AgentApp.CLAUDE_CODE, session, "/src", agents))
   }
 }

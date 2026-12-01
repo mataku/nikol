@@ -39,6 +39,14 @@ data class AgentRun(
   val workspace: WorkspaceId? = null,
   /** The tab of the agent that started the run. */
   val caller: TabId? = null,
+  val model: String? = null,
+  val effort: String? = null,
+  /** The folder nikol started the worker in. */
+  val directory: String? = null,
+  /** Brought back from the saved layout: its agent was resumed and waits for a send. */
+  val restored: Boolean = false,
+  val question: Question? = null,
+  val questions: Int = 0,
 ) {
   val resultPath: String get() = "$folder/$RESULT_FILE"
 
@@ -54,9 +62,33 @@ data class AgentRun(
     return copy(phase = RunPhase.WORKING, lastState = status.state, lastReport = order, lastReportAt = now, record = status.id)
   }
 
-  fun sent(now: Long): AgentRun =
-    copy(phase = RunPhase.WORKING, phaseSince = now, lastState = null, lastReport = null, lastReportAt = null, instructions = instructions + 1)
+  // The same question asked again keeps its number, so that the caller is told about it once, and keeps an answer the worker has not taken yet.
+  fun asked(text: String): AgentRun {
+    if (question?.text == text) return this
+    return copy(question = Question(questions + 1, text), questions = questions + 1)
+  }
+
+  fun answered(number: Int, text: String): AgentRun {
+    val open = question?.takeIf { it.number == number && it.answer == null } ?: return this
+    return copy(question = open.copy(answer = text))
+  }
+
+  fun answerTaken(): AgentRun = copy(question = null)
+
+  // The question goes with a send: the worker stopped for it, and the send carries what the caller decided.
+  fun sent(now: Long): AgentRun = copy(
+    phase = RunPhase.WORKING,
+    phaseSince = now,
+    lastState = null,
+    lastReport = null,
+    lastReportAt = null,
+    instructions = instructions + 1,
+    restored = false,
+    question = null,
+  )
 }
+
+data class Question(val number: Int, val text: String, val answer: String? = null)
 
 sealed interface RunOutcome {
   val exitCode: Int
@@ -76,11 +108,21 @@ sealed interface RunOutcome {
   data object Ended : RunOutcome {
     override val exitCode = 6
   }
+
+  data class Question(val key: String) : RunOutcome {
+    override val exitCode = 7
+  }
 }
+
+/** An outcome that stays true until the next instruction, as opposed to one that is told once. */
+val RunOutcome.final: Boolean get() = this == RunOutcome.Result || this == RunOutcome.NoResult || this == RunOutcome.Ended
 
 /** [resultSince] is when the result file was first seen in the current phase, or null while it is missing. Null means keep waiting. */
 fun runOutcome(run: AgentRun, alive: Boolean, resultSince: Long?, now: Long): RunOutcome? {
   if (!alive || run.agentLeft) return RunOutcome.Ended
+  run.question?.takeIf { it.answer == null }?.let { return RunOutcome.Question("question:${it.number}") }
+  // A resumed agent waits at its prompt and reports nothing until it is sent something, so the start rules would call it silent or gone.
+  if (run.restored) return if (resultSince != null) RunOutcome.Result else RunOutcome.NoResult
   val agentSince = run.agentSince ?: return if (now - run.phaseSince >= AGENT_START_LIMIT_MILLIS) RunOutcome.Ended else null
   if (!run.reportsStatus) return if (resultSince != null && now - resultSince >= QUIET_RESULT_SETTLE_MILLIS) RunOutcome.Result else null
   if (run.phase == RunPhase.STARTING) {
@@ -95,14 +137,43 @@ fun runOutcome(run: AgentRun, alive: Boolean, resultSince: Long?, now: Long): Ru
   }
 }
 
-/** Answers each attention once: an entry agent that calls wait again at once would otherwise spend a turn on every call. */
+/** Answers each attention and question once: an entry agent that calls wait again at once would otherwise spend a turn on every call. */
 class Attentions {
   private val answered = HashMap<RunId, String>()
 
-  fun filter(run: RunId, outcome: RunOutcome): RunOutcome? {
-    if (outcome !is RunOutcome.Attention) return outcome
-    if (answered[run] == outcome.key) return null
-    answered[run] = outcome.key
-    return outcome
+  // Asked apart from told: a wait for several runs looks at all of them but tells only one, and the others must still be told later.
+  fun told(run: RunId, outcome: RunOutcome): Boolean = outcome.onceKey?.let { answered[run] == it } ?: false
+
+  fun tell(run: RunId, outcome: RunOutcome) {
+    outcome.onceKey?.let { answered[run] = it }
   }
+
+  fun filter(run: RunId, outcome: RunOutcome): RunOutcome? = outcome.takeUnless { told(run, it) }?.also { tell(run, it) }
+
+  private val RunOutcome.onceKey: String?
+    get() = when (this) {
+      is RunOutcome.Attention -> key
+      is RunOutcome.Question -> key
+      else -> null
+    }
+}
+
+/** Which runs a wait has already returned a final outcome for, per instruction. */
+class ReturnedOutcomes {
+  private val returned = HashMap<RunId, Int>()
+
+  fun mark(run: RunId, instructions: Int) {
+    returned[run] = instructions
+  }
+
+  fun has(run: RunId, instructions: Int): Boolean = returned[run] == instructions
+}
+
+data class WaitEntry(val run: RunId, val outcome: RunOutcome?, val returned: Boolean)
+
+// A run already returned is skipped, or a finished run would come back on every wait and hide the others;
+// when all of them were returned there is nothing else to wait for, and a wait for a single run keeps answering as it always did.
+fun chooseOutcome(entries: List<WaitEntry>): WaitEntry? {
+  entries.firstOrNull { it.outcome != null && !(it.returned && it.outcome.final) }?.let { return it }
+  return entries.firstOrNull()?.takeIf { entries.all { it.outcome != null && it.returned && it.outcome.final } }
 }

@@ -86,6 +86,14 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theSwitchTurnsOffAWorkersDoneNotice() = runComposeUiTest {
+    setContent(screen(Settings(), pane = SettingsPage.ORCHESTRATION))
+    onNodeWithText("Show a notice in the window; no sound plays, since the agent you talk to reports the result").performScrollTo().assertExists()
+    onNodeWithTag("notice-worker-done").performScrollTo().performClick()
+    assertEquals(listOf<Command>(Command.SetWorkerDoneNotice(false)), commands)
+  }
+
+  @Test
   fun choosingAWorkerPermissionSetsItAndTheWorkersLineFollows() = runComposeUiTest {
     setContent(screen(Settings(workerPermissions = mapOf("claude" to "manual")), pane = SettingsPage.ORCHESTRATION))
     onNodeWithText("claude: claude --permission-mode manual --settings <settings that allow writing its report> --model <model> --effort <effort>").performScrollTo().assertExists()
