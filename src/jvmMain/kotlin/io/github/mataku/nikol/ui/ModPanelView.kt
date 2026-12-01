@@ -52,11 +52,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.mataku.nikol.mod.ModNode
@@ -172,7 +174,8 @@ private fun TextView(node: ModNode.Text, colors: ModColors, body: TextStyle, mod
       io.github.mataku.nikol.mod.TextStyle.DIM -> body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp)
       io.github.mataku.nikol.mod.TextStyle.BODY -> body
     }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style }
-      .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style },
+      .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style }
+      .let { style -> node.lineHeight?.let { style.copy(lineHeight = it.em, lineHeightStyle = CENTERED_LINES) } ?: style },
     maxLines = if (node.maxLines > 0) node.maxLines else Int.MAX_VALUE,
     overflow = TextOverflow.Ellipsis,
     modifier = if (node.width > 0) modifier.width(node.width.dp) else modifier,
@@ -414,6 +417,9 @@ private fun RailView(node: ModNode.Rail, colors: ModColors, body: TextStyle, mod
     }
   }
 }
+
+// Trimmed: with the extra space kept above the first line, that line would sit below a dot beside it, which firstLineHeight places by the font's own line height.
+private val CENTERED_LINES = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
 
 // Measured rather than fixed, so that a dot or a branch stays level with the first line of text at any interface font size.
 @Composable

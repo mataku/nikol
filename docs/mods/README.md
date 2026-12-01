@@ -288,7 +288,7 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 |---|---|
 | `ui.column(children, options)` | `gap`, `padding` (dp, 0 to 64; multiples of 4 match nikol's own spacing) |
 | `ui.row(children, options)` | `gap`, `padding`, `height` (dp; a row with a height centres its children in it) |
-| `ui.text(text, options)` | `style` (`body`, `heading`, `dim`), `maxLines`, `color`, `width` (dp; longer text ends in "…"), `align` (`start`, `end`), `grow`. In a row, a text without `width` shares the width left with the others unless `grow` is `false` |
+| `ui.text(text, options)` | `style` (`body`, `heading`, `dim`), `maxLines`, `color`, `width` (dp; longer text ends in "…"), `align` (`start`, `end`), `grow`, `lineHeight` (a multiple of the font size, from 0.8 to 3; without it, the font's own line height). In a row, a text without `width` shares the width left with the others unless `grow` is `false` |
 | `ui.dot(color, options)` | `size` (dp, 2 to 24), `filled` |
 | `ui.progress(segments)` | `segments`: `[{ color, share }]`, drawn left to right with widths in proportion to `share` |
 | `ui.item(title, options)` | One row of a list or tree: `note`, `dot` (a color), `size`, `filled`, `titleColor`, and its lines: `rails`, `branch`, `up`, `down` (below) |

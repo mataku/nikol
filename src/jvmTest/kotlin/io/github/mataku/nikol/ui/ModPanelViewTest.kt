@@ -156,4 +156,35 @@ class ModPanelViewTest {
     assertTrue(drawn.height > 350, "the terminal got ${drawn.height} px of 500")
     assertTrue(drawn.width > 200, "the terminal got ${drawn.width} px of 280")
   }
+
+  private fun textHeight(text: ModNode.Text): Int {
+    var height = 0
+    val scene = ImageComposeScene(280, 500, Density(1f)) {
+      NodeView(text, ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {}, Modifier.onSizeChanged { height = it.height })
+    }
+    scene.render()
+    scene.close()
+    return height
+  }
+
+  @Test
+  fun aTextsLineHeightIsAMultipleOfItsFontSize() {
+    val lines = "one\ntwo\nthree"
+    // Each of the two gaps between three lines grows by one font size, 13 px, from 1.0 to 2.0; each line's height is rounded to a pixel.
+    val grown = textHeight(ModNode.Text(lines, lineHeight = 2.0)) - textHeight(ModNode.Text(lines, lineHeight = 1.0))
+    assertTrue(grown in 2 * 13 - 1..2 * 13 + 1, "grew by $grown px")
+    assertTrue(textHeight(ModNode.Text(lines)) < textHeight(ModNode.Text(lines, lineHeight = 2.0)))
+  }
+
+  @Test
+  fun aTallLineHeightKeepsTheFirstLineWhereItWas() {
+    fun firstInk(text: ModNode.Text): Int {
+      val scene = ImageComposeScene(200, 200, Density(1f)) {
+        NodeView(text, ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {})
+      }
+      val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+      return (0 until bitmap.height).first { y -> (0 until bitmap.width).any { x -> bitmap.getColor(x, y) ushr 24 != 0 } }
+    }
+    assertEquals(firstInk(ModNode.Text("H")), firstInk(ModNode.Text("H", lineHeight = 2.5)))
+  }
 }

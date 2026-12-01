@@ -119,6 +119,20 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsTheLineHeightOfAText() {
+    fun lineHeight(value: String) = assertIs<ModNode.Text>(assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"text","text":"x","lineHeight":$value}}""")).node).lineHeight
+    assertEquals(1.5, lineHeight("1.5"))
+    assertEquals(2.0, lineHeight("2"))
+    assertEquals(0.8, lineHeight("0.1"))
+    assertEquals(3.0, lineHeight("40"))
+    assertEquals(3.0, lineHeight("1e400"))
+    assertEquals(null, lineHeight("NaN"))
+    assertEquals(null, lineHeight("\"1.5\""))
+    assertEquals(null, lineHeight("null"))
+    assertEquals(null, assertIs<ModNode.Text>(assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"text","text":"x"}}""")).node).lineHeight)
+  }
+
+  @Test
   fun sharesAndSizesAreKeptInRange() {
     val tree = assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"column","children":[{"type":"progress","segments":[{"color":"fg","share":-3}]},{"type":"dot","color":"fg","size":900}]}}""")).node
     assertEquals(

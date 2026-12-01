@@ -28,6 +28,7 @@ sealed interface ModNode {
     val width: Int = 0,
     val align: TextAlign = TextAlign.START,
     val grow: Boolean = true,
+    val lineHeight: Double? = null,
   ) : ModNode
 
   data class Dot(val color: String, val size: Int = 8, val filled: Boolean = true) : ModNode
@@ -165,6 +166,7 @@ private class Reader(private val svg: (String) -> String?) {
     fields.int("width", 0, 2000),
     if (fields.string("align") == "end") TextAlign.END else TextAlign.START,
     fields.boolean("grow") ?: true,
+    (fields["lineHeight"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { !it.isNaN() }?.coerceIn(TEXT_LINE_HEIGHTS),
   )
 
   private fun dot(fields: JsonObject, color: String) = ModNode.Dot(color, fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true)
@@ -215,6 +217,8 @@ private class Reader(private val svg: (String) -> String?) {
   private fun children(fields: JsonObject, depth: Int): List<ModNode> =
     (fields["children"] as? JsonArray).orEmpty().map { node(it, depth + 1) }
 }
+
+private val TEXT_LINE_HEIGHTS = 0.8..3.0
 
 private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
