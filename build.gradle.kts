@@ -4,6 +4,7 @@ import org.gradle.jvm.toolchain.JavaLauncher
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 plugins {
   id("nikol.multiplatform")
@@ -12,6 +13,8 @@ plugins {
   alias(libs.plugins.kotlinSerialization)
   alias(libs.plugins.licensee)
 }
+
+val macosMinimum = "26.0"
 
 // Licensee copies its report into the app only for Android, so the JVM app gets it through this task.
 val artifactLicenses = tasks.register<Copy>("artifactLicenses") {
@@ -121,6 +124,27 @@ tasks.matching { it.name in setOf("createDistributable", "createReleaseDistribut
   doLast { bundled.get().asFile.setExecutable(true, false) }
 }
 
+fun runTool(vararg command: String) {
+  val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+  val output = process.inputStream.bufferedReader().readText()
+  if (process.waitFor() != 0) throw GradleException("${command.first()} failed: $output")
+}
+
+// AppKit draws Liquid Glass only for a main executable built against the macOS 26 SDK or later, and jpackage's launcher comes from the JBR build
+// with an older SDK. Rebuilding the launcher would mean maintaining a copy of jpackage's; rewriting the recorded versions is enough for AppKit.
+// The rewrite breaks the ad-hoc signature, so the bundle is signed again with the same entitlements and hardened runtime.
+tasks.matching { it.name in setOf("createDistributable", "createReleaseDistributable") }.configureEach {
+  val app = layout.buildDirectory.dir("compose/binaries/main${if (name.startsWith("createRelease")) "-release" else ""}/app/nikol.app")
+  doLast {
+    val bundle = app.get().asFile
+    val launcher = bundle.resolve("Contents/MacOS/nikol").absolutePath
+    val rewritten = "$launcher.vtool"
+    runTool("vtool", "-set-build-version", "macos", macosMinimum, macosMinimum, "-replace", "-output", rewritten, launcher)
+    Files.move(Path.of(rewritten), Path.of(launcher), StandardCopyOption.REPLACE_EXISTING)
+    runTool("codesign", "--force", "--sign", "-", "--options", "runtime", "--preserve-metadata=entitlements,identifier", bundle.absolutePath)
+  }
+}
+
 compose.desktop {
   application {
     mainClass = "io.github.mataku.nikol.MainKt"
@@ -131,6 +155,7 @@ compose.desktop {
       macOS {
         // Only the name people see is capitalized; packageName, the bundle ID and file paths stay "nikol".
         dockName = "Nikol"
+        minimumSystemVersion = macosMinimum
         iconFile.set(project.file("packaging/nikol.icns"))
         infoPlist {
           // Compose already writes CFBundleName from packageName, and the menu bar shows CFBundleName, not CFBundleDisplayName.
