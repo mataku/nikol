@@ -7,6 +7,7 @@ import io.github.mataku.nikol.input.resetKey
 import io.github.mataku.nikol.notice.FoundNotice
 import io.github.mataku.nikol.notice.MAX_NOTICES
 import io.github.mataku.nikol.notice.noticesBetween
+import io.github.mataku.nikol.notice.noticesToShow
 import io.github.mataku.nikol.notice.soundKindOf
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -169,6 +170,7 @@ class AppStore(
       is Command.SetKey -> changeSettings { it.copy(keys = setKey(it.keys, command.action, command.chord)) }
       is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }
       is Command.SetNotice -> changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(enabled = command.on))) }
+      is Command.SetWorkerDoneNotice -> changeSettings { it.copy(notices = it.notices.copy(workerDone = command.on)) }
       is Command.SetNoticeSound -> {
         changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(sound = command.sound))) }
         command.sound?.let(sounds::play)
@@ -398,18 +400,20 @@ class AppStore(
   }
 
   private fun notify(terminal: TerminalId, found: List<FoundNotice>) {
-    val settings = state.value.settings.notices
-    val shown = found.filter { settings[it.kind].enabled }
-    if (shown.isEmpty()) return
+    if (found.isEmpty()) return
     val state = state.value
-    val info = state.terminals.getValue(terminal)
+    val settings = state.settings.notices
     val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == terminal } } ?: return
     val tab = workspace.tabs.first { it.terminal == terminal }.id
+    val worker = state.terminals[terminal]?.worker == true
+    val shown = noticesToShow(found, settings, worker)
+    if (shown.isEmpty()) return
+    val info = state.terminals.getValue(terminal)
     val rows = info.agentRows().associateBy { it.id }
     val notices = shown.map { Notice(NoticeId(nextNotice++), it.kind, tab, rows[it.id]?.name.orEmpty(), state.workspaceName(workspace)) }
     mutableState.update { it.copy(notices = (it.notices + notices).takeLast(MAX_NOTICES)) }
     val watched = state.windowFocused && state.active == terminal
-    soundKindOf(shown, watched)?.let { settings[it].sound }?.let(sounds::play)
+    soundKindOf(shown, quietDone = watched || worker)?.let { settings[it].sound }?.let(sounds::play)
   }
 
   private fun select(id: WorkspaceId) {

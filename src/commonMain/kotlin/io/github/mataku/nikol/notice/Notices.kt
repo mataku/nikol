@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.notice
 
 import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.settings.NoticeSettings
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 
 data class FoundNotice(val kind: NoticeKind, val id: String)
@@ -20,5 +21,8 @@ private fun noticeKindOf(state: State): NoticeKind? = when (state) {
   State.IDLE, State.WORKING, State.CLEAR -> null
 }
 
-fun soundKindOf(found: List<FoundNotice>, watched: Boolean): NoticeKind? =
-  found.map { it.kind }.filterNot { watched && it == NoticeKind.DONE }.minOrNull()
+fun noticesToShow(found: List<FoundNotice>, settings: NoticeSettings, worker: Boolean): List<FoundNotice> =
+  found.filter { settings[it.kind].enabled && !(worker && it.kind == NoticeKind.DONE && !settings.workerDone) }
+
+fun soundKindOf(found: List<FoundNotice>, quietDone: Boolean): NoticeKind? =
+  found.map { it.kind }.filterNot { quietDone && it == NoticeKind.DONE }.minOrNull()
