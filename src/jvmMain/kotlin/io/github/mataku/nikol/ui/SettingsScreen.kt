@@ -18,6 +18,7 @@ import io.github.mataku.nikol.ui.mac.SettingsGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.border
 import androidx.compose.runtime.rememberCoroutineScope
@@ -139,75 +140,21 @@ fun SettingsScreen(
         BasicText(pane.title, style = TextStyle(color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
         if (pane == SettingsPage.ORCHESTRATION) HelpButton(ORCHESTRATION_HELP, ORCHESTRATION_DOCS_URL, onOpenLink)
       }
-      if (pane == SettingsPage.ORCHESTRATION) {
-        AgentPane(settings, rolesFolder, orchestratorFolder, roles, runsFolder, runUsage, linkCommand, onCommand, onRevealRoles, onCleanRuns)
-        return@Column
-      }
-      Section("Terminal") {
-        val requested = settings.fontFamily
-        val missing = requested != null && !requested.equals(usedFamily, ignoreCase = true)
-        SettingRow(
-          "Font",
-          if (missing) "$requested is not installed; using $usedFamily." else "Font used in the terminal",
-          descriptionColor = if (missing) colors.warning else colors.mutedText,
-        ) {
-          FontFamilyPicker(requested, families, "Default ($DEFAULT_FONT_FAMILY)", onSelect = { onCommand(Command.SetFontFamily(it)) })
+      when (pane) {
+        SettingsPage.GENERAL -> GeneralPane(settings, families, usedFamily, settingsPath, onCommand, onReveal)
+        SettingsPage.APPEARANCE -> {
+          Section("Theme") { ThemeRows(settings.theme, themeFiles, themeProblem, themeFolder, onCommand, onRevealThemes) }
+          Section("Interface") { InterfaceRows(settings, interfaceFamilies, usedInterfaceFamily, iconFolder, onCommand, onRevealIcons) }
         }
-        SettingRow("Font size") {
-          FontSizeSlider(settings.fontSize, FONT_SIZES, "font-size") { onCommand(Command.SetFontSize(it)) }
+        SettingsPage.NOTIFICATIONS -> Section(null) {
+          NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds)
+          SettingRow("Show waiting agents on the Dock icon", "Count tabs whose agent waits for your answer, added to the mods' count") {
+            MacSwitch(settings.dockBadge.waitingAgents, { onCommand(Command.SetDockBadgeWaitingAgents(it)) }, Modifier.testTag("dock-badge-waiting"))
+          }
         }
-      }
-      Section("Appearance") { ThemeRows(settings.theme, themeFiles, themeProblem, themeFolder, onCommand, onRevealThemes) }
-      Section("Interface") {
-        val requested = settings.interfaceFontFamily
-        val missing = requested != null && !requested.equals(usedInterfaceFamily, ignoreCase = true)
-        SettingRow(
-          "Font",
-          if (missing) "$requested is not installed; using $BUNDLED_INTERFACE_FONT." else "Font used in the sidebar, tabs, mod panels and notices",
-          descriptionColor = if (missing) colors.warning else colors.mutedText,
-        ) {
-          FontFamilyPicker(
-            requested,
-            interfaceFamilies,
-            "Default ($BUNDLED_INTERFACE_FONT)",
-            onSelect = { onCommand(Command.SetInterfaceFontFamily(it)) },
-            tag = "interface-font-picker",
-          )
-        }
-        SettingRow("Font size") {
-          FontSizeSlider(settings.interfaceFontSize, INTERFACE_FONT_SIZES, "interface-font-size") { onCommand(Command.SetInterfaceFontSize(it)) }
-        }
-        SettingRow("Letter spacing", "Space between letters, as a percentage of the font size") {
-          LetterSpacingSlider(settings.interfaceLetterSpacing) { onCommand(Command.SetInterfaceLetterSpacing(it)) }
-        }
-        AgentIconRow(iconFolder, onRevealIcons)
-      }
-      Section("Selection") {
-        SettingRow("Copy on select", "Copy selected text to the clipboard automatically") {
-          MacSwitch(settings.copyOnSelect, { onCommand(Command.SetCopyOnSelect(it)) }, Modifier.testTag("copy-on-select"))
-        }
-      }
-      Section("Startup") {
-        SettingRow("Restore workspaces on launch", "Reopen workspaces and tabs, and resume Claude Code and Codex sessions") {
-          MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
-        }
-      }
-      Section("Notifications") {
-        NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds)
-        SettingRow("Show waiting agents on the Dock icon", "Count tabs whose agent waits for your answer, added to the mods' count") {
-          MacSwitch(settings.dockBadge.waitingAgents, { onCommand(Command.SetDockBadgeWaitingAgents(it)) }, Modifier.testTag("dock-badge-waiting"))
-        }
-      }
-      Section("Keyboard Shortcuts") { ShortcutRows(keys, onCommand) }
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BasicText(
-          "Settings are stored in $settingsPath",
-          style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
-          maxLines = 1,
-          overflow = TextOverflow.MiddleEllipsis,
-          modifier = Modifier.weight(1f),
-        )
-        MacPushButton("Show in Finder", onReveal, Modifier.testTag("reveal-settings"))
+        SettingsPage.KEYBOARD -> Section(null) { ShortcutRows(keys, onCommand) }
+        SettingsPage.ORCHESTRATION ->
+          AgentPane(settings, rolesFolder, orchestratorFolder, roles, runsFolder, runUsage, linkCommand, onCommand, onRevealRoles, onCleanRuns)
       }
     }
       }
@@ -221,8 +168,95 @@ fun SettingsScreen(
 private val SettingsPage.title: String
   get() = when (this) {
     SettingsPage.GENERAL -> "General"
+    SettingsPage.APPEARANCE -> "Appearance"
+    SettingsPage.NOTIFICATIONS -> "Notifications"
+    SettingsPage.KEYBOARD -> "Keyboard"
     SettingsPage.ORCHESTRATION -> "Orchestration"
   }
+
+@Composable
+private fun GeneralPane(
+  settings: Settings,
+  families: List<String>?,
+  usedFamily: String,
+  settingsPath: String,
+  onCommand: (Command) -> Unit,
+  onReveal: () -> Unit,
+) {
+  val colors = LocalMacColors.current
+  Section("Terminal") { TerminalRows(settings, families, usedFamily, onCommand) }
+  Section("Startup") {
+    SettingRow("Restore workspaces on launch", "Reopen workspaces and tabs, and resume Claude Code and Codex sessions") {
+      MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
+    }
+  }
+  Section("Selection") {
+    SettingRow("Copy on select", "Copy selected text to the clipboard automatically") {
+      MacSwitch(settings.copyOnSelect, { onCommand(Command.SetCopyOnSelect(it)) }, Modifier.testTag("copy-on-select"))
+    }
+  }
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    BasicText(
+      "Settings are stored in $settingsPath",
+      style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
+      maxLines = 1,
+      overflow = TextOverflow.MiddleEllipsis,
+      modifier = Modifier.weight(1f),
+    )
+    MacPushButton("Show in Finder", onReveal, Modifier.testTag("reveal-settings"))
+  }
+}
+
+@Composable
+private fun TerminalRows(settings: Settings, families: List<String>?, usedFamily: String, onCommand: (Command) -> Unit) {
+  val colors = LocalMacColors.current
+  val requested = settings.fontFamily
+  val missing = requested != null && !requested.equals(usedFamily, ignoreCase = true)
+  SettingRow(
+    "Font",
+    if (missing) "$requested is not installed; using $usedFamily." else "Font used in the terminal",
+    descriptionColor = if (missing) colors.warning else colors.mutedText,
+  ) {
+    FontFamilyPicker(requested, families, "Default ($DEFAULT_FONT_FAMILY)", onSelect = { onCommand(Command.SetFontFamily(it)) })
+  }
+  SettingRow("Font size") {
+    FontSizeSlider(settings.fontSize, FONT_SIZES, "font-size") { onCommand(Command.SetFontSize(it)) }
+  }
+}
+
+@Composable
+private fun InterfaceRows(
+  settings: Settings,
+  interfaceFamilies: List<String>?,
+  usedInterfaceFamily: String?,
+  iconFolder: String,
+  onCommand: (Command) -> Unit,
+  onRevealIcons: () -> Unit,
+) {
+  val colors = LocalMacColors.current
+  val requested = settings.interfaceFontFamily
+  val missing = requested != null && !requested.equals(usedInterfaceFamily, ignoreCase = true)
+  SettingRow(
+    "Font",
+    if (missing) "$requested is not installed; using $BUNDLED_INTERFACE_FONT." else "Font used in the sidebar, tabs, mod panels and notices",
+    descriptionColor = if (missing) colors.warning else colors.mutedText,
+  ) {
+    FontFamilyPicker(
+      requested,
+      interfaceFamilies,
+      "Default ($BUNDLED_INTERFACE_FONT)",
+      onSelect = { onCommand(Command.SetInterfaceFontFamily(it)) },
+      tag = "interface-font-picker",
+    )
+  }
+  SettingRow("Font size") {
+    FontSizeSlider(settings.interfaceFontSize, INTERFACE_FONT_SIZES, "interface-font-size") { onCommand(Command.SetInterfaceFontSize(it)) }
+  }
+  SettingRow("Letter spacing", "Space between letters, as a percentage of the font size") {
+    LetterSpacingSlider(settings.interfaceLetterSpacing) { onCommand(Command.SetInterfaceLetterSpacing(it)) }
+  }
+  AgentIconRow(iconFolder, onRevealIcons)
+}
 
 @Composable
 private fun PaneList(selected: SettingsPage, onSelect: (SettingsPage) -> Unit) {
@@ -233,22 +267,33 @@ private fun PaneList(selected: SettingsPage, onSelect: (SettingsPage) -> Unit) {
   ) {
     for (pane in SettingsPage.entries) {
       val isSelected = pane == selected
-      BasicText(
-        pane.title,
-        style = TextStyle(color = if (isSelected) Color.White else colors.text, fontSize = 13.sp),
-        modifier = Modifier
+      Row(
+        Modifier
           .testTag("settings-pane-${pane.name.lowercase()}")
           .fillMaxWidth()
+          .height(PANE_ROW_HEIGHT)
           .clip(Corners.controlShape)
           .background(if (isSelected) colors.accent else Color.Transparent)
           .clickable { onSelect(pane) }
-          .padding(horizontal = Spacing.s, vertical = Spacing.xs),
-      )
+          .padding(horizontal = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+      ) {
+        val foreground = if (isSelected) Color.White else colors.text
+        SettingsPageIcon(pane, foreground)
+        BasicText(
+          pane.title,
+          style = TextStyle(color = foreground, fontSize = 13.sp),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
   }
 }
 
-private val PANE_LIST_WIDTH = 160.dp
+private val PANE_LIST_WIDTH = 180.dp
+private val PANE_ROW_HEIGHT = Spacing.grid(8)
 
 private fun copyText(text: String) {
   java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
@@ -316,9 +361,9 @@ private fun LoadBanner(message: String, onReveal: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, grouped: Boolean = true, content: @Composable () -> Unit) {
+private fun Section(title: String?, grouped: Boolean = true, content: @Composable () -> Unit) {
   Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-    BasicText(title, style = TextStyle(color = LocalMacColors.current.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
+    if (title != null) BasicText(title, style = TextStyle(color = LocalMacColors.current.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
     if (grouped) SettingsGroup { content() } else content()
   }
 }

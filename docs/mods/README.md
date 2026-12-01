@@ -137,7 +137,7 @@ A popup mod is loaded each time its popup opens and dropped when it closes, so i
 
 ### Give it a key
 
-The key that opens a popup is set in nikol, not in the mod, so that nikol can tell when two keys clash. Open Settings (⌘,), find the popup under Keyboard Shortcuts as "Open" and the mod's name, click its key and press the new one. The key goes into `settings.json`, next to the mods folder (`~/.config/nikol/settings.json`):
+The key that opens a popup is set in nikol, not in the mod, so that nikol can tell when two keys clash. Open Settings (⌘,), find the popup on the Keyboard page as "Open" and the mod's name, click its key and press the new one. The key goes into `settings.json`, next to the mods folder (`~/.config/nikol/settings.json`):
 
 ```json
 {
