@@ -75,7 +75,7 @@ class TerminalViewStateTest {
   private val terminal = FakeTerminal()
   private val cells = CellMetrics(width = 8.4f, height = 17f, inset = 8f)
   private val commands = ArrayList<Command>()
-  private val bar = ScrollbarMetrics(stripWidth = 8f, thumbWidth = 4f, margin = 4f, minThumb = 20f)
+  private val bar = ScrollbarMetrics(stripWidth = 8f, thumbWidth = 4f, edgeGap = 4f, margin = 4f, minThumb = 20f)
   private val state = TerminalViewState(terminal, cells, onCommand = { commands += it }, scrollbar = bar).also { it.resize(100, 108) }
 
   private fun withScrollback() {

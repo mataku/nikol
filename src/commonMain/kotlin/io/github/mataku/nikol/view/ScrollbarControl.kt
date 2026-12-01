@@ -3,8 +3,8 @@ package io.github.mataku.nikol.view
 import io.github.mataku.nikol.vt.Scrollbar
 import kotlin.math.roundToLong
 
-/** Sizes in pixels: the strip at the right edge that takes the pointer, the thumb drawn centred in it, the space kept above and below the track, and the shortest thumb. */
-data class ScrollbarMetrics(val stripWidth: Float, val thumbWidth: Float, val margin: Float, val minThumb: Float)
+/** Sizes in pixels: the strip at the right edge that takes the pointer, the thumb's width, the gap between the thumb and the right edge, the space kept above and below the track, and the shortest thumb. */
+data class ScrollbarMetrics(val stripWidth: Float, val thumbWidth: Float, val edgeGap: Float, val margin: Float, val minThumb: Float)
 
 data class ThumbRect(val left: Float, val top: Float, val width: Float, val height: Float)
 
@@ -45,7 +45,7 @@ class ScrollbarControl(
     if (!hasBar()) return null
     if (!dragging && !hovered && position.offset >= position.lastOffset) return null
     val length = thumbLength()
-    return ThumbRect(width - metrics.stripWidth + (metrics.stripWidth - metrics.thumbWidth) / 2, thumbTop(length), metrics.thumbWidth, length)
+    return ThumbRect(width - metrics.edgeGap - metrics.thumbWidth, thumbTop(length), metrics.thumbWidth, length)
   }
 
   fun hover(x: Float, y: Float) = setHovered(owns(x, y))

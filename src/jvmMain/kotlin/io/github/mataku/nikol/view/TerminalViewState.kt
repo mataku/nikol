@@ -16,7 +16,7 @@ class TerminalViewState(
   onKeySent: () -> Unit = {},
   onCompositionChanged: () -> Unit = {},
   keyMap: () -> KeyMap = { KeyMap.DEFAULT },
-  scrollbar: ScrollbarMetrics = ScrollbarMetrics(0f, 0f, 0f, 0f),
+  scrollbar: ScrollbarMetrics = ScrollbarMetrics(0f, 0f, 0f, 0f, 0f),
   onScrollbarChanged: () -> Unit = {},
 ) {
   private var attached = true

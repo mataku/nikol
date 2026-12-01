@@ -96,7 +96,8 @@ fun TerminalView(
   val screen = remember(session, glyphs) { ScreenRows(glyphs) }
   val painter = remember(glyphs, theme, density) { TerminalPainter(glyphs, theme, density) }
   var frames by remember { mutableLongStateOf(0L) }
-  val scrollbar = with(LocalDensity.current) { ScrollbarMetrics(INSET.toPx(), Spacing.xs.toPx(), Spacing.xs.toPx(), Spacing.xxl.toPx()) }
+  // The thumb stays clear of the half of a right pane's resize handle that lies over the terminal, so that a pane opened beside it does not take the thumb's drag.
+  val scrollbar = with(LocalDensity.current) { ScrollbarMetrics(INSET.toPx(), Spacing.xs.toPx(), (PANE_HANDLE_WIDTH / 2).toPx(), Spacing.xs.toPx(), Spacing.xxl.toPx()) }
   val state = remember(session, cells, onCommand, scrollbar) {
     TerminalViewState(
       session,

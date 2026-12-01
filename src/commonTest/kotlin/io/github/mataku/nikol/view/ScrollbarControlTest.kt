@@ -11,7 +11,7 @@ class ScrollbarControlTest {
   private val rows = ArrayList<Long>()
   private var changes = 0
   private val control = ScrollbarControl(
-    ScrollbarMetrics(stripWidth = 8f, thumbWidth = 4f, margin = 4f, minThumb = 20f),
+    ScrollbarMetrics(stripWidth = 8f, thumbWidth = 4f, edgeGap = 4f, margin = 4f, minThumb = 20f),
     scrollTo = { rows += it },
     onChanged = { changes++ },
   ).also { it.resize(100, 108) }
@@ -26,7 +26,7 @@ class ScrollbarControlTest {
   @Test
   fun scrolledIntoTheScrollbackTheThumbShowsWhereTheViewportIs() {
     control.update(Scrollbar(total = 20, offset = 0, length = 5))
-    assertEquals(ThumbRect(left = 94f, top = 4f, width = 4f, height = 25f), control.thumb())
+    assertEquals(ThumbRect(left = 92f, top = 4f, width = 4f, height = 25f), control.thumb())
   }
 
   @Test
@@ -35,7 +35,7 @@ class ScrollbarControlTest {
     assertNull(control.thumb())
     assertTrue(control.owns(96f, 50f))
     control.hover(96f, 50f)
-    assertEquals(ThumbRect(left = 94f, top = 79f, width = 4f, height = 25f), control.thumb())
+    assertEquals(ThumbRect(left = 92f, top = 79f, width = 4f, height = 25f), control.thumb())
     control.hover(50f, 50f)
     assertNull(control.thumb())
     assertEquals(2, changes)
@@ -53,7 +53,7 @@ class ScrollbarControlTest {
   fun aLongScrollbackKeepsTheThumbAtItsShortestAndReachesTheEnd() {
     control.update(Scrollbar(total = 10_000, offset = 9_995, length = 5))
     control.hover(96f, 50f)
-    assertEquals(ThumbRect(left = 94f, top = 84f, width = 4f, height = 20f), control.thumb())
+    assertEquals(ThumbRect(left = 92f, top = 84f, width = 4f, height = 20f), control.thumb())
   }
 
   @Test
