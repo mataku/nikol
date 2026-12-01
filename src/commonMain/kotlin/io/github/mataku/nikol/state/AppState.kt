@@ -38,8 +38,10 @@ data class TerminalInfo(
   // A restored agent has not started yet when the layout is next saved, so without this the saved session would be lost.
   val restoredAgent: SavedAgent? = null,
   val restoredTitle: RestoredTitle? = null,
-  // Kept for the tab's lifetime, and across restarts, even when its run is not: a worker must not become a caller by outliving its run.
+  // Kept for the tab's lifetime, even when its run is not: a worker must not become a caller by outliving its run.
   val worker: Boolean = false,
+  // Not read from the records when the shell comes back: the shell's next prompt ends them, and it reaches nikol before the foreground change does.
+  val agentReportedSinceShell: Boolean = false,
 )
 
 val TerminalInfo.runningAgent: AgentApp?
@@ -91,7 +93,7 @@ data class AppState(
 
   private val openTabs: Set<TabId> by lazy { workspaces.flatMapTo(HashSet()) { workspace -> workspace.tabs.map { it.id } } }
 
-  /** Runs by the tab of the agent that started them, while both tabs are open; a worker whose caller has closed is an ordinary tab again. */
+  /** Runs by the tab of the agent that started them, while both tabs are open. */
   val workers: Map<TabId, List<AgentRun>> by lazy {
     runs.values
       .filter { run -> run.caller != null && run.tab in openTabs && run.caller in openTabs }

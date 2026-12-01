@@ -2,8 +2,10 @@ package io.github.mataku.nikol.persist
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SavedLayoutTest {
   private val claude = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"
@@ -122,6 +124,47 @@ class SavedLayoutTest {
     for (run in listOf(SavedRun(0, "codex", "/runs/0-1", 0), SavedRun(3, "codex", "runs/3-1", 0), SavedRun(3, "", "/runs/3-1", 0), SavedRun(3, "codex", "/runs/3-1", -1))) {
       assertEquals(SavedTab(worker = true), SavedTab(run = run).normalized())
     }
+  }
+
+  @Test
+  fun keepingTabsMovesEveryPlaceThatPointsAtATab() {
+    val run = SavedRun(3, "codex", "/runs/3-1", 2)
+    val layout = SavedLayout(
+      activeWorkspace = 1,
+      workspaces = listOf(
+        SavedWorkspace(0, listOf(SavedTab("/gone"))),
+        SavedWorkspace(3, listOf(SavedTab("/gone"), SavedTab("/b"), SavedTab("/caller"), SavedTab("/worker", worker = true, run = run)), "w"),
+      ),
+    )
+    val kept = layout.keepingTabs { _, tab -> tab != 0 }
+    assertEquals(0, kept.activeWorkspace)
+    assertEquals(SavedWorkspace(2, listOf(SavedTab("/b"), SavedTab("/caller"), SavedTab("/worker", worker = true, run = run.copy(callerTab = 1))), "w"), kept.workspaces.single())
+  }
+
+  @Test
+  fun keepingTabsWithoutTheActiveOnesFallsBackToTheFirst() {
+    val layout = SavedLayout(activeWorkspace = 1, workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/a"), SavedTab("/b"))), SavedWorkspace(1, listOf(SavedTab("/c"), SavedTab("/d")))))
+    val kept = layout.keepingTabs { w, tab -> w == 0 && tab == 1 }
+    assertEquals(SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/b"))))), kept)
+  }
+
+  @Test
+  fun keepingTabsWithoutACallerDropsTheRun() {
+    val worker = SavedTab("/worker", worker = true, run = SavedRun(3, "codex", "/runs/3-1", 0))
+    val kept = SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/caller"), worker)))).keepingTabs { _, tab -> tab == 1 }
+    assertEquals(listOf(SavedTab("/worker", worker = true)), kept.workspaces.single().tabs)
+  }
+
+  @Test
+  fun onlyACallerThatResumesAnAgentCanWaitForItsWorker() {
+    val run = SavedRun(3, "codex", "/runs/3-1", 0)
+    val agent = SavedAgent(AgentApp.CODEX.id, codex)
+    fun resumes(caller: SavedTab, callerTab: Int = 0) = SavedWorkspace(0, listOf(caller, SavedTab(worker = true, run = run))).callerResumes(run.copy(callerTab = callerTab), 1)
+    assertTrue(resumes(SavedTab("/a", agent)))
+    assertFalse(resumes(SavedTab("/a")))
+    assertFalse(resumes(SavedTab("/a", agent, worker = true)))
+    assertFalse(resumes(SavedTab("/a", agent), callerTab = 1))
+    assertFalse(resumes(SavedTab("/a", agent), callerTab = 2))
   }
 
   @Test

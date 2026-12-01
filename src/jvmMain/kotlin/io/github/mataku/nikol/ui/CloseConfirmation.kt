@@ -6,15 +6,19 @@ import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.ui.mac.Alert
 import io.github.mataku.nikol.ui.mac.AlertQuestion
 
-fun closeQuestion(tabName: String): AlertQuestion = AlertQuestion(
+fun closeQuestion(tabName: String, workers: Int): AlertQuestion = AlertQuestion(
   "Close this tab?",
-  "An agent is running in \"$tabName\". Closing the tab ends it.",
+  when (workers) {
+    0 -> "An agent is running in \"$tabName\". Closing the tab ends it."
+    1 -> "Closing \"$tabName\" also ends the worker it started."
+    else -> "Closing \"$tabName\" also ends the $workers workers it started."
+  },
   "Close",
   returnConfirms = false,
   destructive = true,
 )
 
 @Composable
-fun CloseConfirmation(tab: TabId, tabName: String, onCommand: (Command) -> Unit) {
-  Alert(tab, closeQuestion(tabName), onConfirm = { onCommand(Command.ConfirmCloseTab) }, onCancel = { onCommand(Command.CancelCloseTab) })
+fun CloseConfirmation(tab: TabId, tabName: String, workers: Int, onCommand: (Command) -> Unit) {
+  Alert(tab, closeQuestion(tabName, workers), onConfirm = { onCommand(Command.ConfirmCloseTab) }, onCancel = { onCommand(Command.CancelCloseTab) })
 }

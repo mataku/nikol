@@ -87,6 +87,7 @@ import io.github.mataku.nikol.ui.mac.MacContextMenuRepresentation
 import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.state.workspaceOf
+import io.github.mataku.nikol.state.workersOf
 import io.github.mataku.nikol.state.waitingDockCount
 import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.AppStore
@@ -488,7 +489,7 @@ fun main() {
       state.overlays.pendingClose?.let { pending ->
         val workspace = state.workspaceOf(pending.tab)
         val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
-        if (workspace != null && tab != null) CloseConfirmation(tab.id, state.tabName(workspace, tab), run)
+        if (workspace != null && tab != null) CloseConfirmation(tab.id, state.tabName(workspace, tab), state.workersOf(tab.id).size, run)
       }
     }
     if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)

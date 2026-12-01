@@ -137,3 +137,30 @@ object LayoutCodec {
 
   fun encode(layout: SavedLayout): String = json.encodeToString(SavedLayout.serializer(), layout) + "\n"
 }
+
+/** Whether [run], saved in this workspace's tab [index], has a caller that comes back as an agent: only that caller can wait for the worker. */
+fun SavedWorkspace.callerResumes(run: SavedRun, index: Int): Boolean {
+  val caller = tabs.getOrNull(run.callerTab)?.takeIf { run.callerTab != index } ?: return false
+  return !caller.worker && caller.agent?.resumeInput() != null
+}
+
+/** The layout with only the tabs [keep] accepts, by their places in the saved layout, and every place that points at a tab moved to match. */
+fun SavedLayout.keepingTabs(keep: (workspace: Int, tab: Int) -> Boolean): SavedLayout {
+  val kept = workspaces.mapIndexed { w, workspace -> workspace.tabs.indices.filter { keep(w, it) } }
+  val keptWorkspaces = workspaces.indices.filter { kept[it].isNotEmpty() }
+  return copy(
+    activeWorkspace = keptWorkspaces.indexOf(activeWorkspace).coerceAtLeast(0),
+    workspaces = keptWorkspaces.map { w ->
+      val workspace = workspaces[w]
+      val places = kept[w].withIndex().associate { (place, index) -> index to place }
+      SavedWorkspace(
+        activeTab = places[workspace.activeTab] ?: 0,
+        tabs = kept[w].map { index ->
+          val tab = workspace.tabs[index]
+          tab.copy(run = tab.run?.let { run -> places[run.callerTab]?.let { run.copy(callerTab = it) } })
+        },
+        name = workspace.name,
+      )
+    },
+  )
+}

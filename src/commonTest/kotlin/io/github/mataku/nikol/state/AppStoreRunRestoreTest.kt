@@ -69,7 +69,7 @@ class AppStoreRunRestoreTest {
   }
 
   @Test
-  fun aWorkerWhoseRunCannotComeBackOpensAShellAndStaysAWorker() {
+  fun aWorkerWhoseRunCannotComeBackIsNotRestored() {
     val cannot = listOf(
       worker.copy(agent = SavedAgent("claude-code")),
       worker.copy(run = run.copy(directory = null)),
@@ -77,16 +77,55 @@ class AppStoreRunRestoreTest {
       worker.copy(run = run.copy(agent = "gemini")),
       worker.copy(run = run.copy(callerTab = 1)),
       worker.copy(run = run.copy(callerTab = 5)),
+      worker.copy(run = null),
     )
     for (tab in cannot) {
       val before = state.runs.size
       restore(layout(tab))
-      val terminal = state.workspaces.last().tabs[1].terminal
       assertEquals(before, state.runs.size, "$tab")
-      assertNull(host.inputs[terminal], "$tab")
-      assertEquals(true, state.terminals.getValue(terminal).worker, "$tab")
+      assertEquals(1, state.workspaces.last().tabs.size, "$tab")
     }
     assertTrue(written.isEmpty())
+  }
+
+  @Test
+  fun aWorkerWhoseCallerDoesNotResumeAnAgentIsNotRestored() {
+    for (caller in listOf(SavedTab("/src/app"), SavedTab("/src/app", SavedAgent("claude-code", session), worker = true))) {
+      restore(SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(caller, worker)))))
+      assertEquals(1, state.workspaces.last().tabs.size, "$caller")
+    }
+    assertTrue(state.runs.isEmpty())
+    assertTrue(written.isEmpty())
+  }
+
+  @Test
+  fun droppingAWorkerKeepsTheRestPointingAtTheSameTabs() {
+    val orphan = SavedTab("/src/app", SavedAgent("claude-code", session), worker = true)
+    val shell = SavedTab("/src/other")
+    restore(
+      SavedLayout(
+        activeWorkspace = 1,
+        workspaces = listOf(
+          SavedWorkspace(0, listOf(orphan)),
+          SavedWorkspace(3, listOf(orphan, SavedTab("/src/app", SavedAgent("claude-code", session)), worker.copy(run = run.copy(callerTab = 1)), shell)),
+        ),
+      ),
+    )
+    val workspace = state.workspaces.single()
+    assertEquals(listOf("/src/app", "/src/app", "/src/other"), workspace.tabs.map { host.directories[it.terminal] })
+    assertEquals(workspace.tabs[0].id, state.runs.getValue(RunId(4)).caller)
+    assertEquals(workspace.tabs[1].id, state.runs.getValue(RunId(4)).tab)
+    assertEquals(workspace.tabs[2].id, workspace.activeTab)
+    assertEquals(workspace.id, state.activeWorkspace)
+  }
+
+  @Test
+  fun aLayoutOfOnlyOrphanedWorkersOpensANewWorkspace() {
+    restore(SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(worker.copy(run = null))))))
+    val workspace = state.workspaces.single()
+    assertEquals(1, workspace.tabs.size)
+    assertNull(host.inputs[workspace.tabs.single().terminal])
+    assertEquals(false, state.terminals.getValue(workspace.tabs.single().terminal).worker)
   }
 
   @Test
@@ -100,7 +139,7 @@ class AppStoreRunRestoreTest {
     restore(SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/src/app", SavedAgent("claude-code", session)), worker, worker)))))
     assertEquals(1, state.runs.size)
     assertEquals(state.workspaces.single().tabs[1].terminal, state.runs.getValue(RunId(4)).terminal)
-    assertEquals(true, state.terminals.getValue(state.workspaces.single().tabs[2].terminal).worker)
+    assertEquals(2, state.workspaces.single().tabs.size)
   }
 
   @Test

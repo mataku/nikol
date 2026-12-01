@@ -154,15 +154,118 @@ class AppStoreRunTest {
   }
 
   @Test
-  fun aWorkerWhoseCallerClosedIsListedOnItsOwn() {
+  fun closingTheCallersTabClosesItsWorkers() {
+    val caller = create()
+    store.run(Command.CreateTab())
+    val other = state.active!!
+    store.run(Command.SelectTab(tabOf(caller)))
+    start(caller)
+    start(caller, RunId(2))
+    val workers = listOf(RunId(1), RunId(2)).map { state.runs.getValue(it).terminal }
+    store.run(Command.CloseTab(tabOf(caller)))
+    assertEquals(listOf(other), state.currentWorkspace!!.tabs.map { it.terminal })
+    assertEquals(workers.toSet() + caller, host.closed.toSet())
+    assertEquals(other, state.active)
+  }
+
+  @Test
+  fun closingTheCallersTabAsksWhileOneOfItsWorkersRuns() {
     val caller = create()
     start(caller)
     val run = state.runs.getValue(RunId(1))
     send(run.terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
     send(run.terminal, report(State.WORKING))
     store.run(Command.CloseTab(tabOf(caller)))
-    assertEquals(listOf(run.tab), state.agentGroups.single().agents.map { it.tab })
-    assertTrue(run.tab !in state.workerTabs)
+    assertEquals(PendingClose(tabOf(caller)), state.overlays.pendingClose)
+    assertTrue(host.closed.isEmpty())
+
+    store.run(Command.ConfirmCloseTab)
+    assertEquals(setOf(caller, run.terminal), host.closed.toSet())
+  }
+
+  @Test
+  fun theShellInTheCallersTabExitingClosesItsWorkers() {
+    val caller = create()
+    store.run(Command.CreateTab())
+    val other = state.active!!
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    send(caller, TerminalEvent.Exited(0))
+    assertEquals(listOf(other), state.currentWorkspace!!.tabs.map { it.terminal })
+    assertEquals(listOf(run.terminal), host.closed)
+  }
+
+  @Test
+  fun theCallersAgentExitingClosesItsWorkersAndLeavesTheCallersTab() {
+    val caller = create()
+    send(caller, TerminalEvent.ForegroundChanged("claude", isShell = false))
+    send(caller, report(State.WORKING))
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    store.run(Command.SelectTab(run.tab))
+    send(caller, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    assertEquals(listOf(caller), state.currentWorkspace!!.tabs.map { it.terminal })
+    assertEquals(listOf(run.terminal), host.closed)
+    assertNull(state.shownWorker)
+    assertEquals(caller, state.active)
+  }
+
+  @Test
+  fun theCallersAgentExitingClosesItsWorkersAfterThePromptEndedItsRecords() {
+    val caller = create()
+    send(caller, TerminalEvent.ForegroundChanged("claude", isShell = false))
+    send(caller, report(State.WORKING))
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    send(caller, TerminalEvent.PromptStarted)
+    send(caller, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    assertEquals(listOf(caller), state.currentWorkspace!!.tabs.map { it.terminal })
+    assertEquals(listOf(run.terminal), host.closed)
+  }
+
+  @Test
+  fun theShellComingBackAfterNikolTypedIntoItLeavesTheWorkers() {
+    val caller = create()
+    send(caller, TerminalEvent.ForegroundChanged("claude", isShell = false))
+    send(caller, report(State.WORKING))
+    send(caller, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    start(caller)
+    send(caller, TerminalEvent.ForegroundChanged("nikol", isShell = false))
+    send(caller, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    assertEquals(2, state.currentWorkspace!!.tabs.size)
+    assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun aReportFromAProgramNikolNeverSawInTheForegroundLeavesTheWorkers() {
+    val caller = create()
+    start(caller)
+    send(caller, report(State.WORKING))
+    send(caller, TerminalEvent.ForegroundChanged("nikol", isShell = false))
+    send(caller, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    assertEquals(2, state.currentWorkspace!!.tabs.size)
+    assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun theShellReportedAgainWithoutAnAgentBetweenLeavesTheWorkers() {
+    val caller = create()
+    start(caller)
+    send(caller, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    assertEquals(2, state.currentWorkspace!!.tabs.size)
+    assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun aWorkersAgentExitingClosesNothing() {
+    val caller = create()
+    start(caller)
+    val run = state.runs.getValue(RunId(1))
+    send(run.terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    send(run.terminal, report(State.WORKING))
+    send(run.terminal, TerminalEvent.ForegroundChanged("fish", isShell = true))
+    assertEquals(2, state.currentWorkspace!!.tabs.size)
+    assertTrue(host.closed.isEmpty())
   }
 
   @Test
@@ -222,17 +325,6 @@ class AppStoreRunTest {
     store.run(Command.SelectTab(state.runs.getValue(RunId(1)).tab))
     create()
     assertNull(state.shownWorker)
-  }
-
-  @Test
-  fun aWorkerWhoseCallerClosedIsAnOrdinaryTabAgain() {
-    val caller = create()
-    start(caller)
-    val run = state.runs.getValue(RunId(1))
-    store.run(Command.CloseTab(tabOf(caller)))
-    store.run(Command.SelectTab(run.tab))
-    assertNull(state.shownWorker)
-    assertEquals(run.tab, state.currentWorkspace!!.activeTab)
   }
 
   @Test

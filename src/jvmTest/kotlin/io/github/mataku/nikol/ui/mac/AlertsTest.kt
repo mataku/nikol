@@ -30,9 +30,16 @@ class AlertsTest {
 
   @Test
   fun closingAndPastingCannotBeConfirmedWithReturn() {
-    assertFalse(closeQuestion("claude").returnConfirms)
+    assertFalse(closeQuestion("claude", 0).returnConfirms)
     assertFalse(pasteQuestion("rm -rf build\n").returnConfirms)
-    assertTrue(closeQuestion("claude").destructive)
+    assertTrue(closeQuestion("claude", 0).destructive)
+  }
+
+  @Test
+  fun closingACallersTabSaysItsWorkersEndToo() {
+    assertEquals("An agent is running in \"claude\". Closing the tab ends it.", closeQuestion("claude", 0).text)
+    assertEquals("Closing \"claude\" also ends the worker it started.", closeQuestion("claude", 1).text)
+    assertEquals("Closing \"claude\" also ends the 2 workers it started.", closeQuestion("claude", 2).text)
   }
 
   @Test
