@@ -39,7 +39,7 @@ class AgentIconViewTest {
 
   @Test
   fun aSlotShorterThanTheIconDoesNotSquashIt() {
-    val pixels = draw("codex") { Box(Modifier.size(AGENT_ICON_SIZE, 12.dp), contentAlignment = Alignment.Center) { it() } }
+    val pixels = draw("codex") { Box(Modifier.size(AGENT_ICON_SIZE, AGENT_ICON_SIZE / 2), contentAlignment = Alignment.Center) { it() } }
     assertEquals(pixels.width, pixels.height)
   }
 

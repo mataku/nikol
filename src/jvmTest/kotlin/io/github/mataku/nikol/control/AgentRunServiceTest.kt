@@ -105,7 +105,11 @@ class AgentRunServiceTest {
 
   private fun worker(run: Int): TerminalId = store.state.value.runs.getValue(RunId(run)).terminal
 
-  private fun event(terminal: TerminalId, event: TerminalEvent) = onStore { host.listeners.getValue(terminal)(event) }
+  // The second wait is for the command the store posts back onto the same thread; without it a check could read the state before the event is applied.
+  private fun event(terminal: TerminalId, event: TerminalEvent) {
+    onStore { host.listeners.getValue(terminal)(event) }
+    onStore {}
+  }
 
   private fun report(terminal: TerminalId, state: State) =
     event(terminal, TerminalEvent.StatusReported(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", "codex", "", "")))

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.persist
 
+import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.state.workspaceNameInput
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -19,7 +20,7 @@ enum class AgentApp(val id: String, val label: String, val program: String) {
 }
 
 @Serializable
-data class SavedAgent(val app: String, val session: String? = null)
+data class SavedAgent(val app: String, val session: String? = null, val since: Long? = null)
 
 @Serializable
 data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null)
@@ -32,6 +33,7 @@ data class SavedLayout(
   val version: Int = VERSION,
   val activeWorkspace: Int = 0,
   val workspaces: List<SavedWorkspace> = emptyList(),
+  val sidebarWidth: Int? = null,
 ) {
   companion object {
     const val VERSION = 1
@@ -52,7 +54,7 @@ fun isSessionId(text: String): Boolean = SESSION_ID.matches(text)
 
 fun SavedAgent.normalized(): SavedAgent? {
   if (AgentApp.of(app) == null) return null
-  return copy(session = session?.takeIf(::isSessionId))
+  return copy(session = session?.takeIf(::isSessionId), since = since?.takeIf { it > 0 })
 }
 
 fun SavedTab.normalized(): SavedTab = SavedTab(directory = directory?.takeIf { it.startsWith("/") }, agent = agent?.normalized())
@@ -70,6 +72,7 @@ fun SavedLayout.normalized(): SavedLayout {
         name = workspace.name?.let(::workspaceNameInput),
       )
     },
+    sidebarWidth = sidebarWidth?.let(::sidebarWidth),
   )
 }
 

@@ -1,5 +1,8 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.chrome.PANEL_MOD_WIDTHS
+import io.github.mataku.nikol.chrome.SIDE_MOD_WIDTHS
+import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.input.resetKey
 import io.github.mataku.nikol.notice.FoundNotice
 import io.github.mataku.nikol.notice.MAX_NOTICES
@@ -19,6 +22,7 @@ import io.github.mataku.nikol.persist.savedTab
 import io.github.mataku.nikol.persist.tabDirectory
 import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.run.MonotonicClock
+import kotlin.time.Clock
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.run.startInput
 import io.github.mataku.nikol.settings.LoadedSettings
@@ -51,6 +55,7 @@ class AppStore(
   private val sounds: Sounds = Sounds.NONE,
   private val themeFiles: ThemeFiles = ThemeFiles.NONE,
   private val clock: () -> Long = MonotonicClock::millis,
+  private val wallClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
   private val orchestratorFiles: OrchestratorFiles = OrchestratorFiles.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
@@ -89,6 +94,9 @@ class AppStore(
     when (command) {
       is Command.CreateWorkspace -> createWorkspace(command.size)
       is Command.RestoreWorkspaces -> restore(command.layout, command.size)
+      is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
+      is Command.SetPanelModWidth -> mutableState.update { it.copy(panelModWidth = command.width.coerceIn(PANEL_MOD_WIDTHS)) }
+      is Command.SetSideModWidth -> mutableState.update { it.copy(sideModWidths = it.sideModWidths + (command.id to command.width.coerceIn(SIDE_MOD_WIDTHS))) }
       is Command.SelectWorkspace -> select(command.id)
       is Command.SelectWorkspaceAt -> state.value.workspaces.getOrNull(command.index)?.let { select(it.id) }
       is Command.NextWorkspace -> stepWorkspace(1)
@@ -203,12 +211,14 @@ class AppStore(
   private fun layoutInputs(state: AppState) = LayoutInputs(
     state.workspaces,
     state.activeWorkspace,
+    state.sidebarWidth,
     state.terminals.mapValues { (_, info) ->
-      listOf(info.directory, info.directoryHost, info.process) + info.agent.records.values.filterNot { it.ended }.map { it.app }.sorted()
+      val running = info.agent.records.values.filterNot { it.ended }
+      listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
     },
   )
 
-  private data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val terminals: Map<TerminalId, List<String>>)
+  private data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val sidebarWidth: Int, val terminals: Map<TerminalId, List<String>>)
 
   private fun markActiveSeen() {
     val state = state.value
@@ -225,6 +235,7 @@ class AppStore(
 
   private fun restore(saved: SavedLayout, size: GridSize?) {
     val layout = saved.normalized()
+    layout.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
     if (layout.workspaces.isEmpty()) return createWorkspace(size)
     val workspaces = layout.workspaces.map { workspace ->
       val tabs = workspace.tabs.map { tab -> Tab(TabId(nextTab++), startTerminal(size, tab.directory, tab.agent)) }
@@ -307,7 +318,8 @@ class AppStore(
     // is in the foreground. The system is asked rather than the state, which learns of a new foreground up to a second late. A clear only removes, so it is taken from anyone.
     if (status.state != ProgramStatus.State.CLEAR && host.probe(id)?.foreground?.isShell == true) return
     val order = nextReport++
-    change(id) { it.copy(agent = it.agent.report(status, order), restoredAgent = null) }
+    val stoppedBeforeRestart = state.value.terminals[id]?.restoredAgent?.since?.takeIf { status.state != ProgramStatus.State.WORKING }
+    change(id) { it.copy(agent = it.agent.report(status, order, stoppedBeforeRestart ?: wallClock()), restoredAgent = null) }
     changeRuns(id) { it.reported(status, order, clock()) }
     notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
   }

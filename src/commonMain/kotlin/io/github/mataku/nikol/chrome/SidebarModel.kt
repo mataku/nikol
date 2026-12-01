@@ -33,6 +33,7 @@ sealed interface AgentLine {
     val shown: Boolean,
     val joinsAbove: Boolean = false,
     val joinsBelow: Boolean = false,
+    val idleSince: Long? = null,
   ) : AgentLine {
     override val select: Command get() = Command.SelectTab(tab)
   }
@@ -49,7 +50,8 @@ fun AppState.sidebarModel(): SidebarModel {
 
 fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): List<AgentLine> = joined(buildList {
   fun add(tab: TabId, row: AgentRow, depth: Int) {
-    add(AgentLine.Agent(tab, row.name, row.app, row.mark, row.message, depth, isShown(tab)))
+    val idleSince = if (row.mark == AgentMark.WORKING) null else row.stateSince
+    add(AgentLine.Agent(tab, row.name, row.app, row.mark, row.message, depth, isShown(tab), idleSince = idleSince))
     row.children.forEach { add(tab, it, depth + 1) }
   }
   for (group in groups) {

@@ -38,7 +38,8 @@ class AppStoreTest {
 
     override fun write(files: Map<String, String>) = true.also { written += files }
   }
-  private val store = AppStore(host, clipboard, orchestratorFiles = orchestratorFiles) { posted += it }
+  private var wallTime = 0L
+  private val store = AppStore(host, clipboard, orchestratorFiles = orchestratorFiles, wallClock = { wallTime }) { posted += it }
   private val state get() = store.state.value
 
   private fun send(id: TerminalId, event: TerminalEvent) {
@@ -400,6 +401,14 @@ class AppStoreTest {
     assertEquals("", state.terminals.getValue(id).title)
     posted.single()()
     assertEquals("vim", state.terminals.getValue(id).title)
+  }
+
+  @Test
+  fun aReportKeepsTheWallClockTimeItArrived() {
+    val id = create()
+    wallTime = 1_700_000_000_000
+    send(id, report(ProgramStatus.State.DONE))
+    assertEquals(1_700_000_000_000, state.terminals.getValue(id).agent.agents.single().stateSince)
   }
 
   @Test
@@ -923,7 +932,8 @@ class AppStoreTest {
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
         "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
         "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
-        "workspace.rename.start", "workspace.rename", "workspace.rename.cancel",
+        "workspace.rename.start", "workspace.rename", "workspace.rename.cancel", "sidebar.width.set",
+        "mod.panel.width.set", "mod.side.width.set",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -936,8 +946,28 @@ class AppStoreTest {
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
         Command.StartRenameWorkspace(WorkspaceId(1)), Command.RenameWorkspace(WorkspaceId(1), "a"), Command.CancelRenameWorkspace,
+        Command.SetSidebarWidth(240), Command.SetPanelModWidth(280), Command.SetSideModWidth("inbox", 360),
       ).map { it.name },
     )
+  }
+
+  @Test
+  fun theSidebarWidthIsKeptWithinItsLimits() {
+    assertEquals(240, state.sidebarWidth)
+    store.run(Command.SetSidebarWidth(300))
+    assertEquals(300, state.sidebarWidth)
+    store.run(Command.SetSidebarWidth(1000))
+    assertEquals(400, state.sidebarWidth)
+  }
+
+  @Test
+  fun rightPaneWidthsAreKeptWithinTheirLimitsForTheSession() {
+    assertEquals(null, state.panelModWidth)
+    store.run(Command.SetPanelModWidth(1000))
+    store.run(Command.SetSideModWidth("inbox", 100))
+    store.run(Command.SetSideModWidth("todo", 500))
+    assertEquals(480, state.panelModWidth)
+    assertEquals(mapOf("inbox" to 280, "todo" to 500), state.sideModWidths)
   }
 
   @Test

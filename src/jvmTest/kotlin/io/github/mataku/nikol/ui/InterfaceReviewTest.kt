@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import androidx.compose.foundation.background
@@ -36,20 +37,22 @@ import java.io.File
 import kotlin.test.Test
 
 class InterfaceReviewTest {
-  private fun agent(title: String, state: ProgramStatus.State, app: String = "claude-code") = TerminalInfo(
+  private val now = 1_700_000_000_000L
+
+  private fun agent(title: String, state: ProgramStatus.State, app: String = "claude-code", minutesAgo: Long = 0) = TerminalInfo(
     title = title,
     directory = "/Users/me/src/nikol",
     process = app,
     foregroundIsShell = false,
-    agent = AgentRecords().report(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", app, "", ""), 1),
+    agent = AgentRecords().report(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", app, "", ""), 1, at = now - minutesAgo * 60_000),
   )
 
   private val state = AppState(
     terminals = mapOf(
       TerminalId(1) to agent("✳ エージェント状態の通知音", ProgramStatus.State.WORKING),
       TerminalId(2) to TerminalInfo(directory = "/Users/me/src/nikol", process = "fish"),
-      TerminalId(3) to agent("計画を作成して進捗を表示 | nikol", ProgramStatus.State.DONE, "codex"),
-      TerminalId(4) to agent("✳ Fix the login bug", ProgramStatus.State.BLOCKED),
+      TerminalId(3) to agent("計画を作成して進捗を表示 | nikol", ProgramStatus.State.DONE, "codex", minutesAgo = 5),
+      TerminalId(4) to agent("✳ Fix the login bug", ProgramStatus.State.BLOCKED, minutesAgo = 135),
     ),
     workspaces = listOf(
       Workspace(WorkspaceId(1), listOf(Tab(TabId(1), TerminalId(1)), Tab(TabId(2), TerminalId(2)), Tab(TabId(3), TerminalId(3))), TabId(1)),
@@ -77,7 +80,7 @@ class InterfaceReviewTest {
       val shot = ImageComposeScene(2400, 760, Density(2f)) {
         CompositionLocalProvider(LocalInterfaceText provides text) {
           Row(Modifier.fillMaxSize()) {
-            Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.width(SIDEBAR_WIDTH).fillMaxHeight())
+            Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.width(SIDEBAR_DEFAULT_WIDTH.dp).fillMaxHeight(), wallClock = { now })
             Column(Modifier.weight(1f).fillMaxHeight()) {
               TabBar(state.tabBarModel(), Theme.DEFAULT, {}, Modifier.fillMaxWidth().height(TITLE_BAR_HEIGHT))
               Box(Modifier.weight(1f).fillMaxWidth().background(Color(opaque(Theme.DEFAULT.background))))
@@ -91,6 +94,20 @@ class InterfaceReviewTest {
       } finally {
         shot.close()
       }
+    }
+  }
+
+  @Test
+  fun drawsTheSidebarCloseUpForReview() {
+    val directory = System.getProperty("nikol.shots") ?: return
+    val scale = 4
+    val shot = ImageComposeScene(SIDEBAR_DEFAULT_WIDTH * scale, 380 * scale, Density(scale.toFloat())) {
+      Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize(), wallClock = { now })
+    }
+    try {
+      File(directory, "sidebar-close-up.png").writeBytes(shot.render().encodeToData()!!.bytes)
+    } finally {
+      shot.close()
     }
   }
 }

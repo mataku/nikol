@@ -21,9 +21,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.IntState
+import androidx.compose.runtime.LongState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,13 +58,14 @@ import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.chrome.AgentLine
 import io.github.mataku.nikol.chrome.SidebarModel
 import io.github.mataku.nikol.chrome.WorkspaceRow
+import io.github.mataku.nikol.chrome.agentAge
+import io.github.mataku.nikol.chrome.untilAgeChanges
 import io.github.mataku.nikol.input.RenameKey
 import io.github.mataku.nikol.input.renameKey
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
 
-val SIDEBAR_WIDTH = 200.dp
 private val HEADER_BUTTON_SIZE = Spacing.xl
 private val AGENT_INDENT = AGENT_ICON_SIZE + Spacing.s
 private val MARK_SIZE = Spacing.s
@@ -71,7 +74,14 @@ private const val SPIN_STEP_DEGREES = 45f
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
-fun Sidebar(model: SidebarModel, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp) {
+fun Sidebar(
+  model: SidebarModel,
+  theme: Theme,
+  onCommand: (Command) -> Unit,
+  modifier: Modifier = Modifier,
+  topInset: Dp = 0.dp,
+  wallClock: () -> Long = System::currentTimeMillis,
+) {
   val foreground = Color(opaque(theme.foreground))
   val type = LocalInterfaceText.current
   val text = type.style(type.type.body, foreground)
@@ -128,11 +138,19 @@ fun Sidebar(model: SidebarModel, theme: Theme, onCommand: (Command) -> Unit, mod
         }
       }
     }
+    val now = remember { mutableLongStateOf(wallClock()) }
+    val sinces = remember(model.agents) { model.agents.mapNotNull { (it as? AgentLine.Agent)?.idleSince } }
+    LaunchedEffect(sinces) {
+      while (true) {
+        now.longValue = wallClock()
+        delay(untilAgeChanges(sinces, now.longValue) ?: break)
+      }
+    }
     Column(Modifier.weight(1f).fillMaxWidth()) {
       Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).height(1.dp).background(foreground.copy(alpha = 0.12f)))
       BasicText("Agents", style = heading, modifier = Modifier.padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs))
       LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = Spacing.s)) {
-        items(model.agents) { line -> AgentLineView(line, theme, text, groupName, spin, onCommand) }
+        items(model.agents) { line -> AgentLineView(line, theme, text, groupName, spin, now, onCommand) }
       }
     }
   }
@@ -180,7 +198,7 @@ private fun WorkspaceNameField(row: WorkspaceRow, style: TextStyle, onCommand: (
 }
 
 @Composable
-private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupName: TextStyle, spin: IntState, onCommand: (Command) -> Unit) {
+private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupName: TextStyle, spin: IntState, now: LongState, onCommand: (Command) -> Unit) {
   val row = Modifier.fillMaxWidth().padding(horizontal = Spacing.xs)
   when (line) {
     is AgentLine.Group -> BasicText(
@@ -207,6 +225,7 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupN
           )
         }
       }
+      line.idleSince?.let { AgentAgeText(it, now, text.copy(color = text.color.copy(alpha = 0.5f), fontSize = LocalInterfaceText.current.type.note.sp)) }
       val mark = Color(opaque(markColor(line.mark, theme)))
       val markModifier = Modifier.padding(start = Spacing.s).size(MARK_SIZE)
       when (line.mark) {
@@ -232,6 +251,12 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupN
   }
 }
 
+// A composable of its own rather than inline in the line: reading now there would recompose the whole line at every new minute.
+@Composable
+private fun AgentAgeText(since: Long, now: LongState, style: TextStyle) {
+  val age = agentAge(since, now.longValue)
+  if (age.isNotEmpty()) BasicText(age, style = style, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = Spacing.s).testTag("agent-age"))
+}
 
 private fun markColor(mark: AgentMark, theme: Theme): Int = when (mark) {
   AgentMark.BLOCKED -> theme.agentMarks.blocked

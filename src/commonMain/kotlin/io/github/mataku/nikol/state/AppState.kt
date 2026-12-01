@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.AgentApp
@@ -63,6 +64,10 @@ data class AppState(
   // Not false at the start: a report arriving before the window's first focus event would stay unread in the workspace on screen.
   val windowFocused: Boolean = true,
   val theme: Theme = Theme.DEFAULT,
+  val sidebarWidth: Int = SIDEBAR_DEFAULT_WIDTH,
+  // Kept for the session only, by the user's choice; null and a missing id mean the default and the manifest's width.
+  val panelModWidth: Int? = null,
+  val sideModWidths: Map<String, Int> = emptyMap(),
   val themeProblem: ThemeProblem? = null,
   val systemDark: Boolean = true,
   val panelHidden: Boolean = false,

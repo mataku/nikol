@@ -81,6 +81,20 @@ class LayoutSnapshotTest {
   }
 
   @Test
+  fun anAgentTabKeepsTheTimeItStopped() {
+    val done = AgentRecords().report(ProgramStatus(ProgramStatus.State.DONE, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""), 0, at = 5_000)
+    val tab = savedTab(TerminalInfo(agent = done), TerminalProbe("/Users/me/nikol", claude), "mamac", sessions)
+    assertEquals(SavedAgent("claude-code", session, since = 5_000), tab.agent)
+  }
+
+  @Test
+  fun aWorkingAgentKeepsNoTime() {
+    val working = AgentRecords().report(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""), 0, at = 5_000)
+    val tab = savedTab(TerminalInfo(agent = working), TerminalProbe("/Users/me/nikol", claude), "mamac", sessions)
+    assertNull(tab.agent?.since)
+  }
+
+  @Test
   fun anAgentWhoseSessionIsNotFoundOpensItsList() {
     val codex = Foreground(300, "codex", isShell = false)
     val tab = savedTab(TerminalInfo(agent = reported("codex")), TerminalProbe("/Users/me/dotfiles", codex), "mamac", sessions)

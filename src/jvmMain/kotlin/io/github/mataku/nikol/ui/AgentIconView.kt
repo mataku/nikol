@@ -20,7 +20,8 @@ import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.chrome.agentIcon
 import org.jetbrains.compose.resources.decodeToSvgPainter
 
-internal val AGENT_ICON_SIZE = Spacing.l
+// 14dp rather than a multiple of 4: at 12dp the letters were hard to read, and 16dp crowded the sidebar's lines.
+internal val AGENT_ICON_SIZE = 14.dp
 
 val LocalAgentIcons = staticCompositionLocalOf<Map<String, Painter>> { emptyMap() }
 
@@ -33,7 +34,7 @@ fun rememberAgentIcons(svgs: Map<String, String>): Map<String, Painter> {
   }
 }
 
-private val ICON_SHAPE = RoundedCornerShape(4.dp)
+private val ICON_SHAPE = RoundedCornerShape(3.5.dp)
 
 // The letters use the bundled font at a size in dp, not the interface font settings: a wide family or a larger size would push them out of the square.
 // requiredSize rather than size: the new tab menu's icon slot is as tall as a line of text, under 16dp at small interface sizes, and would squash the square.
@@ -45,7 +46,7 @@ internal fun AgentIconView(app: String, modifier: Modifier = Modifier) {
     Image(painter, contentDescription = null, modifier.requiredSize(AGENT_ICON_SIZE))
     return
   }
-  val fontSize = with(LocalDensity.current) { 9.dp.toSp() }
+  val fontSize = with(LocalDensity.current) { 8.dp.toSp() }
   Box(modifier.requiredSize(AGENT_ICON_SIZE).background(Color(icon.fill), ICON_SHAPE), contentAlignment = Alignment.Center) {
     BasicText(
       icon.label,

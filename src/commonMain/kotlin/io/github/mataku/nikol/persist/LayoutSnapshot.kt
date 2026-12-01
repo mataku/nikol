@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.persist
 
+import io.github.mataku.nikol.agent.AgentMark
+import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
@@ -28,12 +30,15 @@ fun savedTab(info: TerminalInfo, probe: TerminalProbe?, hostName: String, sessio
   // Claude Code writes a record for its own pid, which is the only proof that the foreground process is Claude Code.
   val kept = agent?.takeIf { session != null || it != AgentApp.CLAUDE_CODE }
   val directory = (if (kept != null) session?.directory else null) ?: tabDirectory(info, probe, hostName)
-  return SavedTab(directory, kept?.let { SavedAgent(it.id, session?.id) }).normalized()
+  return SavedTab(directory, kept?.let { SavedAgent(it.id, session?.id, stoppedSince(info)) }).normalized()
 }
+
+private fun stoppedSince(info: TerminalInfo): Long? = info.agent.agents.firstOrNull()?.takeIf { it.mark != AgentMark.WORKING }?.stateSince
 
 fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout = SavedLayout(
   activeWorkspace = state.workspaces.indexOfFirst { it.id == state.activeWorkspace }.coerceAtLeast(0),
   workspaces = state.workspaces.map { workspace ->
     SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, workspace.tabs.map { tab(it.terminal) }, workspace.name)
   },
+  sidebarWidth = state.sidebarWidth.takeIf { it != SIDEBAR_DEFAULT_WIDTH },
 )
