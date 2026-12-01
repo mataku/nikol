@@ -324,6 +324,9 @@ class ModPanelViewTest {
     assertTrue(switch.isNotEmpty(), "no switch drawn")
     assertTrue(switch.maxOf { it.second } < 28, "the switch reaches ${switch.maxOf { it.second }} px, below the 28 px title row")
     assertTrue(switch.minOf { it.first } > 200, "the switch starts at ${switch.minOf { it.first }} px, not at the right end")
+    val background = bitmap.getColor(bitmap.width - 1, 14)
+    val rightMargin = bitmap.width - 1 - (0 until bitmap.width).last { x -> (0 until 28).any { y -> bitmap.getColor(x, y) != background } }
+    assertTrue(rightMargin in 16..18, "the switch is $rightMargin px from the right edge, not the 16 px the name has on the left")
     val at = Offset(switch.minOf { it.first } + 4f, (switch.minOf { it.second } + switch.maxOf { it.second }) / 2f)
     scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
     scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = PointerButton.Primary)

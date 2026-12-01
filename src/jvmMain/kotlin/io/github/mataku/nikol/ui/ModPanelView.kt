@@ -91,7 +91,7 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
       colors,
       body,
       onClick,
-      Modifier.fillMaxWidth().height(if (topInset > 0.dp) topInset else Spacing.grid(7)).padding(start = Spacing.l, end = Spacing.s),
+      Modifier.fillMaxWidth().height(if (topInset > 0.dp) topInset else Spacing.grid(7)).padding(horizontal = Spacing.l),
       inTitleBar = topInset > 0.dp,
     ) { BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
