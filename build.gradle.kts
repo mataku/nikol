@@ -4,6 +4,7 @@ import org.gradle.jvm.toolchain.JavaLauncher
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 
 plugins {
   id("nikol.multiplatform")
@@ -63,13 +64,44 @@ composeCompiler {
   }
 }
 
-val nativeArgs = listOf(
+val nativeNames = listOf("libghostty-vt.1.dylib", "ctty")
+val ownNative: File = layout.projectDirectory.dir("native").asFile
+
+fun File.hasNativeFiles() = nativeNames.all { resolve(it).isFile }
+
+// What scripts/build-native.sh writes to native/stamp: the libghostty-vt version it pins and the SHA-256 of ctty.c, both as this checkout has them.
+fun expectedNativeStamp(): String {
+  val version = layout.projectDirectory.file("scripts/build-native.sh").asFile.readLines().firstOrNull { it.startsWith("VERSION=") }?.substringAfter("=")?.trim()
+  val ctty = MessageDigest.getInstance("SHA-256").digest(ownNative.resolve("ctty.c").readBytes()).joinToString("") { "%02x".format(it) }
+  return "$version $ctty"
+}
+
+fun File.nativeStamp(): String? = resolve("stamp").takeIf { it.isFile }?.readText()?.trim()
+
+// A git worktree gets none of the ignored files, so one without its own native/ uses the main checkout's rather than downloading and building the same files again.
+// Only when the main checkout's files were built from the libghostty-vt and ctty.c this checkout has, so that a branch that changes either never runs the old files.
+val nativeDir: File = run {
+  if (ownNative.hasNativeFiles()) return@run ownNative
+  val commonGitDir = try {
+    providers.exec {
+      commandLine("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+      workingDir = layout.projectDirectory.asFile
+      isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+  } catch (_: Exception) {
+    ""
+  }
+  val main = commonGitDir.takeIf { it.isNotEmpty() }?.let { File(it).parentFile?.resolve("native") }
+  main?.takeIf { it != ownNative && it.hasNativeFiles() && it.nativeStamp() == expectedNativeStamp() } ?: ownNative
+}
+
+fun nativeArgs(directory: File) = listOf(
   "--enable-native-access=ALL-UNNAMED",
-  "-Dnikol.native=${layout.projectDirectory.dir("native").asFile.absolutePath}",
+  "-Dnikol.native=${directory.absolutePath}",
 )
 
 // The app reads these files at launch, so a bundle built without them fails only when opened, and `open` reports just "unknown error".
-val nativeFiles = listOf("libghostty-vt.1.dylib", "ctty").map { layout.projectDirectory.file("native/$it").asFile }
+val nativeFiles = nativeNames.map { nativeDir.resolve(it) }
 val checkNative = tasks.register("checkNative") {
   doLast {
     val missing = nativeFiles.filterNot { it.isFile }
@@ -94,7 +126,9 @@ tasks.named<Test>("jvmTest") {
 }
 
 tasks.withType<Test>().configureEach {
-  jvmArgs(nativeArgs)
+  jvmArgs(nativeArgs(nativeDir))
+  // The path alone is an input through jvmArgs; the files are too, so that rebuilding them, here or in the main checkout, runs the tests again.
+  inputs.files(nativeNames.map { nativeDir.resolve(it) }).withPropertyName("nativeFiles").withPathSensitivity(PathSensitivity.NONE)
   // Not java.awt.headless, which would fail the tests that build AWT components; this only keeps the test JVM out of the Dock and from taking focus.
   systemProperty("apple.awt.UIElement", "true")
   testLogging {
@@ -128,7 +162,7 @@ compose.desktop {
   application {
     mainClass = "io.github.mataku.nikol.MainKt"
     javaHome = javaToolchains.launcherFor { useJbr() }.get().metadata.installationPath.asFile.absolutePath
-    jvmArgs(*nativeArgs.toTypedArray(), "-Xdock:name=Nikol")
+    jvmArgs(*nativeArgs(nativeDir).toTypedArray(), "-Xdock:name=Nikol")
     nativeDistributions {
       appResourcesRootDir.set(layout.buildDirectory.dir("cli-resources"))
       macOS {

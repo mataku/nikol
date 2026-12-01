@@ -27,4 +27,5 @@ clang -dynamiclib -arch arm64 \
   -install_name @rpath/libghostty-vt.1.dylib \
   -o "$NATIVE/libghostty-vt.1.dylib"
 clang -O2 -arch arm64 -o "$NATIVE/ctty" "$NATIVE/ctty.c"
+echo "$VERSION $(shasum -a 256 "$NATIVE/ctty.c" | cut -d " " -f 1)" > "$NATIVE/stamp"
 echo "Built $NATIVE/libghostty-vt.1.dylib and $NATIVE/ctty"
