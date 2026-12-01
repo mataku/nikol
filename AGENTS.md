@@ -6,7 +6,7 @@ A macOS terminal app for running shells and coding agents side by side, written 
 
 | Concern | Choice |
 |---|---|
-| Platform | macOS 26 or later on Apple Silicon only; the packaged app's launcher is marked as built against the macOS 26 SDK so that AppKit draws its own controls, such as `NSAlert`, in Liquid Glass |
+| Platform | macOS 26 or later on Apple Silicon only |
 | Language and UI | Kotlin Multiplatform with Compose Desktop; the app runs on the JVM target, and a `macosArm64` target only compiles and tests `commonMain` |
 | Terminal emulation | libghostty-vt 1.0.x, called through the JDK Foreign Function & Memory API (FFM) |
 | JDK | JetBrains Runtime (JBR) 25 |
