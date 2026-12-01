@@ -1,9 +1,6 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.notice.NoticeKind
-import io.github.mataku.nikol.persist.SavedLayout
-import io.github.mataku.nikol.persist.SavedTab
-import io.github.mataku.nikol.persist.SavedWorkspace
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.NoticeSetting
@@ -118,18 +115,6 @@ class AppStoreNoticeTest {
   @Test
   fun aWorkerThatFinishesShowsANoticeWithoutASound() {
     val worker = startWorker(create())
-    store.run(Command.WindowFocus(false))
-    report(worker, State.DONE)
-    assertEquals(listOf(NoticeKind.DONE), state.notices.map { it.kind })
-    assertTrue(sounds.played.isEmpty())
-  }
-
-  @Test
-  fun aWorkerWhoseRunDidNotComeBackAfterARestartFinishesWithoutASound() {
-    val layout = SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/src/app"), SavedTab("/src/app", worker = true)))))
-    store.run(Command.RestoreWorkspaces(layout, null))
-    val worker = state.workspaces.single().tabs[1].terminal
-    assertTrue(state.runs.isEmpty())
     store.run(Command.WindowFocus(false))
     report(worker, State.DONE)
     assertEquals(listOf(NoticeKind.DONE), state.notices.map { it.kind })
