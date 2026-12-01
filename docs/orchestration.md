@@ -37,7 +37,7 @@ In Settings, Orchestration shows every role, lets you change its agent, model, e
 
 ## Workers
 
-A worker runs in a terminal of its own. It does not show as a tab: the sidebar lists it under the agent that started it, and clicking it shows its terminal over the entry's. Hide puts it away; it keeps working.
+A worker runs in a terminal of its own. It does not show as a tab: the sidebar lists it under the agent that started it, and clicking it shows its terminal over the entry's. Hide puts it away; it keeps working. Workers go with the entry: when the entry's agent exits or its tab closes, nikol closes the workers it started, and closing the tab asks first while one of them is running.
 
 How much a worker may do without asking is set per agent in Settings:
 
@@ -48,7 +48,7 @@ If you replace `claude` or `codex` under `agents` in `settings.json`, your argum
 
 A worker that needs a decision it cannot make itself can ask the entry with `nikol agent ask`; it waits for the answer and carries on. When only you can decide, the entry stops the worker, asks you, and sends your answer to it afterwards. A worker can do nothing else with `nikol agent`: it cannot start or steer runs.
 
-When nikol restarts with Restore workspaces on, a worker's tab resumes its session in the folder it was started in, with the permission flags Settings gives workers at that time, and the entry can still wait for it and send it more. A worker whose run cannot come back (its run folder is gone, its session is unknown, or its agent is no longer in the settings) opens as a plain shell and is not resumed, since a resume typed by hand would run with your own defaults rather than a worker's. That tab still cannot use `nikol agent`.
+When nikol restarts with Restore workspaces on, a worker's tab resumes its session in the folder it was started in, with the permission flags Settings gives workers at that time, and the entry can still wait for it and send it more. A worker whose run cannot come back (its run folder is gone, its session is unknown, or its agent is no longer in the settings), or whose entry does not come back as an agent, is not restored, since nothing could wait for it and a resume typed by hand would run with your own defaults rather than a worker's.
 
 ## Run folders
 
