@@ -4,6 +4,10 @@ nikol keeps its settings in `settings.json` in its config folder: `$XDG_CONFIG_H
 
 A key nikol cannot read is left out and its default used, so that one typo does not cost the rest of the file; Settings then says so, and keeps a copy of the file as `settings.json.bak` before it next saves. A file that cannot be read at all, or is larger than 256 KB, leaves every setting at its default, and nikol does not save over it.
 
+## Interface text
+
+The Interface section sets the font of nikol's own text outside the terminal (the sidebar, the tabs, mod panels and popups, and notices), its size, and its letter spacing. Letter spacing is a percentage of the font size, as design tools such as Figma give it, from -5 to 10, and is saved as `"interfaceLetterSpacing"`; 0, the default, keeps the font's own spacing. The Settings window itself keeps the system's look and does not follow these settings.
+
 ## Agent icons
 
 The sidebar, the tabs and the new tab menu mark Claude Code with "Cc" and Codex with "Cx". To show an icon of your own instead, put an SVG named after the agent in `icons/`: `claude-code.svg` or `codex.svg`. A file named `claude-code-dark.svg` or `codex-light.svg` is used with dark or light themes only, and comes before the file for both. nikol draws the file at 16 points with the colors the file sets, without tinting it to the theme, reads it at launch and again when Settings opens or closes, and leaves out a file larger than 64 KB, one that links outside `icons/`, or one it cannot read, showing the letters instead.
@@ -19,7 +23,7 @@ It reports:
 - a `settings.json` that is not a regular file, is not JSON, or is larger than 256 KB
 - a key nikol does not know, at any level, such as `"fontsize"` or `"notices.done.enabld"`
 - a value nikol cannot read and leaves out, such as `"copyOnSelect": "yes"`
-- a font size nikol brings into range
+- a font size or letter spacing nikol brings into range
 - a shortcut nikol cannot follow: an unknown command, a key it cannot read or without ⌘, ⌥ or ⌃, a shortcut that cannot be changed, a key another shortcut already has, and a popup shortcut whose `args.id` is not an enabled popup mod in `mods/`
 - a worker permission nikol does not know, and an added agent without a `program`
 - a theme file that is missing or has lines nikol cannot read

@@ -95,6 +95,7 @@ private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<P
   }
   outOfRange("fontSize", FONT_SIZES)
   outOfRange("interfaceFontSize", INTERFACE_FONT_SIZES)
+  outOfRange("interfaceLetterSpacing", INTERFACE_LETTER_SPACINGS)
   addAll(keyLayout(settings.keys, popups.orEmpty()).problems.map { "\"keys\": $it" })
   if (popups != null) {
     val known = popups.map { it.id }.toSet()

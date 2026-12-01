@@ -143,6 +143,7 @@ class AppStore(
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
       is Command.SetInterfaceFontFamily -> changeSettings { it.copy(interfaceFontFamily = command.family) }
       is Command.SetInterfaceFontSize -> changeSettings { it.copy(interfaceFontSize = command.size) }
+      is Command.SetInterfaceLetterSpacing -> changeSettings { it.copy(interfaceLetterSpacing = command.percent) }
       is Command.SetTheme -> {
         changeSettings { it.copy(theme = command.theme) }
         applyTheme()

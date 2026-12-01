@@ -933,7 +933,7 @@ class AppStoreTest {
         "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
         "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
         "workspace.rename.start", "workspace.rename", "workspace.rename.cancel", "sidebar.width.set",
-        "mod.panel.width.set", "mod.side.width.set",
+        "mod.panel.width.set", "mod.side.width.set", "settings.interfaceLetterSpacing.set",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -947,6 +947,7 @@ class AppStoreTest {
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
         Command.StartRenameWorkspace(WorkspaceId(1)), Command.RenameWorkspace(WorkspaceId(1), "a"), Command.CancelRenameWorkspace,
         Command.SetSidebarWidth(240), Command.SetPanelModWidth(280), Command.SetSideModWidth("inbox", 360),
+        Command.SetInterfaceLetterSpacing(0),
       ).map { it.name },
     )
   }
@@ -1134,6 +1135,15 @@ class AppStoreTest {
       ),
       saved,
     )
+  }
+
+  @Test
+  fun theInterfaceLetterSpacingIsSetInRangeAndSaved() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetInterfaceLetterSpacing(3))
+    store.run(Command.SetInterfaceLetterSpacing(-40))
+    assertEquals(Settings(interfaceLetterSpacing = -5), store.state.value.settings)
+    assertEquals(listOf(Settings(interfaceLetterSpacing = 3), Settings(interfaceLetterSpacing = -5)), saved)
   }
 
   @Test

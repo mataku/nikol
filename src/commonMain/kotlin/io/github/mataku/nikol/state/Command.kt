@@ -106,6 +106,8 @@ sealed class Command(val name: String) {
 
   data class SetInterfaceFontSize(val size: Int) : Command("settings.interfaceFontSize.set")
 
+  data class SetInterfaceLetterSpacing(val percent: Int) : Command("settings.interfaceLetterSpacing.set")
+
   data class SetTheme(val theme: String?) : Command("settings.theme.set")
 
   data class SetCopyOnSelect(val on: Boolean) : Command("settings.copyOnSelect.set")

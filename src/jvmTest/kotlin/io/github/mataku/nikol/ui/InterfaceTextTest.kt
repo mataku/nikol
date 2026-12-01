@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import io.github.mataku.nikol.settings.InterfaceType
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Tab
@@ -30,21 +31,32 @@ class InterfaceTextTest {
     activeWorkspace = WorkspaceId(1),
   )
 
-  private fun workspaceNameHeight(size: Int): Dp {
-    var height = Dp.Unspecified
+  private fun workspaceNameBounds(text: InterfaceText): DpRect {
+    var bounds = DpRect(Dp.Unspecified, Dp.Unspecified, Dp.Unspecified, Dp.Unspecified)
     runComposeUiTest {
       setContent {
-        CompositionLocalProvider(LocalInterfaceText provides InterfaceText(FontFamily.Default, InterfaceType(size))) {
+        CompositionLocalProvider(LocalInterfaceText provides text) {
           Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize())
         }
       }
-      height = onNodeWithText("~/src").getBoundsInRoot().let { it.bottom - it.top }
+      bounds = onNodeWithText("~/src").getBoundsInRoot()
     }
-    return height
+    return bounds
   }
+
+  private fun workspaceNameHeight(size: Int): Dp = workspaceNameBounds(InterfaceText(FontFamily.Default, InterfaceType(size))).let { it.bottom - it.top }
+
+  private fun workspaceNameWidth(letterSpacing: Int): Dp =
+    workspaceNameBounds(InterfaceText(FontFamily.Default, InterfaceType(13), letterSpacing)).let { it.right - it.left }
 
   @Test
   fun theSidebarFollowsTheInterfaceFontSize() {
     assertTrue(workspaceNameHeight(18) > workspaceNameHeight(13))
+  }
+
+  @Test
+  fun theSidebarFollowsTheInterfaceLetterSpacing() {
+    assertTrue(workspaceNameWidth(10) > workspaceNameWidth(0))
+    assertTrue(workspaceNameWidth(-5) < workspaceNameWidth(0))
   }
 }

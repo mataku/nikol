@@ -11,23 +11,28 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.text.platform.SystemFont
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.settings.DEFAULT_INTERFACE_FONT_SIZE
 import io.github.mataku.nikol.settings.InterfaceType
 import io.github.mataku.nikol.settings.Settings
 
 @Immutable
-data class InterfaceText(val family: FontFamily, val type: InterfaceType) {
+data class InterfaceText(val family: FontFamily, val type: InterfaceType, val letterSpacing: Int = 0) {
   fun style(size: Float, color: Color, weight: FontWeight? = null): TextStyle =
-    TextStyle(color = color, fontSize = size.sp, fontFamily = family, fontWeight = weight)
+    TextStyle(color = color, fontSize = size.sp, fontFamily = family, fontWeight = weight, letterSpacing = (letterSpacing / 100f).em)
 }
 
 val LocalInterfaceText = staticCompositionLocalOf { InterfaceText(FontFamily.Default, InterfaceType(DEFAULT_INTERFACE_FONT_SIZE)) }
 
 @Composable
 fun rememberInterfaceText(settings: Settings): InterfaceText =
-  remember(settings.interfaceFontFamily, settings.interfaceFontSize) {
-    InterfaceText(interfaceFontFamily(resolvedInterfaceFamily(settings.interfaceFontFamily)), InterfaceType(settings.interfaceFontSize))
+  remember(settings.interfaceFontFamily, settings.interfaceFontSize, settings.interfaceLetterSpacing) {
+    InterfaceText(
+      interfaceFontFamily(resolvedInterfaceFamily(settings.interfaceFontFamily)),
+      InterfaceType(settings.interfaceFontSize),
+      settings.interfaceLetterSpacing,
+    )
   }
 
 private val WEIGHTS = listOf(FontWeight.Normal to "Regular", FontWeight.SemiBold to "SemiBold", FontWeight.Bold to "Bold")

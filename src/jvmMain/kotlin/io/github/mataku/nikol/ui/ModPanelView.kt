@@ -52,11 +52,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.mataku.nikol.mod.ModNode
@@ -66,7 +68,6 @@ import kotlin.math.floor
 
 private val ITEM_STEP = Spacing.l
 private val ITEM_CENTER = ITEM_STEP / 2
-private val ITEM_PADDING = Spacing.xs
 
 private val RAIL_STEP = 20.dp
 // The centre of a parent item's 10dp dot, which starts its row.
@@ -172,8 +173,9 @@ private fun TextView(node: ModNode.Text, colors: ModColors, body: TextStyle, mod
       io.github.mataku.nikol.mod.TextStyle.DIM -> body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp)
       io.github.mataku.nikol.mod.TextStyle.BODY -> body
     }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style }
-      .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style },
-    maxLines = if (node.maxLines > 0) node.maxLines else Int.MAX_VALUE,
+      .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style }
+      .withLineHeight(node.lineHeight),
+    maxLines = lineLimit(node.maxLines),
     overflow = TextOverflow.Ellipsis,
     modifier = if (node.width > 0) modifier.width(node.width.dp) else modifier,
   )
@@ -350,7 +352,7 @@ private fun ItemView(node: ModNode.Item, colors: ModColors, body: TextStyle, mod
     Canvas(Modifier.width(ITEM_STEP * (depth + 1)).fillMaxHeight()) {
       val step = ITEM_STEP.toPx()
       val stroke = 1.dp.toPx()
-      val dotY = (ITEM_PADDING + firstLine / 2).toPx()
+      val dotY = (node.padding.dp + firstLine / 2).toPx()
       fun x(column: Int) = column * step + ITEM_CENTER.toPx()
       node.rails.forEachIndexed { column, runs ->
         if (runs) drawLine(line, Offset(x(column), 0f), Offset(x(column), size.height), stroke)
@@ -369,9 +371,21 @@ private fun ItemView(node: ModNode.Item, colors: ModColors, body: TextStyle, mod
         if (dot.filled) drawCircle(dotColor, radius, center) else drawCircle(dotColor, radius - stroke / 2, center, style = Stroke(1.5.dp.toPx()))
       }
     }
-    Column(Modifier.weight(1f).padding(vertical = ITEM_PADDING), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-      BasicText(node.title, style = body.copy(color = colors.of(node.titleColor)), maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (node.note.isNotEmpty()) BasicText(node.note, style = body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.weight(1f).padding(vertical = node.padding.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+      BasicText(
+        node.title,
+        style = body.copy(color = colors.of(node.titleColor)).withLineHeight(node.lineHeight),
+        maxLines = lineLimit(node.maxLines),
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (node.note.isNotEmpty()) {
+        BasicText(
+          node.note,
+          style = body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp).withLineHeight(node.lineHeight),
+          maxLines = lineLimit(node.noteMaxLines),
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
   }
 }
@@ -414,6 +428,14 @@ private fun RailView(node: ModNode.Rail, colors: ModColors, body: TextStyle, mod
     }
   }
 }
+
+// Trimmed: with the extra space kept above the first line, that line would sit below a dot beside it, which firstLineHeight places by the font's own line height.
+private val CENTERED_LINES = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+
+private fun TextStyle.withLineHeight(multiple: Double?): TextStyle =
+  multiple?.let { copy(lineHeight = it.em, lineHeightStyle = CENTERED_LINES) } ?: this
+
+private fun lineLimit(maxLines: Int): Int = if (maxLines > 0) maxLines else Int.MAX_VALUE
 
 // Measured rather than fixed, so that a dot or a branch stays level with the first line of text at any interface font size.
 @Composable
