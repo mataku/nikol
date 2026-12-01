@@ -366,7 +366,7 @@ private fun NoticeRows(
     val missing = setting.sound?.takeIf { sounds != null && !sounds.has(it) }
     SettingRow(
       noticeLabel(kind),
-      if (missing != null) "${missing.label} is not available; no sound plays." else "Show a notice in the window and play a sound",
+      if (missing != null) "${missing.label} is not available; no sound plays." else noticeDescription(kind),
       descriptionColor = if (missing != null) colors.warning else colors.mutedText,
     ) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -518,6 +518,11 @@ private fun noticeLabel(kind: NoticeKind): String = when (kind) {
   NoticeKind.DONE -> "When an agent finishes"
   NoticeKind.ERROR -> "When an agent fails"
   NoticeKind.BLOCKED -> "When an agent waits for you"
+}
+
+private fun noticeDescription(kind: NoticeKind): String = when (kind) {
+  NoticeKind.DONE -> "Show a notice in the window and play a sound, unless its tab is on screen and nikol is focused"
+  NoticeKind.ERROR, NoticeKind.BLOCKED -> "Show a notice in the window and play a sound"
 }
 
 @Composable

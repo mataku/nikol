@@ -495,6 +495,13 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theFinishNoticeSaysItIsSilentForTheTabOnScreen() = runComposeUiTest {
+    setContent(noticeScreen())
+    onNodeWithText("Show a notice in the window and play a sound, unless its tab is on screen and nikol is focused").performScrollTo().assertExists()
+    onAllNodesWithText("Show a notice in the window and play a sound").assertCountEquals(2)
+  }
+
+  @Test
   fun choosingASystemOrUserSoundOrNoneSetsIt() = runComposeUiTest {
     setContent(noticeScreen())
     onNodeWithTag("sound-picker-DONE").performScrollTo().performClick()
