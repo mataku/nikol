@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.notice
 
 import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.settings.NoticeSetting
+import io.github.mataku.nikol.settings.NoticeSettings
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 import kotlin.test.Test
@@ -75,18 +77,38 @@ class NoticesTest {
   @Test
   fun theMostUrgentKindGivesTheSound() {
     val found = listOf(FoundNotice(NoticeKind.DONE, "a"), FoundNotice(NoticeKind.BLOCKED, "b"), FoundNotice(NoticeKind.ERROR, "c"))
-    assertEquals(NoticeKind.BLOCKED, soundKindOf(found, watched = false))
+    assertEquals(NoticeKind.BLOCKED, soundKindOf(found, quietDone = false))
   }
 
   @Test
-  fun doneOnATerminalTheUserIsWatchingGivesNoSound() {
-    assertEquals(null, soundKindOf(listOf(FoundNotice(NoticeKind.DONE, "")), watched = true))
-    assertEquals(NoticeKind.DONE, soundKindOf(listOf(FoundNotice(NoticeKind.DONE, "")), watched = false))
+  fun aQuietDoneGivesNoSound() {
+    assertEquals(null, soundKindOf(listOf(FoundNotice(NoticeKind.DONE, "")), quietDone = true))
+    assertEquals(NoticeKind.DONE, soundKindOf(listOf(FoundNotice(NoticeKind.DONE, "")), quietDone = false))
   }
 
   @Test
-  fun errorAndBlockedOnATerminalTheUserIsWatchingStillGiveTheirSound() {
-    assertEquals(NoticeKind.ERROR, soundKindOf(listOf(FoundNotice(NoticeKind.DONE, "a"), FoundNotice(NoticeKind.ERROR, "b")), watched = true))
-    assertEquals(NoticeKind.BLOCKED, soundKindOf(listOf(FoundNotice(NoticeKind.BLOCKED, "")), watched = true))
+  fun errorAndBlockedStillGiveTheirSoundWhenDoneIsQuiet() {
+    assertEquals(NoticeKind.ERROR, soundKindOf(listOf(FoundNotice(NoticeKind.DONE, "a"), FoundNotice(NoticeKind.ERROR, "b")), quietDone = true))
+    assertEquals(NoticeKind.BLOCKED, soundKindOf(listOf(FoundNotice(NoticeKind.BLOCKED, "")), quietDone = true))
+  }
+
+  @Test
+  fun aWorkersDoneIsShownUnlessTurnedOff() {
+    val done = listOf(FoundNotice(NoticeKind.DONE, ""))
+    assertEquals(done, noticesToShow(done, NoticeSettings(), worker = true))
+    assertEquals(emptyList(), noticesToShow(done, NoticeSettings(workerDone = false), worker = true))
+    assertEquals(done, noticesToShow(done, NoticeSettings(workerDone = false), worker = false))
+  }
+
+  @Test
+  fun turningOffAWorkersDoneKeepsItsErrorAndBlocked() {
+    val found = listOf(FoundNotice(NoticeKind.ERROR, "a"), FoundNotice(NoticeKind.BLOCKED, "b"))
+    assertEquals(found, noticesToShow(found, NoticeSettings(workerDone = false), worker = true))
+  }
+
+  @Test
+  fun aKindThatIsOffIsNotShown() {
+    val off = NoticeSettings().with(NoticeKind.ERROR, NoticeSetting(enabled = false))
+    assertEquals(listOf(FoundNotice(NoticeKind.DONE, "a")), noticesToShow(listOf(FoundNotice(NoticeKind.DONE, "a"), FoundNotice(NoticeKind.ERROR, "b")), off, worker = false))
   }
 }
