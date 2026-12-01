@@ -9,6 +9,7 @@ import io.github.mataku.nikol.vt.KeyInput
 import io.github.mataku.nikol.vt.MouseAction
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
+import io.github.mataku.nikol.vt.Scrollbar
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlin.test.Test
@@ -22,14 +23,19 @@ class TerminalViewStateTest {
     val calls = ArrayList<String>()
     val resizes = ArrayList<Triple<GridSize, Int, Int>>()
     var cursor = 0 to 0
+    var scrollbar = Scrollbar.NONE
+    val scrolledTo = ArrayList<Long>()
 
     override val changed: ReceiveChannel<Unit> = Channel(Channel.CONFLATED)
-    override val isMouseTracking = false
     override var autoscroll = Autoscroll.NONE
 
     override fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame {
       reads += all
-      return Frame(10, 5, cursor.first, cursor.second, true, 0, 0)
+      return Frame(10, 5, cursor.first, cursor.second, true, 0, 0, scrollbar = scrollbar)
+    }
+
+    override fun scrollToRow(row: Long) {
+      scrolledTo += row
     }
 
     override fun key(input: KeyInput): Boolean = true
@@ -42,7 +48,12 @@ class TerminalViewStateTest {
       resizes += Triple(size, cellWidth, cellHeight)
     }
 
-    override fun mouse(action: MouseAction, button: MouseButton?, mods: Int, at: GridPoint, anyButtonPressed: Boolean): Boolean = true
+    override var isMouseTracking = false
+
+    override fun mouse(action: MouseAction, button: MouseButton?, mods: Int, at: GridPoint, anyButtonPressed: Boolean): Boolean {
+      calls += "mouse $action $button"
+      return true
+    }
 
     override fun wheel(rows: Int, at: GridPoint, mods: Int) = Unit
 
@@ -50,7 +61,9 @@ class TerminalViewStateTest {
       calls += "selectPress"
     }
 
-    override fun selectDrag(at: GridPoint) = Unit
+    override fun selectDrag(at: GridPoint) {
+      calls += "selectDrag"
+    }
 
     override fun selectRelease(at: GridPoint) {
       calls += "selectRelease"
@@ -62,7 +75,13 @@ class TerminalViewStateTest {
   private val terminal = FakeTerminal()
   private val cells = CellMetrics(width = 8.4f, height = 17f, inset = 8f)
   private val commands = ArrayList<Command>()
-  private val state = TerminalViewState(terminal, cells, onCommand = { commands += it })
+  private val bar = ScrollbarMetrics(stripWidth = 8f, thumbWidth = 4f, margin = 4f, minThumb = 20f)
+  private val state = TerminalViewState(terminal, cells, onCommand = { commands += it }, scrollbar = bar).also { it.resize(100, 108) }
+
+  private fun withScrollback() {
+    terminal.scrollbar = Scrollbar(total = 20, offset = 0, length = 5)
+    state.readFrame { _, _ -> }
+  }
 
   @Test
   fun lettingGoOfASelectionTellsTheStore() {
@@ -90,7 +109,7 @@ class TerminalViewStateTest {
   @Test
   fun theViewSizeBecomesTheGridSizeWithWholePixelCells() {
     state.resize(800, 400)
-    assertEquals(listOf(Triple(GridSize(93, 22), 8, 17)), terminal.resizes)
+    assertEquals(Triple(GridSize(93, 22), 8, 17), terminal.resizes.last())
   }
 
   @Test
@@ -126,5 +145,74 @@ class TerminalViewStateTest {
     watched.composition.compose("に")
     watched.composition.commit("日")
     assertEquals(2, changes)
+  }
+
+  @Test
+  fun aPressOnTheScrollbarScrollsInsteadOfSelecting() {
+    withScrollback()
+    state.press(MouseButton.LEFT, 96f, 66.5f, 0, 1)
+    state.move(96f, 70f, 0)
+    state.release(MouseButton.LEFT, 96f, 70f, 0)
+    assertEquals(listOf(10L, 11L), terminal.scrolledTo)
+    assertEquals(emptyList(), terminal.calls)
+  }
+
+  @Test
+  fun aThumbDragThatLeavesTheStripKeepsScrolling() {
+    withScrollback()
+    state.press(MouseButton.LEFT, 96f, 10f, 0, 1)
+    state.move(20f, 40f, 0)
+    state.release(MouseButton.LEFT, 20f, 40f, 0)
+    assertEquals(listOf(6L), terminal.scrolledTo)
+    assertEquals(emptyList(), terminal.calls)
+  }
+
+  @Test
+  fun aSelectionDragThatCrossesTheStripKeepsSelecting() {
+    withScrollback()
+    state.press(MouseButton.LEFT, 20f, 20f, 0, 1)
+    state.move(96f, 20f, 0)
+    state.release(MouseButton.LEFT, 96f, 20f, 0)
+    assertEquals(listOf("selectPress", "selectDrag", "selectRelease"), terminal.calls)
+    assertEquals(emptyList(), terminal.scrolledTo)
+  }
+
+  @Test
+  fun withoutScrollbackTheStripSelectsLikeTheRestOfTheView() {
+    state.press(MouseButton.LEFT, 96f, 20f, 0, 1)
+    state.release(MouseButton.LEFT, 96f, 20f, 0)
+    assertEquals(listOf("selectPress", "selectRelease"), terminal.calls)
+  }
+
+  @Test
+  fun hoveringTheStripRedrawsTheView() {
+    var changes = 0
+    val watched = TerminalViewState(terminal, cells, onCommand = {}, scrollbar = bar, onScrollbarChanged = { changes++ }).also { it.resize(100, 108) }
+    terminal.scrollbar = Scrollbar(total = 20, offset = 15, length = 5)
+    watched.readFrame { _, _ -> }
+    watched.move(96f, 50f, 0)
+    watched.move(50f, 50f, 0, crossingEdge = true)
+    assertEquals(2, changes)
+  }
+
+  @Test
+  fun leavingThroughTheRightEdgeHidesTheThumb() {
+    terminal.scrollbar = Scrollbar(total = 20, offset = 15, length = 5)
+    state.readFrame { _, _ -> }
+    state.move(96f, 50f, 0)
+    state.exit(100f, 50f, 0)
+    assertEquals(null, state.scrollbar.thumb())
+  }
+
+  @Test
+  fun anotherButtonPressedDuringAThumbDragDoesNotReachTheProgram() {
+    terminal.isMouseTracking = true
+    withScrollback()
+    state.press(MouseButton.LEFT, 96f, 10f, 0, 1)
+    state.press(MouseButton.RIGHT, 50f, 40f, 0, 2)
+    state.release(MouseButton.RIGHT, 50f, 40f, 0)
+    state.release(MouseButton.LEFT, 96f, 10f, 0)
+    state.press(MouseButton.LEFT, 20f, 20f, 0, 3)
+    assertEquals(listOf("mouse PRESS LEFT"), terminal.calls)
   }
 }

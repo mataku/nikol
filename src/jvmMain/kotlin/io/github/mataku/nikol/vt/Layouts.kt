@@ -4,6 +4,7 @@ package io.github.mataku.nikol.vt
 internal object Layouts {
   private val expected = mapOf(
     "GhosttyTerminalScrollViewport" to listOf(SIZE + "24", field("tag", 0), field("value", 8, 16)),
+    "GhosttyTerminalScrollbar" to listOf(SIZE + "24", field("total", 0, 8), field("offset", 8, 8), field("len", 16, 8)),
     "GhosttyPoint" to listOf(SIZE + "24", field("tag", 0), field("value", 8, 16)),
     "GhosttyPointCoordinate" to listOf(SIZE + "8", field("x", 0, 2), field("y", 4, 4)),
     "GhosttyGridRef" to listOf(SIZE + "16"),

@@ -68,6 +68,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   private val keyLength = arena.allocate(JAVA_LONG)
   private val titleOut = arena.allocate(Vt.string)
   private val scrollOut = arena.allocate(Vt.scrollViewport)
+  private val scrollbarOut = arena.allocate(SCROLLBAR_SIZE, 8)
   private val pointOut = arena.allocate(Vt.point)
   private val refOut = arena.allocate(GRID_REF_SIZE, 8)
   private val selectionOut = arena.allocate(SELECTION_SIZE, 8)
@@ -204,6 +205,9 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   fun scroll(rows: Int) = locked { scrollViewport(Vt.SCROLL_DELTA, rows.toLong()) }
 
   fun scrollToBottom() = locked { if (!viewportAtBottom()) scrollViewport(Vt.SCROLL_BOTTOM, 0) }
+
+  /** [row] counts from the top of the scrollback, as [Scrollbar.offset] does. */
+  fun scrollToRow(row: Long) = locked { scrollViewport(Vt.SCROLL_ROW, row.coerceAtLeast(0)) }
 
   val isAtBottom: Boolean get() = lock.withLock { closed || viewportAtBottom() }
 
@@ -407,8 +411,10 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   fun readFrame(all: Boolean, onRow: (y: Int, row: RowData) -> Unit): Frame = frameLock.withLock {
     var readAll = all
     var found: Found? = null
+    var scrollbar = Scrollbar.NONE
     val begun = lock.withLock {
       if (!closed) checkOk(Vt.beginUpdate.invoke(state, terminal) as Int, "begin_update")
+      if (!closed) scrollbar = readScrollbar()
       // Read under the same hold as the rows: the matches are only valid until the terminal next changes.
       if (!closed) found = searchLock.withLock { search?.let { it.feed(); it.found(size.rows, size.cols) } }
       // libghostty-vt does not mark rows dirty when only the selection changes.
@@ -429,7 +435,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     val placed = images.placements(state)
     val pixels = if (placed.isEmpty()) images.pixels(terminal, placed, readAll) else lock.withLock { if (closed) emptyList() else images.pixels(terminal, placed, readAll) }
     checkOk(Vt.stateClean.invoke(state) as Int, "clean")
-    readFrameInfo().copy(images = placed, pixels = pixels, found = found)
+    readFrameInfo().copy(images = placed, pixels = pixels, found = found, scrollbar = scrollbar)
   }
 
   // Not a new terminal per theme: libghostty-vt keeps the colors a program set (OSC 4, 10 and 11) apart from these defaults, so setting them again keeps those.
@@ -607,6 +613,11 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     checkOk(Vt.terminalScrollViewport.invoke(terminal, scrollOut) as Int, "scroll_viewport")
   }
 
+  private fun readScrollbar(): Scrollbar {
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_SCROLLBAR, scrollbarOut) as Int, "scrollbar")
+    return Scrollbar(scrollbarOut.get(JAVA_LONG, 0), scrollbarOut.get(JAVA_LONG, 8), scrollbarOut.get(JAVA_LONG, 16))
+  }
+
   private fun viewportAtBottom(): Boolean {
     checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_VIEWPORT_ACTIVE, out) as Int, "viewport_active")
     return out.get(JAVA_BOOLEAN, 0)
@@ -738,6 +749,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
 
   private companion object {
     const val COLORS_SIZE = 792L
+    const val SCROLLBAR_SIZE = 24L
     const val CURSOR_SIZE = 24L
     const val STATUS_SIZE = 80L
     const val SEMANTIC_PROMPT_SIZE = 48L

@@ -137,6 +137,8 @@ internal object Vt {
   const val DATA_VIEWPORT_ACTIVE = 32
   const val SCROLL_BOTTOM = 1
   const val SCROLL_DELTA = 2
+  const val SCROLL_ROW = 3
+  const val DATA_SCROLLBAR = 9
   const val STATE_COLS = 1
   const val STATE_ROWS = 2
   const val STATE_ROW_ITERATOR = 4

@@ -68,4 +68,16 @@ data class Frame(
   val pixels: List<ImagePixels> = emptyList(),
   /** Null while no search is open. */
   val found: Found? = null,
+  val scrollbar: Scrollbar = Scrollbar.NONE,
 )
+
+/** Rows of the screen and its scrollback: [offset] is the first row the viewport shows, out of [total], and [length] rows show. */
+data class Scrollbar(val total: Long, val offset: Long, val length: Long) {
+  val hasScrollback: Boolean get() = length > 0 && total > length
+
+  val lastOffset: Long get() = (total - length).coerceAtLeast(0)
+
+  companion object {
+    val NONE = Scrollbar(0, 0, 0)
+  }
+}
