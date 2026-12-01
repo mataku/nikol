@@ -38,6 +38,15 @@ class UnixSocketServerTest {
     String(buffer.array(), 0, buffer.position()).trimEnd('\n')
   }
 
+  // The server may close before the line is written or read, which fails with a broken pipe or a reset; either way the line went unread.
+  private fun requestToAServerThatMayCloseFirst(line: String): String = SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+    channel.connect(UnixDomainSocketAddress.of(path))
+    runCatching { channel.write(ByteBuffer.wrap("$line\n".toByteArray())) }
+    val buffer = ByteBuffer.allocate(1 shl 20)
+    runCatching { while (channel.read(buffer) >= 0) Unit }
+    String(buffer.array(), 0, buffer.position()).trimEnd('\n')
+  }
+
   @Test
   fun answersWithTheHandlersLineAndTheCallersProcessId() {
     assertTrue(server { pid, line -> "$pid:$line" }.start())
@@ -75,7 +84,7 @@ class UnixSocketServerTest {
   fun aCallerThatIsNotAdmittedIsClosedUnread() {
     val read = ArrayList<String>()
     UnixSocketServer(path, admits = { false }, handle = { _, line, _ -> line.also { read += it } }).also { servers += it }.start()
-    assertEquals("", request("hello"))
+    assertEquals("", requestToAServerThatMayCloseFirst("hello"))
     assertTrue(read.isEmpty())
   }
 
