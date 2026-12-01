@@ -2,7 +2,6 @@ package io.github.mataku.nikol.ui.mac
 
 import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -98,7 +97,7 @@ private fun SoundPopupContent(selected: SoundRef?, entries: List<SoundEntry>, on
               .padding(horizontal = 4.dp)
               .clip(ControlShape)
               .background(if (isSelected) colors.accent else Color.Transparent)
-              .clickable { onSelect(entry.sound) }
+              .macClickable { onSelect(entry.sound) }
               .padding(horizontal = 8.dp, vertical = 4.dp),
           )
         }

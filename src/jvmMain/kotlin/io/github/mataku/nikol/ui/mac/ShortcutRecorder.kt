@@ -3,9 +3,7 @@ package io.github.mataku.nikol.ui.mac
 import io.github.mataku.nikol.ui.Spacing
 import io.github.mataku.nikol.ui.Corners
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -69,7 +67,7 @@ fun MacShortcutRecorder(
       modifier = modifier
         .widthIn(min = 96.dp)
         .semantics(mergeDescendants = true) {}
-        .then(if (enabled) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onStartRecording) else Modifier)
+        .then(if (enabled) Modifier.macClickable(onClick = onStartRecording) else Modifier)
         .padding(horizontal = Spacing.s, vertical = Spacing.xs),
       contentAlignment = Alignment.CenterEnd,
     ) {

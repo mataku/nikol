@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macClickable
 import androidx.compose.foundation.LocalContextMenuRepresentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -274,7 +274,7 @@ private fun PaneList(selected: SettingsPage, onSelect: (SettingsPage) -> Unit) {
           .height(PANE_ROW_HEIGHT)
           .clip(Corners.controlShape)
           .background(if (isSelected) colors.accent else Color.Transparent)
-          .clickable { onSelect(pane) }
+          .macClickable { onSelect(pane) }
           .padding(horizontal = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -318,7 +318,7 @@ private fun HelpButton(text: String, url: String, onOpenLink: (String) -> Unit) 
         .size(Spacing.l + Spacing.xs)
         .clip(CircleShape)
         .border(0.5.dp, colors.border, CircleShape)
-        .clickable { open = true }
+        .macClickable { open = true }
         .wrapContentSize(Alignment.Center),
     )
     if (open) {
@@ -595,7 +595,7 @@ private fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
           BasicText(
             if (action is KeyAction.Popup) "Remove" else "Default",
             style = TextStyle(color = colors.accent, fontSize = 12.sp),
-            modifier = Modifier.clickable { onCommand(Command.ResetKey(action)) }.testTag("shortcut-reset-${row.description}"),
+            modifier = Modifier.macClickable { onCommand(Command.ResetKey(action)) }.testTag("shortcut-reset-${row.description}"),
           )
         }
         MacShortcutRecorder(
