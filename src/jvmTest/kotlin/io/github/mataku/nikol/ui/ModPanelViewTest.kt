@@ -2,6 +2,19 @@ package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -15,6 +28,7 @@ import io.github.mataku.nikol.mod.QuickJsEngine
 import io.github.mataku.nikol.mod.TextStyle
 import io.github.mataku.nikol.mod.modTree
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.ui.mac.MacColors
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Image
 import java.io.File
@@ -247,5 +261,53 @@ class ModPanelViewTest {
       return (0 until bitmap.height).first { y -> (0 until bitmap.width).any { x -> bitmap.getColor(x, y) ushr 24 != 0 } }
     }
     assertEquals(firstInk(ModNode.Text("H")), firstInk(ModNode.Text("H", lineHeight = 2.5)))
+  }
+
+  private fun switchScene(on: Boolean, onClick: (String) -> Unit = {}) = ImageComposeScene(100, 40, Density(1f)) {
+    NodeView(ModNode.Switch("sound", on), ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), onClick)
+  }
+
+  @Test
+  fun aSwitchThatIsOnIsFilledWithTheAccentColor() {
+    fun leftEnd(on: Boolean): Int {
+      val scene = switchScene(on)
+      return Bitmap.makeFromImage(scene.render()).also { scene.close() }.getColor(4, 7)
+    }
+    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
+    assertEquals(accent, leftEnd(on = true))
+    assertTrue(leftEnd(on = false) != accent)
+  }
+
+  // The mod holds whether the switch is on and flips it on the click, so two clicks before its next render still flip it twice.
+  @Test
+  fun aClickOnASwitchSendsItsId() {
+    val clicked = mutableListOf<String>()
+    val scene = switchScene(on = false) { clicked += it }
+    scene.render()
+    scene.sendPointerEvent(PointerEventType.Press, Offset(13f, 7f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(13f, 7f), buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.close()
+    assertEquals(listOf("sound"), clicked)
+  }
+
+  @Test
+  fun aClickOnASwitchLeavesTheFocusWhereItWas() {
+    val terminal = FocusRequester()
+    var terminalFocused = false
+    val scene = ImageComposeScene(100, 80, Density(1f)) {
+      Column {
+        NodeView(ModNode.Switch("sound", on = false), ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {})
+        Box(Modifier.size(20.dp).focusRequester(terminal).onFocusChanged { terminalFocused = it.isFocused }.focusable())
+      }
+      LaunchedEffect(Unit) { terminal.requestFocus() }
+    }
+    scene.render()
+    assertTrue(terminalFocused, "focused before the click")
+    scene.sendPointerEvent(PointerEventType.Press, Offset(13f, 7f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(13f, 7f), buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.render()
+    val focusedAfter = terminalFocused
+    scene.close()
+    assertTrue(focusedAfter, "focused after the click")
   }
 }

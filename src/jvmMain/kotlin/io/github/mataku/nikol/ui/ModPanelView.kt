@@ -64,6 +64,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.ui.mac.LocalMacColors
+import io.github.mataku.nikol.ui.mac.MacColors
+import io.github.mataku.nikol.ui.mac.MacSwitch
+import androidx.compose.ui.focus.focusProperties
 import kotlin.math.floor
 
 private val ITEM_STEP = Spacing.l
@@ -103,6 +107,8 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
 internal class ModColors(private val theme: Theme) {
   val background: Color get() = Color(opaque(theme.chrome))
 
+  val mac: MacColors by lazy { MacColors.from(theme) }
+
   fun of(name: String?): Color = when (name) {
     "dim" -> Color(opaque(theme.foreground)).copy(alpha = 0.55f)
     "status.pending" -> Color(opaque(theme.agentMarks.idle))
@@ -132,6 +138,15 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
     is ModNode.Spinner -> SpinnerView(node, colors, modifier)
     is ModNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
     is ModNode.Terminal -> LocalModTerminal.current(node.id, modifier)
+    is ModNode.Switch -> SwitchView(node, colors, onClick, modifier)
+  }
+}
+
+// Not focusable: a click would otherwise take the focus from the terminal, and the next keys would toggle the switch instead of reaching the shell.
+@Composable
+private fun SwitchView(node: ModNode.Switch, colors: ModColors, onClick: (String) -> Unit, modifier: Modifier) {
+  CompositionLocalProvider(LocalMacColors provides colors.mac) {
+    MacSwitch(node.on, { onClick(node.id) }, modifier.focusProperties { canFocus = false })
   }
 }
 

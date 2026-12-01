@@ -73,6 +73,7 @@ const val MOD_BOOTSTRAP = """
       icon: (name, options) => withOptions({ type: "icon", name: String(name) }, options),
       spinner: (options) => withOptions({ type: "spinner" }, options),
       divider: () => ({ type: "divider" }),
+      switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
       terminal: (id) => ({ type: "terminal", id: String(id) }),
     };
 

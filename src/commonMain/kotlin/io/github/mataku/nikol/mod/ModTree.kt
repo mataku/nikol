@@ -76,6 +76,9 @@ sealed interface ModNode {
 
   data object Divider : ModNode
 
+  /** Shows [on] as the mod gave it; a click sends `"click"` with [id], and the mod flips its own value and draws again. */
+  data class Switch(val id: String, val on: Boolean) : ModNode
+
   /** A terminal nikol runs for the mod, which learns its tty from a `"terminal"` event and hands it to a program of its own. */
   data class Terminal(val id: String) : ModNode
 }
@@ -153,6 +156,7 @@ private class Reader(private val svg: (String) -> String?) {
       "icon" -> icon(fields)
       "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"))
       "divider" -> ModNode.Divider
+      "switch" -> ModNode.Switch(fields.string("id")?.ifBlank { null } ?: throw InvalidTree("a switch needs an id"), fields.boolean("on") ?: false)
       "terminal" -> terminal(fields)
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }

@@ -71,6 +71,20 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsASwitchByItsIdAndWhetherItIsOn() {
+    val reply = """{"tree":{"type":"row","children":[{"type":"switch","id":"sound","on":true},{"type":"switch","id":"badge"}]}}"""
+    assertEquals(
+      ModNode.Row(listOf(ModNode.Switch("sound", on = true), ModNode.Switch("badge", on = false))),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  @Test
+  fun aSwitchWithoutAnIdIsRefused() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"switch","on":true}}"""))
+  }
+
+  @Test
   fun anUnknownIconIsRefused() {
     assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"icon","name":"rocket"}}"""))
   }
