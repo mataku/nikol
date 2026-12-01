@@ -40,4 +40,8 @@ jobs:
         with:
           path: native/vt
           key: ${{ steps.vt-cache.outputs.cache-primary-key }}
-      - run: ./gradlew lintMain jvmTest macosArm64Test createDistributable
+      - if: github.event_name == 'pull_request'
+        run: ./gradlew lintMain jvmTest macosArm64Test createDistributable
+      # A push to develop is not dropped: it is the only run that writes the caches pull requests read, so it still builds and compiles the tests without running them.
+      - if: github.event_name == 'push'
+        run: ./gradlew lintMain jvmTestClasses linkDebugTestMacosArm64 createDistributable
