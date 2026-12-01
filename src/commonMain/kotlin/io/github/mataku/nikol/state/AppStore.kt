@@ -7,6 +7,7 @@ import io.github.mataku.nikol.input.resetKey
 import io.github.mataku.nikol.notice.FoundNotice
 import io.github.mataku.nikol.notice.MAX_NOTICES
 import io.github.mataku.nikol.notice.noticesBetween
+import io.github.mataku.nikol.notice.soundKindOf
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.input.setKey
@@ -334,7 +335,8 @@ class AppStore(
     val rows = info.agentRows().associateBy { it.id }
     val notices = shown.map { Notice(NoticeId(nextNotice++), it.kind, tab, rows[it.id]?.name.orEmpty(), state.workspaceName(workspace)) }
     mutableState.update { it.copy(notices = (it.notices + notices).takeLast(MAX_NOTICES)) }
-    settings[shown.minOf { it.kind }].sound?.let(sounds::play)
+    val watched = state.windowFocused && state.active == terminal
+    soundKindOf(shown, watched)?.let { settings[it].sound }?.let(sounds::play)
   }
 
   private fun select(id: WorkspaceId) {

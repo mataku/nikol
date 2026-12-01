@@ -19,3 +19,6 @@ private fun noticeKindOf(state: State): NoticeKind? = when (state) {
   State.BLOCKED -> NoticeKind.BLOCKED
   State.IDLE, State.WORKING, State.CLEAR -> null
 }
+
+fun soundKindOf(found: List<FoundNotice>, watched: Boolean): NoticeKind? =
+  found.map { it.kind }.filterNot { watched && it == NoticeKind.DONE }.minOrNull()

@@ -44,6 +44,7 @@ class AppStoreNoticeTest {
   @Test
   fun anAgentThatFinishesShowsANoticeAndPlaysItsSound() {
     val id = create()
+    createTab()
     report(id, State.WORKING)
     report(id, State.DONE)
     val notice = state.notices.single()
@@ -87,6 +88,22 @@ class AppStoreNoticeTest {
     assertEquals(id, state.active)
     report(id, State.DONE)
     assertEquals(1, state.notices.size)
+  }
+
+  @Test
+  fun doneOnTheTabOnScreenIsSilent() {
+    val id = create()
+    report(id, State.DONE)
+    assertEquals(1, state.notices.size)
+    assertTrue(sounds.played.isEmpty())
+  }
+
+  @Test
+  fun doneOnTheTabOnScreenPlaysItsSoundWhileTheWindowIsNotFocused() {
+    val id = create()
+    store.run(Command.WindowFocus(false))
+    report(id, State.DONE)
+    assertEquals(listOf<SoundRef>(SoundRef.Builtin("done")), sounds.played)
   }
 
   @Test
