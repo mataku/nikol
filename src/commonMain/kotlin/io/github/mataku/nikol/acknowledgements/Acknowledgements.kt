@@ -4,6 +4,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
 
 data class Acknowledgement(
   val name: String,
@@ -17,7 +18,7 @@ object Acknowledgements {
   private val json = Json { ignoreUnknownKeys = true }
 
   fun fromArtifacts(text: String): List<Acknowledgement> {
-    val artifacts = decoded(text, Artifact.serializer()) ?: return emptyList()
+    val artifacts = decoded(text, serializer<Artifact>()) ?: return emptyList()
     return artifacts.groupBy { it.name ?: it.artifactId }.map { (name, group) ->
       val licenses = group.flatMap { it.spdxLicenses }.distinctBy { it.identifier }
       Acknowledgement(
@@ -31,7 +32,7 @@ object Acknowledgements {
   }
 
   fun fromNative(text: String): List<Acknowledgement> {
-    val entries = decoded(text, NativeEntry.serializer()) ?: return emptyList()
+    val entries = decoded(text, serializer<NativeEntry>()) ?: return emptyList()
     return entries.map { Acknowledgement(it.name, it.version, it.url, it.licenses, it.texts.filter(::isInside)) }
   }
 

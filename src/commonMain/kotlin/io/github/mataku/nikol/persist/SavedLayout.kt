@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.serializer
 
 enum class AgentApp(val id: String, val label: String, val program: String) {
   CLAUDE_CODE("claude-code", "Claude Code", "claude"),
@@ -127,7 +128,7 @@ object LayoutCodec {
       val root = json.parseToJsonElement(text) as? JsonObject ?: return LayoutLoad.Unusable
       val version = root["version"]?.jsonPrimitive?.int ?: return LayoutLoad.Unusable
       if (version > SavedLayout.VERSION) return LayoutLoad.Unusable
-      LayoutLoad.Loaded(json.decodeFromJsonElement(SavedLayout.serializer(), root).normalized())
+      LayoutLoad.Loaded(json.decodeFromJsonElement(serializer<SavedLayout>(), root).normalized())
     } catch (_: SerializationException) {
       LayoutLoad.Unusable
     } catch (_: IllegalArgumentException) {
@@ -135,7 +136,7 @@ object LayoutCodec {
     }
   }
 
-  fun encode(layout: SavedLayout): String = json.encodeToString(SavedLayout.serializer(), layout) + "\n"
+  fun encode(layout: SavedLayout): String = json.encodeToString(serializer<SavedLayout>(), layout) + "\n"
 }
 
 /** Whether [run], saved in this workspace's tab [index], has a caller that comes back as an agent: only that caller can wait for the worker. */
