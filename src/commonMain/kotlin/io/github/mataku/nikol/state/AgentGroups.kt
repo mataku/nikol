@@ -3,7 +3,6 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.agent.AgentRow
 import io.github.mataku.nikol.persist.AgentApp
-import io.github.mataku.nikol.terminal.directoryName
 import io.github.mataku.nikol.terminal.visibleText
 
 data class TabAgent(val tab: TabId, val row: AgentRow, val workers: List<TabAgent> = emptyList()) {
@@ -31,7 +30,7 @@ val AppState.agentGroups: List<AgentGroup>
     .sortedBy { group -> group.agents.minOf { it.urgency } }
 
 private fun AppState.rows(terminal: TerminalId): List<AgentRow> =
-  terminals[terminal]?.let { info -> info.agent.agents(info.title, directoryName(info.directory)) }.orEmpty()
+  terminals[terminal]?.agentRows().orEmpty()
 
 // A worker that stops before its first report, at a trust or permission prompt, is the one the user most needs to reach, so it gets a line without one.
 private fun AppState.tabAgents(workspace: Workspace, tab: Tab): List<TabAgent> {

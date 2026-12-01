@@ -102,12 +102,18 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
 
   val agents: List<AgentRow> get() = agents("")
 
-  fun agents(terminalTitle: String, directoryName: String = ""): List<AgentRow> {
+  fun agents(terminalTitle: String, directoryName: String = "", restoredTitle: String = ""): List<AgentRow> {
     val root = records[""]
     val tops = children[""].orEmpty()
     if (root == null) return sorted(tops.map { row(it, "") })
-    val topic = sessionTopic(terminalTitle, directoryName)
-    return listOf(row(if (root.title.isEmpty() && topic.isNotEmpty()) root.copy(title = topic) else root, ""))
+    val name = root.title.ifEmpty { restoredTitle.ifEmpty { sessionTopic(terminalTitle, directoryName) } }
+    return listOf(row(if (name != root.title) root.copy(title = name) else root, ""))
+  }
+
+  /** The name the program gave its session, through its report or the terminal title; empty when it gave none. */
+  fun ownName(terminalTitle: String, directoryName: String = ""): String {
+    val root = records[""] ?: return ""
+    return root.title.ifEmpty { sessionTopic(terminalTitle, directoryName) }
   }
 
   private fun clear(id: String): AgentRecords =

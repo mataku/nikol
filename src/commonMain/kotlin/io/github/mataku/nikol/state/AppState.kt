@@ -37,6 +37,7 @@ data class TerminalInfo(
   val agent: AgentRecords = AgentRecords(),
   // A restored agent has not started yet when the layout is next saved, so without this the saved session would be lost.
   val restoredAgent: SavedAgent? = null,
+  val restoredTitle: RestoredTitle? = null,
 )
 
 val TerminalInfo.runningAgent: AgentApp?

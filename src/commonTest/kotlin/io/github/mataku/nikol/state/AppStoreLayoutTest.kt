@@ -94,6 +94,22 @@ class AppStoreLayoutTest {
     assertEquals(listOf(null, null, "claude --resume $session\r", "codex resume\r"), terminals.map { host.inputs[it] })
   }
 
+  @Test
+  fun aResumedAgentShowsItsSavedTitleUntilItNamesItselfAgain() {
+    restore(layout.copy(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/Users/me/nikol", SavedAgent("claude-code", session, title = "Fix the login bug")))))))
+    val agent = state.workspaces.single().tabs.single().terminal
+    host.probes[agent] = TerminalProbe("/Users/me/nikol", Foreground(200, "claude", isShell = false))
+    send(agent, TerminalEvent.ForegroundChanged("claude", isShell = false))
+    send(agent, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.IDLE, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "")))
+    send(agent, TerminalEvent.TitleChanged("✳ Claude Code"))
+    fun name() = state.agentGroups.single().agents.single().row.name
+    assertEquals("Fix the login bug", name())
+    assertEquals("Fix the login bug", store.snapshot()!!.workspaces.single().tabs.single().agent?.title)
+    send(agent, TerminalEvent.TitleChanged("⠂ Add a scrollbar"))
+    assertEquals("Add a scrollbar", name())
+    assertEquals("Add a scrollbar", store.snapshot()!!.workspaces.single().tabs.single().agent?.title)
+  }
+
   private fun reportFromRestoredClaude(state: ProgramStatus.State): Long? {
     val stopped = layout.copy(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/Users/me/nikol", SavedAgent("claude-code", session, since = 1_000))))))
     restore(stopped)

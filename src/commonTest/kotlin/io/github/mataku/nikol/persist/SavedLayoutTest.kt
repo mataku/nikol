@@ -16,7 +16,7 @@ class SavedLayoutTest {
       SavedWorkspace(
         activeTab = 1,
         tabs = listOf(
-          SavedTab("/Users/me/nikol", SavedAgent(AgentApp.CLAUDE_CODE.id, claude)),
+          SavedTab("/Users/me/nikol", SavedAgent(AgentApp.CLAUDE_CODE.id, claude, title = "Fix the login bug")),
           SavedTab("/Users/me/dotfiles", SavedAgent(AgentApp.CODEX.id)),
           SavedTab(null),
         ),
@@ -67,6 +67,20 @@ class SavedLayoutTest {
     val loaded = SavedLayout(workspaces = listOf(SavedWorkspace(tabs = listOf(SavedTab("/a")), name = " a‮b\n "))).normalized()
     assertEquals("ab", loaded.workspaces.single().name)
     assertNull(SavedLayout(workspaces = listOf(SavedWorkspace(tabs = listOf(SavedTab("/a")), name = "  "))).normalized().workspaces.single().name)
+  }
+
+  @Test
+  fun anAgentTitleIsCleanedAndCut() {
+    fun title(saved: String) = SavedAgent("claude-code", title = saved).normalized()?.title
+    assertEquals("ab c", title(" a‮b\nc "))
+    assertNull(title("  "))
+    assertEquals(AGENT_TITLE_LIMIT, title("x".repeat(AGENT_TITLE_LIMIT + 10))?.length)
+  }
+
+  @Test
+  fun aFileWithoutAgentTitlesLoads() {
+    val loaded = LayoutCodec.load("{\"version\": 1, \"workspaces\": [{\"tabs\": [{\"directory\": \"/a\", \"agent\": {\"app\": \"claude-code\"}}]}]}")
+    assertEquals(SavedAgent("claude-code"), assertIs<LayoutLoad.Loaded>(loaded).layout.workspaces.single().tabs.single().agent)
   }
 
   @Test
