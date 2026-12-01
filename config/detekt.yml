@@ -51,3 +51,7 @@ complexity:
     active: true
     allowedComplexity: 14
     ignoreSimpleWhenEntries: true
+potential-bugs:
+  active: true
+  Deprecation:
+    active: true
