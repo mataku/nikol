@@ -109,6 +109,32 @@ class SavedLayoutTest {
   }
 
   @Test
+  fun aWorkerRunLoadsBackUnchanged() {
+    val layout = SavedLayout(
+      workspaces = listOf(SavedWorkspace(tabs = listOf(SavedTab("/a"), SavedTab("/a", worker = true, run = SavedRun(3, "codex", "/runs/3-1", 0, "o3", "high", "/src/app"))))),
+      nextRun = 4,
+    )
+    assertEquals(LayoutLoad.Loaded(layout), LayoutCodec.load(LayoutCodec.encode(layout)))
+  }
+
+  @Test
+  fun aRunThatCanNeverBeOneIsDroppedButItsTabStaysAWorker() {
+    for (run in listOf(SavedRun(0, "codex", "/runs/0-1", 0), SavedRun(3, "codex", "runs/3-1", 0), SavedRun(3, "", "/runs/3-1", 0), SavedRun(3, "codex", "/runs/3-1", -1))) {
+      assertEquals(SavedTab(worker = true), SavedTab(run = run).normalized())
+    }
+  }
+
+  @Test
+  fun aRelativeRunDirectoryIsDropped() {
+    assertEquals(null, SavedRun(3, "codex", "/runs/3-1", 0, directory = "src").normalized()?.directory)
+  }
+
+  @Test
+  fun aNextRunBelowOneIsDropped() {
+    assertEquals(null, SavedLayout(nextRun = 0).normalized().nextRun)
+  }
+
+  @Test
   fun resumeInputTypesTheCommandAndEnter() {
     assertEquals("claude --resume $claude\r", SavedAgent(AgentApp.CLAUDE_CODE.id, claude).resumeInput())
     assertEquals("claude --resume\r", SavedAgent(AgentApp.CLAUDE_CODE.id).resumeInput())

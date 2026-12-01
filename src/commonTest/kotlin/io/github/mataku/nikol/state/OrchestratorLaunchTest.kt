@@ -103,7 +103,11 @@ class OrchestratorLaunchTest {
     assertEquals(
       listOf(
         "claude: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>",
+        "claude, resumed after nikol restarts: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort> " +
+          "--resume <session>",
         "codex: codex --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true -m <model> -c model_reasoning_effort=<effort>",
+        "codex, resumed after nikol restarts: codex resume --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true " +
+          "-m <model> -c model_reasoning_effort=<effort> <session>",
       ),
       workerLines(Settings()),
     )

@@ -147,6 +147,7 @@ import io.github.mataku.nikol.ui.installTitleBar
 import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
+import io.github.mataku.nikol.control.defaultResumeScriptFolder
 import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.control.CliLink
@@ -211,6 +212,7 @@ fun main() {
     sounds,
     themeFolder,
     orchestratorFiles = OrchestratorFolder(roleFiles, orchestratorFolder),
+    resumeScripts = defaultResumeScriptFolder(),
   ) {
     SwingUtilities.invokeLater(it)
   }
@@ -541,6 +543,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
       if (server.start()) {
         answers.set(true)
         service.removeOldRunFolders()
+        defaultResumeScriptFolder().removeOld()
       } else {
         System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
       }

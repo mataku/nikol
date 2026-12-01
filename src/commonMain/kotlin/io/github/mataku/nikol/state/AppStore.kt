@@ -14,16 +14,21 @@ import io.github.mataku.nikol.input.setKey
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.persist.SavedRun
 import io.github.mataku.nikol.persist.SavedTab
 import io.github.mataku.nikol.persist.normalized
 import io.github.mataku.nikol.persist.resumeInput
 import io.github.mataku.nikol.persist.savedLayout
 import io.github.mataku.nikol.persist.savedTab
 import io.github.mataku.nikol.persist.tabDirectory
+import io.github.mataku.nikol.run.AgentDefinition
 import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.run.MonotonicClock
 import kotlin.time.Clock
+import io.github.mataku.nikol.run.ResumeScripts
 import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.run.agentsWith
+import io.github.mataku.nikol.run.workerResumeInput
 import io.github.mataku.nikol.run.startInput
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
@@ -57,6 +62,7 @@ class AppStore(
   private val clock: () -> Long = MonotonicClock::millis,
   private val wallClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
   private val orchestratorFiles: OrchestratorFiles = OrchestratorFiles.NONE,
+  private val resumeScripts: ResumeScripts = ResumeScripts.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
@@ -121,6 +127,9 @@ class AppStore(
       is Command.CloseTab -> requestCloseTab(command.id ?: state.value.shownWorkerTab?.id ?: state.value.currentWorkspace?.activeTab)
       is Command.StartRun -> startRun(command)
       is Command.SendToRun -> sendToRun(command.id, command.text)
+      is Command.AskRun -> changeRun(command.id) { it.asked(command.text) }
+      is Command.AnswerRun -> changeRun(command.id) { it.answered(command.question, command.text) }
+      is Command.TakeAnswer -> changeRun(command.id) { run -> if (run.question?.number == command.question) run.answerTaken() else run }
       is Command.HideWorker -> mutableState.update { it.copy(shownWorker = null) }
       is Command.ConfirmCloseTab -> state.value.overlays.pendingClose?.let {
         mutableState.update { it.withOverlays { it.copy(pendingClose = null) } }
@@ -238,13 +247,53 @@ class AppStore(
     val layout = saved.normalized()
     layout.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
     if (layout.workspaces.isEmpty()) return createWorkspace(size)
+    val agents = state.value.settings.let { agentsWith(it.agents, it.workerPermissions) }
+    val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
+    val runs = ArrayList<AgentRun>()
     val workspaces = layout.workspaces.map { workspace ->
-      val tabs = workspace.tabs.map { tab -> Tab(TabId(nextTab++), startTerminal(size, tab.directory, tab.agent)) }
-      Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id, workspace.name)
+      val resumed = ArrayList<Pair<Tab, SavedRun>>()
+      val tabs = workspace.tabs.mapIndexed { index, saved ->
+        // Checked before the tab starts: a worker resumed with its rights must have a run, or nothing would stop it from starting runs of its own.
+        val run = saved.run?.takeIf { it.callerTab in workspace.tabs.indices && it.callerTab != index && claimed.add(it.id) }
+        val input = run?.let { workerResumeInput(saved, agents, resumeScripts) }
+        // A worker whose run does not come back gets a shell only: resumed by hand it would run with the user's own defaults, which may give it more
+        // than it was started with, and a worker could bring that about by removing its own run folder.
+        val typed = input ?: saved.agent?.takeUnless { saved.worker }?.resumeInput()
+        val tab = Tab(TabId(nextTab++), startTerminal(size, saved.directory, saved.agent, input = typed, worker = saved.worker))
+        if (run != null && input != null) resumed += tab to run
+        tab
+      }
+      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id, workspace.name)
+      resumed.mapTo(runs) { (tab, run) -> restoredRun(run, tab, restored, tabs[run.callerTab], agents) }
+      restored
     }
-    mutableState.update { it.copy(workspaces = it.workspaces + workspaces, activeWorkspace = workspaces[layout.activeWorkspace].id) }
+    val nextRun = maxOf(layout.nextRun ?: 1, (runs.maxOfOrNull { it.id.value } ?: 0) + 1)
+    mutableState.update { state ->
+      state.copy(
+        workspaces = state.workspaces + workspaces,
+        activeWorkspace = workspaces[layout.activeWorkspace].id,
+        runs = state.runs + runs.associateBy { it.id },
+        nextRun = maxOf(state.nextRun, nextRun),
+      )
+    }
     hasOpened = true
   }
+
+  private fun restoredRun(run: SavedRun, tab: Tab, workspace: Workspace, caller: Tab, agents: Map<String, AgentDefinition>) = AgentRun(
+    RunId(run.id),
+    run.agent,
+    tab.id,
+    tab.terminal,
+    run.folder,
+    agents.getValue(run.agent).reportsStatus,
+    phaseSince = clock(),
+    workspace = workspace.id,
+    caller = caller.id,
+    model = run.model,
+    effort = run.effort,
+    directory = run.directory,
+    restored = true,
+  )
 
   private fun createTab(launch: NewTab) {
     mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = false) } }
@@ -271,9 +320,22 @@ class AppStore(
   private fun startRun(command: Command.StartRun) {
     val workspace = state.value.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == command.caller } } ?: return
     val after = workspace.tabs.first { it.terminal == command.caller }.id
-    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = startInput(command.folder)))
+    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = startInput(command.folder), worker = true))
     replace(workspace.withTabAfter(tab, after))
-    val run = AgentRun(command.id, command.agent, tab.id, tab.terminal, command.folder, command.reportsStatus, phaseSince = clock(), workspace = workspace.id, caller = after)
+    val run = AgentRun(
+      command.id,
+      command.agent,
+      tab.id,
+      tab.terminal,
+      command.folder,
+      command.reportsStatus,
+      phaseSince = clock(),
+      workspace = workspace.id,
+      caller = after,
+      model = command.model,
+      effort = command.effort,
+      directory = command.directory,
+    )
     mutableState.update { it.copy(runs = it.runs + (run.id to run)) }
   }
 
@@ -287,14 +349,24 @@ class AppStore(
     mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock()))) }
   }
 
+  private fun changeRun(id: RunId, transform: (AgentRun) -> AgentRun) {
+    val run = state.value.runs[id] ?: return
+    mutableState.update { it.copy(runs = it.runs + (id to transform(run))) }
+  }
+
   private fun changeRuns(terminal: TerminalId, transform: (AgentRun) -> AgentRun) {
     if (state.value.runs.values.none { it.terminal == terminal }) return
     mutableState.update { state -> state.copy(runs = state.runs.mapValues { (_, run) -> if (run.terminal == terminal) transform(run) else run }) }
   }
 
-  private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null, input: String? = agent?.resumeInput()): TerminalId {
+  private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null, input: String? = agent?.resumeInput(), worker: Boolean = false): TerminalId {
     val id = TerminalId(nextTerminal++)
-    mutableState.update { it.copy(terminals = it.terminals + (id to TerminalInfo(restoredAgent = agent?.takeIf { input != null }, restoredTitle = agent?.title?.takeIf { input != null }?.let { RestoredTitle(it, agent.app) }))) }
+    val info = TerminalInfo(
+      restoredAgent = agent?.takeIf { input != null },
+      restoredTitle = agent?.title?.takeIf { input != null }?.let { RestoredTitle(it, agent.app) },
+      worker = worker,
+    )
+    mutableState.update { it.copy(terminals = it.terminals + (id to info)) }
     host.create(id, size, directory, input) { event ->
       post {
         run(

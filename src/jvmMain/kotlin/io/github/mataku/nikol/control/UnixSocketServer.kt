@@ -15,6 +15,8 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
+internal const val MAX_CONTROL_CONNECTIONS = 32
+
 // FFM rather than the JDK's Unix-domain channels, which on macOS give neither the descriptor nor the peer's process id.
 /**
  * [admits] decides from the peer's process id, before anything is read, whether the peer may talk.
@@ -35,7 +37,7 @@ class UnixSocketServer(
   @Volatile
   private var closed = false
 
-  private val connections = Semaphore(MAX_CONNECTIONS)
+  private val connections = Semaphore(MAX_CONTROL_CONNECTIONS)
 
   /** False when another process already answers on [path]. */
   fun start(): Boolean {
@@ -160,7 +162,6 @@ class UnixSocketServer(
   private companion object {
     const val POLL_MILLIS = 500
     const val BACKLOG = 16
-    const val MAX_CONNECTIONS = 32
     const val CHUNK = 65536
     const val ACCEPT_RETRY_MILLIS = 100L
     const val READ_TIMEOUT_SECONDS = 10

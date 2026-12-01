@@ -38,6 +38,8 @@ data class TerminalInfo(
   // A restored agent has not started yet when the layout is next saved, so without this the saved session would be lost.
   val restoredAgent: SavedAgent? = null,
   val restoredTitle: RestoredTitle? = null,
+  // Kept for the tab's lifetime, and across restarts, even when its run is not: a worker must not become a caller by outliving its run.
+  val worker: Boolean = false,
 )
 
 val TerminalInfo.runningAgent: AgentApp?
@@ -74,6 +76,8 @@ data class AppState(
   val panelHidden: Boolean = false,
   val sideMod: String? = null,
   val runs: Map<RunId, AgentRun> = emptyMap(),
+  /** The lowest id a new run may take: restored runs and the saved count keep ids from an earlier launch out of reach. */
+  val nextRun: Int = 1,
   /** A worker's tab shown over its caller's; it is not a tab of its own in the tab bar. */
   val shownWorker: TabId? = null,
 ) {
