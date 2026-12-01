@@ -4,8 +4,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
@@ -36,13 +39,11 @@ class ModFiles(home: Path, private val maxBytes: Long = 1024 * 1024) {
     val folder = resolve(path)?.takeIf { it.isDirectory() } ?: return null
     return try {
       Files.list(folder).use { entries ->
-        JsonArray(
-          entries.limit(MAX_ENTRIES).map { entry ->
-            JsonObject(mapOf("name" to JsonPrimitive(entry.name), "modified" to JsonPrimitive(Files.getLastModifiedTime(entry).toMillis())))
-          }.toList(),
-        ).toString()
+        JsonArray(entries.limit(MAX_ENTRIES).toList().mapNotNull(::entryJson)).toString()
       }
     } catch (e: IOException) {
+      null
+    } catch (e: UncheckedIOException) {
       null
     }
   }
@@ -50,10 +51,31 @@ class ModFiles(home: Path, private val maxBytes: Long = 1024 * 1024) {
   /** Changes whenever an entry of the folder is added, removed or written. */
   fun signature(folder: Path): Long = try {
     Files.list(folder).use { entries ->
-      entries.limit(MAX_ENTRIES).mapToLong { 31L * it.name.hashCode() + Files.getLastModifiedTime(it).toMillis() }.sum()
+      entries.limit(MAX_ENTRIES).toList().sumOf { 31L * it.name.hashCode() + (modifiedMillis(it) ?: 0) }
     }
   } catch (e: IOException) {
     0
+  } catch (e: UncheckedIOException) {
+    0
+  }
+
+  // A link is not followed for its time, so that a broken link or one leading outside the home folder neither fails the folder nor tells anything about its target.
+  private fun modifiedMillis(entry: Path): Long? = try {
+    Files.getLastModifiedTime(entry, LinkOption.NOFOLLOW_LINKS).toMillis()
+  } catch (e: IOException) {
+    null
+  }
+
+  // Only a link is resolved, since resolving walks every element of the path again and would make a listing several times slower.
+  private fun entryJson(entry: Path): JsonObject? {
+    val attributes = try {
+      Files.readAttributes(entry, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    } catch (e: IOException) {
+      return null
+    }
+    val folder = if (attributes.isSymbolicLink) resolve(entry.toString())?.isDirectory() == true else attributes.isDirectory
+    val modified = attributes.lastModifiedTime().toMillis()
+    return JsonObject(mapOf("name" to JsonPrimitive(entry.name), "modified" to JsonPrimitive(modified), "folder" to JsonPrimitive(folder)))
   }
 
   private companion object {

@@ -64,14 +64,16 @@ class ModPopupViewTest {
     assertTrue(footer.max() <= 40 + 300, "the row after the list is drawn at ${footer.max()}, below the popup's 340")
   }
 
-  // The example runs `ls` through nikol, so the test hands its reply to the mod as nikol would.
   @Test
-  fun theHomeExampleListsWhatLsPrintedAndSelectsTheFirstEntry() {
+  fun theHomeExampleListsTheHomeFolderAndSelectsTheFirstEntry() {
     val runs = mutableListOf<String>()
     val host = object : ModHost {
       override fun readTextFile(path: String): String? = null
 
-      override fun listFolder(path: String): String? = null
+      override fun listFolder(path: String): String? =
+        if (path == "~") """[{"name":"notes.txt","modified":2,"folder":false},{"name":"Documents","modified":1,"folder":true}]""" else null
+
+      override fun home(): String = "/Users/me"
 
       override fun watchFolder(path: String) {}
 
@@ -85,11 +87,10 @@ class ModPopupViewTest {
     }
     val tree = QuickJsEngine(host).use { engine ->
       assertIs<ModResult.Reply>(engine.load(File("examples/mods/home/main.js").readText()))
-      assertIs<ModResult.Reply>(engine.dispatch("""{"start":true,"state":{"workspaces":[],"focused":true}}"""))
-      val listed = """{"event":{"name":"exec","payload":{"id":"list","code":0,"stdout":"Documents/\nnotes.txt\n","stderr":"","truncated":false,"error":null}}}"""
-      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch(listed)).json)).node
+      val started = engine.dispatch("""{"start":true,"state":{"workspaces":[],"focused":true}}""")
+      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(started).json)).node
     }
-    assertEquals(listOf("""{"id":"list","program":"ls","args":["-1Ap"],"timeout":null}"""), runs)
+    assertEquals(emptyList(), runs)
     val rows = assertIs<ModNode.Scroll>(assertIs<ModNode.Column>(tree).children[2])
     assertEquals("entry:Documents", rows.reveal)
     assertEquals(listOf(true, false), rows.children.map { assertIs<ModNode.Button>(it).selected })

@@ -4,7 +4,7 @@ A mod is a small JavaScript program that draws a panel on the right of the nikol
 
 A mod runs with your rights: it can read any file under your home folder and run any program, such as `docker` or `rm`. Put in the mods folder only mods whose code you have read or whose author you trust.
 
-Four examples work with nikol alone: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/home` is a popup that lists your home folder with `ls` and opens the entry you pick, and `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
+Four examples work with nikol alone: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/home` is a popup that lists your home folder with `listFolder` and opens the entry you pick with `open`, and `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
 
 ## Where mods live
 
@@ -241,6 +241,8 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 - `import { ... } from "nikol"` gives the API below.
 - Relative imports load other files of the mod, such as `import { parse } from "./lib/parse.js"`. Imports that leave the mod's folder, and bare names other than `"nikol"`, fail to load.
 - There is no Node.js, no npm and no browser: no `fs`, `process`, `fetch`, `setTimeout` or DOM. Use the API below. A bundler is not needed; if you use npm packages, bundle them into a single ES module file and point `main` at it.
+- Mods run in QuickJS, which has standard JavaScript such as `Date`, `JSON`, `Map` and promises, but not `Intl`; format dates and numbers yourself.
+- nikol loads only `main` and the files it imports. Other files in the mod's folder, such as tests and a `package.json`, are left alone, though saving one loads the mod again.
 
 ## State
 
@@ -280,8 +282,9 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | Function | What it does |
 |---|---|
 | `register({ start, event, render })` | Registers the mod |
-| `readTextFile(path)` | The file's text, or `null`. `path` may start with `~/`. Files outside your home folder, after following links, and files over 1 MB read as `null` |
-| `listFolder(path)` | `[{ name, modified }]` (modified in milliseconds since 1970), or `null`; up to 1,000 entries; home folder only |
+| `home` | Your home folder as an absolute path, such as `/Users/me`, for working with the absolute paths nikol gives, such as showing a tab's `directory` `/Users/me/src/nikol` as `~/src/nikol`. Paths given to nikol may start with `~/` without it |
+| `readTextFile(path)` | The file's text, or `null`. `path` is absolute or starts with `~/`. Files outside your home folder, after following links, and files over 1 MB read as `null` |
+| `listFolder(path)` | `[{ name, modified, folder }]`, or `null` when the folder cannot be read; home folder only. `modified` is in milliseconds since 1970, and `folder` is true for a folder or a link to a folder in your home folder. Hidden entries such as `.DS_Store` are included, in no particular order, so sort them yourself; above 1,000 entries, which 1,000 are listed is not defined. A link is listed with its own time, and a broken link is listed too. A folder macOS protects, such as Downloads, Documents or Desktop, reads as `null` until nikol is allowed to read it in System Settings > Privacy & Security |
 | `watchFolder(path)` | Sends a `"folder"` event when an entry of the folder is added, removed or written. Not recursive; up to 8 folders per mod; home folder only |
 | `timer.after(millis, id)` | Sends a `"timer"` event with `id` once, after at least 125 ms. To repeat, call it again from the event |
 | `run(name, args)` | Runs a nikol command. Mods may run `workspace.select` and `tab.select`, both with `{ id }` from the state, `mod.popup.toggle` with the popup mod's folder name as `{ id }`, `clipboard.write` with `{ text }`, and `app.shortcuts.toggle`, `app.settings.open`, `tab.create`, `workspace.create`, `workspace.next` and `workspace.previous` with `{}`; others are ignored |
@@ -289,7 +292,7 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `exec.write(id, text)` | Writes `text` to the input of the programs started under `id` with `input: true`, such as a key a viewer reads. It returns at once; what a program that reads nothing has not taken in is dropped after 256 writes |
 | `exec.stop(id)` | Ends the programs started under `id`, with their children; each sends its `"exec"` event with the error `"stopped"` |
 | `data.read(path)`, `data.write(path, text)` | Read and write the mod's own files, in `~/Library/Application Support/nikol/mod-data/` under a folder named like the mod's folder, such as which items were marked done. `path` is relative to that folder; `write` replaces the file whole, makes the folders it needs, and returns whether it worked; `read` returns the text or `null`. Up to 1 MB per file |
-| `clipboard.write(text)` | Puts `text` on the clipboard |
+| `clipboard.write(text)` | Puts `text` on the clipboard; the same as `run("clipboard.write", { text })`. Calls a mod makes reach nikol in order, so a `popup.close()` right after it does not lose the text |
 | `button.badge(on)` | Shows a dot on the mod's header button while `on` is true, such as for unread items; it goes when the mod is loaded again |
 | `dock.badge(count)` | Shows `count` on nikol's icon in the Dock, such as the number of unread items; `0` takes it away. The Dock shows the sum of every mod's count, plus the number of tabs whose agent waits for an answer unless "Show waiting agents on the Dock icon" is turned off in the settings, and `999+` above 999. A count that is not a whole number above zero counts as `0`. A mod's count goes when it is loaded again, disabled, removed, fails to load or is stopped for running too long; a popup mod is unloaded when its popup closes, so a mod that keeps a count shown belongs in another slot |
 | `popup.close()` | Closes the popup the mod is drawing; a panel mod cannot close a popup |
@@ -360,7 +363,7 @@ Errors and `console.log` lines go to `~/Library/Logs/nikol/mods.log`, one line e
 
 ## Checking mods without nikol
 
-`nikol mod lint` checks the manifests in the mods folder nikol reads, without nikol running, so it also works on a dotfiles checkout before it is linked. Give it another mods folder, or one mod's folder, to check that instead: `nikol mod lint ~/dotfiles/nikol/mods`. It prints one line per problem with the file, and exits with 1 when it finds any, so a script or CI can run it. It reports a manifest that is not JSON or is larger than 64 KB, a field or value nikol does not know or would change (such as a `popup.width` above 1200, which nikol shows as 1200), a section the slot does not read, a `main` or SVG icon that is missing or leads outside the mod's folder, a folder without a `manifest.json`, and a panel or footer mod that never loads because another one comes first in name order. A disabled mod needs no `main`. It also loads the `main` of each enabled mod as nikol does, with its imports and the same limits, and reports one that does not load, such as a syntax error or a missing import, takes longer than 2 s, or never calls `nikol.register`. It runs no `start`, `render` or `event`, and while the file loads, every function of `nikol` that reads, writes or runs something does nothing and returns `null`, so a mod whose top-level code needs a file it reads may be reported though nikol loads it; read files in `start` instead.
+`nikol mod lint` checks the manifests in the mods folder nikol reads, without nikol running, so it also works on a dotfiles checkout before it is linked. Give it another mods folder, or one mod's folder, to check that instead: `nikol mod lint ~/dotfiles/nikol/mods`. It prints one line per problem with the file, and exits with 1 when it finds any, so a script or CI can run it. It reports a manifest that is not JSON or is larger than 64 KB, a field or value nikol does not know or would change (such as a `popup.width` above 1200, which nikol shows as 1200), a section the slot does not read, a `main` or SVG icon that is missing or leads outside the mod's folder, a folder without a `manifest.json`, and a panel or footer mod that never loads because another one comes first in name order. A disabled mod needs no `main`. It also loads the `main` of each enabled mod as nikol does, with its imports and the same limits, and reports one that does not load, such as a syntax error or a missing import, takes longer than 2 s, or never calls `nikol.register`. It runs no `start`, `render` or `event`, and while the file loads, every function of `nikol` that reads, writes or runs something does nothing and returns `null` (`home` is still your home folder), so a mod whose top-level code needs a file it reads may be reported though nikol loads it; read files in `start` instead.
 
 ## Testing a mod with node
 
@@ -380,3 +383,29 @@ test("a tab without an agent shows its folder", () => {
 ```
 
 A mod that uses `import ... from "nikol"` needs a module stub instead; using the global in a mod meant for node tests is simpler. `examples/mods/agents/main.test.js` is a full example.
+
+## Writing mods with a coding agent
+
+The `nikol-mod` agent skill in this repository gives a coding agent this guide and the example mods, so that it can write a mod in any folder, such as a dotfiles repository, without a checkout of nikol. It does not need the `nikol` command, but runs `nikol mod lint` on the mod when the command is on your `PATH`.
+
+In Claude Code:
+
+```
+/plugin marketplace add mataku/nikol
+/plugin install nikol@nikol
+```
+
+In Codex:
+
+```sh
+codex plugin marketplace add mataku/nikol --sparse .claude-plugin --sparse plugins/nikol
+codex plugin add nikol@nikol
+```
+
+For other agents, with [skills](https://github.com/vercel-labs/skills):
+
+```sh
+npx skills add mataku/nikol
+```
+
+The skill does not grant itself any permissions, so your agent's usual permission rules apply to each file it writes and each command it runs.

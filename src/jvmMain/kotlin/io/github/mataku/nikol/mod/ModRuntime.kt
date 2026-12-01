@@ -442,6 +442,8 @@ class ModRuntime(
 
     override fun listFolder(path: String): String? = files.list(path)
 
+    override fun home(): String = files.home.toString()
+
     override fun readData(path: String): String? = data?.read(target().id, path)
 
     override fun writeData(path: String, text: String): Boolean = data?.write(target().id, path, text) ?: false

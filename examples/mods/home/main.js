@@ -1,11 +1,10 @@
 const MAX_ENTRIES = 300;
 
-export function parseEntries(printed) {
-  return printed
-    .split("\n")
-    .filter((line) => line !== "" && line !== "./" && line !== "../")
-    .slice(0, MAX_ENTRIES)
-    .map((line) => ({ name: line.replace(/\/$/, ""), folder: line.endsWith("/") }));
+export function entriesOf(listed) {
+  return listed
+    .map(({ name, folder }) => ({ name, folder }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, MAX_ENTRIES);
 }
 
 export function step(names, cursor, by) {
@@ -16,18 +15,20 @@ export function step(names, cursor, by) {
 
 export function createHome(nikol) {
   const { ui } = nikol;
-  const model = { entries: [], cursor: null, error: null, loading: false };
+  const model = { entries: [], cursor: null, error: null };
   let tree = null;
 
   const names = () => model.entries.map((entry) => entry.name);
 
   function list() {
-    model.loading = true;
-    nikol.exec("list", "ls", ["-1Ap"]);
+    const listed = nikol.listFolder("~");
+    model.error = listed === null ? "Cannot read the home folder" : null;
+    model.entries = listed === null ? [] : entriesOf(listed);
+    if (!names().includes(model.cursor)) model.cursor = names()[0] ?? null;
   }
 
   function open(name) {
-    if (name !== null) nikol.exec("open", "open", [name]);
+    if (name !== null) nikol.exec("open", "open", [`${nikol.home}/${name}`]);
   }
 
   function view() {
@@ -44,7 +45,7 @@ export function createHome(nikol) {
         { selected: entry.name === model.cursor },
       ),
     );
-    const status = model.loading ? ui.spinner({ size: 12, color: "dim" }) : ui.text(`${model.entries.length} entries`, { style: "dim", grow: false });
+    const status = ui.text(`${model.entries.length} entries`, { style: "dim", grow: false });
     return ui.column(
       [
         ui.row([ui.text("Home", { style: "heading" }), status], { height: 32, gap: 8, padding: 8 }),
@@ -69,17 +70,11 @@ export function createHome(nikol) {
         if (payload.code === 0) return nikol.popup.close();
         model.error = payload.error ?? (payload.stderr.trim() || `open exited with code ${payload.code}`);
       }
-      if (name === "exec" && payload.id === "list") {
-        model.loading = false;
-        model.error = payload.error ?? (payload.code === 0 ? null : payload.stderr.trim() || `ls exited with code ${payload.code}`);
-        model.entries = model.error === null ? parseEntries(payload.stdout) : [];
-        if (!names().includes(model.cursor)) model.cursor = names()[0] ?? null;
-      }
       if (name === "key") {
         if (payload.key === "down") model.cursor = step(names(), model.cursor, 1);
         if (payload.key === "up") model.cursor = step(names(), model.cursor, -1);
         if (payload.key === "enter") open(model.cursor);
-        if (payload.key === "r" && !model.loading) list();
+        if (payload.key === "r") list();
       }
       if (name === "click" && payload.id.startsWith("entry:")) {
         const picked = payload.id.slice("entry:".length);

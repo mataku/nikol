@@ -48,7 +48,7 @@ object PosixPlatform : CliPlatform {
 
   override val modFiles: ModLintFiles get() = PosixLintFiles
 
-  override val modLoader: ModLoader = QuickJsModLoader()
+  override val modLoader: ModLoader = QuickJsModLoader(home = home())
 
   override val settingsFiles: SettingsLintFiles get() = PosixLintFiles
 

@@ -95,6 +95,7 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
         function("log") { args -> log(args.joinToString(" ") { it.toString() }) }
         function("readTextFile") { args -> guarded(null) { args.text()?.let(host::readTextFile) } }
         function("listFolder") { args -> guarded(null) { args.text()?.let(host::listFolder) } }
+        function("home") { guarded(null) { host.home() } }
         function("watchFolder") { args -> guarded(Unit) { args.text()?.let(host::watchFolder) } }
         function("timerAfter") { args -> guarded(Unit) { args.fields()?.let(::timerAfter) } }
         function("exec") { args -> guarded(Unit) { args.text()?.let(host::exec) } }

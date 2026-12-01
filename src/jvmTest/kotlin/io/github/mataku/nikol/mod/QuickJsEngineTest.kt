@@ -16,6 +16,8 @@ class QuickJsEngineTest {
 
     override fun readTextFile(path: String): String? = files[path]
 
+    override fun home(): String = "/Users/me"
+
     override fun listFolder(path: String): String? = if (path == "/home") """[{"name":"plan.json","modified":5}]""" else null
 
     override fun watchFolder(path: String) {
@@ -154,6 +156,19 @@ class QuickJsEngineTest {
     engine.load("""export function label(n) { return "n=" + n; } nikol.register({ render(s) { return nikol.ui.text(label(s.n)); } });""").reply()
 
     assertEquals("""{"tree":{"type":"text","text":"n=2"}}""", engine.dispatch("""{"state":{"n":2}}""").reply())
+  }
+
+  @Test
+  fun theHomeFolderIsAValueOfTheApiAndTheModule() {
+    val engine = engine()
+    engine.load(
+      """
+      import { home } from "nikol";
+      nikol.register({ render() { return nikol.ui.text(home + " " + nikol.home); } });
+      """,
+    ).reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"/Users/me /Users/me"}}""", engine.dispatch("""{"state":{}}""").reply())
   }
 
   @Test

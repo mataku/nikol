@@ -5,7 +5,7 @@ const val MOD_HOST_GLOBAL = "nikol_host"
 
 /** The host functions [MOD_BOOTSTRAP] calls, each taking at most one string. */
 val MOD_HOST_FUNCTIONS: List<String> =
-  listOf("message", "log", "readTextFile", "listFolder", "watchFolder", "timerAfter", "exec", "writeExec", "stopExec", "readData", "writeData", "run")
+  listOf("message", "log", "home", "readTextFile", "listFolder", "watchFolder", "timerAfter", "exec", "writeExec", "stopExec", "readData", "writeData", "run")
 
 const val NIKOL_MODULE = "nikol"
 
@@ -18,7 +18,7 @@ const val MOD_MAIN_NAME = "main.js"
 /** The source of the `nikol` module, which hands out the global the bootstrap made. */
 const val NIKOL_EXPORTS = """
   const nikol = globalThis.nikol;
-  export const { ui, register, readTextFile, listFolder, watchFolder, timer, run, popup, button, dock, exec, data, clipboard } = nikol;
+  export const { ui, register, home, readTextFile, listFolder, watchFolder, timer, run, popup, button, dock, exec, data, clipboard } = nikol;
   export default nikol;
 """
 
@@ -83,6 +83,7 @@ const val MOD_BOOTSTRAP = """
       register(definition) {
         mod = definition;
       },
+      home: host("home"),
       readTextFile: (path) => host("readTextFile", String(path)),
       listFolder: (path) => {
         const listed = host("listFolder", String(path));

@@ -35,9 +35,9 @@ private fun withoutNativeFrames(message: String): String =
 
 /**
  * Loads a mod's main file in QuickJS as nikol does, with the same bootstrap, imports and limits, and checks that it called `nikol.register`.
- * The host functions do nothing and return null, so that a mod's top-level code reads no file and starts no program.
+ * The host functions do nothing and return null, so that a mod's top-level code reads no file and starts no program; only `home` answers, as it reads nothing.
  */
-class QuickJsModLoader(private val limits: ModLimits = ModLimits()) : ModLoader {
+class QuickJsModLoader(private val limits: ModLimits = ModLimits(), private val home: String) : ModLoader {
   override fun problem(source: String, imported: (String) -> String?): String? = runBlocking {
     val loader = moduleLoader {
       normalize { baseName, requested -> modModuleName(baseName, requested) }
@@ -55,7 +55,7 @@ class QuickJsModLoader(private val limits: ModLimits = ModLimits()) : ModLoader 
       quickJs.maxStackSize = MOD_JS_STACK_BYTES
       quickJs.evaluationTimeoutMillis = limits.loadMillis
       quickJs.define(MOD_HOST_GLOBAL) {
-        MOD_HOST_FUNCTIONS.forEach { name -> function(name) { null } }
+        MOD_HOST_FUNCTIONS.forEach { name -> function(name) { if (name == "home") home else null } }
       }
       // The engine's timeout is checked only while JavaScript runs, so a top-level await that never settles would wait forever without this.
       val registered = withTimeout(limits.loadMillis + AWAIT_SLACK_MILLIS) {

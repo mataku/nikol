@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class QuickJsModLoaderTest {
-  private val loader = QuickJsModLoader(ModLimits(loadMillis = 500))
+  private val loader = QuickJsModLoader(ModLimits(loadMillis = 500), home = "/Users/me")
 
   private fun problem(source: String, modules: Map<String, String> = emptyMap()) = loader.problem(source) { modules[it] }
 
@@ -24,6 +24,11 @@ class QuickJsModLoaderTest {
       register({ render: () => ui.text(greeting) });
     """
     assertNull(problem(main, mapOf("lib/greeting.js" to "export const greeting = 'hi';")))
+  }
+
+  @Test
+  fun theHomeFolderIsKnownWhileTheModLoads() {
+    assertNull(problem("if (!nikol.home.startsWith('/Users/me')) throw new Error(String(nikol.home)); nikol.register({});"))
   }
 
   @Test

@@ -10,7 +10,7 @@ sealed interface ModResult {
 interface ModHost {
   fun readTextFile(path: String): String?
 
-  /** A JSON array of `{ name, modified }`, or null when the folder cannot be read. */
+  /** A JSON array of `{ name, modified, folder }`, or null when the folder cannot be read. */
   fun listFolder(path: String): String?
 
   fun watchFolder(path: String)
@@ -24,6 +24,9 @@ interface ModHost {
   fun stopExec(id: String) {}
 
   fun writeExec(id: String, text: String) {}
+
+  /** The user's home folder as an absolute path, which mods get as `nikol.home`. */
+  fun home(): String? = null
 
   fun readData(path: String): String? = null
 
