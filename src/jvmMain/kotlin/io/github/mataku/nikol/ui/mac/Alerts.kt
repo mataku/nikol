@@ -120,11 +120,12 @@ object NativeAlerts : Alerts {
       sendPointer.invokeExact(alert, sel("setInformativeText:"), string(local, question.text)) as MemorySegment
       val confirm = sendPointer.invokeExact(alert, sel("addButtonWithTitle:"), string(local, question.confirm)) as MemorySegment
       val cancel = sendPointer.invokeExact(alert, sel("addButtonWithTitle:"), string(local, question.cancel)) as MemorySegment
+      val window = send.invokeExact(alert, sel("window")) as MemorySegment
+      matchAppearance(window)
       // NSAlert gives the first button Return; an empty key equivalent takes it away, and "Cancel" keeps Escape. With full keyboard access
       // the first button would also take the focus and answer to Space, so the focus starts on Cancel.
       if (!question.returnConfirms) {
         sendPointer.invokeExact(confirm, sel("setKeyEquivalent:"), string(local, "")) as MemorySegment
-        val window = send.invokeExact(alert, sel("window")) as MemorySegment
         sendPointer.invokeExact(window, sel("setInitialFirstResponder:"), cancel) as MemorySegment
       }
       if (question.destructive) sendFlag.invokeExact(confirm, sel("setHasDestructiveAction:"), true) as Unit
@@ -132,6 +133,17 @@ object NativeAlerts : Alerts {
     } finally {
       send.invokeExact(alert, sel("release")) as MemorySegment
     }
+  }
+
+  // The alert takes the appearance of the window it asks over, which WindowAppearance sets from nikol's theme.
+  // Not the application's appearance: AWT leaves it light, and making it follow macOS would darken alerts over a light theme.
+  private fun matchAppearance(alertWindow: MemorySegment) {
+    val app = send.invokeExact(cls("NSApplication"), sel("sharedApplication")) as MemorySegment
+    val key = send.invokeExact(app, sel("keyWindow")) as MemorySegment
+    val source = if (key != MemorySegment.NULL) key else send.invokeExact(app, sel("mainWindow")) as MemorySegment
+    if (source == MemorySegment.NULL) return
+    val appearance = send.invokeExact(source, sel("effectiveAppearance")) as MemorySegment
+    sendPointer.invokeExact(alertWindow, sel("setAppearance:"), appearance) as MemorySegment
   }
 
   // Autoreleased, and released by the main run loop's pool. A NUL would end the C string and hide the rest, so it is shown as ␀.
