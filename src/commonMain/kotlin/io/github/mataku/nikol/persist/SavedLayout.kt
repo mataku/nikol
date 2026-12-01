@@ -2,6 +2,7 @@ package io.github.mataku.nikol.persist
 
 import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.state.workspaceNameInput
+import io.github.mataku.nikol.terminal.singleLine
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -19,8 +20,10 @@ enum class AgentApp(val id: String, val label: String, val program: String) {
   }
 }
 
+const val AGENT_TITLE_LIMIT = 256
+
 @Serializable
-data class SavedAgent(val app: String, val session: String? = null, val since: Long? = null)
+data class SavedAgent(val app: String, val session: String? = null, val since: Long? = null, val title: String? = null)
 
 @Serializable
 data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null)
@@ -54,7 +57,7 @@ fun isSessionId(text: String): Boolean = SESSION_ID.matches(text)
 
 fun SavedAgent.normalized(): SavedAgent? {
   if (AgentApp.of(app) == null) return null
-  return copy(session = session?.takeIf(::isSessionId), since = since?.takeIf { it > 0 })
+  return copy(session = session?.takeIf(::isSessionId), since = since?.takeIf { it > 0 }, title = title?.let { singleLine(it, AGENT_TITLE_LIMIT) })
 }
 
 fun SavedTab.normalized(): SavedTab = SavedTab(directory = directory?.takeIf { it.startsWith("/") }, agent = agent?.normalized())

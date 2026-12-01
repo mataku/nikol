@@ -1,16 +1,10 @@
 package io.github.mataku.nikol.state
 
-import io.github.mataku.nikol.terminal.visibleText
+import io.github.mataku.nikol.terminal.singleLine
 
 const val WORKSPACE_NAME_LIMIT = 100
 
-fun workspaceNameInput(text: String): String? {
-  val line = visibleText(text).map { if (it.isISOControl()) ' ' else it }.joinToString("").trim()
-  if (line.isEmpty()) return null
-  if (line.length <= WORKSPACE_NAME_LIMIT) return line
-  val cut = line.take(WORKSPACE_NAME_LIMIT)
-  return (if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut).trimEnd()
-}
+fun workspaceNameInput(text: String): String? = singleLine(text, WORKSPACE_NAME_LIMIT)
 
 // Typing back the name already shown must not pin it: the workspace would stop following its first tab's directory.
 fun AppState.withWorkspaceRenamed(id: WorkspaceId, text: String): AppState {

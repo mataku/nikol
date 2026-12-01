@@ -11,6 +11,7 @@ import io.github.mataku.nikol.mod.ModState
 import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
 import io.github.mataku.nikol.persist.isSessionId
+import io.github.mataku.nikol.state.agentRows
 import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.workspaceName
 import io.github.mataku.nikol.state.AppState
@@ -19,7 +20,6 @@ import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.WorkspaceId
-import io.github.mataku.nikol.terminal.directoryName
 import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -41,7 +41,7 @@ fun modState(state: AppState, keys: KeyMap = KeyMap.DEFAULT, sessionOf: (Termina
           name = state.tabName(workspace, tab),
           directory = info?.directory.orEmpty(),
           active = tab.id == workspace.activeTab,
-          agents = info?.agent?.agents(info.title, directoryName(info.directory)).orEmpty().map(::modAgent),
+          agents = info?.agentRows().orEmpty().map(::modAgent),
           session = info?.let { sessionOf(tab.terminal, it) }?.takeIf(::isSessionId),
         )
       },

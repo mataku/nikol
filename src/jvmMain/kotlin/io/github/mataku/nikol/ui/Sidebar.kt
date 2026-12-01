@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,7 +67,8 @@ import kotlinx.coroutines.delay
 
 private val HEADER_BUTTON_SIZE = Spacing.xl
 private val AGENT_INDENT = AGENT_ICON_SIZE + Spacing.s
-private val MARK_SIZE = Spacing.s
+private val MARK_SLOT_SIZE = Spacing.grid(3)
+private val MARK_DOT_SIZE = Spacing.s
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 
@@ -227,25 +227,27 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupN
       }
       line.idleSince?.let { AgentAgeText(it, now, text.copy(color = text.color.copy(alpha = 0.5f), fontSize = LocalInterfaceText.current.type.note.sp)) }
       val mark = Color(opaque(markColor(line.mark, theme)))
-      val markModifier = Modifier.padding(start = Spacing.s).size(MARK_SIZE)
-      when (line.mark) {
-        AgentMark.IDLE -> Spacer(markModifier)
+      // One slot for every mark, so that the name and the age do not shift when an agent starts or stops working.
+      Box(Modifier.padding(start = Spacing.s).size(MARK_SLOT_SIZE).testTag("agent-mark"), contentAlignment = Alignment.Center) {
+        when (line.mark) {
+          AgentMark.IDLE -> Unit
 
-        AgentMark.WORKING -> {
-          val track = Color(opaque(theme.agentMarks.idle)).copy(alpha = 0.5f)
-          // Turned by the layer, which reads spin only while drawing: the ring is not redrawn and the row is not recomposed on each step.
-          Canvas(markModifier.graphicsLayer { rotationZ = spin.intValue * SPIN_STEP_DEGREES }) {
-            val stroke = size.minDimension * 0.22f
-            val ring = Stroke(stroke, cap = StrokeCap.Round)
-            val topLeft = Offset(stroke / 2, stroke / 2)
-            val ringSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(track, 0f, 360f, false, topLeft, ringSize, style = Stroke(stroke))
-            drawArc(mark, -90f, 90f, false, topLeft, ringSize, style = ring)
+          AgentMark.WORKING -> {
+            val track = Color(opaque(theme.agentMarks.idle)).copy(alpha = 0.5f)
+            // Turned by the layer, which reads spin only while drawing: the ring is not redrawn and the row is not recomposed on each step.
+            Canvas(Modifier.fillMaxSize().testTag("agent-mark-ring").graphicsLayer { rotationZ = spin.intValue * SPIN_STEP_DEGREES }) {
+              val stroke = size.minDimension * 0.22f
+              val ring = Stroke(stroke, cap = StrokeCap.Round)
+              val topLeft = Offset(stroke / 2, stroke / 2)
+              val ringSize = Size(size.width - stroke, size.height - stroke)
+              drawArc(track, 0f, 360f, false, topLeft, ringSize, style = Stroke(stroke))
+              drawArc(mark, -90f, 90f, false, topLeft, ringSize, style = ring)
+            }
           }
-        }
 
-        // A circle rather than the ● glyph: the glyph sits on the text baseline and is off center.
-        else -> Canvas(markModifier) { drawCircle(mark) }
+          // A circle rather than the ● glyph: the glyph sits on the text baseline and is off center.
+          else -> Canvas(Modifier.size(MARK_DOT_SIZE).testTag("agent-mark-dot")) { drawCircle(mark) }
+        }
       }
     }
   }

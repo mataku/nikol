@@ -36,6 +36,6 @@ fun AppState.tabName(workspace: Workspace, tab: Tab): String {
 fun AppState.tabLabel(workspace: Workspace, tab: Tab): TabLabel {
   val info = terminals[tab.terminal]
   val agent = info?.runningAgent ?: return TabLabel.Program(tabName(workspace, tab))
-  val rows = info.agent.agents(info.title, directoryName(info.directory))
+  val rows = info.agentRows()
   return TabLabel.Agent(agent.id, rows.singleOrNull()?.name ?: agent.label)
 }

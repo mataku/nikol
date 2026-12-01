@@ -231,6 +231,28 @@ class AgentRecordsTest {
   }
 
   @Test
+  fun aRestoredTitleNamesTheSessionInPlaceOfTheTerminalTitle() {
+    val records = AgentRecords().report(status(State.IDLE, app = "claude-code"))
+    assertEquals("Fix the login bug", records.agents("✳ Claude Code", restoredTitle = "Fix the login bug").single().name)
+  }
+
+  @Test
+  fun aReportedTitleWinsOverARestoredTitle() {
+    val records = AgentRecords().report(status(State.IDLE, app = "claude-code", title = "Reported"))
+    assertEquals("Reported", records.agents("", restoredTitle = "Fix the login bug").single().name)
+  }
+
+  @Test
+  fun theOwnNameIsTheReportedTitleOrTheTopicAndNeverAFallback() {
+    val untitled = AgentRecords().report(status(State.IDLE, app = "claude-code"))
+    assertEquals("Fix the login bug", untitled.ownName("✳ Fix the login bug"))
+    assertEquals("", untitled.ownName("✳ "))
+    assertEquals("", AgentRecords().report(status(State.DONE, app = "codex")).ownName("⠋ codex-run", "codex-run"))
+    assertEquals("Reported", AgentRecords().report(status(State.IDLE, app = "claude-code", title = "Reported")).ownName("Topic"))
+    assertEquals("", AgentRecords().report(status(State.WORKING, id = "us-east", app = "deploy")).ownName("Topic"))
+  }
+
+  @Test
   fun theTerminalTitleOnlyNamesTheRoot() {
     val withRoot = AgentRecords().report(status(State.WORKING, app = "claude-code"), status(State.WORKING, id = "explore"))
     assertEquals("explore", withRoot.agents("Topic").single().children.single().name)

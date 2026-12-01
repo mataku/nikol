@@ -2,6 +2,7 @@ package io.github.mataku.nikol.persist
 
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.RestoredTitle
 import io.github.mataku.nikol.state.Tab
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TerminalId
@@ -92,6 +93,24 @@ class LayoutSnapshotTest {
     val working = AgentRecords().report(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""), 0, at = 5_000)
     val tab = savedTab(TerminalInfo(agent = working), TerminalProbe("/Users/me/nikol", claude), "mamac", sessions)
     assertNull(tab.agent?.since)
+  }
+
+  @Test
+  fun anAgentTabKeepsTheNameTheAgentGaveItself() {
+    val info = TerminalInfo(title = "✳ Fix the login bug", agent = reported("claude-code"))
+    assertEquals("Fix the login bug", savedTab(info, TerminalProbe("/Users/me/nikol", claude), "mamac", sessions).agent?.title)
+  }
+
+  @Test
+  fun aNameTheAgentDidNotGiveIsNotSaved() {
+    val info = TerminalInfo(title = "✳ ", agent = reported("claude-code"))
+    assertNull(savedTab(info, TerminalProbe("/Users/me/nikol", claude), "mamac", sessions).agent?.title)
+  }
+
+  @Test
+  fun aRestoredTitleIsSavedUntilTheAgentNamesItselfAgain() {
+    val info = TerminalInfo(title = "✳ Claude Code", agent = reported("claude-code"), restoredTitle = RestoredTitle("Fix the login bug", "claude-code", firstName = "Claude Code"))
+    assertEquals("Fix the login bug", savedTab(info, TerminalProbe("/Users/me/nikol", claude), "mamac", sessions).agent?.title)
   }
 
   @Test

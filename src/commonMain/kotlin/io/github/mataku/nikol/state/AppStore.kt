@@ -9,7 +9,6 @@ import io.github.mataku.nikol.notice.MAX_NOTICES
 import io.github.mataku.nikol.notice.noticesBetween
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.terminal.ProgramStatus
-import io.github.mataku.nikol.terminal.directoryName
 import io.github.mataku.nikol.input.setKey
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
@@ -293,7 +292,7 @@ class AppStore(
 
   private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null, input: String? = agent?.resumeInput()): TerminalId {
     val id = TerminalId(nextTerminal++)
-    mutableState.update { it.copy(terminals = it.terminals + (id to TerminalInfo(restoredAgent = agent?.takeIf { input != null }))) }
+    mutableState.update { it.copy(terminals = it.terminals + (id to TerminalInfo(restoredAgent = agent?.takeIf { input != null }, restoredTitle = agent?.title?.takeIf { input != null }?.let { RestoredTitle(it, agent.app) }))) }
     host.create(id, size, directory, input) { event ->
       post {
         run(
@@ -332,7 +331,7 @@ class AppStore(
     val info = state.terminals.getValue(terminal)
     val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == terminal } } ?: return
     val tab = workspace.tabs.first { it.terminal == terminal }.id
-    val rows = info.agent.agents(info.title, directoryName(info.directory)).associateBy { it.id }
+    val rows = info.agentRows().associateBy { it.id }
     val notices = shown.map { Notice(NoticeId(nextNotice++), it.kind, tab, rows[it.id]?.name.orEmpty(), state.workspaceName(workspace)) }
     mutableState.update { it.copy(notices = (it.notices + notices).takeLast(MAX_NOTICES)) }
     settings[shown.minOf { it.kind }].sound?.let(sounds::play)
@@ -471,7 +470,7 @@ class AppStore(
   private fun change(id: TerminalId, transform: (TerminalInfo) -> TerminalInfo) {
     mutableState.update { state ->
       val info = state.terminals[id] ?: return@update state
-      state.copy(terminals = state.terminals + (id to transform(info)))
+      state.copy(terminals = state.terminals + (id to transform(info).followingRestoredTitle(info)))
     }
   }
 }
