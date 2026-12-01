@@ -2,6 +2,19 @@ package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -15,6 +28,7 @@ import io.github.mataku.nikol.mod.QuickJsEngine
 import io.github.mataku.nikol.mod.TextStyle
 import io.github.mataku.nikol.mod.modTree
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.ui.mac.MacColors
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Image
 import java.io.File
@@ -247,5 +261,121 @@ class ModPanelViewTest {
       return (0 until bitmap.height).first { y -> (0 until bitmap.width).any { x -> bitmap.getColor(x, y) ushr 24 != 0 } }
     }
     assertEquals(firstInk(ModNode.Text("H")), firstInk(ModNode.Text("H", lineHeight = 2.5)))
+  }
+
+  private fun switchScene(on: Boolean, onClick: (String) -> Unit = {}) = ImageComposeScene(100, 40, Density(1f)) {
+    NodeView(ModNode.Switch("sound", on), ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), onClick)
+  }
+
+  @Test
+  fun aSwitchThatIsOnIsFilledWithTheAccentColor() {
+    fun leftEnd(on: Boolean): Int {
+      val scene = switchScene(on)
+      return Bitmap.makeFromImage(scene.render()).also { scene.close() }.getColor(4, 7)
+    }
+    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
+    assertEquals(accent, leftEnd(on = true))
+    assertTrue(leftEnd(on = false) != accent)
+  }
+
+  // The mod holds whether the switch is on and flips it on the click, so two clicks before its next render still flip it twice.
+  @Test
+  fun aClickOnASwitchSendsItsId() {
+    val clicked = mutableListOf<String>()
+    val scene = switchScene(on = false) { clicked += it }
+    scene.render()
+    scene.sendPointerEvent(PointerEventType.Press, Offset(13f, 7f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(13f, 7f), buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.close()
+    assertEquals(listOf("sound"), clicked)
+  }
+
+  @Test
+  fun aClickOnASwitchLeavesTheFocusWhereItWas() {
+    val terminal = FocusRequester()
+    var terminalFocused = false
+    val scene = ImageComposeScene(100, 80, Density(1f)) {
+      Column {
+        NodeView(ModNode.Switch("sound", on = false), ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {})
+        Box(Modifier.size(20.dp).focusRequester(terminal).onFocusChanged { terminalFocused = it.isFocused }.focusable())
+      }
+      LaunchedEffect(Unit) { terminal.requestFocus() }
+    }
+    scene.render()
+    assertTrue(terminalFocused, "focused before the click")
+    scene.sendPointerEvent(PointerEventType.Press, Offset(13f, 7f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(13f, 7f), buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.render()
+    val focusedAfter = terminalFocused
+    scene.close()
+    assertTrue(focusedAfter, "focused after the click")
+  }
+
+  @Test
+  fun aPanelsHeaderPartsSitInTheTitleRowAndTakeClicks() {
+    val clicked = mutableListOf<String>()
+    val tree = ModNode.Panel(listOf(ModNode.Switch("on", on = true)), ModNode.Text("Nothing waiting"))
+    val scene = ImageComposeScene(280, 200, Density(1f)) {
+      ModPanelView(ModPanel("Inbox", tree, error = null), Theme.DEFAULT, { clicked += it }, Modifier.fillMaxSize())
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render())
+    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
+    val switch = (0 until bitmap.width).flatMap { x -> (0 until bitmap.height).map { y -> x to y } }.filter { (x, y) -> bitmap.getColor(x, y) == accent }
+    assertTrue(switch.isNotEmpty(), "no switch drawn")
+    assertTrue(switch.maxOf { it.second } < 28, "the switch reaches ${switch.maxOf { it.second }} px, below the 28 px title row")
+    assertTrue(switch.minOf { it.first } > 200, "the switch starts at ${switch.minOf { it.first }} px, not at the right end")
+    val background = bitmap.getColor(bitmap.width - 1, 14)
+    val rightMargin = bitmap.width - 1 - (0 until bitmap.width).last { x -> (0 until 28).any { y -> bitmap.getColor(x, y) != background } }
+    assertTrue(rightMargin in 16..18, "the switch is $rightMargin px from the right edge, not the 16 px the name has on the left")
+    val at = Offset(switch.minOf { it.first } + 4f, (switch.minOf { it.second } + switch.maxOf { it.second }) / 2f)
+    scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.close()
+    assertEquals(listOf("on"), clicked)
+  }
+
+  @Test
+  fun aFillInAPanelsHeaderKeepsThePartsBeforeItNextToTheName() {
+    fun firstInkRightOfName(header: List<ModNode>): Int {
+      val scene = ImageComposeScene(280, 60, Density(1f)) {
+        ModPanelView(ModPanel("I", ModNode.Panel(header, body = null), error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize())
+      }
+      val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+      val background = opaque(Theme.DEFAULT.chrome)
+      // Past the one-letter name, which ends well before 40 px.
+      return (40 until bitmap.width).first { x -> (0 until 28).any { y -> bitmap.getColor(x, y) != background } }
+    }
+    val dot = ModNode.Dot("status.done", size = 10)
+    assertTrue(firstInkRightOfName(listOf(dot)) > 200)
+    assertTrue(firstInkRightOfName(listOf(ModNode.Spacer(40), dot, ModNode.Fill)) in 40..120)
+  }
+
+  @Test
+  fun aLongNameLeavesRoomForTheSwitchInTheTitleRow() {
+    val scene = ImageComposeScene(280, 60, Density(1f)) {
+      ModPanelView(ModPanel("Inbox ".repeat(20), ModNode.Panel(listOf(ModNode.Fill, ModNode.Switch("on", on = true)), body = null), error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize())
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
+    assertTrue((200 until bitmap.width).any { x -> (0 until 28).any { y -> bitmap.getColor(x, y) == accent } }, "the switch was squeezed out by the name")
+  }
+
+  @Test
+  fun inTheTitleBarAPanelsHeaderPartsTakeClicksAndItsNameDragsTheWindow() {
+    val regions = io.github.mataku.nikol.view.TitleBarRegions()
+    val tree = ModNode.Panel(listOf(ModNode.Switch("on", on = true)), body = null)
+    val scene = ImageComposeScene(280, 100, Density(1f)) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalTitleBarRegions provides regions) {
+        ModPanelView(ModPanel("Inbox", tree, error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize(), topInset = 28.dp)
+      }
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render())
+    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
+    val switch = (0 until bitmap.width).flatMap { x -> (0 until 28).map { y -> x to y } }.first { (x, y) -> bitmap.getColor(x, y) == accent }
+    val clientAtSwitch = regions.isClientArea(switch.first + 2f, switch.second.toFloat())
+    val clientAtName = regions.isClientArea(24f, 14f)
+    scene.close()
+    assertTrue(clientAtSwitch, "a click on the switch would move the window")
+    assertTrue(!clientAtName, "the name no longer moves the window")
   }
 }

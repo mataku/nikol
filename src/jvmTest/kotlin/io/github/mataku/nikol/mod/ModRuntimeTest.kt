@@ -77,6 +77,32 @@ class ModRuntimeTest {
   }
 
   @Test
+  fun aSwitchIsFlippedByTheModOnItsClick() {
+    mod(
+      """
+        let on = false;
+        nikol.register({
+          event(name, payload) { if (name === "click" && payload.id === "sound") on = !on; },
+          render() { return nikol.ui.switch("sound", on); },
+        });
+      """,
+    )
+    runtime.start()
+
+    awaitPanel { it?.tree == ModNode.Switch("sound", on = false) }
+    runtime.click("sound")
+    awaitPanel { it?.tree == ModNode.Switch("sound", on = true) }
+  }
+
+  @Test
+  fun aPanelCarriesItsHeaderAndBody() {
+    mod("""nikol.register({ render() { return nikol.ui.panel({ header: [nikol.ui.switch("sound", true)], body: nikol.ui.text("x") }); } });""")
+    runtime.start()
+
+    awaitPanel { it?.tree == ModNode.Panel(listOf(ModNode.Switch("sound", on = true)), ModNode.Text("x")) }
+  }
+
+  @Test
   fun aBrokenSaveKeepsTheLastTreeAndShowsTheError() {
     write(notes.resolve("today.txt"), "kept")
     mod(noteMod)

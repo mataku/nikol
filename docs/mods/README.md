@@ -137,7 +137,7 @@ A popup mod is loaded each time its popup opens and dropped when it closes, so i
 
 ### Give it a key
 
-The key that opens a popup is set in nikol, not in the mod, so that nikol can tell when two keys clash. Open Settings (⌘,), find the popup under Keyboard Shortcuts as "Open" and the mod's name, click its key and press the new one. The key goes into `settings.json`, next to the mods folder (`~/.config/nikol/settings.json`):
+The key that opens a popup is set in nikol, not in the mod, so that nikol can tell when two keys clash. Open Settings (⌘,), find the popup on the Keyboard page as "Open" and the mod's name, click its key and press the new one. The key goes into `settings.json`, next to the mods folder (`~/.config/nikol/settings.json`):
 
 ```json
 {
@@ -194,6 +194,21 @@ A side mod is shown under the tab bar, to the right of the terminal, down to the
 A click on its button shows it in place of the side mod shown before, and a click on the button of the one shown hides it. nikol does not remember which was shown when it opens again. A side mod that returns `null` from `render` shows nothing even when it is chosen.
 
 A side mod hears `"shown"` when its button shows it, and `"hidden"` when it is hidden again or another side mod takes its place; a mod loaded while it is shown hears `"shown"` right after `start`. Use them to start and stop what only matters on screen, such as a program that streams a picture, which `exec.stop` ends. A side mod without `background` is dropped once it is hidden: nikol stops its programs started with `timeout: 0`, waits for the others to end, such as one it started on `"hidden"` to tidy up, and then drops it, so it starts over the next time it is shown.
+
+### The title row
+
+A panel or side mod shows its `name` in a row at the top. To put controls in that row, such as a switch or a reload button, return `ui.panel` from `render`, with the parts of the row in `header` and the rest of the tree in `body`:
+
+```js
+render() {
+  return ui.panel({
+    header: [ui.text("6", { style: "dim", grow: false }), ui.fill(), ui.switch("enabled", on)],
+    body: ui.column([ui.text("Nothing waiting")]),
+  });
+}
+```
+
+The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.spinner` and `ui.switch`; a `ui.terminal` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
 
 ## Header buttons
 
@@ -299,6 +314,8 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | `ui.icon(name, options)` | One of nikol's icons, `play`, `stop`, `reload`, `branch`, or an SVG file in the mod's folder, named by a path from the folder ending in `.svg` (`icons/inbox.svg`); `size` (dp), `color` |
 | `ui.spinner(options)` | A turning mark for work in progress; `size`, `color`. nikol turns it, so the mod does not render to animate it |
 | `ui.divider()` | A thin line across |
+| `ui.panel({ header, body })` | The root of a panel or side mod's tree, with `header` in the title row next to the mod's name and `body` below; see [The title row](#the-title-row) |
+| `ui.switch(id, on)` | An on/off switch drawn as macOS draws one, showing `on`; a click sends `"click"` with `{ id }`, and the mod flips its own value and renders again. It never takes the keyboard focus, so keys keep going to the terminal |
 | `ui.terminal(id)` | A terminal that takes the height left in its column, for a panel or side mod. nikol starts it with nothing running in it and sends `"terminal"` with `{ id, tty }`; hand the tty to a program you run with `exec`, which draws into it and reads clicks and keys from it. The terminal ends when the tree no longer holds it, and a mod loaded again gets new ones |
 | `ui.rail(rails, options)` | Tree lines on their own; `branch`. Prefer `ui.item` |
 

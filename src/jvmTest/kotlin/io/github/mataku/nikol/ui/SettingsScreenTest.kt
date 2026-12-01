@@ -52,6 +52,8 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.ThemeProblem
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsScreenTest {
@@ -174,15 +176,40 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theSidebarSwitchesBetweenGeneralAndOrchestration() = runComposeUiTest {
+  fun eachSidebarRowShowsItsOwnPage() = runComposeUiTest {
     setContent(screen())
-    onNodeWithTag("font-picker").assertExists()
-    onAllNodesWithTag("permission-claude").assertCountEquals(0)
-    onNodeWithTag("settings-pane-orchestration").performClick()
-    onNodeWithTag("permission-claude").performScrollTo().assertExists()
-    onAllNodesWithTag("font-picker").assertCountEquals(0)
-    onNodeWithTag("settings-pane-general").performClick()
-    onNodeWithTag("font-picker").assertExists()
+    val controls = mapOf(
+      SettingsPage.GENERAL to "font-picker",
+      SettingsPage.APPEARANCE to "theme-picker",
+      SettingsPage.NOTIFICATIONS to "notice-DONE",
+      SettingsPage.KEYBOARD to "shortcut-New tab",
+      SettingsPage.ORCHESTRATION to "permission-claude",
+    )
+    assertEquals(SettingsPage.entries.toSet(), controls.keys)
+    for ((page, control) in controls) {
+      onNodeWithTag("settings-pane-${page.name.lowercase()}").performClick()
+      for ((other, otherControl) in controls) {
+        if (other == page) onNodeWithTag(otherControl).performScrollTo().assertExists() else onAllNodesWithTag(otherControl).assertCountEquals(0)
+      }
+    }
+  }
+
+  @Test
+  fun everyPageHasAnIconThatCanBeDrawn() {
+    for (page in SettingsPage.entries) {
+      val icon = settingsPageIcon(page, Density(2f))
+      assertNotNull(icon, page.name)
+      assertTrue(icon.intrinsicSize.width > 0f, page.name)
+    }
+  }
+
+  @Test
+  fun everyPageShowsTheWarningOfASettingsFileThatCouldNotBeRead() = runComposeUiTest {
+    setContent(screen(load = SettingsLoad.UNREADABLE))
+    for (page in SettingsPage.entries) {
+      onNodeWithTag("settings-pane-${page.name.lowercase()}").performClick()
+      onNodeWithText("settings.json could not be read", substring = true).assertExists()
+    }
   }
 
   @Test
@@ -235,7 +262,7 @@ class SettingsScreenTest {
 
   @Test
   fun theInterfaceSliderSetsTheInterfaceFontSize() = runComposeUiTest {
-    setContent(screen(Settings(interfaceFontSize = 13)))
+    setContent(screen(Settings(interfaceFontSize = 13), pane = SettingsPage.APPEARANCE))
     onNodeWithTag("interface-font-size-value").assertTextEquals("13")
     onNodeWithTag("interface-font-size-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(16f) }
     assertEquals(listOf<Command>(Command.SetInterfaceFontSize(16)), commands)
@@ -243,7 +270,7 @@ class SettingsScreenTest {
 
   @Test
   fun theLetterSpacingSliderSetsTheInterfaceLetterSpacing() = runComposeUiTest {
-    setContent(screen(Settings(interfaceLetterSpacing = 0)))
+    setContent(screen(Settings(interfaceLetterSpacing = 0), pane = SettingsPage.APPEARANCE))
     onNodeWithTag("interface-letter-spacing-value").assertTextEquals("0%")
     onNodeWithTag("interface-letter-spacing-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(-3f) }
     assertEquals(listOf<Command>(Command.SetInterfaceLetterSpacing(-3)), commands)
@@ -252,7 +279,7 @@ class SettingsScreenTest {
   @Test
   fun aMissingInterfaceFamilyIsReported() = runComposeUiTest {
     setContent {
-      SettingsScreen(Settings(interfaceFontFamily = "Gone Sans"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = null)
+      SettingsScreen(Settings(interfaceFontFamily = "Gone Sans"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = null, initialPane = SettingsPage.APPEARANCE)
     }
     onNodeWithText("Gone Sans is not installed; using Figtree.").assertExists()
     onNodeWithTag("interface-font-picker").assertTextEquals("Gone Sans")
@@ -261,7 +288,7 @@ class SettingsScreenTest {
   @Test
   fun theDefaultInterfaceFontIsFigtreeAndTheSystemFontIsAChoice() = runComposeUiTest {
     setContent {
-      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, interfaceFamilies = listOf("System", "Helvetica"))
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, interfaceFamilies = listOf("System", "Helvetica"), initialPane = SettingsPage.APPEARANCE)
     }
     onNodeWithTag("interface-font-picker").assertTextEquals("Default (Figtree)")
   }
@@ -269,13 +296,13 @@ class SettingsScreenTest {
   @Test
   fun choosingSystemIsNotReportedAsMissing() = runComposeUiTest {
     setContent {
-      SettingsScreen(Settings(interfaceFontFamily = "System"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = "System")
+      SettingsScreen(Settings(interfaceFontFamily = "System"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = "System", initialPane = SettingsPage.APPEARANCE)
     }
     onNodeWithText("Font used in the sidebar, tabs, mod panels and notices").assertExists()
   }
 
   private fun keyScreen(keys: KeyMap): @Composable () -> Unit = {
-    SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, keys = keys)
+    SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, keys = keys, initialPane = SettingsPage.KEYBOARD)
   }
 
   @Test
@@ -329,7 +356,7 @@ class SettingsScreenTest {
   @Test
   fun theSwitchTurnsOffWaitingAgentsOnTheDock() = runComposeUiTest {
     setContent {
-      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {})
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, initialPane = SettingsPage.NOTIFICATIONS)
     }
     onNodeWithTag("dock-badge-waiting").performScrollTo().performClick()
     assertEquals(listOf<Command>(Command.SetDockBadgeWaitingAgents(false)), commands)
@@ -398,13 +425,18 @@ class SettingsScreenTest {
   fun drawsTheScreenForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
     val settings = Settings(fontFamily = "Cica", fontSize = 14, copyOnSelect = true)
-    val shot = ImageComposeScene(1280, 900, Density(2f)) {
-      SettingsScreen(settings, SettingsLoad.OK, listOf("Cica", "Courier New", "HackGen Console NF", "Menlo", "SF Mono"), "Menlo", "~/Library/Application Support/nikol/settings.json", Theme.DEFAULT, {}, {}, Modifier.fillMaxSize())
-    }
-    try {
-      File(directory, "settings.png").writeBytes(shot.render().encodeToData()!!.bytes)
-    } finally {
-      shot.close()
+    for (page in SettingsPage.entries.filter { it != SettingsPage.ORCHESTRATION }) {
+      val shot = ImageComposeScene(1640, 1040, Density(2f)) {
+        SettingsScreen(
+          settings, SettingsLoad.OK, listOf("Cica", "Courier New", "HackGen Console NF", "Menlo", "SF Mono"), "Menlo", "~/Library/Application Support/nikol/settings.json",
+          Theme.DEFAULT, {}, {}, Modifier.fillMaxSize(), initialPane = page,
+        )
+      }
+      try {
+        File(directory, "settings-${page.name.lowercase()}.png").writeBytes(shot.render().encodeToData()!!.bytes)
+      } finally {
+        shot.close()
+      }
     }
   }
 
@@ -441,6 +473,7 @@ class SettingsScreenTest {
       themeFiles = listOf("Nord", "Solarized"),
       themeProblem = problem,
       themeFolder = "~/.config/nikol/themes",
+      initialPane = SettingsPage.APPEARANCE,
     )
   }
 
@@ -491,7 +524,7 @@ class SettingsScreenTest {
   private val soundChoices = SoundChoices(listOf("Basso", "Glass", "Ping"), listOf("chime.mp3"), listOf("mp3", "wav"))
 
   private fun noticeScreen(settings: Settings = Settings(), sounds: SoundChoices? = soundChoices): @Composable () -> Unit = {
-    SettingsScreen(settings, SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, sounds = sounds, soundFolder = "~/.config/nikol/sounds")
+    SettingsScreen(settings, SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, sounds = sounds, soundFolder = "~/.config/nikol/sounds", initialPane = SettingsPage.NOTIFICATIONS)
   }
 
   @Test
@@ -572,7 +605,7 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        iconFolder = "~/.config/nikol/icons", onRevealIcons = { icons++ },
+        iconFolder = "~/.config/nikol/icons", onRevealIcons = { icons++ }, initialPane = SettingsPage.APPEARANCE,
       )
     }
     onNodeWithText("claude-code.svg", substring = true).performScrollTo().assertTextContains("~/.config/nikol/icons", substring = true)
@@ -584,7 +617,7 @@ class SettingsScreenTest {
   fun theSoundButtonRevealsTheSoundFolder() = runComposeUiTest {
     var sounds = 0
     setContent {
-      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, onRevealSounds = { sounds++ })
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, onRevealSounds = { sounds++ }, initialPane = SettingsPage.NOTIFICATIONS)
     }
     onNodeWithTag("reveal-sounds").performScrollTo().performClick()
     assertEquals(1, sounds)

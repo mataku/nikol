@@ -127,7 +127,7 @@ data class Overlays(
 fun AppState.withOverlays(change: (Overlays) -> Overlays): AppState = copy(overlays = change(overlays))
 
 /** A page of the settings window; [OpenSettings][Command.OpenSettings] names the one to show. */
-enum class SettingsPage { GENERAL, ORCHESTRATION }
+enum class SettingsPage { GENERAL, APPEARANCE, NOTIFICATIONS, KEYBOARD, ORCHESTRATION }
 
 data class PendingPaste(val id: TerminalId, val text: String)
 

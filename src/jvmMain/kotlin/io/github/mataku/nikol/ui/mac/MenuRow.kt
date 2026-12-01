@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -41,7 +40,7 @@ fun MacMenuRow(
       .background(if (lit) colors.accent else Color.Transparent)
       .onPointerEvent(PointerEventType.Enter) { onHover(true) }
       .onPointerEvent(PointerEventType.Exit) { onHover(false) }
-      .clickable(onClick = onClick)
+      .macClickable(onClick = onClick)
       .padding(horizontal = Spacing.s, vertical = Spacing.xs),
     horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     verticalAlignment = Alignment.CenterVertically,

@@ -2,7 +2,6 @@ package io.github.mataku.nikol.ui.mac
 
 import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +40,7 @@ fun MacPushButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     modifier = modifier
       .height(24.dp)
       .buttonSurface(colors, colors.buttonFill(pressed))
-      .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
+      .macClickable(interactionSource, role = Role.Button, onClick = onClick)
       .padding(horizontal = Spacing.m),
     contentAlignment = Alignment.Center,
   ) {
@@ -59,7 +58,7 @@ fun MacPopupButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
       .width(220.dp)
       .height(24.dp)
       .buttonSurface(colors, colors.buttonFill(pressed))
-      .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
+      .macClickable(interactionSource, role = Role.Button, onClick = onClick)
       .padding(start = Spacing.m, end = Spacing.s),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,

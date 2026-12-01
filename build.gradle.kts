@@ -131,6 +131,7 @@ compose.desktop {
       macOS {
         // Only the name people see is capitalized; packageName, the bundle ID and file paths stay "nikol".
         dockName = "Nikol"
+        minimumSystemVersion = "26.0"
         iconFile.set(project.file("packaging/nikol.icns"))
         infoPlist {
           // Compose already writes CFBundleName from packageName, and the menu bar shows CFBundleName, not CFBundleDisplayName.

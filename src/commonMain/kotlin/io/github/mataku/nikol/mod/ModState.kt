@@ -4,6 +4,7 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
 
 @Serializable
 data class ModAgent(val app: String, val name: String, val status: String, val unread: Boolean, val message: String)
@@ -26,4 +27,4 @@ data class ModKey(
 @Serializable
 data class ModState(val workspaces: List<ModWorkspace>, val focused: Boolean, val keys: List<ModKey> = emptyList())
 
-fun modStateJson(state: ModState): String = Json.encodeToString(ModState.serializer(), state)
+fun modStateJson(state: ModState): String = Json.encodeToString(serializer<ModState>(), state)

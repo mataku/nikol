@@ -64,6 +64,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.ui.mac.LocalMacColors
+import io.github.mataku.nikol.ui.mac.MacColors
+import io.github.mataku.nikol.ui.mac.MacSwitch
+import androidx.compose.ui.focus.focusProperties
 import kotlin.math.floor
 
 private val ITEM_STEP = Spacing.l
@@ -80,12 +84,19 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
   val body = type.style(type.type.body, colors.of("fg"))
   val heading = type.style(type.type.small, colors.of("fg").copy(alpha = 0.7f), FontWeight.SemiBold)
   Column(modifier.background(Color(opaque(theme.chrome)))) {
-    Box(Modifier.fillMaxWidth().height(if (topInset > 0.dp) topInset else Spacing.grid(7)).padding(start = Spacing.l), contentAlignment = Alignment.CenterStart) {
-      BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    val root = panel.tree
+    val content = if (root is ModNode.Panel) root.body else root
+    HeaderRow(
+      if (root is ModNode.Panel) root.header else emptyList(),
+      colors,
+      body,
+      onClick,
+      Modifier.fillMaxWidth().height(if (topInset > 0.dp) topInset else Spacing.grid(7)).padding(horizontal = Spacing.l),
+      inTitleBar = topInset > 0.dp,
+    ) { BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
       // A terminal takes the height left, which it can only do when the tree above it is as tall as the panel.
-      panel.tree?.let { NodeView(it, colors, body, onClick, if (terminalIds(it).isEmpty()) stacked(it) else Modifier.fillMaxSize()) }
+      content?.let { NodeView(it, colors, body, onClick, if (terminalIds(it).isEmpty()) stacked(it) else Modifier.fillMaxSize()) }
     }
     panel.error?.let { error ->
       BasicText(
@@ -102,6 +113,8 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
 /** Mods name colors instead of giving values, so that a theme change reaches them and they cannot pick unreadable pairs. */
 internal class ModColors(private val theme: Theme) {
   val background: Color get() = Color(opaque(theme.chrome))
+
+  val mac: MacColors by lazy { MacColors.from(theme) }
 
   fun of(name: String?): Color = when (name) {
     "dim" -> Color(opaque(theme.foreground)).copy(alpha = 0.55f)
@@ -132,6 +145,49 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
     is ModNode.Spinner -> SpinnerView(node, colors, modifier)
     is ModNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
     is ModNode.Terminal -> LocalModTerminal.current(node.id, modifier)
+    is ModNode.Switch -> SwitchView(node, colors, onClick, modifier)
+    // Only a popup or the footer draws a panel here, since they have no title row: its header goes on a row above its body.
+    is ModNode.Panel -> Column(modifier) {
+      HeaderRow(node.header, colors, body, onClick, Modifier.fillMaxWidth())
+      node.body?.let { NodeView(it, colors, body, onClick, stacked(it)) }
+    }
+  }
+}
+
+// In the window's title bar a part needs a client region, or a click on it would move the window instead of reaching the mod.
+private fun clientRegion(inTitleBar: Boolean, key: String): Modifier = if (inTitleBar) Modifier.titleBarClientRegion(key) else Modifier
+
+/**
+ * The parts after the first [ModNode.Fill], or all of them without one, sit at the right end and are measured first, so that a long [title]
+ * shortens rather than pushing a switch or a button out of the row; the title and the parts before the fill share the width left.
+ */
+@Composable
+private fun HeaderRow(
+  parts: List<ModNode>,
+  colors: ModColors,
+  body: TextStyle,
+  onClick: (String) -> Unit,
+  modifier: Modifier,
+  inTitleBar: Boolean = false,
+  title: (@Composable (Modifier) -> Unit)? = null,
+) {
+  val fill = parts.indexOfFirst { it is ModNode.Fill }
+  val start = if (fill < 0) emptyList() else parts.subList(0, fill)
+  val end = if (fill < 0) parts else parts.subList(fill + 1, parts.size).filter { it !is ModNode.Fill }
+  Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+      title?.invoke(Modifier.weight(1f, fill = false))
+      start.forEachIndexed { i, part -> NodeView(part, colors, body, onClick, clientRegion(inTitleBar, "mod-header-start-$i")) }
+    }
+    end.forEachIndexed { i, part -> NodeView(part, colors, body, onClick, clientRegion(inTitleBar, "mod-header-end-$i")) }
+  }
+}
+
+// Not focusable: a click would otherwise take the focus from the terminal, and the next keys would toggle the switch instead of reaching the shell.
+@Composable
+private fun SwitchView(node: ModNode.Switch, colors: ModColors, onClick: (String) -> Unit, modifier: Modifier) {
+  CompositionLocalProvider(LocalMacColors provides colors.mac) {
+    MacSwitch(node.on, { onClick(node.id) }, modifier.focusProperties { canFocus = false })
   }
 }
 

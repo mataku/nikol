@@ -18,6 +18,16 @@ nikol:
         reason: 'Use Alert or Sheet in ui/mac.'
       - value: 'androidx.compose.ui.window.AlertDialog*'
         reason: 'Use Alert or Sheet in ui/mac.'
+      - value: 'androidx.compose.foundation.clickable'
+        reason: 'Use macClickable in ui/mac, which draws no hover or press overlay.'
+      - value: 'androidx.compose.foundation.combinedClickable'
+        reason: 'Use macClickable in ui/mac, which draws no hover or press overlay.'
+      - value: 'androidx.compose.foundation.onClick'
+        reason: 'Use macClickable in ui/mac, which draws no hover or press overlay.'
+      - value: 'androidx.compose.foundation.selection.selectable'
+        reason: 'Add a component to ui/mac that passes indication = null, as MacSwitch does.'
+      - value: 'androidx.compose.foundation.selection.toggleable'
+        reason: 'Add a component to ui/mac that passes indication = null, as MacSwitch does.'
       - value: 'javax.swing.J*'
         reason: 'Use Alert, Sheet and the pickers in ui/mac rather than Swing components such as JOptionPane.'
       - value: 'java.awt.FileDialog'
@@ -41,3 +51,7 @@ complexity:
     active: true
     allowedComplexity: 14
     ignoreSimpleWhenEntries: true
+potential-bugs:
+  active: true
+  Deprecation:
+    active: true

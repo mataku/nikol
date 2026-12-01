@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,7 +50,7 @@ fun <T> ChoicePicker(selected: T, choices: List<T>, label: (T) -> String, tag: S
                 .padding(horizontal = 4.dp)
                 .clip(ControlShape)
                 .background(if (isSelected) colors.accent else Color.Transparent)
-                .clickable {
+                .macClickable {
                   open = false
                   onSelect(choice)
                 }

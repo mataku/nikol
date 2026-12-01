@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -92,7 +92,7 @@ private fun Trademarks() {
 private fun EntryRow(entry: Acknowledgement, open: Boolean, onToggle: () -> Unit) {
   val colors = LocalMacColors.current
   Row(
-    Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = Spacing.s).testTag("acknowledgement-${entry.name}"),
+    Modifier.fillMaxWidth().macClickable(onClick = onToggle).padding(vertical = Spacing.s).testTag("acknowledgement-${entry.name}"),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {

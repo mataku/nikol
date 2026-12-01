@@ -16,8 +16,8 @@
   <g clip-path="url(#body)" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <!-- back layer: cyan glass -->
     <use xlink:href="#back" fill="url(#gC)" stroke="none"/>
-    <use xlink:href="#back" stroke="#00E5FF" stroke-width="77.22" filter="url(#halo)" opacity="0.5"/>
-    <use xlink:href="#back" stroke="#00E5FF" stroke-width="56.16" filter="url(#glow)"/>
+    <use xlink:href="#back" stroke="#00E5FF" stroke-width="77.22" filter="url(#halo)" opacity="0.28"/>
+    <use xlink:href="#back" stroke="#00E5FF" stroke-width="56.16" filter="url(#glow)" opacity="0.7"/>
     <use xlink:href="#back" stroke="#00E5FF" stroke-width="35.1" stroke-opacity="0.9"/>
     <use xlink:href="#back" stroke="#E8FDFF" stroke-width="15.795"/>
     <!-- front layer: pink glass; dark base hides the cyan tube behind it (slightly see-through) -->

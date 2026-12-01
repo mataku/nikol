@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.serializer
 
 /** A problem with [path], which is relative to the config folder the lint was given. */
 data class SettingsProblem(val path: String, val message: String)
@@ -56,7 +57,7 @@ fun lintSettings(folder: String, files: SettingsLintFiles, popups: List<PopupMod
     return listOf(SettingsProblem(SETTINGS, "not valid JSON: ${firstLine(e.message)}"))
   } ?: return listOf(SettingsProblem(SETTINGS, "not a JSON object"))
   val messages = ArrayList<String>()
-  unknownKeys(fields, Settings.serializer().descriptor, "", messages)
+  unknownKeys(fields, serializer<Settings>().descriptor, "", messages)
   for ((key, value) in fields) {
     SettingsCodec.problemOf(JsonObject(mapOf(key to value)))?.let { messages += "\"$key\" cannot be read, so nikol leaves it out: ${firstLine(it)}" }
   }
