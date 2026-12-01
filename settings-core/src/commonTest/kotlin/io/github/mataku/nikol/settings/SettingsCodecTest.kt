@@ -29,6 +29,13 @@ class SettingsCodecTest {
   }
 
   @Test
+  fun aWorkersDoneNoticeShowsUnlessTurnedOff() {
+    assertTrue(SettingsCodec.load("{}").settings.notices.workerDone)
+    val off = Settings(notices = NoticeSettings(workerDone = false))
+    assertEquals(LoadedSettings(off, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(off)))
+  }
+
+  @Test
   fun keysSurviveASaveAndLoad() {
     val keys = listOf(
       KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers")))),

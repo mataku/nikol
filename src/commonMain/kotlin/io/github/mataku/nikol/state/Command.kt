@@ -132,6 +132,8 @@ sealed class Command(val name: String) {
 
   data class SetNotice(val kind: NoticeKind, val on: Boolean) : Command("settings.notice.set")
 
+  data class SetWorkerDoneNotice(val on: Boolean) : Command("settings.notice.workerDone.set")
+
   data class SetNoticeSound(val kind: NoticeKind, val sound: SoundRef?) : Command("settings.notice.sound.set")
 
   data class DismissNotice(val id: NoticeId) : Command("notice.dismiss")

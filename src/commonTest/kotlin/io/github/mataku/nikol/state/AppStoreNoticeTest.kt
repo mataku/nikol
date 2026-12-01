@@ -1,6 +1,10 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.persist.SavedTab
+import io.github.mataku.nikol.persist.SavedWorkspace
+import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.NoticeSetting
 import io.github.mataku.nikol.settings.NoticeSettings
@@ -37,6 +41,11 @@ class AppStoreNoticeTest {
   private fun report(id: TerminalId, state: State, record: String = "") {
     host.listeners.getValue(id)(TerminalEvent.StatusReported(ProgramStatus(state, ProgramStatus.Kind.NONE, null, record, "claude-code", "", "")))
     posted.toList().also { posted.clear() }.forEach { it() }
+  }
+
+  private fun startWorker(caller: TerminalId): TerminalId {
+    store.run(Command.StartRun(RunId(1), caller, "claude", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app"))
+    return state.runs.getValue(RunId(1)).terminal
   }
 
   private fun tabOf(terminal: TerminalId) = state.workspaces.flatMap { it.tabs }.single { it.terminal == terminal }.id
@@ -104,6 +113,54 @@ class AppStoreNoticeTest {
     store.run(Command.WindowFocus(false))
     report(id, State.DONE)
     assertEquals(listOf<SoundRef>(SoundRef.Builtin("done")), sounds.played)
+  }
+
+  @Test
+  fun aWorkerThatFinishesShowsANoticeWithoutASound() {
+    val worker = startWorker(create())
+    store.run(Command.WindowFocus(false))
+    report(worker, State.DONE)
+    assertEquals(listOf(NoticeKind.DONE), state.notices.map { it.kind })
+    assertTrue(sounds.played.isEmpty())
+  }
+
+  @Test
+  fun aWorkerWhoseRunDidNotComeBackAfterARestartFinishesWithoutASound() {
+    val layout = SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/src/app"), SavedTab("/src/app", worker = true)))))
+    store.run(Command.RestoreWorkspaces(layout, null))
+    val worker = state.workspaces.single().tabs[1].terminal
+    assertTrue(state.runs.isEmpty())
+    store.run(Command.WindowFocus(false))
+    report(worker, State.DONE)
+    assertEquals(listOf(NoticeKind.DONE), state.notices.map { it.kind })
+    assertTrue(sounds.played.isEmpty())
+  }
+
+  @Test
+  fun aWorkerThatFailsOrWaitsStillPlaysItsSound() {
+    val worker = startWorker(create())
+    report(worker, State.ERROR)
+    report(worker, State.BLOCKED)
+    assertEquals(listOf<SoundRef>(SoundRef.Builtin("error"), SoundRef.Builtin("blocked")), sounds.played)
+  }
+
+  @Test
+  fun aWorkersDoneShowsNothingWhenItsNoticeIsOff() {
+    store = storeWith(Settings(notices = NoticeSettings(workerDone = false)))
+    val caller = create()
+    val worker = startWorker(caller)
+    report(worker, State.DONE)
+    assertTrue(state.notices.isEmpty())
+    store.run(Command.WindowFocus(false))
+    report(caller, State.DONE)
+    assertEquals(listOf(tabOf(caller)), state.notices.map { it.tab })
+  }
+
+  @Test
+  fun turningOffAWorkersDoneNoticeIsSaved() {
+    store.run(Command.SetWorkerDoneNotice(false))
+    assertEquals(false, state.settings.notices.workerDone)
+    assertEquals(state.settings, saved.last())
   }
 
   @Test
