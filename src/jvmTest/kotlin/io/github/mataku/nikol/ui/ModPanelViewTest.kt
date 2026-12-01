@@ -157,7 +157,7 @@ class ModPanelViewTest {
     assertTrue(drawn.width > 200, "the terminal got ${drawn.width} px of 280")
   }
 
-  private fun textHeight(text: ModNode.Text): Int {
+  private fun textHeight(text: ModNode): Int {
     var height = 0
     val scene = ImageComposeScene(280, 500, Density(1f)) {
       NodeView(text, ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {}, Modifier.onSizeChanged { height = it.height })
@@ -174,6 +174,67 @@ class ModPanelViewTest {
     val grown = textHeight(ModNode.Text(lines, lineHeight = 2.0)) - textHeight(ModNode.Text(lines, lineHeight = 1.0))
     assertTrue(grown in 2 * 13 - 1..2 * 13 + 1, "grew by $grown px")
     assertTrue(textHeight(ModNode.Text(lines)) < textHeight(ModNode.Text(lines, lineHeight = 2.0)))
+  }
+
+  @Test
+  fun anItemsPaddingGoesAboveAndBelowItsTitle() {
+    val title = textHeight(ModNode.Text("one"))
+    assertEquals(2 * 4, textHeight(ModNode.Item("one")) - title)
+    assertEquals(2 * 6, textHeight(ModNode.Item("one", padding = 6)) - title)
+  }
+
+  @Test
+  fun aPaddedItemKeepsItsDotLevelWithItsTitle() {
+    fun inkRows(node: ModNode, x: IntRange): IntRange {
+      val scene = ImageComposeScene(200, 100, Density(1f)) {
+        NodeView(node, ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {})
+      }
+      val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+      val rows = (0 until bitmap.height).filter { y -> x.any { bitmap.getColor(it, y) ushr 24 != 0 } }
+      return rows.first()..rows.last()
+    }
+    val item = ModNode.Item("H", dot = ModNode.Dot("status.done", size = 6), padding = 12)
+    val dot = inkRows(item, 0 until 16)
+    val title = inkRows(item, 20 until 200)
+    val dotCentre = (dot.first + dot.last) / 2
+    assertTrue(dotCentre in title, "dot at $dot, title at $title")
+  }
+
+  // Lines between dots run through the padding, so a padded item leaves no gap in them.
+  @Test
+  fun theLineBetweenTwoPaddedItemsHasNoBreak() {
+    val items = ModNode.Scroll(
+      listOf(
+        ModNode.Item("a", dot = ModNode.Dot("status.done", size = 10), down = true, padding = 12),
+        ModNode.Item("b", dot = ModNode.Dot("status.done", size = 10), up = true, padding = 12),
+      ),
+    )
+    val scene = ImageComposeScene(200, 200, Density(1f)) {
+      NodeView(items, ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {})
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+    val x = 8
+    val inked = (0 until bitmap.height).filter { bitmap.getColor(x, it) ushr 24 != 0 }
+    assertEquals((inked.first()..inked.last()).toList(), inked)
+  }
+
+  @Test
+  fun anItemShowsTwoLinesOfTitleAndNoteUnlessToldOtherwise() {
+    val long = (1..8).joinToString("\n") { "line $it" }
+    val usual = textHeight(ModNode.Item(long, long))
+    assertTrue(textHeight(ModNode.Item(long, long, maxLines = 0)) > usual)
+    assertTrue(textHeight(ModNode.Item(long, long, noteMaxLines = 4)) > usual)
+    assertTrue(textHeight(ModNode.Item(long, long, maxLines = 1, noteMaxLines = 1)) < usual)
+  }
+
+  @Test
+  fun anItemsLineHeightSpacesItsTitleAndNote() {
+    val title = "one\ntwo"
+    val note = "three\nfour"
+    val usual = textHeight(ModNode.Item(title, note, lineHeight = 1.0))
+    // Title and note each have one gap between their two lines; at 2.0 the title's grows by 13 px and the note's by its smaller size.
+    val grown = textHeight(ModNode.Item(title, note, lineHeight = 2.0)) - usual
+    assertTrue(grown > 13 + 10, "grew by $grown px")
   }
 
   @Test

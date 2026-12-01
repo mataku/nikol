@@ -56,6 +56,10 @@ sealed interface ModNode {
     val up: Boolean = false,
     val down: Boolean = false,
     val titleColor: String? = null,
+    val lineHeight: Double? = null,
+    val maxLines: Int = ITEM_MAX_LINES,
+    val noteMaxLines: Int = ITEM_MAX_LINES,
+    val padding: Int = ITEM_PADDING,
   ) : ModNode
 
   data class Button(val id: String, val children: List<ModNode>, val selected: Boolean = false, val tooltip: String? = null) : ModNode
@@ -166,7 +170,7 @@ private class Reader(private val svg: (String) -> String?) {
     fields.int("width", 0, 2000),
     if (fields.string("align") == "end") TextAlign.END else TextAlign.START,
     fields.boolean("grow") ?: true,
-    (fields["lineHeight"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { !it.isNaN() }?.coerceIn(TEXT_LINE_HEIGHTS),
+    fields.lineHeight(),
   )
 
   private fun dot(fields: JsonObject, color: String) = ModNode.Dot(color, fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true)
@@ -186,6 +190,10 @@ private class Reader(private val svg: (String) -> String?) {
     up = fields.boolean("up") ?: false,
     down = fields.boolean("down") ?: false,
     titleColor = fields.string("titleColor"),
+    lineHeight = fields.lineHeight(),
+    maxLines = fields.int("maxLines", ITEM_MAX_LINES, 100),
+    noteMaxLines = fields.int("noteMaxLines", ITEM_MAX_LINES, 100),
+    padding = fields.int("padding", ITEM_PADDING, 32),
   )
 
   private fun button(fields: JsonObject, depth: Int) = ModNode.Button(
@@ -218,7 +226,14 @@ private class Reader(private val svg: (String) -> String?) {
     (fields["children"] as? JsonArray).orEmpty().map { node(it, depth + 1) }
 }
 
+private const val ITEM_MAX_LINES = 2
+
+private const val ITEM_PADDING = 4
+
 private val TEXT_LINE_HEIGHTS = 0.8..3.0
+
+private fun JsonObject.lineHeight(): Double? =
+  (get("lineHeight") as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { !it.isNaN() }?.coerceIn(TEXT_LINE_HEIGHTS)
 
 private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 

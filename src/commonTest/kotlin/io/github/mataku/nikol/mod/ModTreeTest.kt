@@ -85,6 +85,18 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsTheLineHeightAndLineLimitsOfAnItem() {
+    fun item(options: String) = assertIs<ModNode.Item>(assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"item","title":"t","note":"n"$options}}""")).node)
+    assertEquals(ModNode.Item("t", "n", lineHeight = 1.5, maxLines = 0, noteMaxLines = 4), item(""","lineHeight":1.5,"maxLines":0,"noteMaxLines":4"""))
+    assertEquals(ModNode.Item("t", "n", maxLines = 2, noteMaxLines = 2), item(""))
+    assertEquals(ModNode.Item("t", "n", lineHeight = 3.0, maxLines = 100, noteMaxLines = 0), item(""","lineHeight":9,"maxLines":500,"noteMaxLines":-3"""))
+    assertEquals(null, item(""","lineHeight":NaN""").lineHeight)
+    assertEquals(4, item("").padding)
+    assertEquals(6, item(""","padding":6""").padding)
+    assertEquals(32, item(""","padding":900""").padding)
+  }
+
+  @Test
   fun aNullTreeHidesThePanel() {
     assertEquals(ModTree.Hidden, modTree("""{"tree":null}"""))
   }
