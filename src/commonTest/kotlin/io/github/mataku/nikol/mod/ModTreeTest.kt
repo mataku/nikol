@@ -85,6 +85,33 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsAPanelWithPartsForItsHeader() {
+    val reply = """{"tree":{"type":"panel","header":[{"type":"text","text":"6"},{"type":"fill"},{"type":"switch","id":"on","on":true}],"body":{"type":"text","text":"Nothing waiting"}}}"""
+    assertEquals(
+      ModNode.Panel(listOf(ModNode.Text("6"), ModNode.Fill, ModNode.Switch("on", on = true)), ModNode.Text("Nothing waiting")),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  @Test
+  fun aPanelWithoutABodyShowsOnlyItsHeader() {
+    assertEquals(
+      ModNode.Panel(listOf(ModNode.Switch("on", on = false)), body = null),
+      assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"panel","header":[{"type":"switch","id":"on"}]}}""")).node,
+    )
+  }
+
+  @Test
+  fun aPanelInsideATreeIsRefused() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"column","children":[{"type":"panel","header":[]}]}}"""))
+  }
+
+  @Test
+  fun aTerminalInAPanelsHeaderIsRefused() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"panel","header":[{"type":"terminal","id":"t"}]}}"""))
+  }
+
+  @Test
   fun anUnknownIconIsRefused() {
     assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"icon","name":"rocket"}}"""))
   }

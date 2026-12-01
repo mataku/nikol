@@ -76,6 +76,12 @@ sealed interface ModNode {
 
   data object Divider : ModNode
 
+  /**
+   * The root of a panel or side mod's tree: [header] goes into the title row after the mod's name, [body] below it.
+   * The parts sit at the right end of the row unless a [Fill] among them takes the width between.
+   */
+  data class Panel(val header: List<ModNode>, val body: ModNode?) : ModNode
+
   /** Shows [on] as the mod gave it; a click sends `"click"` with [id], and the mod flips its own value and draws again. */
   data class Switch(val id: String, val on: Boolean) : ModNode
 
@@ -91,6 +97,7 @@ fun terminalIds(node: ModNode): Set<String> = buildSet {
       is ModNode.Row -> node.children.forEach(::visit)
       is ModNode.Scroll -> node.children.forEach(::visit)
       is ModNode.Button -> node.children.forEach(::visit)
+      is ModNode.Panel -> node.body?.let(::visit)
       else -> Unit
     }
   }
@@ -156,6 +163,7 @@ private class Reader(private val svg: (String) -> String?) {
       "icon" -> icon(fields)
       "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"))
       "divider" -> ModNode.Divider
+      "panel" -> panel(fields, depth)
       "switch" -> ModNode.Switch(fields.string("id")?.ifBlank { null } ?: throw InvalidTree("a switch needs an id"), fields.boolean("on") ?: false)
       "terminal" -> terminal(fields)
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
@@ -206,6 +214,15 @@ private class Reader(private val svg: (String) -> String?) {
     fields.boolean("selected") ?: false,
     fields.string("tooltip")?.let(::visibleText)?.ifBlank { null },
   )
+
+  // A terminal in the title row would get no height to draw in, and would still hold one of the mod's pseudo-terminals.
+  private fun panel(fields: JsonObject, depth: Int): ModNode.Panel {
+    if (depth != 1) throw InvalidTree("a panel can only be the root of the tree")
+    val header = (fields["header"] as? JsonArray).orEmpty().map { node(it, depth + 1) }
+    if (terminalIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a terminal")
+    val body = fields["body"]?.takeIf { it !is JsonNull }?.let { node(it, depth + 1) }
+    return ModNode.Panel(header, body)
+  }
 
   private fun icon(fields: JsonObject): ModNode.Icon {
     val name = fields.string("name").orEmpty()

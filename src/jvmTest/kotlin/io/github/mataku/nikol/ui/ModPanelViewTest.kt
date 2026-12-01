@@ -310,4 +310,69 @@ class ModPanelViewTest {
     scene.close()
     assertTrue(focusedAfter, "focused after the click")
   }
+
+  @Test
+  fun aPanelsHeaderPartsSitInTheTitleRowAndTakeClicks() {
+    val clicked = mutableListOf<String>()
+    val tree = ModNode.Panel(listOf(ModNode.Switch("on", on = true)), ModNode.Text("Nothing waiting"))
+    val scene = ImageComposeScene(280, 200, Density(1f)) {
+      ModPanelView(ModPanel("Inbox", tree, error = null), Theme.DEFAULT, { clicked += it }, Modifier.fillMaxSize())
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render())
+    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
+    val switch = (0 until bitmap.width).flatMap { x -> (0 until bitmap.height).map { y -> x to y } }.filter { (x, y) -> bitmap.getColor(x, y) == accent }
+    assertTrue(switch.isNotEmpty(), "no switch drawn")
+    assertTrue(switch.maxOf { it.second } < 28, "the switch reaches ${switch.maxOf { it.second }} px, below the 28 px title row")
+    assertTrue(switch.minOf { it.first } > 200, "the switch starts at ${switch.minOf { it.first }} px, not at the right end")
+    val at = Offset(switch.minOf { it.first } + 4f, (switch.minOf { it.second } + switch.maxOf { it.second }) / 2f)
+    scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.close()
+    assertEquals(listOf("on"), clicked)
+  }
+
+  @Test
+  fun aFillInAPanelsHeaderKeepsThePartsBeforeItNextToTheName() {
+    fun firstInkRightOfName(header: List<ModNode>): Int {
+      val scene = ImageComposeScene(280, 60, Density(1f)) {
+        ModPanelView(ModPanel("I", ModNode.Panel(header, body = null), error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize())
+      }
+      val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+      val background = opaque(Theme.DEFAULT.chrome)
+      // Past the one-letter name, which ends well before 40 px.
+      return (40 until bitmap.width).first { x -> (0 until 28).any { y -> bitmap.getColor(x, y) != background } }
+    }
+    val dot = ModNode.Dot("status.done", size = 10)
+    assertTrue(firstInkRightOfName(listOf(dot)) > 200)
+    assertTrue(firstInkRightOfName(listOf(ModNode.Spacer(40), dot, ModNode.Fill)) in 40..120)
+  }
+
+  @Test
+  fun aLongNameLeavesRoomForTheSwitchInTheTitleRow() {
+    val scene = ImageComposeScene(280, 60, Density(1f)) {
+      ModPanelView(ModPanel("Inbox ".repeat(20), ModNode.Panel(listOf(ModNode.Fill, ModNode.Switch("on", on = true)), body = null), error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize())
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
+    assertTrue((200 until bitmap.width).any { x -> (0 until 28).any { y -> bitmap.getColor(x, y) == accent } }, "the switch was squeezed out by the name")
+  }
+
+  @Test
+  fun inTheTitleBarAPanelsHeaderPartsTakeClicksAndItsNameDragsTheWindow() {
+    val regions = io.github.mataku.nikol.view.TitleBarRegions()
+    val tree = ModNode.Panel(listOf(ModNode.Switch("on", on = true)), body = null)
+    val scene = ImageComposeScene(280, 100, Density(1f)) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalTitleBarRegions provides regions) {
+        ModPanelView(ModPanel("Inbox", tree, error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize(), topInset = 28.dp)
+      }
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render())
+    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
+    val switch = (0 until bitmap.width).flatMap { x -> (0 until 28).map { y -> x to y } }.first { (x, y) -> bitmap.getColor(x, y) == accent }
+    val clientAtSwitch = regions.isClientArea(switch.first + 2f, switch.second.toFloat())
+    val clientAtName = regions.isClientArea(24f, 14f)
+    scene.close()
+    assertTrue(clientAtSwitch, "a click on the switch would move the window")
+    assertTrue(!clientAtName, "the name no longer moves the window")
+  }
 }
