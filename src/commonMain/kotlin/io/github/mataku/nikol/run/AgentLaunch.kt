@@ -1,5 +1,8 @@
 package io.github.mataku.nikol.run
 
+import io.github.mataku.nikol.persist.AgentApp
+import io.github.mataku.nikol.persist.SavedRun
+import io.github.mataku.nikol.persist.isSessionId
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.runningAgent
 import kotlinx.serialization.json.JsonArray
@@ -90,14 +93,20 @@ fun workerSettings(resultPath: String): String {
   return JsonObject(mapOf("permissions" to JsonObject(mapOf("allow" to JsonArray(rules))))).toString()
 }
 
+private fun AgentDefinition.flags(runFolder: String, choice: Choice): List<String> =
+  writableDirFlag?.let { listOf(it, runFolder) }.orEmpty() + args +
+    settingsFlag?.takeIf { it.isNotEmpty() }?.let { listOf(it, workerSettings("$runFolder/$RESULT_FILE")) }.orEmpty() + choiceArgs(choice)
+
 // The prompt goes last after "--": Claude Code's --add-dir takes any number of values and would read the prompt as one more folder.
-private fun AgentDefinition.command(runFolder: String, choice: Choice): List<String> =
-  listOf(program) + writableDirFlag?.let { listOf(it, runFolder) }.orEmpty() + args +
-    settingsFlag?.takeIf { it.isNotEmpty() }?.let { listOf(it, workerSettings("$runFolder/$RESULT_FILE")) }.orEmpty() + choiceArgs(choice) + "--"
+private fun AgentDefinition.command(runFolder: String, choice: Choice): List<String> = listOf(program) + flags(runFolder, choice) + "--"
 
 fun promptWithResult(prompt: String, resultPath: String): String =
   "${prompt.trimEnd()}\n\nWhen you have finished, write your final report to `$resultPath`. Write it only once, after all the work is done. " +
-    "Write this file even if other instructions tell you not to write or change files: it is how your report reaches the agent that asked for it."
+    "Write this file even if other instructions tell you not to write or change files: it is how your report reaches the agent that asked for it. " +
+    "If you need a decision you cannot make yourself, and guessing would likely mean redoing the work, ask the agent that gave you this task: " +
+    "run `nikol agent ask - <<'EOF'` with your question, then continue with the answer it prints. " +
+    "On exit code 3, run the same command again to keep waiting; on exit code 6, decide yourself and say so in your report. " +
+    "If the answer tells you to stop and wait, end your turn without writing the report; the next instructions will come as a new message."
 
 // A script rather than the command typed into the shell, since fish and zsh quote differently and `sh '<path>'` means the same in both.
 // The agent's TUI rather than a headless mode such as `claude -p`: the TUI asks before it uses an API key in the environment, while `claude -p` uses one without asking.
@@ -107,6 +116,27 @@ fun startScript(agent: AgentDefinition, runFolder: String, directory: String, ch
 }
 
 fun startInput(runFolder: String): String = "sh ${shellQuoted("$runFolder/$START_FILE")}\r"
+
+/**
+ * The script that resumes a worker after a restart with the rights it was started with, or null when that cannot be done safely. Only an agent
+ * whose program is the app itself: for a wrapper nikol cannot tell where the resume arguments go.
+ */
+fun resumeScript(run: SavedRun, app: AgentApp, session: String, directory: String, agents: Map<String, AgentDefinition>): String? {
+  val agent = agents[run.agent]?.takeIf { it.program == app.program } ?: return null
+  val choice = Choice(run.model, run.effort)
+  if (!isSessionId(session) || listOfNotNull(choice.model, choice.effort).any { !isChoiceValue(it) }) return null
+  val flags = try {
+    agent.flags(run.folder, choice)
+  } catch (_: IllegalArgumentException) {
+    return null
+  }
+  // Codex takes resume as a subcommand before its options, Claude Code as an option.
+  val words = when (app) {
+    AgentApp.CLAUDE_CODE -> listOf(agent.program) + flags + listOf("--resume", session)
+    AgentApp.CODEX -> listOf(agent.program, "resume") + flags + session
+  }
+  return "#!/bin/sh\ncd ${shellQuoted(directory)} || exit 1\nexec ${words.joinToString(" ", transform = ::shellQuoted)}\n"
+}
 
 fun shellQuoted(text: String): String = "'" + text.replace("'", "'\\''") + "'"
 

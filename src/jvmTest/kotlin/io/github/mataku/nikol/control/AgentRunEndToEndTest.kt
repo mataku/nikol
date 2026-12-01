@@ -35,7 +35,7 @@ class AgentRunEndToEndTest {
     writeText(
       """
       |#!/bin/sh
-      |result=${'$'}(printf '%s' "${'$'}2" | sed -n 's/.*final report to `\(.*\)`.*/\1/p')
+      |result=${'$'}(printf '%s' "${'$'}2" | sed -n 's/.*final report to `\([^`]*\)`.*/\1/p')
       |printf '\033]7501;state=working:app=fake\007'
       |sleep 1
       |printf 'fake report for: %s\n' "${'$'}(printf '%s' "${'$'}2" | head -n 1)" > "${'$'}result"

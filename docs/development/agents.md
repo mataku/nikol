@@ -14,7 +14,19 @@ A shell without prompt integration (OSC 133), such as zsh without a config for i
 
 ## Who may start and steer runs
 
-A worker cannot call `nikol agent` (`ErrorCodes.WORKER`), and a run answers only callers in the workspace that started it. The agent that starts runs is not limited: one approval of `nikol agent start` lets it start a worker with more rights than its own, such as a Claude Code worker in auto mode, which the user accepted.
+A worker can call only `nikol agent ask` (anything else is `ErrorCodes.WORKER`), and a run answers only callers in the workspace that started it. Asking only hands text to the agent that started the run, which reads it as it reads a report, and the answer goes back as the output of the worker's own command rather than into its terminal. Whether a tab is a worker is `TerminalInfo.worker`, kept for the tab's lifetime and saved with the layout, not whether a run exists: a worker whose run is not restored after a restart must not become a caller. The agent that starts runs is not limited: one approval of `nikol agent start` lets it start a worker with more rights than its own, such as a Claude Code worker in auto mode, which the user accepted.
+
+## Waiting
+
+`wait` and `ask` hold a socket connection while they wait, so the service lets at most `MAX_CONTROL_CONNECTIONS - 8` of them wait at once and refuses the rest with an error, leaving room for `answer`, `send` and `start`. It refuses rather than times out, since an agent runs a timed-out wait again at once. A worker may have one `ask` waiting at a time, for at most 10 minutes, so that one worker cannot take those connections.
+
+An answer goes to the question that is open when `answer` arrives, not necessarily the one the caller's wait returned: a worker that replaces its question gets the answer to the earlier one, which affects only that worker. A question, like a report, is printed by `nikol agent wait` as the worker wrote it, control characters included, for the caller's harness to read.
+
+The service's bookkeeping per run (`Attentions`, `ReturnedOutcomes`, `resultsSeen`) is never cleared, as `AppState.runs` is not: both grow only with the runs started in one launch, a few dozen bytes each. If runs are ever removed from the state, remove them there too.
+
+## Runs across restarts
+
+A worker's run is saved with its tab (`SavedRun`) and comes back only when the resume can give the worker a worker's rights: its run folder is still a folder right under the runs folder, its session id is known, and its agent is still Claude Code or Codex itself. The rights are the ones the settings give workers when nikol restarts, not the ones it was started with, since a change in the settings is the user's choice for workers. The resume script is built from the same definitions as `start.sh` (`resumeScript`), changes to the folder nikol started the worker in rather than where its tab last was (which OSC 7 from any program can set, and which is Codex's writable root), and is written to `~/Library/Application Support/nikol/resume/`, never to the run folder, which a Codex worker may write. A worker tab whose run does not come back opens a shell and is not resumed: `claude --resume` typed as for an ordinary tab would run with the user's own defaults, which may give more than a worker gets, and a worker can bring that about by removing its own run folder. Run ids continue above every run of the earlier launch (`SavedLayout.nextRun`), so that an id left in the caller's conversation cannot reach a new run.
 
 How much a worker may do unasked is the user's choice in the settings, per agent (`WorkerPermission`), and the settings show beside that choice what each one means.
 

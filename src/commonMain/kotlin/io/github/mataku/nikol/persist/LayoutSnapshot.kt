@@ -2,10 +2,12 @@ package io.github.mataku.nikol.persist
 
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
+import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.TerminalProbe
+import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.savedTitle
 import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.isThisMachine
@@ -36,10 +38,25 @@ fun savedTab(info: TerminalInfo, probe: TerminalProbe?, hostName: String, sessio
 
 private fun stoppedSince(info: TerminalInfo): Long? = info.agent.agents.firstOrNull()?.takeIf { it.mark != AgentMark.WORKING }?.stateSince
 
-fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout = SavedLayout(
-  activeWorkspace = state.workspaces.indexOfFirst { it.id == state.activeWorkspace }.coerceAtLeast(0),
-  workspaces = state.workspaces.map { workspace ->
-    SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, workspace.tabs.map { tab(it.terminal) }, workspace.name)
-  },
-  sidebarWidth = state.sidebarWidth.takeIf { it != SIDEBAR_DEFAULT_WIDTH },
-)
+fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout {
+  val runs = state.runs.values.associateBy { it.terminal }
+  return SavedLayout(
+    activeWorkspace = state.workspaces.indexOfFirst { it.id == state.activeWorkspace }.coerceAtLeast(0),
+    workspaces = state.workspaces.map { workspace ->
+      val tabs = workspace.tabs.map { saved ->
+        val run = runs[saved.terminal]?.let { savedRun(it, workspace) }
+        tab(saved.terminal).copy(worker = state.terminals[saved.terminal]?.worker == true || run != null, run = run)
+      }
+      SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, tabs, workspace.name)
+    },
+    sidebarWidth = state.sidebarWidth.takeIf { it != SIDEBAR_DEFAULT_WIDTH },
+    // Runs stay in the state after their tabs close, so their ids are counted too: an old id in the caller's conversation must not reach a new run.
+    nextRun = maxOf(state.nextRun, (state.runs.keys.maxOfOrNull { it.value } ?: 0) + 1).takeIf { it > 1 },
+  )
+}
+
+// Without its caller's tab the run answers nobody, so it is not kept.
+private fun savedRun(run: AgentRun, workspace: Workspace): SavedRun? {
+  val caller = workspace.tabs.indexOfFirst { it.id == run.caller }.takeIf { it >= 0 } ?: return null
+  return SavedRun(run.id.value, run.agent, run.folder, caller, run.model, run.effort, run.directory)
+}

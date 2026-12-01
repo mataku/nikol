@@ -98,10 +98,15 @@ fun workerPromptLines(): List<String> = listOf(
 )
 
 /** What nikol adds when an agent starts a worker, for the settings; taken from the definitions so that it cannot drift from them. */
-fun workerLines(settings: Settings): List<String> = agentsWith(settings.agents, settings.workerPermissions).entries.sortedBy { it.key }.map { (name, agent) ->
-  val words = listOf(agent.program) + agent.writableDirFlag?.let { listOf(it, "<run folder>") }.orEmpty() + agent.args +
+fun workerLines(settings: Settings): List<String> = agentsWith(settings.agents, settings.workerPermissions).entries.sortedBy { it.key }.flatMap { (name, agent) ->
+  val flags = agent.writableDirFlag?.let { listOf(it, "<run folder>") }.orEmpty() + agent.args +
     agent.settingsFlag?.takeIf { it.isNotEmpty() }?.let { listOf(it, "<settings that allow writing its report>") }.orEmpty() + agent.choiceArgs(Choice("<model>", "<effort>"))
-  "$name: ${words.joinToString(" ")}"
+  val resumed = when (AgentApp.entries.firstOrNull { it.program == agent.program }) {
+    AgentApp.CLAUDE_CODE -> listOf(agent.program) + flags + listOf("--resume", "<session>")
+    AgentApp.CODEX -> listOf(agent.program, "resume") + flags + "<session>"
+    null -> null
+  }
+  listOfNotNull("$name: ${(listOf(agent.program) + flags).joinToString(" ")}", resumed?.let { "$name, resumed after nikol restarts: ${it.joinToString(" ")}" })
 }
 
 // Codex reads a -c value as TOML first, so the text is a TOML string: plain text that happened to parse as TOML would change.

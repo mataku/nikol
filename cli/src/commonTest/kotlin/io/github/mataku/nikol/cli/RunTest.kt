@@ -6,6 +6,10 @@ import io.github.mataku.nikol.mod.ModLintFiles
 import io.github.mataku.nikol.mod.ModLoader
 import io.github.mataku.nikol.settings.SettingsLintFiles
 import io.github.mataku.nikol.protocol.AGENT_GUIDE
+import io.github.mataku.nikol.protocol.AnswerParams
+import io.github.mataku.nikol.protocol.AskOutcome
+import io.github.mataku.nikol.protocol.AskParams
+import io.github.mataku.nikol.protocol.AskResult
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
 import io.github.mataku.nikol.protocol.GuideResult
@@ -194,7 +198,7 @@ class RunTest {
   fun waitPrintsTheResultAndExitsZero() {
     platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "All done.")) }
     assertEquals(0, run("agent", "wait", "7", "--timeout", "60"))
-    assertEquals(WaitParams(7, 60), Codec.params(lastRequest(), WaitParams.serializer()))
+    assertEquals(WaitParams(listOf(7), 60), Codec.params(lastRequest(), WaitParams.serializer()))
     assertEquals(listOf("All done."), out)
   }
 
@@ -202,12 +206,12 @@ class RunTest {
   fun waitUsesNineMinutesByDefault() {
     platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT)) }
     assertEquals(3, run("agent", "wait", "7"))
-    assertEquals(WaitParams(7, 540), Codec.params(lastRequest(), WaitParams.serializer()))
+    assertEquals(WaitParams(listOf(7), 540), Codec.params(lastRequest(), WaitParams.serializer()))
   }
 
   @Test
   fun waitExitsWithTheOutcomesCodeAndSaysWhyOnStandardError() {
-    for ((outcome, code) in listOf(WaitOutcome.ATTENTION to 4, WaitOutcome.NO_RESULT to 5, WaitOutcome.ENDED to 6)) {
+    for ((outcome, code) in listOf(WaitOutcome.ATTENTION to 4, WaitOutcome.NO_RESULT to 5, WaitOutcome.ENDED to 6, WaitOutcome.QUESTION to 7)) {
       platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(outcome)) }
       err.clear()
       assertEquals(code, run("agent", "wait", "7"))
@@ -224,9 +228,72 @@ class RunTest {
 
   @Test
   fun waitPrintsJsonWhenAsked() {
-    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "ok")) }
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "ok", run = 7)) }
     assertEquals(0, run("agent", "wait", "7", "--json"))
-    assertEquals(listOf("""{"outcome":"RESULT","result":"ok"}"""), out)
+    assertEquals(listOf("""{"outcome":"RESULT","result":"ok","run":7}"""), out)
+  }
+
+  @Test
+  fun waitTakesSeveralRunsInTheOrderGivenAndNamesTheOneReturned() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "Done.", run = 8)) }
+    assertEquals(0, run("agent", "wait", "9", "8", "9", "--timeout", "60"))
+    assertEquals(WaitParams(listOf(9, 8), 60), Codec.params(lastRequest(), WaitParams.serializer()))
+    assertEquals(listOf("Done."), out)
+    assertEquals(listOf("nikol: run 8"), err)
+  }
+
+  @Test
+  fun waitForOneRunDoesNotNameIt() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "Done.", run = 7)) }
+    assertEquals(0, run("agent", "wait", "7"))
+    assertTrue(err.isEmpty())
+  }
+
+  @Test
+  fun waitRefusesMoreRunsThanNikolTakes() {
+    assertEquals(2, run("agent", "wait", *(1..17).map { it.toString() }.toTypedArray()))
+    assertTrue(platform.requests.isEmpty())
+  }
+
+  @Test
+  fun waitPrintsTheQuestionOfARunThatAsks() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.QUESTION, "String or number?", run = 7)) }
+    assertEquals(7, run("agent", "wait", "7"))
+    assertEquals(listOf("String or number?"), out)
+    assertTrue(err.single().contains("nikol agent answer 7"))
+  }
+
+  @Test
+  fun askSendsTheQuestionAndPrintsTheAnswer() {
+    platform.reply = { Codec.success(AskResult.serializer(), AskResult(AskOutcome.ANSWER, "A string.")) }
+    assertEquals(0, run("agent", "ask", "String or number?"))
+    assertEquals(AskParams("String or number?", 100), Codec.params(lastRequest(), AskParams.serializer()))
+    assertEquals(listOf("A string."), out)
+  }
+
+  @Test
+  fun askTakesTheQuestionFromStandardInputAndATimeout() {
+    platform.stdin = "From stdin."
+    platform.reply = { Codec.success(AskResult.serializer(), AskResult(AskOutcome.TIMEOUT)) }
+    assertEquals(3, run("agent", "ask", "-", "--timeout", "30"))
+    assertEquals(AskParams("From stdin.", 30), Codec.params(lastRequest(), AskParams.serializer()))
+    assertTrue(err.single().contains("run the same command again"))
+  }
+
+  @Test
+  fun askSaysWhatToDoWhenTheCallerIsGone() {
+    platform.reply = { Codec.success(AskResult.serializer(), AskResult(AskOutcome.GONE)) }
+    assertEquals(6, run("agent", "ask", "String or number?"))
+    assertTrue(err.single().contains("decide yourself"))
+  }
+
+  @Test
+  fun answerTakesTheTextFromAnArgumentOrStandardInput() {
+    assertEquals(0, run("agent", "answer", "7", "A string."))
+    assertEquals(AnswerParams(7, "A string."), Codec.params(lastRequest(), AnswerParams.serializer()))
+    platform.stdin = "From stdin."
+    assertEquals(0, run("agent", "answer", "7", "-"))
+    assertEquals(AnswerParams(7, "From stdin."), Codec.params(lastRequest(), AnswerParams.serializer()))
   }
 
   @Test

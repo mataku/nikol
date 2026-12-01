@@ -135,4 +135,85 @@ class AgentRunTest {
     assertEquals(blocked, attentions.filter(RunId(2), blocked))
     assertEquals(RunOutcome.Result, attentions.filter(RunId(1), RunOutcome.Result))
   }
+
+  @Test
+  fun anOpenQuestionComesBeforeEveryOtherOutcome() {
+    val blocked = working.reported(status(State.BLOCKED), order = 6, now = 4_000).asked("string or number?")
+    assertEquals(RunOutcome.Question("question:1"), blocked.outcome(now = 4_000, resultSince = 3_000))
+  }
+
+  @Test
+  fun askingTheSameQuestionAgainKeepsItsNumber() {
+    val asked = working.asked("string or number?")
+    assertEquals(asked, asked.asked("string or number?"))
+    assertEquals(2, asked.asked("and the date format?").question?.number)
+  }
+
+  @Test
+  fun anAnsweredQuestionIsNoLongerAnOutcome() {
+    val answered = working.asked("string or number?").answered(1, "string")
+    assertEquals("string", answered.question?.answer)
+    assertNull(answered.outcome(now = 600_000))
+  }
+
+  @Test
+  fun anAnswerIsGivenOnlyToAnOpenQuestion() {
+    assertNull(working.answered(1, "string").question)
+    assertNull(working.asked("string or number?").answered(2, "string").question?.answer)
+    val answered = working.asked("string or number?").answered(1, "string")
+    assertEquals(answered, answered.answered(1, "number"))
+  }
+
+  @Test
+  fun askingAgainBeforeTakingTheAnswerKeepsTheAnswer() {
+    val answered = working.asked("string or number?").answered(1, "string")
+    assertEquals("string", answered.asked("string or number?").question?.answer)
+  }
+
+  @Test
+  fun takingTheAnswerClosesTheQuestion() {
+    assertNull(working.asked("string or number?").answered(1, "string").answerTaken().question)
+  }
+
+  @Test
+  fun aNewQuestionAfterATakenAnswerGetsTheNextNumber() {
+    val taken = working.asked("string or number?").answered(1, "string").answerTaken()
+    assertEquals(2, taken.asked("string or number?").question?.number)
+  }
+
+  @Test
+  fun sendDropsAQuestionTheWorkerStoppedFor() {
+    assertNull(working.asked("string or number?").sent(now = 9_000).question)
+  }
+
+  @Test
+  fun aRestoredRunReturnsItsReportBeforeTheStartRules() {
+    val restored = started.copy(restored = true)
+    assertEquals(RunOutcome.Result, restored.outcome(now = 1_000 + AGENT_START_LIMIT_MILLIS, resultSince = 1_000))
+  }
+
+  @Test
+  fun aRestoredRunWithoutAReportAsksForASend() {
+    val restored = started.copy(restored = true).foreground(isShell = false, now = 2_000)
+    assertEquals(RunOutcome.NoResult, restored.outcome(now = 2_000 + SILENT_START_MILLIS))
+  }
+
+  @Test
+  fun aRestoredRunWhoseTabClosedHasEnded() {
+    assertEquals(RunOutcome.Ended, started.copy(restored = true).outcome(now = 1_000, alive = false))
+  }
+
+  @Test
+  fun sendTakesARestoredRunBackToTheUsualRules() {
+    val sent = started.copy(restored = true).foreground(isShell = false, now = 2_000).sent(now = 3_000)
+    assertEquals(false, sent.restored)
+    assertNull(sent.outcome(now = 3_000 + DONE_WITHOUT_RESULT_MILLIS + 1))
+  }
+
+  @Test
+  fun aQuestionIsAnsweredOnceLikeAnAttention() {
+    val attentions = Attentions()
+    assertEquals(RunOutcome.Question("question:1"), attentions.filter(RunId(1), RunOutcome.Question("question:1")))
+    assertNull(attentions.filter(RunId(1), RunOutcome.Question("question:1")))
+  }
 }

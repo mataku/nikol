@@ -25,8 +25,22 @@ const val AGENT_TITLE_LIMIT = 256
 @Serializable
 data class SavedAgent(val app: String, val session: String? = null, val since: Long? = null, val title: String? = null)
 
+/** A worker's run, so that the agent that started it can still wait for it and steer it after a restart. */
 @Serializable
-data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null)
+data class SavedRun(
+  val id: Int,
+  val agent: String,
+  val folder: String,
+  /** The tab of the agent that started the run, by its place in the same workspace. */
+  val callerTab: Int,
+  val model: String? = null,
+  val effort: String? = null,
+  /** Where nikol started the worker, rather than where its tab last was, which a program can report. */
+  val directory: String? = null,
+)
+
+@Serializable
+data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null, val worker: Boolean = false, val run: SavedRun? = null)
 
 @Serializable
 data class SavedWorkspace(val activeTab: Int = 0, val tabs: List<SavedTab>, val name: String? = null)
@@ -37,6 +51,7 @@ data class SavedLayout(
   val activeWorkspace: Int = 0,
   val workspaces: List<SavedWorkspace> = emptyList(),
   val sidebarWidth: Int? = null,
+  val nextRun: Int? = null,
 ) {
   companion object {
     const val VERSION = 1
@@ -60,7 +75,16 @@ fun SavedAgent.normalized(): SavedAgent? {
   return copy(session = session?.takeIf(::isSessionId), since = since?.takeIf { it > 0 }, title = title?.let { singleLine(it, AGENT_TITLE_LIMIT) })
 }
 
-fun SavedTab.normalized(): SavedTab = SavedTab(directory = directory?.takeIf { it.startsWith("/") }, agent = agent?.normalized())
+// A run's folder is checked again on the disk when it is restored; this only drops what can never be one.
+fun SavedRun.normalized(): SavedRun? =
+  takeIf { id > 0 && callerTab >= 0 && folder.startsWith("/") && agent.isNotEmpty() }?.copy(directory = directory?.takeIf { it.startsWith("/") })
+
+fun SavedTab.normalized(): SavedTab = SavedTab(
+  directory = directory?.takeIf { it.startsWith("/") },
+  agent = agent?.normalized(),
+  worker = worker || run != null,
+  run = run?.normalized(),
+)
 
 fun SavedLayout.normalized(): SavedLayout {
   val kept = workspaces.withIndex().filter { it.value.tabs.isNotEmpty() }
@@ -76,6 +100,7 @@ fun SavedLayout.normalized(): SavedLayout {
       )
     },
     sidebarWidth = sidebarWidth?.let(::sidebarWidth),
+    nextRun = nextRun?.takeIf { it > 0 },
   )
 }
 
