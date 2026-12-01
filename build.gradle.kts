@@ -87,6 +87,9 @@ val cliForTests = project(":cli").layout.buildDirectory.file("bin/macosArm64/deb
 tasks.named<Test>("jvmTest") {
   dependsOn(":cli:linkDebugExecutableMacosArm64")
   systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
+  for (folder in listOf("docs/mods", "examples/mods", "plugins/nikol")) {
+    inputs.dir(folder).withPropertyName(folder).withPathSensitivity(PathSensitivity.RELATIVE)
+  }
   maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
 }
 

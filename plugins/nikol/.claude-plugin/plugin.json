@@ -1,0 +1,9 @@
+{
+  "name": "nikol",
+  "description": "Write, change and debug nikol mods: the guide to the mod API and the example mods, in one skill",
+  "author": {
+    "name": "Takuma Homma"
+  },
+  "repository": "https://github.com/mataku/nikol",
+  "license": "MIT"
+}
