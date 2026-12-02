@@ -5,7 +5,7 @@ import io.github.mataku.nikol.persist.SavedNode
 import io.github.mataku.nikol.persist.SavedSplit
 import io.github.mataku.nikol.persist.SavedTab
 import io.github.mataku.nikol.persist.SavedWorkspace
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.state.SplitNode.Branch
 import io.github.mataku.nikol.state.SplitNode.Leaf
 import io.github.mataku.nikol.terminal.GridSize

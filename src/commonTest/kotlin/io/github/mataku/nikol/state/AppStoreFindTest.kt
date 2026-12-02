@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.state
 
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.vt.FindCount
 import kotlin.test.Test
 import kotlin.test.assertEquals

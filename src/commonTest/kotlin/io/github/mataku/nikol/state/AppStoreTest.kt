@@ -9,8 +9,8 @@ import io.github.mataku.nikol.settings.KeyBinding
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.persist.AgentApp
-import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.run.Role
+import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.delegation.Role
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings

@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.control
 
-import io.github.mataku.nikol.run.ResumeScripts
+import io.github.mataku.nikol.delegation.ResumeScripts
 import java.io.IOException
 import java.io.UncheckedIOException
 import java.nio.file.Files

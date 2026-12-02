@@ -2,7 +2,7 @@ package io.github.mataku.nikol.chrome
 
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.agent.AgentRow
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.state.AgentGroup
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TabAgent

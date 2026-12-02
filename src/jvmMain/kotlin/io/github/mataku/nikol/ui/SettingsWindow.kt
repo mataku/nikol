@@ -33,14 +33,14 @@ import java.awt.Desktop
 import java.io.IOException
 import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RoleTemplates
-import io.github.mataku.nikol.run.ROLE_EXTENSION
+import io.github.mataku.nikol.delegation.ROLE_EXTENSION
 import io.github.mataku.nikol.control.defaultRoleTemplatesFolder
 import io.github.mataku.nikol.control.RunFolders
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
-import io.github.mataku.nikol.run.RoleFields
+import io.github.mataku.nikol.delegation.RoleFields
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists

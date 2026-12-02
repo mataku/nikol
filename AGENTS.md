@@ -65,7 +65,7 @@ nikol follows the status of the coding agents in its tabs, and a coding agent in
 - Workers run as TUIs in tabs, never headless: the TUI asks before it uses an API key in the environment, while `claude -p` uses one without asking.
 - Everything a worker can write is untrusted: read it without following links, only as a regular file, and with a size limit.
 
-Before changing `agent/`, `run/`, `control/`, `cli/` or the `protocol` module, or anything about roles, workers or the orchestrator, read `docs/development/agents.md`.
+Before changing `agent/`, `delegation/`, `control/`, `cli/` or the `protocol` module, or anything about roles, workers or the orchestrator, read `docs/development/agents.md`.
 
 ## Using the user's agents and files
 

@@ -22,9 +22,9 @@ import io.github.mataku.nikol.protocol.StartResult
 import io.github.mataku.nikol.protocol.WaitOutcome
 import io.github.mataku.nikol.protocol.WaitParams
 import io.github.mataku.nikol.protocol.WaitResult
-import io.github.mataku.nikol.run.MonotonicClock
-import io.github.mataku.nikol.run.workerSettings
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.MonotonicClock
+import io.github.mataku.nikol.delegation.workerSettings
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.FakeClipboard

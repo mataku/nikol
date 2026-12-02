@@ -2,7 +2,7 @@ package io.github.mataku.nikol.persist
 
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
-import io.github.mataku.nikol.run.AgentRun
+import io.github.mataku.nikol.delegation.AgentRun
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo

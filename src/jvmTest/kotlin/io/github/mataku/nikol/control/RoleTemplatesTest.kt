@@ -1,9 +1,9 @@
 package io.github.mataku.nikol.control
 
-import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.run.fields
-import io.github.mataku.nikol.run.parseRole
-import io.github.mataku.nikol.run.roleFieldsProblem
+import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.delegation.fields
+import io.github.mataku.nikol.delegation.parseRole
+import io.github.mataku.nikol.delegation.roleFieldsProblem
 import java.nio.file.Files
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink

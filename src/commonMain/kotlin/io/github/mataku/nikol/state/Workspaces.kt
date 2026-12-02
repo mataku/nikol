@@ -1,10 +1,10 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentMark
-import io.github.mataku.nikol.run.AgentRun
-import io.github.mataku.nikol.run.RunId
-import io.github.mataku.nikol.run.idle
-import io.github.mataku.nikol.run.lastActive
+import io.github.mataku.nikol.delegation.AgentRun
+import io.github.mataku.nikol.delegation.RunId
+import io.github.mataku.nikol.delegation.idle
+import io.github.mataku.nikol.delegation.lastActive
 
 fun <T> stepped(ids: List<T>, active: T?, by: Int): T? {
   if (ids.isEmpty()) return null

@@ -2,8 +2,8 @@ package io.github.mataku.nikol.control
 
 import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.process.PtyProcess
-import io.github.mataku.nikol.run.AgentDefinition
-import io.github.mataku.nikol.run.MonotonicClock
+import io.github.mataku.nikol.delegation.AgentDefinition
+import io.github.mataku.nikol.delegation.MonotonicClock
 import io.github.mataku.nikol.session.SessionHost
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings

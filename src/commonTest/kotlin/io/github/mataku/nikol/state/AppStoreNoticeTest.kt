@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.notice.NoticeKind
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.NoticeSetting
 import io.github.mataku.nikol.settings.NoticeSettings

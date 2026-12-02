@@ -5,8 +5,8 @@ import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.persist.SavedRun
 import io.github.mataku.nikol.persist.SavedTab
 import io.github.mataku.nikol.persist.SavedWorkspace
-import io.github.mataku.nikol.run.ResumeScripts
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.ResumeScripts
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad

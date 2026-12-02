@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.control
 
-import io.github.mataku.nikol.run.RoleFields
+import io.github.mataku.nikol.delegation.RoleFields
 import java.nio.file.Files
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink

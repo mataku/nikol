@@ -1,9 +1,9 @@
 package io.github.mataku.nikol.control
 
 import io.github.mataku.nikol.persist.defaultLayoutPath
-import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.run.ROLE_EXTENSION
-import io.github.mataku.nikol.run.parseRole
+import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.delegation.ROLE_EXTENSION
+import io.github.mataku.nikol.delegation.parseRole
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path

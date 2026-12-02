@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.settings
 
-import io.github.mataku.nikol.run.AgentDefinition
+import io.github.mataku.nikol.delegation.AgentDefinition
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.sound.SoundRef

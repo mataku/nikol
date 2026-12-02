@@ -7,8 +7,8 @@ import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedTab
-import io.github.mataku.nikol.run.AgentRun
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.AgentRun
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.Theme

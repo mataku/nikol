@@ -9,7 +9,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.Sidebar
 import kotlin.test.Test

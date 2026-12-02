@@ -55,9 +55,9 @@ import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.label
 import io.github.mataku.nikol.ui.mac.SoundPicker
 import io.github.mataku.nikol.ui.mac.ChoicePicker
-import io.github.mataku.nikol.run.WorkerPermission
-import io.github.mataku.nikol.run.workerPermission
-import io.github.mataku.nikol.run.agentsWith
+import io.github.mataku.nikol.delegation.WorkerPermission
+import io.github.mataku.nikol.delegation.workerPermission
+import io.github.mataku.nikol.delegation.agentsWith
 import io.github.mataku.nikol.control.RunFolders
 import java.util.Locale
 import io.github.mataku.nikol.settings.IDLE_WORKER_LIMITS

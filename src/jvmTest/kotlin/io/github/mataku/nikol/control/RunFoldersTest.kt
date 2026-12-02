@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.control
 
-import io.github.mataku.nikol.run.AgentRun
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.AgentRun
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Tab
 import io.github.mataku.nikol.state.TabId

@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.run
+package io.github.mataku.nikol.delegation
 
 /** How a worker of a default agent may act without asking; the first of each agent is its default, and [narrowest] is used for an id nikol does not know. */
 enum class WorkerPermission(val id: String, val agent: String, val label: String, val args: List<String>, val note: String) {

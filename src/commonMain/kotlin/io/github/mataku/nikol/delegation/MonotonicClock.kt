@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.run
+package io.github.mataku.nikol.delegation
 
 import kotlin.time.TimeSource
 

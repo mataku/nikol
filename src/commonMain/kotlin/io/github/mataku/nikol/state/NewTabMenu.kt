@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.persist.AgentApp
-import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.run.Role
+import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.delegation.Role
 import io.github.mataku.nikol.terminal.visibleText
 
 sealed interface NewTab {

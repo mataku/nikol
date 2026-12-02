@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.run
+package io.github.mataku.nikol.delegation
 
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.TerminalId

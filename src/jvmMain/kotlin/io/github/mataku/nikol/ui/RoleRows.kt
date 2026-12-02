@@ -55,11 +55,11 @@ import io.github.mataku.nikol.control.RoleEntry
 import io.github.mataku.nikol.control.RoleTemplates
 import io.github.mataku.nikol.control.SetCopy
 import io.github.mataku.nikol.control.TemplateFile
-import io.github.mataku.nikol.run.ROLE_EXTENSION
+import io.github.mataku.nikol.delegation.ROLE_EXTENSION
 import kotlinx.coroutines.Job
-import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.run.RoleFields
-import io.github.mataku.nikol.run.fields
+import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.delegation.RoleFields
+import io.github.mataku.nikol.delegation.fields
 import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.mac.Alert
 import io.github.mataku.nikol.ui.mac.AlertQuestion
@@ -70,7 +70,7 @@ import io.github.mataku.nikol.ui.mac.MacPushButton
 import io.github.mataku.nikol.ui.mac.GroupDivider
 import io.github.mataku.nikol.ui.mac.SettingsGroup
 import io.github.mataku.nikol.ui.mac.Sheet
-import io.github.mataku.nikol.run.RoleDraft
+import io.github.mataku.nikol.delegation.RoleDraft
 
 /** The role files as the settings change them; each call reads or writes the files, and a non-null answer says what went wrong. */
 interface RoleEditor {

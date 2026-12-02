@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.control
 
-import io.github.mataku.nikol.run.CLI_PROGRAM
-import io.github.mataku.nikol.run.shellQuoted
+import io.github.mataku.nikol.delegation.CLI_PROGRAM
+import io.github.mataku.nikol.delegation.shellQuoted
 
 /** How the user links the nikol command that comes with this app into their PATH; it differs by OS, as the app's layout does. */
 fun interface CliLink {

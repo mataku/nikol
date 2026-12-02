@@ -2,17 +2,17 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.protocol.guideWith
-import io.github.mataku.nikol.run.Choice
-import io.github.mataku.nikol.run.DEFAULT_AGENTS
-import io.github.mataku.nikol.run.RESULT_FILE
-import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.run.Role
-import io.github.mataku.nikol.run.workerAgents
-import io.github.mataku.nikol.run.choiceArgs
-import io.github.mataku.nikol.run.savesSession
-import io.github.mataku.nikol.run.isChoiceValue
-import io.github.mataku.nikol.run.promptWithResult
-import io.github.mataku.nikol.run.shellQuoted
+import io.github.mataku.nikol.delegation.Choice
+import io.github.mataku.nikol.delegation.DEFAULT_AGENTS
+import io.github.mataku.nikol.delegation.RESULT_FILE
+import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.delegation.Role
+import io.github.mataku.nikol.delegation.workerAgents
+import io.github.mataku.nikol.delegation.choiceArgs
+import io.github.mataku.nikol.delegation.savesSession
+import io.github.mataku.nikol.delegation.isChoiceValue
+import io.github.mataku.nikol.delegation.promptWithResult
+import io.github.mataku.nikol.delegation.shellQuoted
 import io.github.mataku.nikol.settings.Settings
 
 /** What Orchestrate with Agents types into the new tab's shell, and the files it needs in nikol's orchestrator folder, by name. */

@@ -1,12 +1,12 @@
 # Agents in nikol
 
-How nikol follows the status of coding agents in its tabs, and how an agent hands work to another agent through `nikol agent`. Read it before changing `agent/`, `run/`, `control/`, `cli/` or the `protocol` module, or anything about roles, workers or the orchestrator. The rules that hold for every change stay in `AGENTS.md`.
+How nikol follows the status of coding agents in its tabs, and how an agent hands work to another agent through `nikol agent`. Read it before changing `agent/`, `delegation/`, `control/`, `cli/` or the `protocol` module, or anything about roles, workers or the orchestrator. The rules that hold for every change stay in `AGENTS.md`.
 
 The rules here are the ones that no single function carries. How each function behaves is in its tests, and why it does not do the obvious thing is in a comment beside it, so read the code you change as well.
 
 ## Where things are
 
-The `nikol agent` command is the Kotlin/Native program in `cli/` and talks to the app over a Unix socket at `~/Library/Application Support/nikol/nikol.sock`, in the shapes of the `protocol` module, which both sides share; `nikol agent-guide` explains it to agents. The app's side is `control.UnixSocketServer` and `control.AgentRunService`. The rules are plain functions in `run/`: how an agent is started (`startScript`), how a caller finds its tab (`callerTerminal`), which agent a run gets when the caller names none (`callerAgent`), and when a wait ends (`runOutcome`). A role is `run.Role`, read by `control.RoleFiles`; the orchestrator's launch is `state.orchestratorLaunch`.
+The `nikol agent` command is the Kotlin/Native program in `cli/` and talks to the app over a Unix socket at `~/Library/Application Support/nikol/nikol.sock`, in the shapes of the `protocol` module, which both sides share; `nikol agent-guide` explains it to agents. The app's side is `control.UnixSocketServer` and `control.AgentRunService`. The rules are plain functions in `delegation/`: how an agent is started (`startScript`), how a caller finds its tab (`callerTerminal`), which agent a run gets when the caller names none (`callerAgent`), and when a wait ends (`runOutcome`). A role is `delegation.Role`, read by `control.RoleFiles`; the orchestrator's launch is `state.orchestratorLaunch`.
 
 ## Agent status
 

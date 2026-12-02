@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.run
+package io.github.mataku.nikol.delegation
 
 /** A role being added or edited in the settings' sheet: [shown] is what the sheet opened with, [fields] what the user has typed. */
 data class RoleDraft(val name: String, val isNew: Boolean, val shown: RoleFields, val fields: RoleFields) {

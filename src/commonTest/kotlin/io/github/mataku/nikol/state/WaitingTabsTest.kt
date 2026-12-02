@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentRecords
-import io.github.mataku.nikol.run.AgentRun
-import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.delegation.AgentRun
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.settings.DockBadgeSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.terminal.ProgramStatus

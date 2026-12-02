@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.control
 
-import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.run.Role
+import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.delegation.Role
 import io.github.mataku.nikol.state.OrchestratorFiles
 import java.nio.file.Path
 

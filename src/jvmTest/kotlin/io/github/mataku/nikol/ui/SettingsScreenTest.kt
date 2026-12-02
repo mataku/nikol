@@ -34,9 +34,9 @@ import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.notice.NoticeKind
-import io.github.mataku.nikol.run.AgentDefinition
-import io.github.mataku.nikol.run.Role
-import io.github.mataku.nikol.run.RoleFields
+import io.github.mataku.nikol.delegation.AgentDefinition
+import io.github.mataku.nikol.delegation.Role
+import io.github.mataku.nikol.delegation.RoleFields
 import io.github.mataku.nikol.control.RoleEntry
 import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.settings.KeyBinding

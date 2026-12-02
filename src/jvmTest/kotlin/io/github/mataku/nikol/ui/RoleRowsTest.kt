@@ -26,8 +26,8 @@ import io.github.mataku.nikol.ui.mac.AlertQuestion
 import io.github.mataku.nikol.ui.mac.Alerts
 import io.github.mataku.nikol.ui.mac.LocalAlerts
 import androidx.compose.runtime.CompositionLocalProvider
-import io.github.mataku.nikol.run.Role
-import io.github.mataku.nikol.run.RoleFields
+import io.github.mataku.nikol.delegation.Role
+import io.github.mataku.nikol.delegation.RoleFields
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.SettingsPage

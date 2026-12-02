@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.settings
 
 import io.github.mataku.nikol.notice.NoticeKind
-import io.github.mataku.nikol.run.AgentDefinition
+import io.github.mataku.nikol.delegation.AgentDefinition
 import io.github.mataku.nikol.sound.SoundRef
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi

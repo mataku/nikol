@@ -10,7 +10,7 @@ import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.input.KeyRow
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.mod.ModButton
-import io.github.mataku.nikol.run.AgentDefinition
+import io.github.mataku.nikol.delegation.AgentDefinition
 import io.github.mataku.nikol.settings.InterfaceType
 import io.github.mataku.nikol.settings.KeyBinding
 import io.github.mataku.nikol.settings.Settings

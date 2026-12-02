@@ -178,7 +178,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
-import io.github.mataku.nikol.run.MonotonicClock
+import io.github.mataku.nikol.delegation.MonotonicClock
 import java.awt.Desktop
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent

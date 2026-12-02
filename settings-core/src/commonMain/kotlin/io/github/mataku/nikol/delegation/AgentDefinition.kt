@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.run
+package io.github.mataku.nikol.delegation
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient

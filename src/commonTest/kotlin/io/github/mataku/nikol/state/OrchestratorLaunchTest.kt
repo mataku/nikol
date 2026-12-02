@@ -1,10 +1,10 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.protocol.guideWith
-import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.run.AgentDefinition
-import io.github.mataku.nikol.run.Role
-import io.github.mataku.nikol.run.promptWithResult
+import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.delegation.AgentDefinition
+import io.github.mataku.nikol.delegation.Role
+import io.github.mataku.nikol.delegation.promptWithResult
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.WorkerSettings
 import kotlin.test.Test
