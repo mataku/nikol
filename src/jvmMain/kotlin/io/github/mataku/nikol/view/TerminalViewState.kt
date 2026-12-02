@@ -4,6 +4,7 @@ import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.KeyRouter
 import io.github.mataku.nikol.input.PointerRouter
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
@@ -18,13 +19,19 @@ class TerminalViewState(
   keyMap: () -> KeyMap = { KeyMap.DEFAULT },
   scrollbar: ScrollbarMetrics = ScrollbarMetrics(0f, 0f, 0f, 0f, 0f),
   onScrollbarChanged: () -> Unit = {},
+  private val onFocusPane: () -> Unit = {},
 ) {
   private var attached = true
   private var readEveryRow = true
   private var cursorX = 0
   private var cursorY = 0
+  private var grid: GridSize? = null
+  private var focusingClick = false
 
-  val keys = KeyRouter(onCommand, keyMap) {
+  /** Whether this view is the focused pane of its tab; a press on one that is not only asks for the focus. */
+  var focusedPane = true
+
+  val keys = KeyRouter({ onCommand(if (it is Command.SplitPane && it.size == null) it.copy(size = grid) else it) }, keyMap) {
     onKeySent()
     terminal.key(it)
   }
@@ -45,10 +52,18 @@ class TerminalViewState(
 
   fun resize(widthPx: Int, heightPx: Int) {
     scrollbar.resize(widthPx, heightPx)
-    terminal.resize(cells.gridFor(widthPx, heightPx), cells.width.toInt(), cells.height.toInt())
+    val size = cells.gridFor(widthPx, heightPx)
+    grid = size
+    terminal.resize(size, cells.width.toInt(), cells.height.toInt())
   }
 
+  // The click that picks a pane is not the program's: on Claude Code it could choose an option the user never read.
   fun press(button: MouseButton?, x: Float, y: Float, mods: Int, timeNanos: Long) {
+    if (!focusedPane || focusingClick) {
+      focusingClick = true
+      onFocusPane()
+      return
+    }
     if (scrollbar.dragging) return
     if (button == MouseButton.LEFT && !pointer.busy && scrollbar.owns(x, y)) {
       scrollbar.press(y)
@@ -58,6 +73,7 @@ class TerminalViewState(
   }
 
   fun move(x: Float, y: Float, mods: Int, crossingEdge: Boolean = false) {
+    if (focusingClick) return
     scrollbar.hover(x, y)
     if (scrollbar.dragging) scrollbar.drag(y) else pointer.move(cells.pointAt(x, y), mods, crossingEdge)
   }
@@ -68,6 +84,10 @@ class TerminalViewState(
   }
 
   fun release(button: MouseButton?, x: Float, y: Float, mods: Int) {
+    if (focusingClick) {
+      focusingClick = false
+      return
+    }
     if (scrollbar.dragging) {
       if (button == MouseButton.LEFT) scrollbar.release()
     } else {

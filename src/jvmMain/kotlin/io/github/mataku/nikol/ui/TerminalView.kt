@@ -5,6 +5,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.input.key.onKeyEvent
@@ -52,6 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val AUTOSCROLL_INTERVAL_MS = 50L
+private const val UNFOCUSED_PANE_DIM = 0.2f
 private val INSET = 8.dp
 
 @Composable
@@ -89,8 +92,12 @@ fun TerminalView(
   modifier: Modifier = Modifier,
   takesFocus: Boolean = true,
   keyMap: KeyMap = KeyMap.DEFAULT,
+  focusedPane: Boolean = true,
+  dimmed: Boolean = false,
+  onFocusPane: () -> Unit = {},
 ) {
   val currentKeyMap by rememberUpdatedState(keyMap)
+  val focusPane by rememberUpdatedState(onFocusPane)
   val density = LocalDensity.current.density
   val cells = glyphs.cells(terminalInset())
   val screen = remember(session, glyphs) { ScreenRows(glyphs) }
@@ -108,8 +115,11 @@ fun TerminalView(
       keyMap = { currentKeyMap },
       scrollbar = scrollbar,
       onScrollbarChanged = { frames++ },
+      onFocusPane = { focusPane() },
     )
   }
+  SideEffect { state.focusedPane = focusedPane }
+  val dim = remember(theme) { Color(opaque(theme.background)).copy(alpha = UNFOCUSED_PANE_DIM) }
   val focusRequester = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }
   var viewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -188,6 +198,7 @@ fun TerminalView(
       painter.paint(it.skiaCanvas, size.width, size.height, screen, state.composition.text, focused, cells.inset)
       state.scrollbar.thumb()?.let { thumb -> painter.paintThumb(it.skiaCanvas, screen, thumb, state.scrollbar.active) }
     }
+    if (dimmed) drawRect(dim)
     probe?.drawn()
   }
 }
