@@ -17,6 +17,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -30,6 +31,7 @@ class KeptTerminalsTest {
   private val folder = serverFolder()
   private val clients = ArrayList<TerminalServerClient>()
   private val size = GridSize(80, 24)
+  private val marks = createTempDirectory("nikol-marks").toFile()
 
   @AfterTest
   fun stop() {
@@ -43,6 +45,23 @@ class KeptTerminalsTest {
     }
     waitUntil { !File(folder, SOCKET_FILE).exists() }
     folder.deleteRecursively()
+    marks.deleteRecursively()
+  }
+
+  // A shell waits for a file the test puts down, rather than sleeping for a guessed time, so that a program acts while the app is away at once.
+  // The loop's sleep stays in the shell's process group without set -m, so the shell stays the program in front.
+  private fun waitFor(mark: File) = "while [ ! -e '${mark.path}' ]; do sleep 0.05; done"
+
+  // A program's file mark can appear while its last output is still in the PTY; an app that looks too early leaves and looks again.
+  private fun <T> lookUntil(look: (TerminalServerClient) -> T, ready: (T) -> Boolean): T {
+    val deadline = System.nanoTime() + 10_000_000_000
+    while (true) {
+      val client = reconnect()
+      val seen = look(client)
+      if (ready(seen) || System.nanoTime() > deadline) return seen
+      leave(client)
+      Thread.sleep(20)
+    }
   }
 
   private class Recorder : TerminalProcess.Listener {
@@ -159,13 +178,14 @@ class KeptTerminalsTest {
   fun aTerminalThatEndedWhileTheAppWasAwayIsReportedOnce() {
     val first = client()
     val (stays, staysRecorder) = open(first, "echo up; sleep 30")
-    val (ends, endsRecorder) = open(first, "echo up; sleep 1; exit 3")
+    val go = File(marks, "go")
+    val (ends, endsRecorder) = open(first, "echo up; ${waitFor(go)}; exit 3")
     staysRecorder.awaitText("up")
     endsRecorder.awaitText("up")
     val ended = checkNotNull(ends.liveId())
     leave(first)
-    Thread.sleep(2000)
-    val second = reconnect()
+    go.createNewFile()
+    val second = lookUntil({ it }) { it.welcome.ended.isNotEmpty() }
     assertEquals(listOf(checkNotNull(stays.liveId())), second.welcome.running.map { it.live })
     assertEquals(listOf(ended to 3), second.welcome.ended.map { it.live to it.code })
     leave(second)
@@ -209,14 +229,17 @@ class KeptTerminalsTest {
     val socket = File(folder, SOCKET_FILE).path
     val probe = "import socket,time\ns=socket.socket(socket.AF_UNIX)\ns.connect('$socket')\ns.settimeout(2)\n" +
       "try:\n  print('refused' if s.recv(1)==b'' else 'answered')\nexcept socket.timeout:\n  print('admitted')\n"
-    val (process, recorder) = open(first, "echo up; sleep 1; /usr/bin/python3 -c \"$probe\"; sleep 30")
+    val go = File(marks, "go")
+    val probed = File(marks, "probed")
+    val (process, recorder) = open(first, "echo up; ${waitFor(go)}; /usr/bin/python3 -c \"$probe\"; touch '${probed.path}'; sleep 30")
     recorder.awaitText("up")
     val live = checkNotNull(process.liveId())
     leave(first)
-    Thread.sleep(4000)
-    val second = reconnect()
-    val (_, snapshot) = attach(second, live)
-    assertContains(screen(snapshot), "refused")
+    go.createNewFile()
+    waitUntil { probed.exists() }
+    val answers = listOf("refused", "answered", "admitted")
+    val screen = lookUntil({ screen(attach(it, live).second) }) { lines -> answers.any { answer -> lines.any { answer in it } } }
+    assertContains(screen, "refused")
   }
 
   @Test
@@ -279,12 +302,16 @@ class KeptTerminalsTest {
     val first = client()
     // The status is printed by a child that is in front, as an agent's would be; the shell's own report is not taken.
     val report = "printf '\\033]7501;state=working:app=fake\\007'"
-    val (process, recorder) = open(first, "set -m; $report; echo up; sleep 1.5; /bin/sh -c \"$report; sleep 2\"; sleep 30")
+    val go = File(marks, "go")
+    val reported = File(marks, "reported")
+    // set -m comes only now, so that the child gets a process group of its own and is the program in front, while the loop's sleep before it is not.
+    val (process, recorder) = open(first, "$report; echo up; ${waitFor(go)}; set -m; /bin/sh -c \"$report; touch '${reported.path}'; sleep 2\"; sleep 30")
     recorder.awaitText("up")
     val live = checkNotNull(process.liveId())
     leave(first)
-    Thread.sleep(5000)
-    val log = attachWithEvents(reconnect(), live)
+    go.createNewFile()
+    waitUntil { reported.exists() }
+    val log = lookUntil({ attachWithEvents(it, live) }) { log -> log.events.any { it is RecordedEvent.Status } }
     val kinds = log.events.map {
       when (it) {
         is RecordedEvent.Foreground -> if (it.isShell) "shell" else "program"
