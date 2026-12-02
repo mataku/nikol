@@ -123,7 +123,7 @@ class AppStoreFindTest {
   @Test
   fun aShownWorkerIsSearchedRatherThanItsCaller() {
     val caller = create()
-    store.run(Command.StartRun(RunId(1), caller, "codex", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app"))
+    store.run(Command.StartRun(RunId(1), caller, "codex", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app", script = "/start/1.sh"))
     val run = state.runs.getValue(RunId(1))
     store.run(Command.SelectTab(run.tab))
     store.run(Command.OpenFind)

@@ -201,6 +201,12 @@ class LayoutSnapshotTest {
   }
 
   @Test
+  fun aRunWhoseAgentKeptNoSessionIsNotSavedSoItsTabDoesNotComeBack() {
+    val unsaved = workerState.copy(runs = workerState.runs.mapValues { (_, run) -> run.copy(savesSession = false) })
+    assertEquals(SavedTab("/w", worker = true), savedLayout(unsaved) { SavedTab("/w") }.workspaces.single().tabs[1])
+  }
+
+  @Test
   fun theNextRunIdIsAboveEveryRunEvenOnesWhoseTabsClosed() {
     assertEquals(5, savedLayout(workerState) { SavedTab() }.nextRun)
     assertEquals(9, savedLayout(workerState.copy(nextRun = 9)) { SavedTab() }.nextRun)

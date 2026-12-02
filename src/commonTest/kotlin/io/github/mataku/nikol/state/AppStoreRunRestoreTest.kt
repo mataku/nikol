@@ -10,6 +10,7 @@ import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.settings.WorkerSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -44,7 +45,7 @@ class AppStoreRunRestoreTest {
   @Test
   fun aWorkerResumesWithItsRightsAndItsRunComesBack() {
     restore(layout(worker))
-    assertEquals("sh '/nikol/resume/4.sh'\r", host.inputs[workerTerminal()])
+    assertEquals(" sh '/nikol/resume/4.sh'\r", host.inputs[workerTerminal()])
     assertTrue(written.getValue(4).contains("'--permission-mode' 'auto'"), written.getValue(4))
     val restored = state.runs.getValue(RunId(4))
     assertEquals(workerTerminal(), restored.terminal)
@@ -52,6 +53,15 @@ class AppStoreRunRestoreTest {
     assertEquals(true, restored.restored)
     assertEquals("opus", restored.model)
     assertEquals(state.workspaces.single().tabs[1].id in state.workerTabs, true)
+  }
+
+  @Test
+  fun restoredIdleWorkersOverTheLimitCloseTheEarliestStartedFirst() {
+    val limited = AppStore(host, FakeClipboard(), LoadedSettings(Settings(workers = WorkerSettings(idleLimit = 2)), SettingsLoad.OK), resumeScripts = scripts) { it() }
+    runFolders = setOf("/runs/4-1", "/runs/5-1", "/runs/6-1")
+    val workers = listOf(6, 4, 5).map { id -> worker.copy(run = run.copy(id = id, folder = "/runs/$id-1")) }
+    limited.run(Command.RestoreWorkspaces(SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(layout(worker).workspaces.single().tabs[0]) + workers))), null))
+    assertEquals(listOf(limited.state.value.runs.getValue(RunId(4)).terminal), host.closed)
   }
 
   @Test

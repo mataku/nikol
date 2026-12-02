@@ -2,7 +2,9 @@ package io.github.mataku.nikol.chrome
 
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.state.AgentGroup
+import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TabAgent
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.WorkspaceId
@@ -44,5 +46,29 @@ class AgentLinesTest {
     val group = AgentGroup(WorkspaceId(1), "app", listOf(TabAgent(TabId(1), idle), TabAgent(TabId(2), working)))
     val lines = agentLines(listOf(group), isShown = { false }).filterIsInstance<AgentLine.Agent>()
     assertEquals(listOf(1_000L, null), lines.map { it.idleSince })
+  }
+
+  @Test
+  fun aCallerWithIdleWorkersOffersToCloseThemAndEachWorkerOffersToCloseItself() {
+    val entry = TabAgent(TabId(1), row("entry", row("helper")), listOf(TabAgent(TabId(2), row("worker", row("sub")))))
+    val lines = agentLines(listOf(AgentGroup(WorkspaceId(1), "app", listOf(entry))), isShown = { false }, idleWorkers = { listOf(RunId(7)) })
+      .filterIsInstance<AgentLine.Agent>()
+    assertEquals(
+      listOf(
+        "entry" to listOf(MenuAction("Close Idle Workers", Command.CloseRuns(listOf(RunId(7))))),
+        "helper" to emptyList(),
+        "worker" to listOf(MenuAction("Close", Command.CloseTab(TabId(2)))),
+        "sub" to emptyList(),
+      ),
+      lines.map { it.name to it.menu },
+    )
+  }
+
+  @Test
+  fun aCallerWithoutIdleWorkersOffersNothing() {
+    val entry = TabAgent(TabId(1), row("entry"), listOf(TabAgent(TabId(2), row("worker"))))
+    val lines = agentLines(listOf(AgentGroup(WorkspaceId(1), "app", listOf(entry))), isShown = { false }, idleWorkers = { emptyList() })
+      .filterIsInstance<AgentLine.Agent>()
+    assertEquals(emptyList(), lines.first().menu)
   }
 }

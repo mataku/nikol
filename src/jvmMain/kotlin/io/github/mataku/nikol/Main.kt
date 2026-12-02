@@ -149,6 +149,7 @@ import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
 import io.github.mataku.nikol.control.defaultResumeScriptFolder
+import io.github.mataku.nikol.control.defaultStartScriptFolder
 import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.control.CliLink
@@ -545,6 +546,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
         answers.set(true)
         service.removeOldRunFolders()
         defaultResumeScriptFolder().removeOld()
+        defaultStartScriptFolder().removeOld()
       } else {
         System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
       }

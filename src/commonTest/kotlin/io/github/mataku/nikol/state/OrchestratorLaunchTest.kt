@@ -6,6 +6,7 @@ import io.github.mataku.nikol.run.AgentDefinition
 import io.github.mataku.nikol.run.Role
 import io.github.mataku.nikol.run.promptWithResult
 import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.WorkerSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -99,7 +100,7 @@ class OrchestratorLaunchTest {
   }
 
   @Test
-  fun theSettingsShowWhatNikolAddsToEachWorker() {
+  fun theSettingsShowWhatNikolAddsToEachWorkerWhenItsHistoryIsSaved() {
     assertEquals(
       listOf(
         "claude: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>",
@@ -108,6 +109,20 @@ class OrchestratorLaunchTest {
         "codex: codex --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true -m <model> -c model_reasoning_effort=<effort>",
         "codex, resumed after nikol restarts: codex resume --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true " +
           "-m <model> -c model_reasoning_effort=<effort> <session>",
+      ),
+      workerLines(Settings(workers = WorkerSettings(saveHistory = true))),
+    )
+  }
+
+  @Test
+  fun withoutHistoryTheSettingsShowTheVariableAndTheFlagAndNoResumeForClaudeCode() {
+    assertEquals(
+      listOf(
+        "claude: CLAUDE_CODE_SKIP_PROMPT_HISTORY=1 claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>",
+        "codex: codex --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true -c history.persistence=none " +
+          "-m <model> -c model_reasoning_effort=<effort>",
+        "codex, resumed after nikol restarts: codex resume --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true " +
+          "-c history.persistence=none -m <model> -c model_reasoning_effort=<effort> <session>",
       ),
       workerLines(Settings()),
     )

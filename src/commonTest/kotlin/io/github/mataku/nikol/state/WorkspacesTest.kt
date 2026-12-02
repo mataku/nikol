@@ -3,6 +3,7 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.terminal.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -147,4 +148,38 @@ class WorkspacesTest {
   fun anExitOfAnUnknownTerminalChangesNothing() {
     assertSame(state, state.afterExit(TerminalId(9)))
   }
+
+  private fun idleState(lastReports: List<Long?>, working: Set<Int> = emptySet()): AppState {
+    val caller = Tab(TabId(1), TerminalId(1))
+    val workers = lastReports.indices.map { Tab(TabId(10 + it), TerminalId(10 + it)) }
+    val runs = lastReports.mapIndexed { index, at ->
+      val state = if (index in working) ProgramStatus.State.WORKING else ProgramStatus.State.DONE
+      AgentRun(RunId(index + 1), "claude", workers[index].id, workers[index].terminal, "/runs/$index", true, phaseSince = 0, lastState = state, lastReportAt = at, caller = caller.id)
+    }
+    return AppState(
+      terminals = (listOf(caller) + workers).associate { it.terminal to TerminalInfo() },
+      workspaces = listOf(Workspace(WorkspaceId(1), listOf(caller) + workers, caller.id)),
+      activeWorkspace = WorkspaceId(1),
+      runs = runs.associateBy { it.id },
+    )
+  }
+
+  @Test
+  fun idleWorkersOverTheLimitAreTheOnesThatLastWorkedLongestAgo() {
+    val state = idleState(listOf(500, 100, 400, 300))
+    assertEquals(listOf(RunId(2), RunId(4)), state.idleWorkersOverLimit(TabId(1), limit = 2).sorted())
+  }
+
+  @Test
+  fun workersThatStillWorkNeitherCountNorGo() {
+    val state = idleState(listOf(100, 200, 300), working = setOf(0))
+    assertEquals(emptyList(), state.idleWorkersOverLimit(TabId(1), limit = 2))
+  }
+
+  @Test
+  fun noLimitClosesNothing() {
+    assertEquals(emptyList(), idleState(listOf(1, 2, 3)).idleWorkersOverLimit(TabId(1), limit = null))
+  }
+
+  private fun List<RunId>.sorted() = sortedBy { it.value }
 }

@@ -55,8 +55,9 @@ fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout {
   )
 }
 
-// Without its caller's tab the run answers nobody, so it is not kept.
+// Without its caller's tab the run answers nobody, so it is not kept; nor is one whose agent kept no session, since a resume of it would fail into a shell.
 private fun savedRun(run: AgentRun, workspace: Workspace): SavedRun? {
+  if (!run.savesSession) return null
   val caller = workspace.tabs.indexOfFirst { it.id == run.caller }.takeIf { it >= 0 } ?: return null
   return SavedRun(run.id.value, run.agent, run.folder, caller, run.model, run.effort, run.directory)
 }

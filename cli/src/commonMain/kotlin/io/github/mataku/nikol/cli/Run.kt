@@ -11,6 +11,7 @@ import io.github.mataku.nikol.protocol.AnswerParams
 import io.github.mataku.nikol.protocol.AskOutcome
 import io.github.mataku.nikol.protocol.AskParams
 import io.github.mataku.nikol.protocol.AskResult
+import io.github.mataku.nikol.protocol.CloseParams
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ListResult
 import io.github.mataku.nikol.protocol.Methods
@@ -108,6 +109,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       "send" -> send(options)
       "ask" -> ask(options)
       "answer" -> answer(options)
+      "close" -> close(options)
       "list" -> list(options)
       "roles" -> roles(options)
       else -> throw UsageException(if (command == null) "no agent command" else "unknown agent command '$command'")
@@ -170,8 +172,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   }
 
   private fun wait(options: Options): Int {
-    val runs = options.positional.ifEmpty { throw UsageException("missing the run id") }.map(::runNumber).distinct()
-    if (runs.size > MAX_WAIT_RUNS) throw UsageException("wait takes at most $MAX_WAIT_RUNS runs")
+    val runs = runs(options, "wait")
     val timeout = timeout(options) ?: DEFAULT_WAIT_SECONDS
     val result = Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(runs, timeout))), WaitResult.serializer())
     if (options.json) {
@@ -198,6 +199,12 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   private fun send(options: Options): Int {
     val run = runId(options)
     call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, text(options, "send", at = 1))))
+    return 0
+  }
+
+  private fun close(options: Options): Int {
+    val runs = runs(options, "close")
+    call(Codec.request(Methods.CLOSE, CloseParams.serializer(), CloseParams(runs)))
     return 0
   }
 
@@ -264,6 +271,12 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       }
     }
     return 0
+  }
+
+  private fun runs(options: Options, command: String): List<Int> {
+    val runs = options.positional.ifEmpty { throw UsageException("missing the run id") }.map(::runNumber).distinct()
+    if (runs.size > MAX_WAIT_RUNS) throw UsageException("$command takes at most $MAX_WAIT_RUNS runs")
+    return runs
   }
 
   private fun runId(options: Options): Int = runNumber(options.positional.firstOrNull() ?: throw UsageException("missing the run id"))

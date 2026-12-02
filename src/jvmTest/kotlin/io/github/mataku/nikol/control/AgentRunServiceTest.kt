@@ -7,6 +7,7 @@ import io.github.mataku.nikol.protocol.AnswerParams
 import io.github.mataku.nikol.protocol.AskOutcome
 import io.github.mataku.nikol.protocol.AskParams
 import io.github.mataku.nikol.protocol.AskResult
+import io.github.mataku.nikol.protocol.CloseParams
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
 import io.github.mataku.nikol.protocol.GuideResult
@@ -142,6 +143,8 @@ class AgentRunServiceTest {
   private fun report(terminal: TerminalId, state: State) =
     event(terminal, TerminalEvent.StatusReported(ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", "codex", "", "")))
 
+  private fun startScript(run: Int): Path = root.resolve("start/$run.sh")
+
   private fun folder(run: Int): Path = Path.of(store.state.value.runs.getValue(RunId(run)).folder)
 
   @Test
@@ -157,8 +160,9 @@ class AgentRunServiceTest {
     assertTrue(folder.startsWith(runsDir))
     assertTrue(folder.fileName.toString().startsWith("${run.run}-"))
     assertTrue(folder.resolve("prompt.md").readText().startsWith("Implement it.\n\nWhen you have finished, write your final report to `$folder/result.md`."))
-    assertTrue(folder.resolve("start.sh").readText().contains("exec 'codex' '--add-dir' '$folder'"))
-    assertEquals("sh '$folder/start.sh'\r", host.inputs[worker(run.run)])
+    assertTrue(startScript(run.run).readText().contains("exec 'codex' '--add-dir' '$folder'"))
+    assertEquals(" sh '${startScript(run.run)}'\r", host.inputs[worker(run.run)])
+    assertFalse(folder.resolve("start.sh").exists())
     assertEquals(store.state.value.workspaces.single().tabs[1].id.value, run.tab)
   }
 
@@ -182,8 +186,8 @@ class AgentRunServiceTest {
     event(caller, TerminalEvent.StatusReported(ProgramStatus(State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "")))
     val run = Codec.result(start(agent = null), StartResult.serializer())
     assertEquals("claude", store.state.value.runs.getValue(RunId(run.run)).agent)
-    assertTrue(folder(run.run).resolve("start.sh").readText().contains("exec 'claude' '--permission-mode' 'auto'"))
-    assertTrue(folder(run.run).resolve("start.sh").readText().contains(workerSettings("${folder(run.run)}/result.md")))
+    assertTrue(startScript(run.run).readText().contains("exec 'claude' '--permission-mode' 'auto'"))
+    assertTrue(startScript(run.run).readText().contains(workerSettings("${folder(run.run)}/result.md")))
     assertFalse(folder(run.run).resolve("settings.json").exists())
   }
 
@@ -199,7 +203,7 @@ class AgentRunServiceTest {
     role("implement", "---\nagent: claude\nmodel: sonnet\neffort: high\n---\nKeep commits small.\n")
     val run = Codec.result(start(agent = null, role = "implement"), StartResult.serializer()).run
     assertEquals("claude", store.state.value.runs.getValue(RunId(run)).agent)
-    assertTrue(folder(run).resolve("start.sh").readText().contains("'--model' 'sonnet' '--effort' 'high' '--'"))
+    assertTrue(startScript(run).readText().contains("'--model' 'sonnet' '--effort' 'high' '--'"))
     assertTrue(folder(run).resolve("prompt.md").readText().startsWith("Keep commits small.\n\nImplement it.\n\n"))
   }
 
@@ -207,7 +211,7 @@ class AgentRunServiceTest {
   fun anAgentNamedWithTheRoleReplacesItsAgentModelAndEffort() {
     role("implement", "---\nagent: claude\nmodel: sonnet\n---\nKeep commits small.\n")
     val run = Codec.result(start(agent = "codex", role = "implement"), StartResult.serializer()).run
-    val script = folder(run).resolve("start.sh").readText()
+    val script = startScript(run).readText()
     assertTrue(script.contains("exec 'codex'"), script)
     assertFalse(script.contains("sonnet"), script)
   }
@@ -343,6 +347,80 @@ class AgentRunServiceTest {
     assertEquals(WaitResult(WaitOutcome.ENDED, run = run), waitFor(run))
   }
 
+  private fun close(vararg runs: Int, pid: Int = CALLER_PID): Response =
+    call(Codec.request(Methods.CLOSE, CloseParams.serializer(), CloseParams(runs.toList())), pid)
+
+  @Test
+  fun closeTakesTheWorkersTabAwayAndClosesItsTerminalWithoutAsking() {
+    val run = started().run
+    val terminal = worker(run)
+    agentInForeground(terminal)
+    report(terminal, State.WORKING)
+    assertTrue(close(run).ok)
+    waitUntil { terminal in host.closed }
+    val state = store.state.value
+    assertTrue(state.workspaces.none { workspace -> workspace.tabs.any { it.terminal == terminal } })
+    assertEquals(null, state.overlays.pendingClose)
+    assertTrue(RunId(run) in state.runs)
+  }
+
+  @Test
+  fun aClosedRunStillGivesItsReportToAWait() {
+    val run = started().run
+    finished(run, "Done.")
+    assertTrue(close(run).ok)
+    waitUntil { worker(run) in host.closed }
+    event(worker(run), TerminalEvent.Exited(0))
+    assertEquals(WaitResult(WaitOutcome.ENDED, "Done.", run), waitFor(run))
+  }
+
+  @Test
+  fun sendIsRefusedOnceTheRunIsClosedEvenBeforeItsAgentExits() {
+    val run = started().run
+    val terminal = worker(run)
+    agentInForeground(terminal)
+    report(terminal, State.DONE)
+    assertTrue(close(run).ok)
+    waitUntil { terminal in host.closed }
+    val response = call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "More.")))
+    assertEquals(ErrorCodes.NOT_RUNNING, response.error?.code)
+    onStore { store.run(Command.SendToRun(RunId(run), "More.")) }
+    assertTrue(host.submitted.isEmpty())
+  }
+
+  @Test
+  fun closingARunAgainSucceeds() {
+    val run = started().run
+    assertTrue(close(run).ok)
+    waitUntil { worker(run) in host.closed }
+    event(worker(run), TerminalEvent.Exited(0))
+    assertTrue(close(run).ok)
+    assertEquals(1, host.closed.count { it == worker(run) })
+  }
+
+  @Test
+  fun closeRefusesAnUnknownRunAndClosesNothing() {
+    val run = started().run
+    assertEquals(ErrorCodes.UNKNOWN_RUN, close(run, 99).error?.code)
+    onStore {}
+    assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun aWorkerCannotClose() {
+    val run = started().run
+    val pid = inWorkerTab(run)
+    assertEquals(ErrorCodes.WORKER, close(run, pid = pid).error?.code)
+    onStore {}
+    assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun closeTakesAtMostTheWaitLimit() {
+    assertEquals(ErrorCodes.BAD_REQUEST, close(*(1..17).toList().toIntArray()).error?.code)
+    assertEquals(ErrorCodes.BAD_REQUEST, close().error?.code)
+  }
+
   @Test
   fun anUnknownRunIsAnError() {
     val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(99), 1)))
@@ -402,6 +480,18 @@ class AgentRunServiceTest {
     parents[OTHER_SHELL_PID] = 1
     val response = call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 1)), OTHER_PID)
     assertEquals(ErrorCodes.UNKNOWN_RUN, response.error?.code)
+  }
+
+  @Test
+  fun aRunOfAnotherWorkspaceCannotBeClosedThere() {
+    val run = started().run
+    onStore { store.run(Command.CreateWorkspace()) }
+    host.probes[store.state.value.active!!] = TerminalProbe(null, null, OTHER_SHELL_PID)
+    parents[OTHER_PID] = OTHER_SHELL_PID
+    parents[OTHER_SHELL_PID] = 1
+    assertEquals(ErrorCodes.UNKNOWN_RUN, close(run, pid = OTHER_PID).error?.code)
+    onStore {}
+    assertTrue(host.closed.isEmpty())
   }
 
   @Test

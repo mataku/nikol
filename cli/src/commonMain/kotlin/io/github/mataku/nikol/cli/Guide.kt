@@ -6,6 +6,7 @@ Usage:
   nikol agent wait <run>... [--timeout <seconds>] [--json]
   nikol agent answer <run> (<text> | -)
   nikol agent send <run> (<text> | -)
+  nikol agent close <run>...
   nikol agent ask (<text> | -) [--timeout <seconds>]
   nikol agent list [--json]
   nikol agent roles [--json]

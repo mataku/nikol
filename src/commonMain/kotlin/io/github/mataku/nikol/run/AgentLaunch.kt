@@ -3,6 +3,7 @@ package io.github.mataku.nikol.run
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedRun
 import io.github.mataku.nikol.persist.isSessionId
+import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.runningAgent
 import kotlinx.serialization.json.JsonArray
@@ -66,7 +67,22 @@ fun workerPermission(name: String, configured: Map<String, AgentDefinition>?, ch
   return choices.firstOrNull { it.id == id } ?: WorkerPermission.narrowest(name) ?: choices.first()
 }
 
-fun agentsWith(configured: Map<String, AgentDefinition>?, permissions: Map<String, String>? = null): Map<String, AgentDefinition> =
+const val SKIP_HISTORY_VARIABLE = "CLAUDE_CODE_SKIP_PROMPT_HISTORY"
+
+// Claude Code's --no-session-persistence works only with -p, and Codex's --ephemeral only in codex exec, so the TUI that workers run in needs these.
+// Codex has no way to keep its session itself off disk; only its prompt history goes.
+private fun AgentDefinition.withoutHistory(name: String): AgentDefinition = when (name) {
+  "claude" -> copy(env = env + (SKIP_HISTORY_VARIABLE to "1"))
+  "codex" -> copy(args = args + listOf("-c", "history.persistence=none"))
+  else -> this
+}
+
+/** Whether the agent keeps the worker's conversation on disk, which resuming it after a restart needs. */
+val AgentDefinition.savesSession: Boolean get() = SKIP_HISTORY_VARIABLE !in env
+
+fun Settings.workerAgents(): Map<String, AgentDefinition> = agentsWith(agents, workerPermissions, workers.saveHistory)
+
+fun agentsWith(configured: Map<String, AgentDefinition>?, permissions: Map<String, String>? = null, saveHistory: Boolean = true): Map<String, AgentDefinition> =
   (DEFAULT_AGENTS + configured.orEmpty().mapValues { (name, agent) ->
     val default = DEFAULT_AGENTS[name]?.takeIf { it.program == agent.program } ?: return@mapValues agent
     agent.copy(
@@ -77,10 +93,9 @@ fun agentsWith(configured: Map<String, AgentDefinition>?, permissions: Map<Strin
   }).mapValues { (name, agent) ->
     val permission = workerPermission(name, configured, permissions) ?: return@mapValues agent
     agent.copy(args = permission.args + agent.args)
-  }
+  }.mapValues { (name, agent) -> if (saveHistory || configured?.containsKey(name) == true) agent else agent.withoutHistory(name) }
 
 const val PROMPT_FILE = "prompt.md"
-const val START_FILE = "start.sh"
 const val RESULT_FILE = "result.md"
 private val PATTERN_CHARACTERS = setOf('*', '?', '[', ']', '{', '}', '\\', '!')
 
@@ -112,10 +127,21 @@ fun promptWithResult(prompt: String, resultPath: String): String =
 // The agent's TUI rather than a headless mode such as `claude -p`: the TUI asks before it uses an API key in the environment, while `claude -p` uses one without asking.
 fun startScript(agent: AgentDefinition, runFolder: String, directory: String, choice: Choice = Choice()): String {
   val command = agent.command(runFolder, choice).joinToString(" ", transform = ::shellQuoted)
-  return "#!/bin/sh\ncd ${shellQuoted(directory)} || exit 1\nexec $command \"\$(cat ${shellQuoted("$runFolder/$PROMPT_FILE")})\"\n"
+  return "#!/bin/sh\ncd ${shellQuoted(directory)} || exit 1\n${agent.exports()}exec $command \"\$(cat ${shellQuoted("$runFolder/$PROMPT_FILE")})\"\n"
 }
 
-fun startInput(runFolder: String): String = "sh ${shellQuoted("$runFolder/$START_FILE")}\r"
+private val VARIABLE_NAME = Regex("[A-Z_][A-Z0-9_]*")
+
+// export lines rather than `NAME=value exec ...`: shells differ on whether an assignment before the exec builtin reaches the program.
+private fun AgentDefinition.exports(): String = env.entries.joinToString("") { (name, value) ->
+  require(VARIABLE_NAME.matches(name)) { "$name is not a variable name" }
+  "export $name=${shellQuoted(value)}\n"
+}
+
+// The leading space keeps the line out of the history of fish, and of zsh and bash when set to: run again from the history, it would start an agent
+// with a worker's permission flags outside any run until the script goes after seven days.
+fun workerInput(script: String): String = " sh ${shellQuoted(script)}\r"
+
 
 /**
  * The script that resumes a worker after a restart with the rights it was started with, or null when that cannot be done safely. Only an agent
@@ -135,7 +161,7 @@ fun resumeScript(run: SavedRun, app: AgentApp, session: String, directory: Strin
     AgentApp.CLAUDE_CODE -> listOf(agent.program) + flags + listOf("--resume", session)
     AgentApp.CODEX -> listOf(agent.program, "resume") + flags + session
   }
-  return "#!/bin/sh\ncd ${shellQuoted(directory)} || exit 1\nexec ${words.joinToString(" ", transform = ::shellQuoted)}\n"
+  return "#!/bin/sh\ncd ${shellQuoted(directory)} || exit 1\n${agent.exports()}exec ${words.joinToString(" ", transform = ::shellQuoted)}\n"
 }
 
 fun shellQuoted(text: String): String = "'" + text.replace("'", "'\\''") + "'"

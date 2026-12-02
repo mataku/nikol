@@ -41,6 +41,7 @@ class SettingsLintTest {
       workerPermissions = mapOf("claude" to "manual"),
       dockBadge = DockBadgeSettings(waitingAgents = false),
       notices = NoticeSettings(workerDone = false),
+      workers = WorkerSettings(saveHistory = true, idleLimit = null),
     )
     assertEquals(emptyList(), lint(SettingsCodec.encode(changed)))
   }
@@ -147,5 +148,13 @@ class SettingsLintTest {
   @Test
   fun aSettingsFileLargerThanTheLimitIsReported() {
     assertEquals(listOf(SettingsProblem("settings.json", "cannot be read or is larger than 256 KiB")), lint("{}" + " ".repeat(MAX_SETTINGS_BYTES.toInt())))
+  }
+
+  @Test
+  fun aIdleWorkerLimitBelowOneIsReported() {
+    assertEquals(
+      listOf("\"workers.idleLimit\" must be 1 or more, or null for no limit; nikol uses 1"),
+      lint("""{"workers":{"idleLimit":0}}""").map { it.message },
+    )
   }
 }

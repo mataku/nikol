@@ -28,5 +28,5 @@ fun workerResumeInput(tab: SavedTab, agents: Map<String, AgentDefinition>, scrip
   val directory = run.directory ?: return null
   if (!scripts.isRunFolder(run.folder)) return null
   val script = resumeScript(run, app, session, directory, agents) ?: return null
-  return scripts.write(run.id, script)?.let { "sh ${shellQuoted(it)}\r" }
+  return scripts.write(run.id, script)?.let(::workerInput)
 }

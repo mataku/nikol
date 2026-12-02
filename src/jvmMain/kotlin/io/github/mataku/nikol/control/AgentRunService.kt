@@ -4,6 +4,7 @@ import io.github.mataku.nikol.protocol.AnswerParams
 import io.github.mataku.nikol.protocol.AskOutcome
 import io.github.mataku.nikol.protocol.AskParams
 import io.github.mataku.nikol.protocol.AskResult
+import io.github.mataku.nikol.protocol.CloseParams
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
 import io.github.mataku.nikol.protocol.GuideResult
@@ -34,22 +35,24 @@ import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.run.RunOutcome
 import io.github.mataku.nikol.run.RunPhase
 import io.github.mataku.nikol.run.Role
-import io.github.mataku.nikol.run.START_FILE
+import io.github.mataku.nikol.run.ResumeScripts
 import io.github.mataku.nikol.run.isChoiceValue
 import io.github.mataku.nikol.run.isWorkerRoleName
 import io.github.mataku.nikol.run.launchFor
 import io.github.mataku.nikol.run.withRole
-import io.github.mataku.nikol.run.agentsWith
+import io.github.mataku.nikol.run.workerAgents
 import io.github.mataku.nikol.run.callerAgent
 import io.github.mataku.nikol.run.callerTerminal
 import io.github.mataku.nikol.run.chooseOutcome
 import io.github.mataku.nikol.run.final
 import io.github.mataku.nikol.run.promptWithResult
 import io.github.mataku.nikol.run.runOutcome
+import io.github.mataku.nikol.run.savesSession
 import io.github.mataku.nikol.run.startScript
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.hasTab
 import io.github.mataku.nikol.state.TerminalProbe
 import io.github.mataku.nikol.terminal.visibleText
 import java.io.IOException
@@ -95,6 +98,7 @@ class AgentRunService(
   private val clock: () -> Long,
   private val wallClock: () -> Long = System::currentTimeMillis,
   maxWaiting: Int = MAX_WAITING,
+  private val startScripts: ResumeScripts = startScriptFolder(runsDir),
 ) {
   private val waiting = Semaphore(maxWaiting)
 
@@ -134,6 +138,7 @@ class AgentRunService(
         Methods.START -> start(caller, Codec.params(request, StartParams.serializer()))
         Methods.WAIT -> holdingWait { wait(caller, Codec.params(request, WaitParams.serializer()), peerGone) }
         Methods.SEND -> send(caller, Codec.params(request, SendParams.serializer()))
+        Methods.CLOSE -> close(caller, Codec.params(request, CloseParams.serializer()))
         Methods.LIST -> list(caller)
         Methods.ROLES -> roles()
         Methods.GUIDE -> guide()
@@ -178,7 +183,7 @@ class AgentRunService(
   }
 
   private fun start(caller: TerminalId, params: StartParams): String {
-    val agents = state().settings.let { agentsWith(it.agents, it.workerPermissions) }
+    val agents = state().settings.workerAgents()
     val known = agents.keys.sorted().joinToString()
     val role = params.role?.let { name ->
       when (val read = readWorkerRole(name)) {
@@ -211,8 +216,8 @@ class AgentRunService(
     Files.createDirectories(runsDir)
     Files.createDirectory(folder)
     folder.resolve(PROMPT_FILE).writeText(promptWithResult(prompt, "$folderPath/$RESULT_FILE"))
-    folder.resolve(START_FILE).writeText(script)
-    run(Command.StartRun(id, caller, name, agent.reportsStatus, folderPath, directory.toString(), launch.choice.model, launch.choice.effort))
+    val scriptPath = startScripts.write(id.value, script) ?: return Codec.failure(ErrorCodes.FAILED, "nikol could not write the run's start script")
+    run(Command.StartRun(id, caller, name, agent.reportsStatus, folderPath, directory.toString(), scriptPath, launch.choice.model, launch.choice.effort, agent.savesSession))
     if (!awaitState { id in it.runs }) return Codec.failure(ErrorCodes.FAILED, "nikol could not open a tab for the run")
     return Codec.success(StartResult.serializer(), StartResult(id.value, state().runs.getValue(id).tab.value))
   }
@@ -321,7 +326,7 @@ class AgentRunService(
     val id = RunId(params.run)
     val state = state()
     val run = ownRun(caller, id, state) ?: return unknownRun(id)
-    if (state.terminals[run.terminal]?.foregroundIsShell != false || probe(run.terminal)?.foreground?.isShell != false) {
+    if (!state.hasTab(run.tab) || state.terminals[run.terminal]?.foregroundIsShell != false || probe(run.terminal)?.foreground?.isShell != false) {
       return Codec.failure(ErrorCodes.NOT_RUNNING, "the agent of run ${params.run} is not running in its tab")
     }
     Path.of(run.resultPath).deleteIfExists()
@@ -330,6 +335,19 @@ class AgentRunService(
     // Answered once the store has the new instruction: a wait arriving before it would still see the done of the previous one.
     if (!awaitState { it.runs[id]?.let { sent -> sent.instructions > run.instructions } != false }) {
       return Codec.failure(ErrorCodes.FAILED, "nikol could not send the text to run ${params.run}")
+    }
+    return Codec.success()
+  }
+
+  // A run already closed is closed again without an error: an agent that is told otherwise tries again.
+  private fun close(caller: TerminalId, params: CloseParams): String {
+    val ids = params.runs.distinct().map(::RunId)
+    if (ids.isEmpty() || ids.size > MAX_WAIT_RUNS) return Codec.failure(ErrorCodes.BAD_REQUEST, "close takes from 1 to $MAX_WAIT_RUNS runs")
+    val state = state()
+    ids.firstOrNull { ownRun(caller, it, state) == null }?.let { return unknownRun(it) }
+    run(Command.CloseRuns(ids))
+    if (!awaitState { now -> ids.none { now.hasTab(now.runs.getValue(it).tab) } }) {
+      return Codec.failure(ErrorCodes.FAILED, "nikol could not close the runs")
     }
     return Codec.success()
   }

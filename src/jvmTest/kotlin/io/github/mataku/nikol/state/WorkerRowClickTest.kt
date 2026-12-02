@@ -23,7 +23,7 @@ class WorkerRowClickTest {
     val store = AppStore(host, FakeClipboard(), clock = { 0L }) { it() }
     store.run(Command.CreateWorkspace())
     val caller = store.state.value.active!!
-    store.run(Command.StartRun(RunId(1), caller, "codex", reportsStatus = true, folder = "/runs/1", directory = "/src"))
+    store.run(Command.StartRun(RunId(1), caller, "codex", reportsStatus = true, folder = "/runs/1", directory = "/src", script = "/start/1.sh"))
     setContent {
       val state by store.state.collectAsState()
       Sidebar(state.sidebarModel(), Theme.DEFAULT, store::run, Modifier.fillMaxSize())

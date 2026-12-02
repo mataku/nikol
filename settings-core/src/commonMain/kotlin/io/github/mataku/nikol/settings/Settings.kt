@@ -36,7 +36,17 @@ data class Settings(
   /** A `WorkerPermission` id by agent name, for the workers of `claude` and `codex`; an agent left out gets its default. */
   val workerPermissions: Map<String, String>? = null,
   val dockBadge: DockBadgeSettings = DockBadgeSettings(),
+  val workers: WorkerSettings = WorkerSettings(),
 )
+
+// Off by default: workers pile up in the agents' own session lists and prompt history, which the user found worse than workers not coming back after a restart.
+// idleLimit is null for no limit; at least 1, since a caller reuses the worker that just gave its report.
+@Serializable
+data class WorkerSettings(val saveHistory: Boolean = false, val idleLimit: Int? = DEFAULT_IDLE_WORKERS)
+
+const val DEFAULT_IDLE_WORKERS = 5
+
+val IDLE_WORKER_LIMITS: List<Int?> = listOf(1, 2, 3, 5, 10, null)
 
 // Not a field of `notices.blocked`: done and error would carry it unused, and the badge and the sound are turned off for different reasons.
 @Serializable

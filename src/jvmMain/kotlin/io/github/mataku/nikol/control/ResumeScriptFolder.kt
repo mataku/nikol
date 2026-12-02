@@ -10,9 +10,14 @@ import java.nio.file.Path
 
 fun defaultResumeScriptFolder(): ResumeScriptFolder = ResumeScriptFolder(defaultRunsFolder(), defaultRunsFolder().resolveSibling("resume"))
 
+fun defaultStartScriptFolder(): ResumeScriptFolder = startScriptFolder(defaultRunsFolder())
+
+fun startScriptFolder(runs: Path): ResumeScriptFolder = ResumeScriptFolder(runs, runs.resolveSibling("start"))
+
 /**
- * The scripts that resume workers after a restart, in [folder], a folder of nikol's own beside the run folders in [runs].
- * Not in the run's folder: a Codex worker may write there, and could leave a link or a script of its own to be run outside its sandbox.
+ * The scripts that start workers, or resume them after a restart, in [folder], a folder of nikol's own beside the run folders in [runs].
+ * Not in the run's folder: a Codex worker may write there, and could leave a link or a script of its own to be run outside its sandbox,
+ * by nikol at a restart or by the user from a shell's history, where the line that ran the script may stay.
  */
 class ResumeScriptFolder(private val runs: Path, val folder: Path, private val wallClock: () -> Long = System::currentTimeMillis) : ResumeScripts {
   override fun isRunFolder(folder: String): Boolean = try {
