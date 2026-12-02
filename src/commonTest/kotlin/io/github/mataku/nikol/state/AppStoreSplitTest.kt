@@ -1,5 +1,10 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.persist.SavedNode
+import io.github.mataku.nikol.persist.SavedSplit
+import io.github.mataku.nikol.persist.SavedTab
+import io.github.mataku.nikol.persist.SavedWorkspace
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.state.SplitNode.Branch
 import io.github.mataku.nikol.state.SplitNode.Leaf
@@ -233,5 +238,14 @@ class AppStoreSplitTest {
     assertTrue(state.shownWorker != null)
     store.run(Command.FocusPane(Direction.RIGHT))
     assertNull(state.shownWorker)
+  }
+
+  @Test
+  fun aSavedSplitComesBackWithItsFocus() {
+    val tree = SavedNode(axis = "horizontal", ratio = 0.3f, first = SavedNode(tab = 0), second = SavedNode(tab = 1))
+    store.run(Command.RestoreWorkspaces(SavedLayout(workspaces = listOf(SavedWorkspace(1, listOf(SavedTab(), SavedTab()), splits = listOf(SavedSplit(1, tree)))))))
+    val tabs = workspace.tabs.map { it.id }
+    assertEquals(Split(Branch(Axis.HORIZONTAL, 0.3f, Leaf(tabs[0]), Leaf(tabs[1])), tabs[1]), workspace.splits.single())
+    assertEquals(tabs[1], workspace.activeTab)
   }
 }

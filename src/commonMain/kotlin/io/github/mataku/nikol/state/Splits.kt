@@ -188,6 +188,20 @@ internal fun Split.without(tab: TabId): Split? {
   return Split(root, if (focused == tab) focusAfterRemoving(this.root, tab) ?: root.leaves.first() else focused)
 }
 
+/** The tree with each pane replaced by [change]'s answer, and the panes it answers null for removed as [removed] does. */
+fun SplitNode.mapLeaves(change: (TabId) -> TabId?): SplitNode? = when (this) {
+  is SplitNode.Leaf -> change(tab)?.let { SplitNode.Leaf(it) }
+  is SplitNode.Branch -> {
+    val first = first.mapLeaves(change)
+    val second = second.mapLeaves(change)
+    when {
+      first == null -> second
+      second == null -> first
+      else -> copy(first = first, second = second)
+    }
+  }
+}
+
 fun Workspace.withSplitRoot(tab: TabId, change: (SplitNode) -> SplitNode): Workspace {
   val split = splitOf(tab) ?: return this
   return copy(splits = splits.map { if (it == split) it.copy(root = change(it.root)) else it })

@@ -6,6 +6,8 @@ import io.github.mataku.nikol.terminal.singleLine
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
@@ -22,6 +24,9 @@ enum class AgentApp(val id: String, val label: String, val program: String) {
 }
 
 const val AGENT_TITLE_LIMIT = 256
+
+// A tree at its own limit sits under the workspace, its splits and the split itself.
+private const val MAX_JSON_DEPTH = MAX_SPLIT_DEPTH + 16
 
 @Serializable
 data class SavedAgent(val app: String, val session: String? = null, val since: Long? = null, val title: String? = null)
@@ -44,7 +49,7 @@ data class SavedRun(
 data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null, val worker: Boolean = false, val run: SavedRun? = null)
 
 @Serializable
-data class SavedWorkspace(val activeTab: Int = 0, val tabs: List<SavedTab>, val name: String? = null)
+data class SavedWorkspace(val activeTab: Int = 0, val tabs: List<SavedTab>, val name: String? = null, val splits: List<SavedSplit> = emptyList())
 
 @Serializable
 data class SavedLayout(
@@ -94,10 +99,12 @@ fun SavedLayout.normalized(): SavedLayout {
     version = SavedLayout.VERSION,
     activeWorkspace = active,
     workspaces = kept.map { (_, workspace) ->
+      val tabs = workspace.tabs.map { it.normalized() }
       SavedWorkspace(
         activeTab = workspace.activeTab.takeIf { it in workspace.tabs.indices } ?: 0,
-        tabs = workspace.tabs.map { it.normalized() },
+        tabs = tabs,
         name = workspace.name?.let(::workspaceNameInput),
+        splits = normalizedSplits(workspace.splits, tabs),
       )
     },
     sidebarWidth = sidebarWidth?.let(::sidebarWidth),
@@ -128,12 +135,29 @@ object LayoutCodec {
       val root = json.parseToJsonElement(text) as? JsonObject ?: return LayoutLoad.Unusable
       val version = root["version"]?.jsonPrimitive?.int ?: return LayoutLoad.Unusable
       if (version > SavedLayout.VERSION) return LayoutLoad.Unusable
+      if (root.depth() > MAX_JSON_DEPTH) return LayoutLoad.Unusable
       LayoutLoad.Loaded(json.decodeFromJsonElement(serializer<SavedLayout>(), root).normalized())
     } catch (_: SerializationException) {
       LayoutLoad.Unusable
     } catch (_: IllegalArgumentException) {
       LayoutLoad.Unusable
     }
+  }
+
+  // Decoding a split's tree recurses once per level, so a file nested deep enough would overflow the stack before the tree's own limit is checked.
+  private fun JsonElement.depth(): Int {
+    var deepest = 0
+    val open = ArrayDeque(listOf(this to 1))
+    while (open.isNotEmpty()) {
+      val (element, depth) = open.removeLast()
+      deepest = maxOf(deepest, depth)
+      when (element) {
+        is JsonObject -> element.values.forEach { open.addLast(it to depth + 1) }
+        is JsonArray -> element.forEach { open.addLast(it to depth + 1) }
+        else -> Unit
+      }
+    }
+    return deepest
   }
 
   fun encode(layout: SavedLayout): String = json.encodeToString(serializer<SavedLayout>(), layout) + "\n"
@@ -161,6 +185,7 @@ fun SavedLayout.keepingTabs(keep: (workspace: Int, tab: Int) -> Boolean): SavedL
           tab.copy(run = tab.run?.let { run -> places[run.callerTab]?.let { run.copy(callerTab = it) } })
         },
         name = workspace.name,
+        splits = workspace.splits.mapNotNull { it.moved(places) },
       )
     },
   )

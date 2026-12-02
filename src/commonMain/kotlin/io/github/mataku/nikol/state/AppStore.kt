@@ -24,6 +24,7 @@ import io.github.mataku.nikol.persist.resumeInput
 import io.github.mataku.nikol.persist.savedLayout
 import io.github.mataku.nikol.persist.savedTab
 import io.github.mataku.nikol.persist.tabDirectory
+import io.github.mataku.nikol.persist.toSplit
 import io.github.mataku.nikol.run.AgentDefinition
 import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.run.MonotonicClock
@@ -302,7 +303,8 @@ class AppStore(
         if (run != null && input != null) resumed += tab to run
         tab
       }
-      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id, workspace.name)
+      val ids = tabs.map { it.id }
+      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }).let { it.focusing(it.activeTab) }
       resumed.mapTo(runs) { (tab, run) -> restoredRun(run, tab, restored, tabs[run.callerTab], agents) }
       restored
     }
