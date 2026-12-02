@@ -13,7 +13,10 @@ data class TabAgent(val tab: TabId, val row: AgentRow, val workers: List<TabAgen
 
 data class AgentGroup(val workspace: WorkspaceId, val name: String, val agents: List<TabAgent>)
 
-fun AppState.isShown(tab: TabId): Boolean = tab in shownPanes || shownWorkerTab?.id == tab
+fun AppState.isShown(tab: TabId): Boolean = tab in shownTabs()
+
+/** The tabs on screen: every pane of the tab shown and the worker shown over it. */
+fun AppState.shownTabs(): Set<TabId> = (shownPanes + listOfNotNull(shownWorkerTab?.id)).toHashSet()
 
 fun AppState.workerTitle(workspace: Workspace, worker: Tab): String {
   val caller = runs.values.firstOrNull { it.tab == worker.id }?.caller?.let { id -> workspace.tabs.firstOrNull { it.id == id } }

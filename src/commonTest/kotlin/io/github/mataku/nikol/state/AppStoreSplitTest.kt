@@ -193,6 +193,20 @@ class AppStoreSplitTest {
   }
 
   @Test
+  fun closingTheWholeTabCountsTheAgentsAndWorkersOfEveryPane() {
+    val left = create()
+    val right = splitRight()
+    send(left, working())
+    send(right, working())
+    store.run(Command.StartRun(RunId(1), left, "codex", reportsStatus = true, folder = "/runs/1", directory = "/src", script = "/start/1.sh"))
+    store.run(Command.StartRun(RunId(2), right, "codex", reportsStatus = true, folder = "/runs/2", directory = "/src", script = "/start/2.sh"))
+    store.run(Command.CloseTabGroup())
+    val pending = state.overlays.pendingClose!!
+    assertEquals(ClosingAgents(2, 2), state.closingAgents(pending.tab, pending.wholeTab))
+    assertEquals(ClosingAgents(1, 1), state.closingAgents(tabOf(right), wholeTab = false))
+  }
+
+  @Test
   fun resizingAndEqualizingChangeTheRatios() {
     val left = create()
     splitRight()

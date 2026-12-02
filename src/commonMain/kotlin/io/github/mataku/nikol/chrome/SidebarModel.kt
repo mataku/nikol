@@ -10,7 +10,7 @@ import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.state.agentGroups
 import io.github.mataku.nikol.state.idleWorkersOf
-import io.github.mataku.nikol.state.isShown
+import io.github.mataku.nikol.state.shownTabs
 import io.github.mataku.nikol.state.workspaceName
 
 data class SidebarModel(val workspaces: List<WorkspaceRow>, val agents: List<AgentLine>, val anyWorking: Boolean)
@@ -46,9 +46,10 @@ data class MenuAction(val label: String, val command: Command)
 
 fun AppState.sidebarModel(): SidebarModel {
   val groups = agentGroups
+  val shown = shownTabs()
   return SidebarModel(
     workspaces = workspaces.map { WorkspaceRow(it.id, workspaceName(it), it.id == activeWorkspace, it.id == overlays.renamingWorkspace) },
-    agents = agentLines(groups, ::isShown, ::idleWorkersOf),
+    agents = agentLines(groups, { it in shown }, ::idleWorkersOf),
     anyWorking = groups.any { group -> group.agents.any { it.isWorking } },
   )
 }

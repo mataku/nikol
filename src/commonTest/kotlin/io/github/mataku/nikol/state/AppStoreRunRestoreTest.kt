@@ -11,6 +11,7 @@ import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.settings.WorkerSettings
+import io.github.mataku.nikol.terminal.GridSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -62,6 +63,17 @@ class AppStoreRunRestoreTest {
     val workers = listOf(6, 4, 5).map { id -> worker.copy(run = run.copy(id = id, folder = "/runs/$id-1")) }
     limited.run(Command.RestoreWorkspaces(SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(layout(worker).workspaces.single().tabs[0]) + workers))), null))
     assertEquals(listOf(limited.state.value.runs.getValue(RunId(4)).terminal), host.closed)
+  }
+
+  @Test
+  fun aSavedActiveWorkerComesBackAsItsCallerAndIsNeverSplit() {
+    val saved = layout(worker)
+    restore(saved.copy(workspaces = listOf(saved.workspaces.single().copy(activeTab = 1))))
+    val workspace = state.workspaces.single()
+    assertEquals(workspace.tabs[0].id, workspace.activeTab)
+    store.run(Command.SplitPane(Axis.HORIZONTAL, GridSize(120, 40)))
+    val split = state.workspaces.single().splits.single()
+    assertTrue(workspace.tabs[1].id !in split.root.leaves)
   }
 
   @Test

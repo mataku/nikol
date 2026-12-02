@@ -51,6 +51,10 @@ class AlertsTest {
       closeQuestion("claude", 0, otherPanes = 2).text,
     )
     assertEquals("Closing \"claude\" also ends the worker it started. The other pane of the tab closes with it.", closeQuestion("claude", 1, otherPanes = 1).text)
+    assertEquals(
+      "Agents are running in 2 panes of this tab. Closing the tab ends them and the 3 workers they started.",
+      closeQuestion("claude", 3, otherPanes = 1, agentPanes = 2).text,
+    )
   }
 
   @Test

@@ -16,6 +16,7 @@ import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.persist.SavedRun
+import io.github.mataku.nikol.persist.activeOrCaller
 import io.github.mataku.nikol.persist.callerResumes
 import io.github.mataku.nikol.persist.keepingTabs
 import io.github.mataku.nikol.persist.SavedTab
@@ -260,7 +261,8 @@ class AppStore(
     val state = state.value
     if (!state.windowFocused) return
     val workspace = state.currentWorkspace
-    val shown = state.shownPanes.mapNotNull { pane -> workspace?.tabs?.firstOrNull { it.id == pane }?.terminal } + listOfNotNull(state.active)
+    val panes = state.shownPanes.toHashSet()
+    val shown = workspace?.tabs.orEmpty().filter { it.id in panes }.map { it.terminal } + listOfNotNull(state.active)
     shown.distinct().filter { state.terminals[it]?.agent?.hasUnread == true }.forEach { id -> change(id) { it.copy(agent = it.agent.seen()) } }
   }
 
@@ -304,7 +306,7 @@ class AppStore(
         tab
       }
       val ids = tabs.map { it.id }
-      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeTab].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }).let { it.focusing(it.activeTab) }
+      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeOrCaller()].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }).let { it.focusing(it.activeTab) }
       resumed.mapTo(runs) { (tab, run) -> restoredRun(run, tab, restored, tabs[run.callerTab], agents) }
       restored
     }
@@ -518,6 +520,7 @@ class AppStore(
     val workspace = state.value.currentWorkspace ?: return
     if (size == null || !canSplit(size, axis, MINIMUM_PANE)) return
     val target = workspace.activeTab
+    if (target in state.value.workerTabs) return
     val terminal = workspace.activeTerminal
     val directory = state.value.terminals[terminal]?.let { tabDirectory(it, host.probe(terminal), hostName) }
     val half = if (axis == Axis.HORIZONTAL) GridSize(size.cols / 2, size.rows) else GridSize(size.cols, size.rows / 2)

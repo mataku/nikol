@@ -23,3 +23,14 @@ fun AppState.closeWholeTabRequest(id: TabId?): CloseRequest {
   val asking = panes.firstOrNull { closeRequest(it) is CloseRequest.Ask }
   return if (asking != null) CloseRequest.Ask(asking, wholeTab = true) else CloseRequest.Close(id, wholeTab = true)
 }
+
+/** What closing [id] ends: the panes that run an agent themselves or through their workers, and those workers; [wholeTab] counts every pane of the tab. */
+data class ClosingAgents(val panes: Int, val workers: Int)
+
+fun AppState.closingAgents(id: TabId, wholeTab: Boolean): ClosingAgents {
+  val workspace = workspaceOf(id) ?: return ClosingAgents(0, 0)
+  val panes = if (wholeTab) workspace.panesOf(id) else listOf(id)
+  val tabs = workspace.tabs.associateBy { it.id }
+  val running = panes.count { pane -> (listOfNotNull(tabs[pane]) + workersOf(pane)).any { terminals[it.terminal]?.agent?.isRunning == true } }
+  return ClosingAgents(running, panes.sumOf { workersOf(it).size })
+}

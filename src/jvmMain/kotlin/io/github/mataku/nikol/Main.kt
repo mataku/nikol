@@ -123,6 +123,7 @@ import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.CloseConfirmation
 import io.github.mataku.nikol.ui.closeQuestion
 import io.github.mataku.nikol.state.panesOf
+import io.github.mataku.nikol.state.closingAgents
 import io.github.mataku.nikol.ui.LocalAgentIcons
 import io.github.mataku.nikol.ui.rememberAgentIcons
 import io.github.mataku.nikol.ui.LocalInterfaceText
@@ -411,6 +412,10 @@ fun main() {
                     val takesFocus = !state.overlays.showingShortcuts && !state.overlays.showingNewTabMenu && state.overlays.popupMod == null && findBar == null &&
                       state.overlays.renamingWorkspace == null
                     val splitModel = state.splitModel()
+                    // The pane lambda below captures only these values, not state: a lambda that captured state would be new on every change of it, and
+                    // SplitView would then recompose and lay out every pane each time an agent's title turns.
+                    val workerTitle = worker?.let { shown -> workspace?.let { state.workerTitle(it, shown) } }
+                    val findTerminal = state.overlays.find?.terminal
                     if (splitModel != null) {
                       val split = splitModel.root is SplitNode.Branch
                       val cells = glyphs.cells(inset)
@@ -437,13 +442,13 @@ fun main() {
                           }
                           if (focusedPane) {
                             val workerSession = worker?.terminal?.let(host::session)
-                            if (workspace != null && worker != null && workerSession != null) {
-                              WorkerPopup(state.workerTitle(workspace, worker), theme, run) { popup ->
+                            if (workerTitle != null && worker != null && workerSession != null) {
+                              WorkerPopup(workerTitle, theme, run) { popup ->
                                 key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys) }
                               }
                             }
                             findBar?.let { model ->
-                              key(state.overlays.find?.terminal) {
+                              key(findTerminal) {
                                 FindBar(model, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (model.overWorker) FIND_OVER_WORKER else FIND_INSET))
                               }
                             }
@@ -523,7 +528,14 @@ fun main() {
         val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
         if (workspace != null && tab != null) {
           val panes = workspace.panesOf(tab.id).size
-          val question = closeQuestion(state.tabName(workspace, tab), state.workersOf(tab.id).size, pane = panes > 1 && !pending.wholeTab, otherPanes = if (pending.wholeTab) panes - 1 else 0)
+          val closing = state.closingAgents(tab.id, pending.wholeTab)
+          val question = closeQuestion(
+            state.tabName(workspace, tab),
+            closing.workers,
+            pane = panes > 1 && !pending.wholeTab,
+            otherPanes = if (pending.wholeTab) panes - 1 else 0,
+            agentPanes = closing.panes,
+          )
           CloseConfirmation(tab.id, question, run)
         }
       }

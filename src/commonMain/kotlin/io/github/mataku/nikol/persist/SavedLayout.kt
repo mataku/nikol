@@ -163,6 +163,9 @@ object LayoutCodec {
   fun encode(layout: SavedLayout): String = json.encodeToString(serializer<SavedLayout>(), layout) + "\n"
 }
 
+/** The place of the active tab, or of its caller when the active tab is a worker, so that a worker never becomes a tab of its own to split. */
+fun SavedWorkspace.activeOrCaller(): Int = tabs[activeTab].let { if (it.worker) it.run?.callerTab else null } ?: activeTab
+
 /** Whether [run], saved in this workspace's tab [index], has a caller that comes back as an agent: only that caller can wait for the worker. */
 fun SavedWorkspace.callerResumes(run: SavedRun, index: Int): Boolean {
   val caller = tabs.getOrNull(run.callerTab)?.takeIf { run.callerTab != index } ?: return false
