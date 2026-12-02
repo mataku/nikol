@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.mod
 
 import com.dokar.quickjs.ModuleContent
+import com.dokar.quickjs.ModuleImportType
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.QuickJsException
 import com.dokar.quickjs.QuickJsInterruptedException
@@ -79,8 +80,9 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
   private fun createQuickJs(): QuickJs {
     val loader = moduleLoader {
       normalize { baseName, requested -> modModuleName(baseName, requested) }
-      load { name ->
+      load { name, type ->
         when {
+          type != ModuleImportType.Js -> null
           name == NIKOL_MODULE -> ModuleContent.Source(NIKOL_EXPORTS)
           isRefusedModule(name) -> null
           else -> modules(name)?.let(ModuleContent::Source)

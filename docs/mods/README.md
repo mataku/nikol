@@ -260,7 +260,7 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 ### Imports
 
 - `import { ... } from "nikol"` gives the API below.
-- Relative imports load other files of the mod, such as `import { parse } from "./lib/parse.js"`. Imports that leave the mod's folder, and bare names other than `"nikol"`, fail to load.
+- Relative imports load other files of the mod, such as `import { parse } from "./lib/parse.js"`. Imports that leave the mod's folder, and bare names other than `"nikol"`, fail to load. So do imports with a `type` attribute, such as `import data from "./data.json" with { type: "json" }`: read data files with `readTextFile` instead.
 - There is no Node.js, no npm and no browser: no `fs`, `process`, `fetch`, `setTimeout` or DOM. Use the API below. A bundler is not needed; if you use npm packages, bundle them into a single ES module file and point `main` at it.
 - Mods run in QuickJS, which has standard JavaScript such as `Date`, `JSON`, `Map` and promises, but not `Intl`; format dates and numbers yourself.
 - nikol loads only `main` and the files it imports. Other files in the mod's folder, such as tests and a `package.json`, are left alone, though saving one loads the mod again.

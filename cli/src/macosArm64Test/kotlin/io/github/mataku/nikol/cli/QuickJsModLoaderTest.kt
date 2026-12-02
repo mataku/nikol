@@ -50,6 +50,14 @@ class QuickJsModLoaderTest {
   }
 
   @Test
+  fun anImportOfDataInsteadOfJavaScriptIsReported() {
+    for (type in listOf("json", "text", "bytes")) {
+      val problem = problem("""import data from "./data.txt" with { type: "$type" }; nikol.register({});""", mapOf("data.txt" to "{}"))
+      assertTrue(problem != null && problem.startsWith("does not load") && "data.txt" in problem, "$type: $problem")
+    }
+  }
+
+  @Test
   fun hostFunctionsDoNothingAtLoad() {
     assertNull(problem("nikol.exec('e', 'rm', ['-rf', '/tmp/x']); if (nikol.readTextFile('~/.ssh/id_rsa') !== null) throw 1; nikol.register({});"))
   }

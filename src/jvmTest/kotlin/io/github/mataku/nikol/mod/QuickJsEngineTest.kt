@@ -306,5 +306,13 @@ class QuickJsEngineTest {
     assertTrue("../other/secret.js" in failed.message, failed.message)
   }
 
+  @Test
+  fun anImportOfDataInsteadOfJavaScriptIsRefused() {
+    for (type in listOf("json", "text", "bytes")) {
+      val source = """import data from "./data.txt" with { type: "$type" }; import { register } from "nikol"; register({});"""
+      val failed = assertIs<ModResult.Failed>(engine().load(source) { "{}" }, type)
+      assertTrue("data.txt" in failed.message, failed.message)
+    }
+  }
 
 }
