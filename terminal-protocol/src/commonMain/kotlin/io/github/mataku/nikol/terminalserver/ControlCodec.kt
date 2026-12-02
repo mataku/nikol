@@ -22,6 +22,47 @@ private const val WELCOME: Byte = 67
 private const val ATTACHED: Byte = 68
 
 object ControlCodec {
+  // The messages that open, keep and leave a connection, apart so that each function stays short.
+  private fun encodeSession(message: ControlMessage, out: Output) {
+    when (message) {
+        is ControlMessage.Hello -> {
+          out.byte(HELLO)
+          out.int(message.protocol)
+          out.string(message.vtVersion)
+        }
+
+        is ControlMessage.Keep -> {
+          out.byte(KEEP)
+          out.byte(if (message.keep) 1 else 0)
+        }
+
+        ControlMessage.Shutdown -> out.byte(SHUTDOWN)
+
+        is ControlMessage.Discard -> {
+          out.byte(DISCARD)
+          out.string(message.live)
+        }
+
+        is ControlMessage.Welcome -> {
+          out.byte(WELCOME)
+          out.int(message.protocol)
+          out.string(message.vtVersion)
+          out.int(message.running.size)
+          message.running.forEach {
+            out.string(it.live)
+            out.int(it.pid)
+          }
+          out.int(message.ended.size)
+          message.ended.forEach {
+            out.string(it.live)
+            out.int(it.code)
+          }
+        }
+
+      else -> error("not a session message: $message")
+    }
+  }
+
   fun encode(message: ControlMessage): ByteArray {
     val out = Output()
     when (message) {
@@ -59,12 +100,6 @@ object ControlCodec {
         out.colors(message.colors)
       }
 
-      is ControlMessage.Hello -> {
-        out.byte(HELLO)
-        out.int(message.protocol)
-        out.string(message.vtVersion)
-      }
-
       is ControlMessage.Attach -> {
         out.byte(ATTACH)
         out.int(message.id)
@@ -73,33 +108,7 @@ object ControlCodec {
         out.colors(message.colors)
       }
 
-      is ControlMessage.Keep -> {
-        out.byte(KEEP)
-        out.byte(if (message.keep) 1 else 0)
-      }
-
-      ControlMessage.Shutdown -> out.byte(SHUTDOWN)
-
-      is ControlMessage.Discard -> {
-        out.byte(DISCARD)
-        out.string(message.live)
-      }
-
-      is ControlMessage.Welcome -> {
-        out.byte(WELCOME)
-        out.int(message.protocol)
-        out.string(message.vtVersion)
-        out.int(message.running.size)
-        message.running.forEach {
-          out.string(it.live)
-          out.int(it.pid)
-        }
-        out.int(message.ended.size)
-        message.ended.forEach {
-          out.string(it.live)
-          out.int(it.code)
-        }
-      }
+      is ControlMessage.Hello, is ControlMessage.Keep, ControlMessage.Shutdown, is ControlMessage.Discard, is ControlMessage.Welcome -> encodeSession(message, out)
 
       is ControlMessage.Opened -> {
         out.byte(OPENED)
