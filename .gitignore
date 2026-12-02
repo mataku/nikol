@@ -9,3 +9,4 @@ build/
 native/vt/
 native/*.dylib
 native/ctty
+native/stamp
