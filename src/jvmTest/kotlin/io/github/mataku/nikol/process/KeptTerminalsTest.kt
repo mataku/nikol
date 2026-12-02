@@ -1,5 +1,10 @@
 package io.github.mataku.nikol.process
 
+import io.github.mataku.nikol.session.KeptServer
+import io.github.mataku.nikol.session.SessionHost
+import io.github.mataku.nikol.state.KeptTerminals
+import io.github.mataku.nikol.state.TerminalEvent
+import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.TerminalProcess
@@ -293,6 +298,47 @@ class KeptTerminalsTest {
     assertTrue(kinds.indexOf("detached") in 0 until kinds.indexOf("status:fake"), kinds.toString())
     assertTrue(log.events.zipWithNext().all { (a, b) -> a.ageMillis >= b.ageMillis })
     assertFalse(log.cut)
+  }
+
+  @Test
+  fun aTabConnectsAgainWithItsScreenTitleAndPastEvents() {
+    val first = client()
+    val title = "printf '\\033]2;kept title\\007'"
+    val (process, recorder) = open(first, "$title; echo on screen; sleep 30")
+    recorder.awaitText("on screen")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    val second = reconnect()
+    val kept = object : KeptServer {
+      override fun kept() = KeptTerminals(second.welcome.running.mapTo(HashSet()) { it.live }, emptyMap())
+
+      override fun attach(live: String, size: GridSize, theme: Theme) = reattach(second, live, size, theme)
+
+      override fun keepOnQuit() = second.keep(true)
+
+      override fun discard(lives: Set<String>) = discard(second, lives)
+    }
+    val events = java.util.concurrent.LinkedBlockingQueue<TerminalEvent>()
+    val host = SessionHost(Theme.DEFAULT, kept) { error("no new shell") }
+    host.create(TerminalId(1), size, null, null, live) { events += it }
+    assertTrue(events.poll(5, TimeUnit.SECONDS) is TerminalEvent.Replayed)
+    assertEquals(TerminalEvent.TitleChanged("kept title"), events.poll(5, TimeUnit.SECONDS))
+    val session = checkNotNull(host.session(TerminalId(1)))
+    assertEquals(live, session.probe().live)
+    host.close(TerminalId(1))
+  }
+
+  @Test
+  fun aDiscardedTerminalEnds() {
+    val first = client()
+    val (process, recorder) = open(first, "echo up; sleep 30")
+    recorder.awaitText("up")
+    val pid = checkNotNull(process.processId()).toLong()
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    discard(reconnect(), setOf(live))
+    waitUntil { !ProcessHandle.of(pid).isPresent }
+    assertFalse(ProcessHandle.of(pid).isPresent)
   }
 
   private fun leaveOpen(client: TerminalServerClient) {

@@ -191,6 +191,16 @@ private fun GeneralPane(
     SettingRow("Restore workspaces on launch", "Reopen workspaces and tabs, and resume Claude Code and Codex sessions") {
       MacSwitch(settings.restoreWorkspaces, { onCommand(Command.SetRestoreWorkspaces(it)) }, Modifier.testTag("restore-workspaces"))
     }
+    SettingRow(
+      "Keep programs running after Quit",
+      if (settings.restoreWorkspaces) {
+        "Programs in the tabs go on while nikol is closed, and their tabs connect to them at the next launch. Hold Option in the nikol menu to quit the other way"
+      } else {
+        "Needs Restore workspaces on launch: without it no tab would come back to the programs"
+      },
+    ) {
+      MacSwitch(settings.keepProgramsOnQuit && settings.restoreWorkspaces, { if (settings.restoreWorkspaces) onCommand(Command.SetKeepProgramsOnQuit(it)) }, Modifier.testTag("keep-programs-on-quit"))
+    }
   }
   Section("Selection") {
     SettingRow("Copy on select", "Copy selected text to the clipboard automatically") {

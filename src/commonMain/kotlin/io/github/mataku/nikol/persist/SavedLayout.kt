@@ -46,7 +46,14 @@ data class SavedRun(
 )
 
 @Serializable
-data class SavedTab(val directory: String? = null, val agent: SavedAgent? = null, val worker: Boolean = false, val run: SavedRun? = null)
+data class SavedTab(
+  val directory: String? = null,
+  val agent: SavedAgent? = null,
+  val worker: Boolean = false,
+  val run: SavedRun? = null,
+  /** The terminal server's id for the terminal, by which the tab finds its program again when it kept running while nikol was closed. */
+  val live: String? = null,
+)
 
 @Serializable
 data class SavedWorkspace(val activeTab: Int = 0, val tabs: List<SavedTab>, val name: String? = null, val splits: List<SavedSplit> = emptyList())
@@ -90,7 +97,10 @@ fun SavedTab.normalized(): SavedTab = SavedTab(
   agent = agent?.normalized(),
   worker = worker || run != null,
   run = run?.normalized(),
+  live = live?.takeIf(LIVE_ID::matches),
 )
+
+private val LIVE_ID = Regex("[0-9a-f]{32}")
 
 fun SavedLayout.normalized(): SavedLayout {
   val kept = workspaces.withIndex().filter { it.value.tabs.isNotEmpty() }

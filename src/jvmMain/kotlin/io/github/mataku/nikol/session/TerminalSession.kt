@@ -33,6 +33,7 @@ class TerminalSession(
   initialSize: GridSize,
   @Volatile private var theme: Theme,
   private val onResized: (GridSize) -> Unit = {},
+  snapshot: ByteArray? = null,
   private val events: (TerminalEvent) -> Unit,
 ) : ViewedTerminal,
   AutoCloseable {
@@ -64,6 +65,7 @@ class TerminalSession(
 
       override fun onPromptStarted() = events(TerminalEvent.PromptStarted)
     },
+    snapshot,
   )
 
   @Volatile
@@ -84,7 +86,9 @@ class TerminalSession(
     events(TerminalEvent.ForegroundChanged(current.name, current.isShell))
   }
 
-  fun probe(): TerminalProbe = TerminalProbe(process.directory(), process.foreground(), process.processId())
+  fun probe(): TerminalProbe = TerminalProbe(process.directory(), process.foreground(), process.processId(), process.liveId())
+
+  fun titleAndDirectory(): Pair<String, String> = engine.titleAndDirectory()
 
   @Volatile
   var isReleased = false

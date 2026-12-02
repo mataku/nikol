@@ -1,0 +1,169 @@
+package io.github.mataku.nikol.state
+
+import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.persist.SavedAgent
+import io.github.mataku.nikol.persist.SavedLayout
+import io.github.mataku.nikol.persist.SavedRun
+import io.github.mataku.nikol.persist.SavedTab
+import io.github.mataku.nikol.persist.SavedWorkspace
+import io.github.mataku.nikol.run.ResumeScripts
+import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.settings.LoadedSettings
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.terminal.Foreground
+import io.github.mataku.nikol.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.ProgramStatus.State
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AppStoreKeptTest {
+  private val session = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"
+  private val a = "a".repeat(32)
+  private val b = "b".repeat(32)
+  private val c = "c".repeat(32)
+  private val host = FakeHost()
+  private val saver = FakeLayoutSaver()
+  private val sounds = FakeSounds()
+  private val posted = ArrayList<() -> Unit>()
+  private val scripts = object : ResumeScripts {
+    override fun isRunFolder(folder: String) = true
+
+    override fun write(run: Int, script: String): String = "/nikol/resume/$run.sh"
+  }
+
+  private fun store(settings: Settings = Settings()) =
+    AppStore(host, FakeClipboard(), LoadedSettings(settings, SettingsLoad.OK), {}, saver, sounds = sounds, resumeScripts = scripts) { posted += it }
+
+  private var store = store()
+  private val state get() = store.state.value
+
+  private fun flush() = posted.toList().also { posted.clear() }.forEach { it() }
+
+  private fun restore(vararg tabs: SavedTab) {
+    store.run(Command.RestoreWorkspaces(SavedLayout(workspaces = listOf(SavedWorkspace(0, tabs.toList()))), null))
+    flush()
+  }
+
+  private val agent = SavedAgent("claude-code", session)
+  private val run = SavedRun(4, "claude", "/runs/4-1", 0, directory = "/src/app")
+
+  private fun terminals() = state.workspaces.single().tabs.map { it.terminal }
+
+  private fun status(age: Long, state: State) = PastEvent.Status(age, ProgramStatus(state, ProgramStatus.Kind.NONE, null, "", "claude-code", "", ""))
+
+  private fun replay(id: TerminalId, vararg events: PastEvent) {
+    host.listeners.getValue(id)(TerminalEvent.Replayed(events.toList()))
+    flush()
+  }
+
+  @Test
+  fun aTabWhoseProgramKeptRunningConnectsAgainAndTypesNothing() {
+    host.kept = KeptTerminals(setOf(a), emptyMap())
+    restore(SavedTab("/src/app", agent, live = a), SavedTab("/src/app", agent))
+    val (kept, restored) = terminals()
+    assertEquals(a, host.lives[kept])
+    assertEquals(null, host.inputs[kept])
+    assertEquals(null, host.lives[restored])
+    assertEquals("claude --resume $session\r", host.inputs[restored])
+  }
+
+  @Test
+  fun aTabWhoseProgramEndedWhileNikolWasClosedDoesNotComeBack() {
+    host.kept = KeptTerminals(setOf(a), mapOf(b to 0))
+    restore(SavedTab(live = a), SavedTab(live = b))
+    assertEquals(listOf(a), terminals().map { host.lives[it] })
+  }
+
+  @Test
+  fun keptTerminalsNoTabComesBackToAreEnded() {
+    host.kept = KeptTerminals(setOf(a, b, c), emptyMap())
+    restore(SavedTab(live = a), SavedTab(worker = true, live = b))
+    assertEquals(setOf(b, c), host.discarded)
+  }
+
+  @Test
+  fun aKeptWorkerKeepsItsRunAndIsNotRestored() {
+    host.kept = KeptTerminals(setOf(a, b), emptyMap())
+    restore(SavedTab("/src/app", agent, live = a), SavedTab("/src/app", agent, worker = true, run = run, live = b))
+    val worker = terminals()[1]
+    assertEquals(null, host.inputs[worker])
+    val restored = state.runs.getValue(RunId(4))
+    assertEquals(worker, restored.terminal)
+    assertFalse(restored.restored)
+    assertTrue(state.workspaces.single().tabs[1].id in state.workerTabs)
+  }
+
+  @Test
+  fun aKeptWorkerWhoseCallerEndedIsEnded() {
+    host.kept = KeptTerminals(setOf(b), mapOf(a to 0))
+    restore(SavedTab("/src/app", agent, live = a), SavedTab("/src/app", agent, worker = true, run = run, live = b))
+    assertTrue(state.runs.isEmpty())
+    assertEquals(setOf(b), host.discarded)
+  }
+
+  @Test
+  fun reportsBeforeTheQuitAreSeenAndThoseAfterMakeOneNotice() {
+    host.kept = KeptTerminals(setOf(a, b), emptyMap())
+    restore(SavedTab(live = a), SavedTab(live = b))
+    val (seen, fresh) = terminals()
+    val program = PastEvent.Foreground(9_000, "claude", isShell = false)
+    replay(seen, program, status(8_000, State.WORKING), status(7_000, State.DONE), PastEvent.Detached(6_000))
+    assertFalse(state.terminals.getValue(seen).agent.hasUnread)
+    assertTrue(state.notices.isEmpty())
+    replay(fresh, program, status(8_000, State.WORKING), PastEvent.Detached(6_000), status(5_000, State.DONE))
+    assertEquals(listOf(NoticeKind.DONE), state.notices.map { it.kind })
+  }
+
+  @Test
+  fun aReplayedReportCountsWhileTheShellIsInFrontNow() {
+    host.kept = KeptTerminals(setOf(a), emptyMap())
+    restore(SavedTab(live = a))
+    val id = terminals().single()
+    host.probes[id] = TerminalProbe("/src", Foreground(1, "zsh", isShell = true))
+    replay(id, PastEvent.Foreground(3_000, "claude", isShell = false), status(2_000, State.WORKING))
+    assertTrue(state.terminals.getValue(id).agent.records.isNotEmpty())
+  }
+
+  @Test
+  fun theLayoutSavesEachTabsLiveId() {
+    host.kept = KeptTerminals(setOf(a), emptyMap())
+    restore(SavedTab(live = a))
+    host.probes[terminals().single()] = TerminalProbe("/src", null, live = a)
+    store.run(Command.Quit)
+    assertEquals(a, saver.saved.last().workspaces.single().tabs.single().live)
+  }
+
+  @Test
+  fun quitWithKeepLeavesTheProgramsRunning() {
+    store = store(Settings(keepProgramsOnQuit = true))
+    store.run(Command.CreateWorkspace())
+    store.run(Command.Quit)
+    assertTrue(host.keptOnQuit)
+    assertTrue(host.closed.isEmpty())
+  }
+
+  @Test
+  fun optionTurnsQuitTheOtherWay() {
+    store.run(Command.CreateWorkspace())
+    store.run(Command.QuitTheOtherWay)
+    assertTrue(host.keptOnQuit)
+    val other = FakeHost()
+    val keeping = AppStore(other, FakeClipboard(), LoadedSettings(Settings(keepProgramsOnQuit = true), SettingsLoad.OK), {}, saver) { it() }
+    keeping.run(Command.CreateWorkspace())
+    keeping.run(Command.QuitTheOtherWay)
+    assertFalse(other.keptOnQuit)
+    assertEquals(1, other.closed.size)
+  }
+
+  @Test
+  fun withoutRestoringWorkspacesQuitEndsTheProgramsAnyway() {
+    store = store(Settings(keepProgramsOnQuit = true, restoreWorkspaces = false))
+    store.run(Command.CreateWorkspace())
+    store.run(Command.Quit)
+    assertFalse(host.keptOnQuit)
+    assertEquals(1, host.closed.size)
+  }
+}

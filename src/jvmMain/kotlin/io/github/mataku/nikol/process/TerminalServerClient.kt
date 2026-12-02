@@ -44,8 +44,10 @@ class TerminalServerClient private constructor(private val control: Int, val ser
 
     // Something listens but would not talk: another app holds it, or it refused this one. Starting a server then would take the folder from it.
     data object Busy : Found
-  }
 
+    // A server of another version, which this app cannot read terminals from; it was told to keep them, so that leaving it ends none.
+    data class OtherVersion(val protocol: Int, val vtVersion: String) : Found
+  }
 
   private val welcomed = CompletableFuture<ControlMessage.Welcome>()
   private val lives = ConcurrentHashMap<Int, String>()
@@ -212,11 +214,15 @@ class TerminalServerClient private constructor(private val control: Int, val ser
     /** Looks for a server an earlier launch left running in [folder]. */
     fun find(folder: String): Found {
       val fd = ServerLibc.connect("$folder/$SOCKET_FILE") ?: return Found.None
-      return try {
-        Found.Running(TerminalServerClient(fd, null).greet())
+      val client = try {
+        TerminalServerClient(fd, null).greet()
       } catch (_: IllegalStateException) {
-        Found.Busy
+        return Found.Busy
       }
+      if (client.matches) return Found.Running(client)
+      client.keep(true)
+      client.hangUp()
+      return Found.OtherVersion(client.welcome.protocol, client.welcome.vtVersion)
     }
 
     fun connect(folder: String): TerminalServerClient? = (find(folder) as? Found.Running)?.client

@@ -77,6 +77,7 @@ import io.github.mataku.nikol.process.localHostName
 import io.github.mataku.nikol.session.FileAgentSessions
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
+import io.github.mataku.nikol.ui.mac.QuitMenu
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsCodec
@@ -207,7 +208,7 @@ fun main() {
   // Set before the first window: Compose reads it once, when it makes its first popup layer.
   if (webViewOverlay == WebViewOverlay.WINDOW) System.setProperty("compose.layers.type", "WINDOW")
   val command = System.getenv("NIKOL_COMMAND")
-  val host = SessionHost(Theme.DEFAULT) { directory -> newShell(command, directory) }
+  val host = SessionHost(Theme.DEFAULT, TerminalServers) { directory -> newShell(command, directory) }
   host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
   val settingsFile = SettingsFile(defaultSettingsPath())
   val settings = loadSettings(settingsFile)
@@ -323,6 +324,17 @@ fun main() {
         layoutFile?.close()
         exitApplication()
       }
+    }
+    val keepsOnQuit = state.settings.keepProgramsOnQuit
+    val restores = state.settings.restoreWorkspaces
+    LaunchedEffect(keepsOnQuit, restores) {
+      QuitMenu.show(
+        when {
+          !restores -> null
+          keepsOnQuit -> "Quit Nikol and End All Programs"
+          else -> "Quit Nikol and Keep Programs Running"
+        },
+      )
     }
     val sidebar = remember(state) { state.sidebarModel() }
     val tabBar = remember(state) { state.tabBarModel() }
@@ -583,7 +595,8 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
   if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
     desktop.setQuitHandler { _, response ->
       response.cancelQuit()
-      SwingUtilities.invokeLater { run(Command.Quit) }
+      val otherWay = QuitMenu.optionHeld()
+      SwingUtilities.invokeLater { run(if (otherWay) Command.QuitTheOtherWay else Command.Quit) }
     }
   }
   if (desktop.isSupported(Desktop.Action.APP_ABOUT)) {

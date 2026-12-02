@@ -75,6 +75,20 @@ class SnapshotTest {
     listOf(source, restored).forEach { it.close() }
   }
 
+  // The launch may guess a window size other than the one the terminal had when nikol quit.
+  @Test
+  fun aSnapshotComesBackInATerminalOfAnotherSize() {
+    val source = tracked().apply { feed((1..30).joinToString("\r\n") { "row $it" }) }
+    val wider = GridSize(40, 8)
+    val restored = TerminalEngine(wider, Theme.DEFAULT, Replies(), source.snapshot())
+    restored.resize(wider, 0, 0)
+    restored.feed("\r\nafter")
+    val rows = restored.screen()
+    assertEquals(8, rows.size)
+    assertEquals("after", rows.last { it.isNotEmpty() })
+    listOf(source, restored).forEach { it.close() }
+  }
+
   @Test
   fun modesAProgramSetComeBack() {
     val replies = Replies()

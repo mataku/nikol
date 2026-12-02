@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.session
 
+import io.github.mataku.nikol.state.KeptTerminals
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalHost
 import io.github.mataku.nikol.state.TerminalId
@@ -16,6 +17,7 @@ import kotlin.concurrent.thread
 
 class SessionHost(
   @Volatile private var theme: Theme,
+  private val keptServer: KeptServer = KeptServer.None,
   private val newProcess: (directory: String?) -> TerminalProcess,
 ) : TerminalHost {
   private val sessions = ConcurrentHashMap<TerminalId, TerminalSession>()
@@ -24,12 +26,40 @@ class SessionHost(
   @Volatile
   private var lastSize: GridSize? = null
 
-  override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, events: (TerminalEvent) -> Unit) {
+  override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, live: String?, events: (TerminalEvent) -> Unit) {
+    val gridSize = size ?: lastSize ?: GridSize.DEFAULT
+    if (live != null && reattach(id, gridSize, live, events)) return
     val process = newProcess(directory?.takeIf(::isDirectory))
-    val session = TerminalSession(process, size ?: lastSize ?: GridSize.DEFAULT, theme, onResized = { lastSize = it }, events = events)
+    val session = TerminalSession(process, gridSize, theme, onResized = { lastSize = it }, events = events)
     sessions[id] = session
     session.start()
     if (input != null) session.input(input.encodeToByteArray())
+  }
+
+  // False when the server cannot be reached, and the tab then starts a new shell; a terminal the server no longer has ends the tab, as its exit would have.
+  private fun reattach(id: TerminalId, size: GridSize, live: String, events: (TerminalEvent) -> Unit): Boolean {
+    when (val found = keptServer.attach(live, size, theme)) {
+      null -> return false
+      is KeptServer.Reattached.Ended -> events(TerminalEvent.Exited(found.code))
+      is KeptServer.Reattached.Running -> {
+        val session = TerminalSession(found.process, size, theme, onResized = { lastSize = it }, events = events, snapshot = found.snapshot)
+        sessions[id] = session
+        events(TerminalEvent.Replayed(found.events))
+        val (title, reported) = session.titleAndDirectory()
+        if (title.isNotEmpty()) events(TerminalEvent.TitleChanged(title))
+        if (reported.isNotEmpty()) events(TerminalEvent.DirectoryChanged(reported))
+        session.start()
+      }
+    }
+    return true
+  }
+
+  override fun kept(): KeptTerminals = keptServer.kept()
+
+  override fun keepOnQuit() = keptServer.keepOnQuit()
+
+  override fun discard(lives: Set<String>) {
+    if (lives.isNotEmpty()) keptServer.discard(lives)
   }
 
   override fun close(id: TerminalId) {
