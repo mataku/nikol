@@ -1,5 +1,6 @@
 package = io.github.mataku.nikol.server.system
-headers = errno.h util.h sys/ioctl.h sys/socket.h sys/wait.h libproc.h spawn.h signal.h fcntl.h unistd.h pthread.h
+linkerOpts = -lbsm
+headers = errno.h util.h sys/ioctl.h sys/socket.h sys/un.h sys/stat.h sys/wait.h libproc.h spawn.h signal.h fcntl.h unistd.h pthread.h dlfcn.h stdlib.h string.h bsm/libbsm.h
 ---
 
 // The calls below are variadic, take structs Kotlin/Native cannot build, or need CMSG macros, so they are written in C.
@@ -88,3 +89,62 @@ static inline void nikol_ignore_sigpipe(void) {
 static inline int nikol_proc_name(int pid, char *buffer, unsigned int size) {
   return proc_name(pid, buffer, size);
 }
+
+// Listens at path, which only this user may connect to; returns -1 when the path is too long or taken.
+static inline int nikol_listen(const char *path) {
+  struct sockaddr_un address;
+  memset(&address, 0, sizeof address);
+  address.sun_family = AF_UNIX;
+  if (strlen(path) >= sizeof address.sun_path) return -1;
+  strcpy(address.sun_path, path);
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (fd < 0) return -1;
+  fcntl(fd, F_SETFD, FD_CLOEXEC);
+  unlink(path);
+  mode_t old = umask(0077);
+  int bound = bind(fd, (struct sockaddr *)&address, sizeof address);
+  umask(old);
+  if (bound != 0 || chmod(path, 0600) != 0 || listen(fd, 8) != 0) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+static inline int nikol_accept(int listener) {
+  int fd = accept(listener, NULL, NULL);
+  if (fd < 0) return -1;
+  int size = 1 << 20;
+  fcntl(fd, F_SETFD, FD_CLOEXEC);
+  fcntl(fd, F_SETNOSIGPIPE, 1);
+  setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof size);
+  setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
+  return fd;
+}
+
+typedef int (*nikol_sandbox_check_fn)(audit_token_t, const char *, int, ...);
+
+// The peer's pid, and whether it runs in a sandbox: 1 yes, 0 no, -1 unknown.
+// Read from the audit token the kernel took at connect, so that a pid the peer gave up since cannot stand in for another process.
+static inline int nikol_peer(int fd, int *pid) {
+  audit_token_t token;
+  socklen_t length = sizeof token;
+  if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &length) != 0) return -1;
+  *pid = audit_token_to_pid(token);
+  nikol_sandbox_check_fn check = (nikol_sandbox_check_fn)dlsym(RTLD_DEFAULT, "sandbox_check_by_audit_token");
+  if (check == NULL) return -1;
+  int result = check(token, NULL, 0);
+  if (result < 0) return -1;
+  return result != 0 ? 1 : 0;
+}
+
+static inline int nikol_parent(int pid) {
+  struct proc_bsdinfo info;
+  if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info) return -1;
+  return (int)info.pbi_ppid;
+}
+
+static inline void nikol_random(unsigned char *buffer, size_t size) {
+  arc4random_buf(buffer, size);
+}
+

@@ -10,9 +10,15 @@ private const val RESIZE: Byte = 2
 private const val CLOSE: Byte = 3
 private const val FOREGROUND_QUERY: Byte = 4
 private const val COLORS: Byte = 5
+private const val HELLO: Byte = 6
+private const val ATTACH: Byte = 7
+private const val KEEP: Byte = 8
+private const val SHUTDOWN: Byte = 9
 private const val OPENED: Byte = 64
 private const val EXITED: Byte = 65
 private const val FOREGROUND_ANSWER: Byte = 66
+private const val WELCOME: Byte = 67
+private const val ATTACHED: Byte = 68
 
 object ControlCodec {
   fun encode(message: ControlMessage): ByteArray {
@@ -52,10 +58,55 @@ object ControlCodec {
         out.colors(message.colors)
       }
 
+      is ControlMessage.Hello -> {
+        out.byte(HELLO)
+        out.int(message.protocol)
+        out.string(message.vtVersion)
+      }
+
+      is ControlMessage.Attach -> {
+        out.byte(ATTACH)
+        out.int(message.id)
+        out.string(message.live)
+        out.size(message.size)
+        out.colors(message.colors)
+      }
+
+      is ControlMessage.Keep -> {
+        out.byte(KEEP)
+        out.byte(if (message.keep) 1 else 0)
+      }
+
+      ControlMessage.Shutdown -> out.byte(SHUTDOWN)
+
+      is ControlMessage.Welcome -> {
+        out.byte(WELCOME)
+        out.int(message.protocol)
+        out.string(message.vtVersion)
+        out.int(message.running.size)
+        message.running.forEach {
+          out.string(it.live)
+          out.int(it.pid)
+        }
+        out.int(message.ended.size)
+        message.ended.forEach {
+          out.string(it.live)
+          out.int(it.code)
+        }
+      }
+
       is ControlMessage.Opened -> {
         out.byte(OPENED)
         out.int(message.id)
         out.int(message.pid)
+        out.string(message.live)
+      }
+
+      is ControlMessage.Attached -> {
+        out.byte(ATTACHED)
+        out.int(message.id)
+        out.int(message.pid)
+        out.int(message.snapshotBytes)
       }
 
       is ControlMessage.Exited -> {
@@ -83,7 +134,13 @@ object ControlCodec {
       CLOSE -> ControlMessage.Close(input.int())
       FOREGROUND_QUERY -> ControlMessage.ForegroundQuery(input.int(), input.int())
       COLORS -> ControlMessage.Colors(input.int(), input.colors())
-      OPENED -> ControlMessage.Opened(input.int(), input.int())
+      HELLO -> ControlMessage.Hello(input.int(), input.string())
+      ATTACH -> ControlMessage.Attach(input.int(), input.string(), input.size(), input.colors())
+      KEEP -> ControlMessage.Keep(input.byte() == 1.toByte())
+      SHUTDOWN -> ControlMessage.Shutdown
+      WELCOME -> welcome(input) ?: return ControlMessage.Welcome(input.peekedProtocol, input.peekedVersion, emptyList(), emptyList())
+      OPENED -> ControlMessage.Opened(input.int(), input.int(), input.string())
+      ATTACHED -> ControlMessage.Attached(input.int(), input.int(), input.int())
       EXITED -> ControlMessage.Exited(input.int(), input.int())
       FOREGROUND_ANSWER -> ControlMessage.ForegroundAnswer(input.int(), input.int(), input.optional(), input.byte() == 1.toByte())
       else -> throw ProtocolException("unknown message type $type")
@@ -91,6 +148,19 @@ object ControlCodec {
     if (!input.atEnd) throw ProtocolException("bytes left after a message")
     return message
   }
+}
+
+private fun welcome(input: Input): ControlMessage.Welcome? {
+  val protocol = input.int()
+  val version = input.string()
+  if (protocol != PROTOCOL_VERSION) {
+    input.peekedProtocol = protocol
+    input.peekedVersion = version
+    return null
+  }
+  val running = List(input.count()) { RunningTerminal(input.string(), input.int()) }
+  val ended = List(input.count()) { EndedTerminal(input.string(), input.int()) }
+  return ControlMessage.Welcome(protocol, version, running, ended)
 }
 
 class FrameDecoder {
@@ -187,6 +257,10 @@ private class Input(private val bytes: ByteArray) {
   private var at = 0
 
   val atEnd: Boolean get() = at == bytes.size
+  var peekedProtocol = 0
+  var peekedVersion = ""
+
+  fun count(): Int = int().also { if (it !in 0..bytes.size) throw ProtocolException("bad count $it") }
 
   fun byte(): Byte {
     need(1)

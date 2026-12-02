@@ -37,3 +37,13 @@ static inline void nikol_vt_colors(GhosttyTerminal terminal, uint32_t foreground
   ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, &cur);
   ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, colors);
 }
+
+static inline uint8_t *nikol_vt_snapshot(GhosttyTerminal terminal, size_t *length) {
+  uint8_t *data = NULL;
+  if (ghostty_snapshot_encode_alloc(terminal, NULL, &data, length) != GHOSTTY_SUCCESS) return NULL;
+  return data;
+}
+
+static inline void nikol_vt_free(uint8_t *data, size_t length) {
+  ghostty_free(NULL, data, length);
+}

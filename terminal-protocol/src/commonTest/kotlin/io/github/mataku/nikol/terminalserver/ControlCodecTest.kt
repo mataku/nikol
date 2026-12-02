@@ -32,12 +32,37 @@ class ControlCodecTest {
       ControlMessage.Close(7),
       ControlMessage.ForegroundQuery(request = 3, id = 7),
       ControlMessage.Colors(7, colors),
-      ControlMessage.Opened(7, pid = 4321),
+      ControlMessage.Opened(7, pid = 4321, live = "0123456789abcdef0123456789abcdef"),
+      ControlMessage.Hello(PROTOCOL_VERSION, "1.0.3"),
+      ControlMessage.Welcome(
+        PROTOCOL_VERSION,
+        "1.0.3",
+        running = listOf(RunningTerminal("aa", 100), RunningTerminal("bb", 200)),
+        ended = listOf(EndedTerminal("cc", 0)),
+      ),
+      ControlMessage.Attach(8, "aa", WindowSize(80, 24, 8, 16), colors),
+      ControlMessage.Attached(8, pid = 100, snapshotBytes = 123_456),
+      ControlMessage.Keep(true),
+      ControlMessage.Shutdown,
       ControlMessage.Exited(7, code = 130),
       ControlMessage.ForegroundAnswer(request = 3, group = 4400, name = "vim", isShell = false),
       ControlMessage.ForegroundAnswer(request = 4, group = 0, name = null, isShell = false),
     )
     for (message in messages) assertEquals(message, roundTrip(message))
+  }
+
+  // Any later version must still read these: an app updated while an older server runs has to learn that the two do not match.
+  @Test
+  fun aWelcomeFromAnotherVersionKeepsOnlyItsVersions() {
+    val future = ControlCodec.encode(ControlMessage.Welcome(PROTOCOL_VERSION + 1, "9.9.9", listOf(RunningTerminal("aa", 1)), emptyList()))
+    val tail = byteArrayOf(1, 2, 3)
+    val frame = future.copyOf(future.size + tail.size).also { tail.copyInto(it, future.size) }
+    val size = frame.size - 4
+    frame[0] = (size ushr 24).toByte()
+    frame[1] = (size ushr 16).toByte()
+    frame[2] = (size ushr 8).toByte()
+    frame[3] = size.toByte()
+    assertEquals(ControlMessage.Welcome(PROTOCOL_VERSION + 1, "9.9.9", emptyList(), emptyList()), FrameDecoder().push(frame, frame.size).single())
   }
 
   @Test

@@ -1,0 +1,238 @@
+package io.github.mataku.nikol.process
+
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminal.shellEnvironment
+import io.github.mataku.nikol.vt.TerminalEngine
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+class KeptTerminalsTest {
+  private val folder = serverFolder()
+  private val clients = ArrayList<TerminalServerClient>()
+  private val size = GridSize(80, 24)
+
+  @AfterTest
+  fun stop() {
+    clients.forEach {
+      it.shutDown()
+      it.hangUp()
+    }
+    TerminalServerClient.connect(folder.path)?.let {
+      it.shutDown()
+      it.hangUp()
+    }
+    waitUntil { !File(folder, SOCKET_FILE).exists() }
+    folder.deleteRecursively()
+  }
+
+  private class Recorder : TerminalProcess.Listener {
+    private val output = ByteArrayOutputStream()
+    private val exited = CountDownLatch(1)
+
+    @Volatile var code: Int? = null
+
+    val bytes: ByteArray get() = synchronized(output) { output.toByteArray() }
+    val text: String get() = bytes.toString(Charsets.UTF_8)
+
+    override fun onOutput(buffer: ByteArray, length: Int) {
+      synchronized(output) { output.write(buffer, 0, length) }
+    }
+
+    override fun onExit(code: Int) {
+      this.code = code
+      exited.countDown()
+    }
+
+    fun awaitExit(seconds: Long = 5) = exited.await(seconds, TimeUnit.SECONDS)
+
+    fun awaitText(expected: String) {
+      waitUntil { expected in text }
+      assertContains(text, expected)
+    }
+  }
+
+  private object Quiet : TerminalEngine.Events {
+    override fun onReply(bytes: ByteArray) = Unit
+
+    override fun onStatus(status: ProgramStatus) = Unit
+
+    override fun onTitle(title: String) = Unit
+
+    override fun onDirectory(reported: String) = Unit
+
+    override fun onPromptStarted() = Unit
+  }
+
+  private fun client(): TerminalServerClient = startServer(folder).also { clients += it }
+
+  private fun reconnect(): TerminalServerClient = assertNotNull(TerminalServerClient.connect(folder.path)).also { clients += it }
+
+  private fun open(client: TerminalServerClient, script: String): Pair<RemoteProcess, Recorder> {
+    val process = RemoteProcess(client, listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"))
+    val recorder = Recorder()
+    process.start(size, recorder)
+    return process to recorder
+  }
+
+  private fun leave(client: TerminalServerClient) {
+    client.keep(true)
+    client.hangUp()
+    waitUntil { !client.isAlive }
+  }
+
+  private fun attach(client: TerminalServerClient, live: String): Pair<RemoteProcess, ByteArray> =
+    when (val attachment = RemoteProcess.attach(client, live, size, Theme.DEFAULT)) {
+      is RemoteProcess.Attachment.Running -> attachment.process to attachment.snapshot
+      is RemoteProcess.Attachment.Ended -> fail("the terminal ended with ${attachment.code}")
+    }
+
+  private fun screen(snapshot: ByteArray, output: ByteArray = ByteArray(0)): List<String> {
+    val engine = TerminalEngine(size, Theme.DEFAULT, Quiet, snapshot)
+    engine.feed(output, output.size)
+    val rows = ArrayList<String>()
+    engine.readFrame(true) { _, row ->
+      rows += buildString { for (x in 0 until row.cols) if (row.codepoints[x] != 0) appendCodePoint(row.codepoints[x]) else append(' ') }.trimEnd()
+    }
+    engine.close()
+    return rows
+  }
+
+  @Test
+  fun aKeptProgramRunsOnAndTakesInputAfterTheAppComesBack() {
+    val first = client()
+    val (process, recorder) = open(first, "echo before; read line; echo got \$line; sleep 30")
+    recorder.awaitText("before")
+    val live = checkNotNull(process.liveId())
+    val pid = checkNotNull(process.processId())
+    leave(first)
+    val second = reconnect()
+    assertEquals(listOf(live), second.welcome.running.map { it.live })
+    assertEquals(pid, second.welcome.running.single().pid)
+    val (again, snapshot) = attach(second, live)
+    assertContains(screen(snapshot), "before")
+    val later = Recorder()
+    again.start(size, later)
+    again.write("hello\n".toByteArray())
+    later.awaitText("got hello")
+    assertEquals(pid, again.processId())
+  }
+
+  // Bytes lost or sent twice where the snapshot meets the output would break the run of numbers on the screen.
+  @Test
+  fun theSnapshotMeetsTheOutputWithoutAGapOrAnOverlap() {
+    val first = client()
+    val (process, recorder) = open(first, "i=0; while [ \$i -lt 200000 ]; do echo \$i; i=\$((i+1)); done; sleep 30")
+    recorder.awaitText("\n100\r")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    val second = reconnect()
+    val (again, snapshot) = attach(second, live)
+    val later = Recorder()
+    again.start(size, later)
+    waitUntil { "199999" in later.text || "199999" in screen(snapshot) }
+    val numbers = screen(snapshot, later.bytes).filter { it.isNotEmpty() }.map { it.toInt() }
+    assertEquals((numbers.first()..numbers.last()).toList(), numbers)
+    assertEquals(199999, numbers.last())
+  }
+
+  @Test
+  fun aTerminalThatEndedWhileTheAppWasAwayIsReportedOnce() {
+    val first = client()
+    val (stays, staysRecorder) = open(first, "echo up; sleep 30")
+    val (ends, endsRecorder) = open(first, "echo up; sleep 1; exit 3")
+    staysRecorder.awaitText("up")
+    endsRecorder.awaitText("up")
+    val ended = checkNotNull(ends.liveId())
+    leave(first)
+    Thread.sleep(2000)
+    val second = reconnect()
+    assertEquals(listOf(checkNotNull(stays.liveId())), second.welcome.running.map { it.live })
+    assertEquals(listOf(ended to 3), second.welcome.ended.map { it.live to it.code })
+    leave(second)
+    assertEquals(emptyList(), reconnect().welcome.ended)
+  }
+
+  @Test
+  fun theServerEndsAfterItsLastKeptTerminalAndLeavesItsExitBehind() {
+    val first = client()
+    val (process, recorder) = open(first, "echo up; sleep 1; exit 4")
+    recorder.awaitText("up")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    waitUntil { !File(folder, SOCKET_FILE).exists() }
+    assertEquals("$live 4\n", File(folder, TerminalServerFolder.ENDED_FILE).readText())
+  }
+
+  @Test
+  fun programsEndWhenTheAppLeavesWithoutKeepingThem() {
+    val first = client()
+    val (process, recorder) = open(first, "echo up; sleep 30")
+    recorder.awaitText("up")
+    val pid = checkNotNull(process.processId()).toLong()
+    first.hangUp()
+    waitUntil { !ProcessHandle.of(pid).isPresent }
+    assertFalse(ProcessHandle.of(pid).isPresent)
+    waitUntil { !File(folder, SOCKET_FILE).exists() }
+    assertEquals(null, TerminalServerClient.connect(folder.path))
+  }
+
+  @Test
+  fun aSecondAppIsRefusedWhileOneIsConnected() {
+    client()
+    assertEquals(null, TerminalServerClient.connect(folder.path))
+  }
+
+  // A program in a tab, or one that left it by forking twice, must not get every other tab's input.
+  @Test
+  fun aProgramInATerminalCannotConnect() {
+    val first = client()
+    val socket = File(folder, SOCKET_FILE).path
+    val probe = "import socket,time\ns=socket.socket(socket.AF_UNIX)\ns.connect('$socket')\ns.settimeout(2)\n" +
+      "try:\n  print('refused' if s.recv(1)==b'' else 'answered')\nexcept socket.timeout:\n  print('admitted')\n"
+    val (process, recorder) = open(first, "echo up; sleep 1; /usr/bin/python3 -c \"$probe\"; sleep 30")
+    recorder.awaitText("up")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    Thread.sleep(4000)
+    val second = reconnect()
+    val (_, snapshot) = attach(second, live)
+    assertContains(screen(snapshot), "refused")
+  }
+
+  @Test
+  fun aSandboxedProcessCannotConnect() {
+    val first = client()
+    leaveOpen(first)
+    val socket = File(folder, SOCKET_FILE).path
+    val probe = "import socket\ns=socket.socket(socket.AF_UNIX)\ns.connect('$socket')\ns.settimeout(2)\n" +
+      "try:\n  print('refused' if s.recv(1)==b'' else 'answered')\nexcept socket.timeout:\n  print('admitted')\n"
+    val sandboxed = ProcessBuilder("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/python3", "-c", probe).start()
+    assertEquals("refused", sandboxed.inputStream.bufferedReader().readText().trim())
+    val plain = ProcessBuilder("/usr/bin/python3", "-c", probe).start()
+    assertEquals("admitted", plain.inputStream.bufferedReader().readText().trim())
+  }
+
+  private fun leaveOpen(client: TerminalServerClient) {
+    val (_, recorder) = open(client, "echo up; sleep 30")
+    recorder.awaitText("up")
+    leave(client)
+  }
+}
+
+private fun waitUntil(seconds: Long = 10, condition: () -> Boolean) {
+  val deadline = System.nanoTime() + seconds * 1_000_000_000
+  while (!condition() && System.nanoTime() < deadline) Thread.sleep(20)
+}

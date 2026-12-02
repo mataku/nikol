@@ -10,11 +10,17 @@ import io.github.mataku.nikol.terminalserver.WindowSize
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 private const val READ_BUFFER = 65536
 private const val WRITER_JOIN_MILLIS = 1000L
+
+// Far above any real terminal's snapshot (10 MB of scrollback and 64 MiB of images), and small enough that a bad length is refused rather than allocated.
+private const val MAX_SNAPSHOT_BYTES = 256 * 1024 * 1024
+private const val ATTACH_TIMEOUT_MILLIS = 10_000L
 
 class RemoteProcess(
   private val client: TerminalServerClient,
@@ -23,6 +29,13 @@ class RemoteProcess(
   private val directory: String? = null,
   private val fallbackDirectory: String? = null,
 ) : TerminalProcess {
+  /** A running terminal the app connected to again, with its [snapshot] to build the view from, or [Ended] when it is gone. */
+  sealed interface Attachment {
+    class Running(val process: RemoteProcess, val snapshot: ByteArray) : Attachment
+
+    class Ended(val code: Int) : Attachment
+  }
+
   private val platform = ProcessPlatform.current
   private val lock = Any()
   private val pending = LinkedBlockingQueue<ByteArray>()
@@ -30,6 +43,8 @@ class RemoteProcess(
   private var id = 0
   private var pid = -1
   private var socket = -1
+  private var live: String? = null
+  private var attachedEarly = false
   private var listener: TerminalProcess.Listener? = null
   private var outputEnded = false
   private var exitCode: Int? = null
@@ -37,10 +52,21 @@ class RemoteProcess(
   private var colors = TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE))
 
   override fun start(size: GridSize, listener: TerminalProcess.Listener) {
-    synchronized(lock) { this.listener = listener }
+    val attached = synchronized(lock) {
+      this.listener = listener
+      attachedEarly
+    }
+    if (attached) {
+      startThreads()
+      reportExit()
+      return
+    }
     val id = client.register(
       object : TerminalServerClient.Terminal {
-        override fun opened(pid: Int, socket: Int) = attach(pid, socket)
+        override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int) {
+          connected(pid, socket, live)
+          startThreads()
+        }
 
         override fun exited(code: Int) = ended(code)
       },
@@ -95,12 +121,17 @@ class RemoteProcess(
 
   override fun processId(): Int? = synchronized(lock) { pid.takeIf { it >= 0 } }
 
-  private fun attach(pid: Int, socket: Int) {
-    synchronized(lock) {
-      this.pid = pid
-      this.socket = socket
-    }
-    val listener = checkNotNull(synchronized(lock) { listener })
+  override fun liveId(): String? = synchronized(lock) { live }
+
+  private fun connected(pid: Int, socket: Int, live: String) = synchronized(lock) {
+    this.pid = pid
+    this.socket = socket
+    this.live = live
+  }
+
+  private fun startThreads() {
+    val (listener, socket) = synchronized(lock) { checkNotNull(listener) to socket }
+    if (socket < 0) return
     thread(name = "terminal-read", isDaemon = true) {
       val writer = thread(name = "terminal-write", isDaemon = true) { writeLoop(socket) }
       readLoop(socket, listener)
@@ -135,6 +166,55 @@ class RemoteProcess(
     listener?.onExit(code)
   }
 
+  // Before start: the snapshot must be read in full before any output, and the session that draws it is built from it.
+  private fun attach(live: String, size: GridSize, theme: Theme): Attachment {
+    setTheme(theme)
+    val opened = CompletableFuture<Pair<Int?, Int?>>()
+    val colors = synchronized(lock) { colors }
+    val id = client.attach(
+      object : TerminalServerClient.Terminal {
+        override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int) {
+          connected(pid, socket, live)
+          opened.complete(snapshotBytes to null)
+        }
+
+        override fun exited(code: Int) {
+          if (!opened.complete(null to code)) ended(code)
+        }
+      },
+      live,
+      WindowSize(size.cols, size.rows, 0, 0),
+      colors,
+    )
+    synchronized(lock) { this.id = id }
+    val answer = try {
+      opened.get(ATTACH_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+    } catch (_: Exception) {
+      null
+    }
+    answer?.second?.let { return Attachment.Ended(it) }
+    val socket = synchronized(lock) { socket }
+    val snapshot = answer?.first?.takeIf { it in 0..MAX_SNAPSHOT_BYTES }?.let { readFully(socket, it) }
+    if (snapshot == null) {
+      if (socket >= 0) ServerLibc.shutDown(socket)
+      close()
+      return Attachment.Ended(TerminalServerClient.SERVER_GONE)
+    }
+    synchronized(lock) { attachedEarly = true }
+    return Attachment.Running(this, snapshot)
+  }
+
+  private fun readFully(socket: Int, length: Int): ByteArray? = Arena.ofConfined().use { arena ->
+    val native = arena.allocate(maxOf(length, 1).toLong())
+    var done = 0L
+    while (done < length) {
+      val count = Libc.read.invoke(socket, native.asSlice(done), length - done) as Long
+      if (count <= 0) return null
+      done += count
+    }
+    native.asSlice(0, length.toLong()).toArray(JAVA_BYTE)
+  }
+
   private fun readLoop(socket: Int, listener: TerminalProcess.Listener) = Arena.ofConfined().use { arena ->
     val native = arena.allocate(READ_BUFFER.toLong())
     val buffer = ByteArray(READ_BUFFER)
@@ -153,5 +233,11 @@ class RemoteProcess(
       val written = TerminalServerClient.writeAll(socket, bytes)
       if (!written) return
     }
+  }
+
+  companion object {
+    /** Connects to the server's terminal [live] again, for a tab restored at launch. */
+    fun attach(client: TerminalServerClient, live: String, size: GridSize, theme: Theme): Attachment =
+      RemoteProcess(client, emptyList(), emptyMap()).attach(live, size, theme)
   }
 }

@@ -1,20 +1,54 @@
 package io.github.mataku.nikol.process
 
 import io.github.mataku.nikol.ffi.nativeFile
+import io.github.mataku.nikol.terminalserver.EndedTerminal
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.security.MessageDigest
 
 object TerminalServers {
   private var client: TerminalServerClient? = null
+  private var endedBefore: List<EndedTerminal>? = null
 
   @Synchronized
   fun current(): TerminalServerClient? {
     client?.takeIf { it.isAlive }?.let { return it }
     val executable = executable() ?: return null
+    val folder = folder(executable)
+    TerminalServerClient.connect(folder.path)?.let { return it.also { client = it } }
+    if (endedBefore == null) endedBefore = readEnded(folder)
     return try {
-      TerminalServerClient.start(executable.path, nativeFile("ctty").absolutePath).also { client = it }
+      TerminalServerClient.start(executable.path, nativeFile("ctty").absolutePath, folder.path).also { client = it }
     } catch (e: IllegalStateException) {
       System.err.println("nikol: cannot start the terminal server: ${e.message}")
       null
+    }
+  }
+
+  /** Terminals that ended while the app was closed, from the server that ran them and has ended since; read once. */
+  @Synchronized
+  fun endedBeforeLaunch(): List<EndedTerminal> = endedBefore.orEmpty()
+
+  // One folder per copy of the app: a development build must never reach the terminals of the copy the user works in.
+  fun folder(executable: File): File {
+    val support = File(System.getProperty("user.home"), "Library/Application Support/nikol")
+    val installed = executable.canonicalPath.startsWith("/Applications/nikol.app/")
+    if (installed) return File(support, "server")
+    val digest = MessageDigest.getInstance("SHA-256").digest(executable.canonicalPath.toByteArray())
+    return File(support, "server-" + digest.take(6).joinToString("") { "%02x".format(it) })
+  }
+
+  // Not trusted: a program could write it while the server is gone, so only lines of a live id and a number are taken, and only from a regular file.
+  private fun readEnded(folder: File): List<EndedTerminal> {
+    val file = File(folder, TerminalServerFolder.ENDED_FILE).toPath()
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > MAX_ENDED_BYTES) return emptyList()
+    val lines = Files.readAllLines(file)
+    Files.deleteIfExists(file)
+    return lines.mapNotNull { line ->
+      val (live, code) = line.split(' ').takeIf { it.size == 2 } ?: return@mapNotNull null
+      val number = code.toIntOrNull() ?: return@mapNotNull null
+      if (LIVE_ID.matches(live)) EndedTerminal(live, number) else null
     }
   }
 
@@ -26,4 +60,10 @@ object TerminalServers {
   }
 
   private const val EXECUTABLE = "nikol-terminal-server"
+  private const val MAX_ENDED_BYTES = 1L shl 20
+  private val LIVE_ID = Regex("[0-9a-f]{32}")
+}
+
+object TerminalServerFolder {
+  const val ENDED_FILE = "ended"
 }

@@ -16,6 +16,8 @@ internal object ServerLibc {
   private val shutdown = libc.function("shutdown", JAVA_INT, JAVA_INT, JAVA_INT)
   private val fcntl = libc.function("fcntl", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, variadicFrom = 2)
   private val setsockopt = libc.function("setsockopt", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT)
+  private val socket = libc.function("socket", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT)
+  private val connect = libc.function("connect", JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT)
   private val getsockopt = libc.function("getsockopt", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS)
 
   private const val AF_UNIX = 1
@@ -57,6 +59,25 @@ internal object ServerLibc {
       setsockopt.invoke(fd, SOL_SOCKET, SO_RCVBUF, size, 4) as Int
     }
     pair
+  }
+
+  fun connect(path: String): Int? = Arena.ofConfined().use { arena ->
+    val platform = io.github.mataku.nikol.control.SocketPlatform.current
+    val bytes = path.toByteArray()
+    if (bytes.size > platform.pathCapacity) return null
+    val fd = socket.invoke(AF_UNIX, SOCK_STREAM, 0) as Int
+    if (fd < 0) return null
+    val address = arena.allocate(platform.addressSize.toLong())
+    platform.writeAddress(address, bytes)
+    if (connect.invoke(fd, address, platform.addressSize) as Int != 0) {
+      Libc.close.invoke(fd) as Int
+      return null
+    }
+    prepare(fd)
+    val size = arena.allocateFrom(JAVA_INT, SOCKET_BUFFER_BYTES)
+    setsockopt.invoke(fd, SOL_SOCKET, SO_SNDBUF, size, 4) as Int
+    setsockopt.invoke(fd, SOL_SOCKET, SO_RCVBUF, size, 4) as Int
+    fd
   }
 
   fun sendBufferBytes(fd: Int): Int = Arena.ofConfined().use { arena ->

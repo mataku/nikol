@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class ServerRepliesTest {
-  private val server = TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), nativeFile("ctty").absolutePath)
+  private val server = io.github.mataku.nikol.process.startServer()
   private val sessions = ArrayList<TerminalSession>()
 
   @AfterTest

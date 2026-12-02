@@ -46,9 +46,12 @@ private const val WRITER_POLL_MICROS = 10_000u
 private const val MAX_PENDING_REPLY_BYTES = 1L shl 20
 
 interface TerminalEvents {
-  fun opened(appSocket: Int, pid: Int)
-
   fun exited(code: Int)
+}
+
+// The app's end of a terminal: one socket, used by the output thread to write and by an input thread of its own to read.
+private class AppLink(val socket: Int) {
+  var users = 2
 }
 
 // Input to the program has a thread of its own: a program that does not read fills the PTY, and the output thread must never block on that.
@@ -57,20 +60,26 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   private val queue = WriteQueue(MAX_PENDING_REPLY_BYTES)
   private var master = -1
   private var pid = -1
-  private var appSide = -1
   private var slave = -1
   private var engine: VtEngine? = null
   private var closing = false
   private var writerEnded = false
-  private var socketUsers = 2
 
-  fun start(argv: List<String>, environment: List<String>, directory: String?, fallbackDirectory: String?, size: WindowSize, colors: TerminalColors) {
+  // Held while a chunk of output is parsed and passed on, and while an app attaches: a snapshot then sits exactly between two chunks.
+  private val output = Monitor()
+  private var link: AppLink? = null
+  private var finished = false
+
+  val processId: Int get() = monitor.locked { pid }
+
+  /** Starts the program and returns its pid, or null when it could not start; [exited] comes either way. */
+  fun start(argv: List<String>, environment: List<String>, directory: String?, fallbackDirectory: String?, size: WindowSize, colors: TerminalColors): Int? {
     engine = VtEngine(size, colors, queue::reply)
     val tty = openPty(size)
     if (tty == null) {
       engine?.close()
       events.exited(SPAWN_FAILED)
-      return
+      return null
     }
     // The directory was checked by the app, but it can be removed before the shell starts, and a failed chdir fails the whole spawn.
     var started = spawn(argv, environment, tty, directory)
@@ -82,34 +91,43 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       master = -1
       engine?.close()
       events.exited(SPAWN_FAILED)
-      return
+      return null
     }
-    val pair = IntArray(2)
-    val paired = pair.usePinned { nikol_socketpair(it.addressOf(0)) }
-    if (paired != 0) {
-      monitor.locked {
-        writerEnded = true
-        signal(SIGKILL)
-      }
-      startThread { finish() }
-      return
-    }
-    appSide = pair[0]
-    val serverSide = pair[1]
-    events.opened(appSide, started)
-    close(appSide)
     startThread { writeLoop() }
     startThread {
-      inputLoop(serverSide)
-      release(serverSide)
-    }
-    startThread {
-      outputLoop(serverSide)
+      outputLoop()
       finish()
-      platform.posix.shutdown(serverSide, platform.posix.SHUT_RDWR)
-      release(serverSide)
     }
+    return started
   }
+
+  /**
+   * Connects an app: [announce] gets the app's socket and the snapshot's size, and must hand both to the app before it returns,
+   * since the snapshot is written to the socket after it and output follows the snapshot.
+   * Returns false when the terminal has ended or a socket cannot be made.
+   */
+  fun attach(withSnapshot: Boolean, announce: (appSocket: Int, snapshotBytes: Int) -> Unit): Boolean = output.locked {
+    if (finished) return@locked false
+    dropLink()
+    val snapshot = if (withSnapshot) engine?.snapshot() ?: return@locked false else ByteArray(0)
+    val pair = IntArray(2)
+    if (pair.usePinned { nikol_socketpair(it.addressOf(0)) } != 0) return@locked false
+    announce(pair[0], snapshot.size)
+    close(pair[0])
+    val attached = AppLink(pair[1])
+    if (!writeAll(attached.socket, snapshot, snapshot.size)) {
+      close(attached.socket)
+      return@locked false
+    }
+    link = attached
+    startThread {
+      inputLoop(attached.socket)
+      release(attached)
+    }
+    true
+  }
+
+  fun detach() = output.locked { dropLink() }
 
   fun resize(size: WindowSize) {
     engine?.resize(size)
@@ -161,17 +179,27 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     pidOut.value
   }
 
-  private fun outputLoop(app: Int) {
+  // Read on while no app is attached, so that the program never blocks on a full PTY and the server's copy stays current.
+  private fun outputLoop() {
     val buffer = ByteArray(READ_BUFFER)
-    var appGone = false
     while (true) {
       val count = buffer.usePinned { read(master, it.addressOf(0), READ_BUFFER.convert()) }
       if (count < 0 && errno == EINTR) continue
       if (count <= 0) break
-      // Once the app is gone the output is still read, so that the program does not block on a full PTY before its SIGHUP arrives.
-      if (!appGone) appGone = !writeAll(app, buffer, count.toInt())
-      engine?.feed(buffer, count.toInt())
+      output.locked {
+        val app = link
+        if (app != null && !writeAll(app.socket, buffer, count.toInt())) dropLink()
+        engine?.feed(buffer, count.toInt())
+      }
     }
+  }
+
+  // Call with output held. Shutting the socket down ends its input thread, which then lets it close.
+  private fun dropLink() {
+    val app = link ?: return
+    link = null
+    platform.posix.shutdown(app.socket, platform.posix.SHUT_RDWR)
+    release(app)
   }
 
   private fun inputLoop(app: Int) {
@@ -216,13 +244,17 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       if (writerEnded && master >= 0) close(master)
       master = -1
     }
+    output.locked {
+      finished = true
+      dropLink()
+    }
     events.exited(code)
   }
 
   // Closed by whichever of the two threads on the socket ends last: closed under the other, its number could go to the next terminal, whose bytes that thread would then read.
-  private fun release(socket: Int) {
-    val last = monitor.locked { --socketUsers == 0 }
-    if (last) close(socket)
+  private fun release(app: AppLink) {
+    val last = monitor.locked { --app.users == 0 }
+    if (last) close(app.socket)
   }
 
   private fun signal(number: Int) {

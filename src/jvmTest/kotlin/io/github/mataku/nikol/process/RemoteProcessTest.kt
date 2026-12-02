@@ -5,6 +5,8 @@ import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.shellEnvironment
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -14,8 +16,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-private fun startServer(): TerminalServerClient =
-  TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), nativeFile("ctty").absolutePath)
+internal fun serverFolder(): File = Files.createTempDirectory("nk").toFile()
+
+internal fun startServer(folder: File = serverFolder()): TerminalServerClient =
+  TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), nativeFile("ctty").absolutePath, folder.path)
 
 class RemoteProcessTest : TerminalProcessContract() {
   private val server = startServer()
@@ -98,7 +102,7 @@ class TerminalServerTest {
 
   @Test
   fun theServerExitsWhenTheAppHangsUp() {
-    val pid = server.serverPid.toLong()
+    val pid = checkNotNull(server.serverPid).toLong()
     server.hangUp()
     val deadline = System.nanoTime() + 6_000_000_000
     while (ProcessHandle.of(pid).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
@@ -142,7 +146,7 @@ class TerminalServerTest {
   // Opened with descriptor 3 alone, its first PTY or socket would take 0 to 2, and what it prints would go into a tab.
   @Test
   fun theServerPrintsNowhere() {
-    val lsof = ProcessBuilder("/usr/sbin/lsof", "-a", "-p", server.serverPid.toString(), "-d", "0,1,2", "-Fn").start()
+    val lsof = ProcessBuilder("/usr/sbin/lsof", "-a", "-p", checkNotNull(server.serverPid).toString(), "-d", "0,1,2", "-Fn").start()
     val names = lsof.inputStream.bufferedReader().readLines().filter { it.startsWith("n") }
     assertEquals(listOf("n/dev/null", "n/dev/null", "n/dev/null"), names)
   }

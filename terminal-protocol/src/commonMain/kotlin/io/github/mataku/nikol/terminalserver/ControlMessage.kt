@@ -17,6 +17,13 @@ class TerminalColors(val foreground: Int, val background: Int, val cursor: Int, 
   }
 }
 
+// Raised whenever a message changes shape. Hello and Welcome keep their first two fields in every version, so that each side can tell the other's.
+const val PROTOCOL_VERSION = 1
+
+data class RunningTerminal(val live: String, val pid: Int)
+
+data class EndedTerminal(val live: String, val code: Int)
+
 // Output and input are not messages here but a socket per terminal, handed over with Opened: on one shared stream a busy terminal would hold up every other.
 sealed interface ControlMessage {
   data class Open(
@@ -37,7 +44,20 @@ sealed interface ControlMessage {
 
   data class Colors(val id: Int, val colors: TerminalColors) : ControlMessage
 
-  data class Opened(val id: Int, val pid: Int) : ControlMessage
+  data class Hello(val protocol: Int, val vtVersion: String) : ControlMessage
+
+  data class Attach(val id: Int, val live: String, val size: WindowSize, val colors: TerminalColors) : ControlMessage
+
+  data class Keep(val keep: Boolean) : ControlMessage
+
+  data object Shutdown : ControlMessage
+
+  data class Welcome(val protocol: Int, val vtVersion: String, val running: List<RunningTerminal>, val ended: List<EndedTerminal>) : ControlMessage
+
+  data class Opened(val id: Int, val pid: Int, val live: String) : ControlMessage
+
+  // The terminal's snapshot comes first on its socket, [snapshotBytes] long, and its output follows.
+  data class Attached(val id: Int, val pid: Int, val snapshotBytes: Int) : ControlMessage
 
   data class Exited(val id: Int, val code: Int) : ControlMessage
 

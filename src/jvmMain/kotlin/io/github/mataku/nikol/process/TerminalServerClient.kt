@@ -4,7 +4,11 @@ import io.github.mataku.nikol.ffi.checkOk
 import io.github.mataku.nikol.terminalserver.ControlCodec
 import io.github.mataku.nikol.terminalserver.ControlMessage
 import io.github.mataku.nikol.terminalserver.FrameDecoder
+import io.github.mataku.nikol.terminalserver.PROTOCOL_VERSION
 import io.github.mataku.nikol.terminalserver.ProtocolException
+import io.github.mataku.nikol.terminalserver.TerminalColors
+import io.github.mataku.nikol.terminalserver.WindowSize
+import io.github.mataku.nikol.vt.Vt
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
@@ -20,14 +24,25 @@ import kotlin.concurrent.thread
 private const val CONTROL_FD = 3
 private const val READ_BUFFER = 65536
 private const val FOREGROUND_TIMEOUT_MILLIS = 1000L
+private const val WELCOME_TIMEOUT_MILLIS = 5000L
+const val SOCKET_FILE = "terminals.sock"
 
-// No socket with a name: a program in a tab could connect to one and type into every other tab, while only the app holds this pair's other end.
-class TerminalServerClient private constructor(private val control: Int, val serverPid: Int) {
+/** The app's side of a terminal server, which it either started ([start]) or found running from an earlier launch ([connect]). */
+class TerminalServerClient private constructor(private val control: Int, val serverPid: Int?) {
   interface Terminal {
-    fun opened(pid: Int, socket: Int)
+    /** [snapshotBytes] of the terminal's snapshot come first on [socket] when it was attached, and none when it was opened. */
+    fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int)
 
     fun exited(code: Int)
   }
+
+  private val welcomed = CompletableFuture<ControlMessage.Welcome>()
+  private val lives = ConcurrentHashMap<Int, String>()
+
+  /** What the server told on connecting: its versions, the terminals it runs, and those that ended while no app was connected. */
+  val welcome: ControlMessage.Welcome get() = welcomed.getNow(null) ?: EMPTY_WELCOME
+
+  val matches: Boolean get() = welcome.protocol == PROTOCOL_VERSION && welcome.vtVersion == Vt.version
 
   private val terminals = ConcurrentHashMap<Int, Terminal>()
   private val answers = ConcurrentHashMap<Int, CompletableFuture<ControlMessage.ForegroundAnswer>>()
@@ -64,13 +79,25 @@ class TerminalServerClient private constructor(private val control: Int, val ser
 
   private fun handle(message: ControlMessage, fds: ArrayDeque<Int>) {
     when (message) {
+      is ControlMessage.Welcome -> welcomed.complete(message)
+
       is ControlMessage.Opened -> {
         val socket = fds.removeFirstOrNull() ?: throw ProtocolException("terminal ${message.id} came without its socket")
         val terminal = terminals[message.id]
-        if (terminal == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket)
+        if (terminal == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket, message.live, 0)
       }
 
-      is ControlMessage.Exited -> terminals.remove(message.id)?.exited(message.code)
+      is ControlMessage.Attached -> {
+        val socket = fds.removeFirstOrNull() ?: throw ProtocolException("terminal ${message.id} came without its socket")
+        val terminal = terminals[message.id]
+        val live = lives[message.id]
+        if (terminal == null || live == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket, live, message.snapshotBytes)
+      }
+
+      is ControlMessage.Exited -> {
+        lives.remove(message.id)
+        terminals.remove(message.id)?.exited(message.code)
+      }
 
       is ControlMessage.ForegroundAnswer -> answers.remove(message.request)?.complete(message)
 
@@ -82,8 +109,35 @@ class TerminalServerClient private constructor(private val control: Int, val ser
     synchronized(writeLock) { if (isAlive) ServerLibc.shutDown(control) }
   }
 
+  /** Whether the server keeps every program running once the app hangs up, rather than ending them. */
+  fun keep(keep: Boolean) = send(ControlMessage.Keep(keep))
+
+  /** Ends every program and the server with them, for a server this app cannot work with. */
+  fun shutDown() = send(ControlMessage.Shutdown)
+
+  fun attach(terminal: Terminal, live: String, size: WindowSize, colors: TerminalColors): Int {
+    val id = register(terminal)
+    lives[id] = live
+    send(ControlMessage.Attach(id, live, size, colors))
+    return id
+  }
+
+  private fun greet(): TerminalServerClient {
+    listen()
+    send(ControlMessage.Hello(PROTOCOL_VERSION, Vt.version))
+    val welcome = try {
+      welcomed.get(WELCOME_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+    } catch (e: Exception) {
+      hangUp()
+      throw IllegalStateException("the terminal server did not answer", e)
+    }
+    check(welcome !== EMPTY_WELCOME) { "the terminal server hung up" }
+    return this
+  }
+
   private fun ended() {
     isAlive = false
+    welcomed.complete(EMPTY_WELCOME)
     synchronized(writeLock) { Libc.close.invoke(control) as Int }
     terminals.keys.toList().forEach { id -> terminals.remove(id)?.exited(SERVER_GONE) }
     answers.keys.toList().forEach { id -> answers.remove(id)?.complete(null) }
@@ -99,7 +153,7 @@ class TerminalServerClient private constructor(private val control: Int, val ser
   fun send(message: ControlMessage) {
     val bytes = ControlCodec.encode(message)
     val sent = synchronized(writeLock) { isAlive && writeAll(control, bytes) }
-    if (!sent && message is ControlMessage.Open) terminals.remove(message.id)?.exited(SERVER_GONE)
+    if (!sent && (message is ControlMessage.Open || message is ControlMessage.Attach)) terminals.remove(messageId(message))?.exited(SERVER_GONE)
   }
 
   fun foreground(id: Int): ControlMessage.ForegroundAnswer? {
@@ -119,14 +173,23 @@ class TerminalServerClient private constructor(private val control: Int, val ser
   companion object {
     const val SERVER_GONE = 129
 
-    fun start(server: String, helper: String): TerminalServerClient {
+    private val EMPTY_WELCOME = ControlMessage.Welcome(0, "", emptyList(), emptyList())
+
+    private fun messageId(message: ControlMessage): Int = when (message) {
+      is ControlMessage.Open -> message.id
+      is ControlMessage.Attach -> message.id
+      else -> 0
+    }
+
+    /** Starts a server that keeps its socket in [folder], with the app's end of a socket pair as its first connection. */
+    fun start(server: String, helper: String, folder: String): TerminalServerClient {
       val (appSide, serverSide) = ServerLibc.pair()
       try {
-        val pid = spawn(server, helper, serverSide)
+        val pid = spawn(server, helper, folder, serverSide)
         thread(name = "terminal-server-reap", isDaemon = true) {
           Arena.ofConfined().use { arena -> Libc.waitpid.invoke(pid, arena.allocate(JAVA_INT), 0) as Int }
         }
-        return TerminalServerClient(appSide, pid).also { it.listen() }
+        return TerminalServerClient(appSide, pid).greet()
       } catch (e: Throwable) {
         Libc.close.invoke(appSide) as Int
         throw e
@@ -135,7 +198,17 @@ class TerminalServerClient private constructor(private val control: Int, val ser
       }
     }
 
-    private fun spawn(server: String, helper: String, serverSide: Int): Int = Arena.ofConfined().use { arena ->
+    /** Connects to a server an earlier launch left running in [folder], or returns null when none answers there. */
+    fun connect(folder: String): TerminalServerClient? {
+      val fd = ServerLibc.connect("$folder/$SOCKET_FILE") ?: return null
+      return try {
+        TerminalServerClient(fd, null).greet()
+      } catch (_: IllegalStateException) {
+        null
+      }
+    }
+
+    private fun spawn(server: String, helper: String, folder: String, serverSide: Int): Int = Arena.ofConfined().use { arena ->
       val platform = ProcessPlatform.current
       val actions = arena.allocate(8, 8)
       val attributes = arena.allocate(8, 8)
@@ -147,10 +220,11 @@ class TerminalServerClient private constructor(private val control: Int, val ser
         checkOk(Libc.attrSetSigdefault.invoke(attributes, arena.allocateFrom(JAVA_INT, -1)) as Int, "setsigdefault")
         checkOk(Libc.attrSetSigmask.invoke(attributes, arena.allocateFrom(JAVA_INT, 0)) as Int, "setsigmask")
         val pidOut = arena.allocate(JAVA_INT)
-        val argv = arena.allocate(ADDRESS, 3)
+        val argv = arena.allocate(ADDRESS, 4)
         argv.setAtIndex(ADDRESS, 0, arena.allocateFrom(server))
         argv.setAtIndex(ADDRESS, 1, arena.allocateFrom(helper))
-        argv.setAtIndex(ADDRESS, 2, MemorySegment.NULL)
+        argv.setAtIndex(ADDRESS, 2, arena.allocateFrom(folder))
+        argv.setAtIndex(ADDRESS, 3, MemorySegment.NULL)
         val environment = arena.allocate(ADDRESS, 1)
         environment.setAtIndex(ADDRESS, 0, MemorySegment.NULL)
         checkOk(Libc.spawn.invoke(pidOut, arena.allocateFrom(server), actions, attributes, argv, environment) as Int, "posix_spawn")
