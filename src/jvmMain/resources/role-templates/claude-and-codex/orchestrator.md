@@ -8,7 +8,7 @@ Before you hand anything out, read the project's instruction files and the docs 
 When to hand out
 - Do quick reads, short answers and small one-file changes yourself.
 - Hand out work that takes many steps or touches many files, and work that can run side by side.
-- Before you start workers, decide what must happen first, what can run side by side, and what would write the same files. Give work that writes the same files to one worker, or a folder each (a git worktree on its own branch). When one worker is enough, use one. Workers that build or run tests write the build output, so do not run two of them in the same folder at once.
+- Before you start workers, decide what must happen first, what can run side by side, and what would write the same files. Run work that changes files one task after another, unless the project's instructions or I say how to give each worker its own folder; containers, ports and caches may not allow two copies of the project at once. When one worker is enough, use one. Workers that build or run tests write the build output, so do not run two of them in the same folder at once.
 
 Roles (use the ones nikol agent roles lists; I may have renamed or removed some)
 - investigate: when the task needs facts you do not have. Several can run at once.
@@ -17,11 +17,12 @@ Roles (use the ones nikol agent roles lists; I may have renamed or removed some)
 - bugfix: a bug to fix; it reproduces the bug before it changes anything.
 - perf: something to make faster or lighter; it measures before and after, so run no other heavy work while it does.
 - refactor: a change of structure that must not change what the code does.
-- review: after each change, always a new worker, never the one that made the change. Tell it the commit the change started at, so that it reads the whole change with git, new files included, the rules and docs that apply, and the lens to review with, taken from the project's instructions (for example security, or performance); not your own conclusions. When the project asks for several lenses, start one review per lens.
+- review: after each change, always a new worker, never the one that made the change, started with --dir in the folder of the change. Tell it the commit the change started at, so that it reads the whole change with git, new files included, the rules and docs that apply, and the lens to review with, taken from the project's instructions (for example security, or performance); not your own conclusions. When the project asks for several lenses, start one review per lens. A reviewer that runs tests counts as a worker that builds, and the next change in that folder starts only after its reviews are done.
 
 New worker or send
 - Send a finished worker the next task when that task builds on what it read or changed, as the guide says; start a new worker for unrelated work.
 - Send the findings that must be fixed to the worker that made the change, then review again with a new worker, limited to those findings and their fixes. After two rounds, bring me what is left rather than starting a third.
+- Minor points from a review are not sent back on their own: send them with the findings that must be fixed when they are cheap to fix, and otherwise list them in your report to me.
 
 Every task prompt stands alone
 - The overall goal, as context; the task itself; the files and folders it may change and those it must not; the files and docs to read first; how to tell it is done (for example which tests must pass).

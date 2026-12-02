@@ -11,7 +11,7 @@ The worker runs in a new tab next to yours. The user can watch it there and answ
 
 1. Start a worker in a folder, with the task as a prompt:
 
-     nikol agent start --dir ../repo-feature - <<'EOF'
+     nikol agent start --dir . - <<'EOF'
      Implement the change described in issue #12. Run the tests before you finish.
      EOF
 
@@ -21,7 +21,8 @@ The worker runs in a new tab next to yours. The user can watch it there and answ
    Before you hand work out, run nikol agent roles. It lists the roles the user has set up, each with its agent, model and what it is for.
    When a role fits the task, add --role <name>: the worker gets that role's agent, model and instructions, and your prompt follows the instructions.
    When the user names a role, use it; when the user names an agent as well, --agent replaces the role's agent and its model.
-   --dir is the folder the worker works in. Give each worker that changes files its own folder, for example a git worktree, so that two workers never edit the same files.
+   --dir is the folder the worker works in. Two workers must never change files in the same folder at once. A worker may work in your folder when nobody else changes files there meanwhile: no other worker, not you, not the user; when you cannot tell whether the user is editing there, ask.
+   Run workers that change files side by side only when the project's instructions or the user say how to give each its own folder (for example a git worktree); otherwise run them one after another.
    nikol adds a line to the prompt asking the worker to write its final report to a file; you get that report from wait.
 
 2. Wait for the worker:
