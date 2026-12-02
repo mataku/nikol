@@ -8,6 +8,7 @@ import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
+import io.github.mataku.nikol.webview.WebViewPlatform
 import kotlinx.coroutines.channels.ReceiveChannel
 
 class TerminalViewState(
@@ -31,7 +32,7 @@ class TerminalViewState(
   /** Whether this view is the focused pane of its tab; a press on one that is not only asks for the focus. */
   var focusedPane = true
 
-  val keys = KeyRouter({ onCommand(if (it is Command.SplitPane && it.size == null) it.copy(size = grid) else it) }, keyMap) {
+  val keys = KeyRouter({ onCommand(if (it is Command.SplitPane && it.size == null) it.copy(size = grid) else it) }, keyMap, WebViewPlatform::handedByPage) {
     onKeySent()
     terminal.key(it)
   }

@@ -52,6 +52,11 @@ import io.github.mataku.nikol.mod.defaultBundledModsPath
 import io.github.mataku.nikol.mod.installBundledMods
 import io.github.mataku.nikol.mod.ModRuntime
 import io.github.mataku.nikol.ui.LocalModTerminal
+import io.github.mataku.nikol.ui.LocalModWebView
+import io.github.mataku.nikol.ui.mac.MacWebView
+import io.github.mataku.nikol.mod.ModNode
+import io.github.mataku.nikol.webview.WebViewOverlay
+import io.github.mataku.nikol.webview.coverWebViews
 import io.github.mataku.nikol.mod.app.ModTerminals
 import io.github.mataku.nikol.mod.defaultModDataPath
 import io.github.mataku.nikol.mod.ModData
@@ -195,6 +200,9 @@ private val FIND_INSET = PaddingValues(Spacing.s)
 private val FIND_OVER_WORKER = PaddingValues(top = Spacing.xl + Spacing.grid(10), end = Spacing.xl + Spacing.s)
 
 fun main() {
+  val webViewOverlay = WebViewOverlay.of(System.getenv("NIKOL_WEBVIEW_OVERLAY"))
+  // Set before the first window: Compose reads it once, when it makes its first popup layer.
+  if (webViewOverlay == WebViewOverlay.WINDOW) System.setProperty("compose.layers.type", "WINDOW")
   val command = System.getenv("NIKOL_COMMAND")
   val host = SessionHost(Theme.DEFAULT) { directory -> newShell(command, directory) }
   host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
@@ -324,6 +332,11 @@ fun main() {
       alwaysOnTop = probe != null || command != null,
     ) {
       val installed = remember { installTitleBar(window) }
+      val webViewsCovered = state.overlays.coverWebViews()
+      // Kept while the cover does not change, so that a new lambda does not recompose the panels on every change of the state.
+      val webView: @Composable (ModNode.WebView, Modifier) -> Unit = remember(window, webViewsCovered) {
+        { node, modifier -> MacWebView(window, node.url, node.colorScheme, webViewsCovered, webViewOverlay, modifier) }
+      }
       WindowAppearance(window, theme.isDark)
       // Read inside the window: Compose provides the system theme to each window's content and not to the application scope.
       val systemDark = isSystemInDarkTheme()
@@ -467,15 +480,20 @@ fun main() {
                       key(session) { TerminalView(session, glyphs, theme, null, run, modifier, takesFocus = false, keyMap = keys) }
                     }
                   }
-                  CompositionLocalProvider(LocalModTerminal provides terminal) {
-                    ModPanelView(panel, theme, { id -> sides.click(side.id, id) }, Modifier.widthDp(sideWidthNow).fillMaxHeight())
+                  // Keyed by the mod, so that the next side mod shown never takes over the page of the one before.
+                  key(side.id) {
+                    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView) {
+                      ModPanelView(panel, theme, { id -> sides.click(side.id, id) }, Modifier.widthDp(sideWidthNow).fillMaxHeight())
+                    }
                   }
                   }
                 }
               }
             }
             modPanel?.takeIf { it.isShown && !state.panelHidden }?.let { panel ->
-              ModPanelView(panel, theme, mods::click, Modifier.widthDp(panelWidthNow).fillMaxHeight(), topInset = titleBar)
+              CompositionLocalProvider(LocalModWebView provides webView) {
+                ModPanelView(panel, theme, mods::click, Modifier.widthDp(panelWidthNow).fillMaxHeight(), topInset = titleBar)
+              }
             }
           }
           // Below the title bar: the strip above moves the window when dragged.

@@ -8,7 +8,7 @@ description: Write, change or debug a mod for nikol, the macOS terminal app. A n
 Everything needed to write a mod is in this skill's folder, so it works without nikol's source or its `nikol` command:
 
 - `references/mods.md` is the full guide: where mods live, `manifest.json`, the first-mod steps, popup, footer and side mods, how a mod runs, state, the API, components, limits, logs, `nikol mod lint`, and testing with node. Read it before writing code, and prefer it over what you remember about nikol.
-- `examples/mods/` holds the example mods the guide names (`agents`, `hello`, `home`, `footer`); a path such as `examples/mods/agents` in the guide is relative to this skill's folder. Start from the one closest to the request.
+- `examples/mods/` holds the example mods the guide names (`agents`, `hello`, `home`, `footer`, `preview`); a path such as `examples/mods/agents` in the guide is relative to this skill's folder. Start from the one closest to the request.
 
 ## Steps
 

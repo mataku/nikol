@@ -4,7 +4,13 @@ import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.vt.KeyInput
 import java.awt.event.KeyEvent
 
-class KeyRouter(private val run: (Command) -> Unit, private val keys: () -> KeyMap = { KeyMap.DEFAULT }, private val send: (KeyInput) -> Unit) {
+/** [fromPage] tells a key a web page handed over for nikol's shortcuts, which must never reach the terminal as input. */
+class KeyRouter(
+  private val run: (Command) -> Unit,
+  private val keys: () -> KeyMap = { KeyMap.DEFAULT },
+  private val fromPage: (KeyEvent) -> Boolean = { false },
+  private val send: (KeyInput) -> Unit,
+) {
   private val translator = KeyTranslator()
 
   fun key(event: KeyEvent): Boolean {
@@ -12,6 +18,7 @@ class KeyRouter(private val run: (Command) -> Unit, private val keys: () -> KeyM
       run(it)
       return true
     }
+    if (fromPage(event)) return true
     return when (val result = translator.translate(event)) {
       is KeyTranslator.Result.Send -> {
         send(result.input)

@@ -28,6 +28,16 @@ class KeyRouterTest {
   }
 
   @Test
+  fun aCommandKeyFromAPageRunsAShortcutButNeverReachesTheTerminal() {
+    val fromPage = KeyRouter(run = { commands += it }, fromPage = { true }, send = { sent += it })
+    assertTrue(fromPage.key(event(KeyEvent.KEY_PRESSED, KeyEvent.VK_C, 'c', InputEvent.META_DOWN_MASK)))
+    assertTrue(fromPage.key(event(KeyEvent.KEY_PRESSED, KeyEvent.VK_ENTER, '\n', InputEvent.META_DOWN_MASK)))
+    assertTrue(fromPage.key(event(KeyEvent.KEY_PRESSED, KeyEvent.VK_BACK_SPACE, '\b', InputEvent.META_DOWN_MASK)))
+    assertEquals(listOf<Command>(Command.Copy), commands)
+    assertTrue(sent.isEmpty())
+  }
+
+  @Test
   fun typedKeysAreSentToTheTerminal() {
     assertTrue(router.key(event(KeyEvent.KEY_PRESSED, KeyEvent.VK_A, 'a')))
     assertTrue(router.key(event(KeyEvent.KEY_TYPED, KeyEvent.VK_UNDEFINED, 'a')))
