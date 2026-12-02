@@ -82,9 +82,9 @@ fun TabBar(
       Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
       Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
         model.tabs.forEach { tab ->
-          key(tab.id.value) {
+          key(tab.key.value) {
             TabItem(
-              key = "tab-${tab.id.value}",
+              key = "tab-${tab.key.value}",
               label = tab.label,
               active = tab.active,
               separated = tab.separated,
@@ -92,7 +92,7 @@ fun TabBar(
               text = text,
               middle = middle,
               onSelect = { onCommand(Command.SelectTab(tab.id)) },
-              onClose = { onCommand(Command.CloseTab(tab.id)) },
+              onClose = { onCommand(Command.CloseTabGroup(tab.id)) },
             )
           }
         }

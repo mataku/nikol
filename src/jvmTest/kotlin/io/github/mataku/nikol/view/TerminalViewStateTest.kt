@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.view
 
+import io.github.mataku.nikol.state.Axis
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.vt.Autoscroll
@@ -11,6 +12,9 @@ import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
 import io.github.mataku.nikol.vt.Scrollbar
 import kotlinx.coroutines.channels.Channel
+import java.awt.Canvas
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -110,6 +114,28 @@ class TerminalViewStateTest {
   fun theViewSizeBecomesTheGridSizeWithWholePixelCells() {
     state.resize(800, 400)
     assertEquals(Triple(GridSize(93, 22), 8, 17), terminal.resizes.last())
+  }
+
+  @Test
+  fun aSplitKeyCarriesTheGridSizeOfTheViewThatTookIt() {
+    state.resize(800, 400)
+    state.keys.key(KeyEvent(Canvas(), KeyEvent.KEY_PRESSED, 0, InputEvent.META_DOWN_MASK, KeyEvent.VK_D, 'd'))
+    assertEquals(listOf<Command>(Command.SplitPane(Axis.HORIZONTAL, GridSize(93, 22))), commands)
+  }
+
+  @Test
+  fun aClickOnAPaneWithoutFocusOnlyFocusesIt() {
+    var focusRequests = 0
+    val pane = TerminalViewState(terminal, cells, onCommand = { commands += it }, onFocusPane = { focusRequests++ }).also { it.resize(100, 108) }
+    pane.focusedPane = false
+    pane.press(MouseButton.LEFT, 10f, 20f, 0, 1)
+    pane.move(30f, 20f, 0)
+    pane.release(MouseButton.LEFT, 30f, 20f, 0)
+    assertEquals(1, focusRequests)
+    assertEquals(emptyList(), terminal.calls)
+    pane.focusedPane = true
+    pane.press(MouseButton.LEFT, 10f, 20f, 0, 2)
+    assertEquals(listOf("selectPress"), terminal.calls)
   }
 
   @Test

@@ -98,7 +98,7 @@ class SettingsLintTest {
 
   @Test
   fun reportsAShortcutToAPopupModThatIsNotThere() {
-    val settings = """{"keys":[{"key":"cmd+shift+d","command":"mod.popup.toggle","args":{"id":"containres"}},{"key":"cmd+shift+i","command":"mod.popup.toggle","args":{"id":"inbox"}}]}"""
+    val settings = """{"keys":[{"key":"cmd+shift+e","command":"mod.popup.toggle","args":{"id":"containres"}},{"key":"cmd+shift+i","command":"mod.popup.toggle","args":{"id":"inbox"}}]}"""
     assertEquals(
       listOf("\"keys\": mod.popup.toggle names \"containres\", but no enabled popup mod is in a folder of that name"),
       messages(settings, listOf(PopupMod("inbox", "Inbox"), PopupMod("containers", "Containers"))),

@@ -1,7 +1,9 @@
 package io.github.mataku.nikol.input
 
 import io.github.mataku.nikol.settings.KeyBinding
+import io.github.mataku.nikol.state.Axis
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.Direction
 
 // Kept apart from KEY_COMMANDS in settings-core, which the nikol command checks shortcuts with and which cannot see Command.
 private val COMMANDS: Map<String, (Int) -> Command> = mapOf(
@@ -14,6 +16,17 @@ private val COMMANDS: Map<String, (Int) -> Command> = mapOf(
   "tab.next" to { _ -> Command.NextTab },
   "tab.previous" to { _ -> Command.PreviousTab },
   "tab.nextWaiting" to { _ -> Command.NextWaitingTab },
+  "tab.group.close" to { _ -> Command.CloseTabGroup() },
+  // The view that takes the key fills in its own size, which the key map cannot know.
+  "pane.splitRight" to { _ -> Command.SplitPane(Axis.HORIZONTAL, null) },
+  "pane.splitDown" to { _ -> Command.SplitPane(Axis.VERTICAL, null) },
+  "pane.focusLeft" to { _ -> Command.FocusPane(Direction.LEFT) },
+  "pane.focusRight" to { _ -> Command.FocusPane(Direction.RIGHT) },
+  "pane.focusUp" to { _ -> Command.FocusPane(Direction.UP) },
+  "pane.focusDown" to { _ -> Command.FocusPane(Direction.DOWN) },
+  "pane.next" to { _ -> Command.NextPane },
+  "pane.previous" to { _ -> Command.PreviousPane },
+  "pane.equalize" to { _ -> Command.EqualizePanes },
   "terminal.copy" to { _ -> Command.Copy },
   "terminal.paste" to { _ -> Command.Paste },
   "terminal.find" to { _ -> Command.OpenFind },

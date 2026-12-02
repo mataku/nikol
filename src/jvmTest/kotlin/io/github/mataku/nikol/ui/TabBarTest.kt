@@ -98,7 +98,7 @@ class TabBarTest {
   fun theCrossOnTheActiveTabClosesIt() {
     render()
     click(firstClose)
-    assertEquals(listOf<Command>(Command.CloseTab(TabId(1))), commands)
+    assertEquals(listOf<Command>(Command.CloseTabGroup(TabId(1))), commands)
   }
 
   @Test

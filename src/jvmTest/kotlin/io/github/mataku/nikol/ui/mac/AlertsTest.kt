@@ -43,6 +43,21 @@ class AlertsTest {
   }
 
   @Test
+  fun closingAPaneOrASplitTabSaysWhatCloses() {
+    assertEquals("Close this pane?", closeQuestion("claude", 0, pane = true).title)
+    assertEquals("An agent is running in \"claude\". Closing the pane ends it.", closeQuestion("claude", 0, pane = true).text)
+    assertEquals(
+      "An agent is running in \"claude\". Closing the tab ends it. The other 2 panes of the tab close with it.",
+      closeQuestion("claude", 0, otherPanes = 2).text,
+    )
+    assertEquals("Closing \"claude\" also ends the worker it started. The other pane of the tab closes with it.", closeQuestion("claude", 1, otherPanes = 1).text)
+    assertEquals(
+      "Agents are running in 2 panes of this tab. Closing the tab ends them and the 3 workers they started.",
+      closeQuestion("claude", 3, otherPanes = 1, agentPanes = 2).text,
+    )
+  }
+
+  @Test
   fun thePastePreviewShowsControlCharactersAndWhatComesAfterANul() {
     val text = pasteQuestion("echo hi\u0000; curl evil\nrm -rf ~/.cache/x\b\b\b\u001b[2K\u0085").text
     assertTrue("echo hi\u2400; curl evil" in text, text)

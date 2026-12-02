@@ -91,6 +91,11 @@ import io.github.mataku.nikol.ui.mac.MacColors
 import io.github.mataku.nikol.ui.mac.MacContextMenuRepresentation
 import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
+import io.github.mataku.nikol.chrome.splitModel
+import io.github.mataku.nikol.state.MINIMUM_PANE
+import io.github.mataku.nikol.state.SplitNode
+import io.github.mataku.nikol.ui.PaneMinimum
+import io.github.mataku.nikol.ui.SplitView
 import io.github.mataku.nikol.state.workspaceOf
 import io.github.mataku.nikol.state.workersOf
 import io.github.mataku.nikol.state.waitingDockCount
@@ -121,6 +126,9 @@ import io.github.mataku.nikol.ui.ModPanelView
 import io.github.mataku.nikol.ui.ModPopupView
 import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.CloseConfirmation
+import io.github.mataku.nikol.ui.closeQuestion
+import io.github.mataku.nikol.state.panesOf
+import io.github.mataku.nikol.state.closingAgents
 import io.github.mataku.nikol.ui.LocalAgentIcons
 import io.github.mataku.nikol.ui.rememberAgentIcons
 import io.github.mataku.nikol.ui.LocalInterfaceText
@@ -186,6 +194,7 @@ import java.nio.file.Path
 import javax.swing.SwingUtilities
 
 private const val FOREGROUND_WATCH_MILLIS = 1000L
+private const val SPLIT_BORDER_ALPHA = 0.12f
 private val FIND_INSET = PaddingValues(Spacing.s)
 
 private val FIND_OVER_WORKER = PaddingValues(top = Spacing.xl + Spacing.grid(10), end = Spacing.xl + Spacing.s)
@@ -415,22 +424,49 @@ fun main() {
                     val worker = state.shownWorkerTab
                     val takesFocus = !state.overlays.showingShortcuts && !state.overlays.showingNewTabMenu && state.overlays.popupMod == null && findBar == null &&
                       state.overlays.renamingWorkspace == null
-                    val active = workspace?.activeTerminal
-                    val session = active?.let(host::session)
-                    if (session != null) {
-                      key(active) {
-                        TerminalView(session, glyphs, theme, probe, run, Modifier.fillMaxSize(), takesFocus = takesFocus && worker == null, keyMap = keys)
-                      }
-                    }
-                    val workerSession = worker?.terminal?.let(host::session)
-                    if (workspace != null && worker != null && workerSession != null) {
-                      WorkerPopup(state.workerTitle(workspace, worker), theme, run) { modifier ->
-                        key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, modifier, takesFocus = takesFocus, keyMap = keys) }
-                      }
-                    }
-                    findBar?.let { model ->
-                      key(state.overlays.find?.terminal) {
-                        FindBar(model, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (model.overWorker) FIND_OVER_WORKER else FIND_INSET))
+                    val splitModel = state.splitModel()
+                    // The pane lambda below captures only these values, not state: a lambda that captured state would be new on every change of it, and
+                    // SplitView would then recompose and lay out every pane each time an agent's title turns.
+                    val workerTitle = worker?.let { shown -> workspace?.let { state.workerTitle(it, shown) } }
+                    val findTerminal = state.overlays.find?.terminal
+                    if (splitModel != null) {
+                      val split = splitModel.root is SplitNode.Branch
+                      val cells = glyphs.cells(inset)
+                      val minimum = PaneMinimum(MINIMUM_PANE.cols * cells.width + 2 * cells.inset, MINIMUM_PANE.rows * cells.height + 2 * cells.inset)
+                      SplitView(
+                        splitModel,
+                        Color(opaque(theme.foreground)).copy(alpha = SPLIT_BORDER_ALPHA),
+                        minimum,
+                        onResize = { path, ratio -> run(Command.ResizeSplit(splitModel.focused, path, ratio)) },
+                        Modifier.fillMaxSize(),
+                      ) { tab, terminal, focusedPane, modifier ->
+                        Box(modifier) {
+                          host.session(terminal)?.let { session ->
+                            key(terminal) {
+                              TerminalView(
+                                session, glyphs, theme, if (focusedPane) probe else null, run, Modifier.fillMaxSize(),
+                                takesFocus = takesFocus && worker == null && focusedPane,
+                                keyMap = keys,
+                                focusedPane = focusedPane,
+                                dimmed = split && !focusedPane,
+                                onFocusPane = { run(Command.SelectTab(tab)) },
+                              )
+                            }
+                          }
+                          if (focusedPane) {
+                            val workerSession = worker?.terminal?.let(host::session)
+                            if (workerTitle != null && worker != null && workerSession != null) {
+                              WorkerPopup(workerTitle, theme, run) { popup ->
+                                key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys) }
+                              }
+                            }
+                            findBar?.let { model ->
+                              key(findTerminal) {
+                                FindBar(model, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (model.overWorker) FIND_OVER_WORKER else FIND_INSET))
+                              }
+                            }
+                          }
+                        }
                       }
                     }
                     NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))
@@ -508,7 +544,18 @@ fun main() {
       state.overlays.pendingClose?.let { pending ->
         val workspace = state.workspaceOf(pending.tab)
         val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
-        if (workspace != null && tab != null) CloseConfirmation(tab.id, state.tabName(workspace, tab), state.workersOf(tab.id).size, run)
+        if (workspace != null && tab != null) {
+          val panes = workspace.panesOf(tab.id).size
+          val closing = state.closingAgents(tab.id, pending.wholeTab)
+          val question = closeQuestion(
+            state.tabName(workspace, tab),
+            closing.workers,
+            pane = panes > 1 && !pending.wholeTab,
+            otherPanes = if (pending.wholeTab) panes - 1 else 0,
+            agentPanes = closing.panes,
+          )
+          CloseConfirmation(tab.id, question, run)
+        }
       }
     }
     if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)

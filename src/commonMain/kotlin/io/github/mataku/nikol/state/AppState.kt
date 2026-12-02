@@ -49,9 +49,21 @@ val TerminalInfo.runningAgent: AgentApp?
 
 data class Tab(val id: TabId, val terminal: TerminalId)
 
-data class Workspace(val id: WorkspaceId, val tabs: List<Tab>, val activeTab: TabId, val name: String? = null) {
+/** A tab of two or more panes; a tab of one pane has none. [focused] is the pane it comes back to. */
+data class Split(val root: SplitNode, val focused: TabId) {
+  init {
+    require(root is SplitNode.Branch) { "a split needs two panes" }
+    require(focused in root.leaves) { "pane ${focused.value} is not in the split" }
+  }
+}
+
+/** [tabs] holds every pane, workers included; [activeTab] is the focused pane of the tab on screen. */
+data class Workspace(val id: WorkspaceId, val tabs: List<Tab>, val activeTab: TabId, val name: String? = null, val splits: List<Split> = emptyList()) {
   init {
     require(tabs.any { it.id == activeTab }) { "workspace ${id.value} has no tab ${activeTab.value}" }
+    val panes = splits.flatMap { it.root.leaves }
+    require(panes.size == panes.toSet().size) { "a pane is in two splits" }
+    require(panes.all { pane -> tabs.any { it.id == pane } }) { "a split holds a pane the workspace does not" }
   }
 
   val activeTerminal: TerminalId get() = tabs.first { it.id == activeTab }.terminal
@@ -131,4 +143,5 @@ enum class SettingsPage { GENERAL, APPEARANCE, NOTIFICATIONS, KEYBOARD, ORCHESTR
 
 data class PendingPaste(val id: TerminalId, val text: String)
 
-data class PendingClose(val tab: TabId)
+/** [wholeTab] closes every pane of [tab]'s tab, which asked because of [tab]. */
+data class PendingClose(val tab: TabId, val wholeTab: Boolean = false)

@@ -36,7 +36,8 @@ fun <T> activeAfterRemoving(ids: List<T>, active: T?, removed: T): T? {
 }
 
 fun Workspace.withTab(tab: Tab): Workspace {
-  val at = tabs.indexOfFirst { it.id == activeTab } + 1
+  val panes = panesOf(activeTab)
+  val at = tabs.indexOfLast { it.id in panes } + 1
   return copy(tabs = tabs.take(at) + tab + tabs.drop(at), activeTab = tab.id)
 }
 
@@ -47,15 +48,17 @@ fun Workspace.withTabAfter(tab: Tab, after: TabId): Workspace {
 
 fun Workspace.withoutTab(tab: TabId): Workspace? {
   if (tabs.none { it.id == tab }) return this
-  val ids = tabs.map { it.id }
-  val active = activeAfterRemoving(ids, activeTab, tab) ?: return null
-  return copy(tabs = tabs.filter { it.id != tab }, activeTab = active)
+  val split = splitOf(tab)
+  val active = if (split != null && activeTab == tab) focusAfterRemoving(split.root, tab) else activeAfterRemoving(tabs.map { it.id }, activeTab, tab)
+  val splits = if (split == null) splits else splits.mapNotNull { if (it == split) it.without(tab) else it }
+  return copy(tabs = tabs.filter { it.id != tab }, activeTab = active ?: return null, splits = splits)
 }
 
 fun AppState.withoutTab(id: TabId): AppState {
   val workspace = workspaceOf(id) ?: return this
   val rest = workspace.withoutTab(id)?.let { rest ->
-    if (rest.activeTab == workspace.activeTab) rest else rest.copy(activeTab = activeAfterRemoving(barTabs(workspace).map { it.id }, workspace.activeTab, id) ?: rest.activeTab)
+    if (rest.activeTab == workspace.activeTab || workspace.splitOf(id) != null) rest else
+      activeAfterRemoving(barItems(workspace).map { it.focused }, workspace.activeTab, id)?.let(rest::focusing) ?: rest
   }
   val removed = if (rest == null) withoutWorkspace(workspace) else copy(workspaces = workspaces.map { if (it.id == rest.id) rest else it })
   return removed.copy(
