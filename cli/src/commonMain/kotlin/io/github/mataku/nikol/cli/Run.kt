@@ -49,6 +49,10 @@ interface CliPlatform {
   /** Sends [line] to the running nikol and returns its answer. */
   fun request(line: String): String
 
+  fun nowMillis(): Long
+
+  fun sleep(millis: Long)
+
   val modFiles: ModLintFiles
 
   val modLoader: ModLoader
@@ -56,7 +60,11 @@ interface CliPlatform {
   val settingsFiles: SettingsLintFiles
 }
 
-class TransportException(message: String) : Exception(message)
+/** [sent] when the request may have reached nikol before the connection failed, rather than when nothing answered at all. */
+class TransportException(message: String, val sent: Boolean = false) : Exception(message)
+
+// Thrown when the time ran out while nikol was closed with this tab's programs kept running.
+private class ClosedException : Exception("nikol is still closed")
 
 private class UsageException(message: String) : Exception(message)
 
@@ -71,6 +79,10 @@ const val DEFAULT_WAIT_SECONDS = 540
 // Below the 2 minutes Claude Code gives a command it runs when no timeout is named: a worker knows of ask only from one sentence in its prompt.
 const val DEFAULT_ASK_SECONDS = 100
 
+// How long a command other than wait and ask waits for a closed nikol, under the same 2 minutes.
+const val REOPEN_SECONDS = 100
+private const val RETRY_MILLIS = 1000L
+
 fun run(args: List<String>, platform: CliPlatform, out: (String) -> Unit, err: (String) -> Unit): Int = try {
   Cli(platform, out, err).run(args)
 } catch (e: UsageException) {
@@ -82,6 +94,9 @@ fun run(args: List<String>, platform: CliPlatform, out: (String) -> Unit, err: (
   EXIT_ERROR
 } catch (e: TransportException) {
   err("nikol: cannot reach nikol (${e.message}); is nikol running?")
+  EXIT_ERROR
+} catch (_: ClosedException) {
+  err("nikol: nikol is still closed; run the same command again to keep waiting for it")
   EXIT_ERROR
 } catch (e: IllegalArgumentException) {
   err("nikol: could not read nikol's answer (${e.message}); nikol and this command may be from different versions")
@@ -166,7 +181,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     }
     if (prompt.isBlank()) throw CliException("the prompt is empty")
     val directory = platform.realpath(absolute(dir)) ?: throw CliException("no folder at $dir")
-    val result = Codec.result(call(Codec.request(Methods.START, StartParams.serializer(), StartParams(agent, directory, prompt, role))), StartResult.serializer())
+    val result = Codec.result(call { Codec.request(Methods.START, StartParams.serializer(), StartParams(agent, directory, prompt, role)) }, StartResult.serializer())
     out(if (options.json) Codec.json.encodeToString(StartResult.serializer(), result) else "run ${result.run} (tab ${result.tab})")
     return 0
   }
@@ -174,7 +189,12 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   private fun wait(options: Options): Int {
     val runs = runs(options, "wait")
     val timeout = timeout(options) ?: DEFAULT_WAIT_SECONDS
-    val result = Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(runs, timeout))), WaitResult.serializer())
+    val answer = try {
+      call(seconds = timeout, resendable = true) { left -> Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(runs, left)) }
+    } catch (_: ClosedException) {
+      null
+    }
+    val result = answer?.let { Codec.result(it, WaitResult.serializer()) } ?: WaitResult(WaitOutcome.TIMEOUT)
     if (options.json) {
       out(Codec.json.encodeToString(WaitResult.serializer(), result))
       return result.outcome.exitCode
@@ -198,26 +218,34 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
 
   private fun send(options: Options): Int {
     val run = runId(options)
-    call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, text(options, "send", at = 1))))
+    val text = text(options, "send", at = 1)
+    call { Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, text)) }
     return 0
   }
 
   private fun close(options: Options): Int {
     val runs = runs(options, "close")
-    call(Codec.request(Methods.CLOSE, CloseParams.serializer(), CloseParams(runs)))
+    call { Codec.request(Methods.CLOSE, CloseParams.serializer(), CloseParams(runs)) }
     return 0
   }
 
   private fun answer(options: Options): Int {
     val run = runId(options)
-    call(Codec.request(Methods.ANSWER, AnswerParams.serializer(), AnswerParams(run, text(options, "answer", at = 1))))
+    val text = text(options, "answer", at = 1)
+    call { Codec.request(Methods.ANSWER, AnswerParams.serializer(), AnswerParams(run, text)) }
     return 0
   }
 
   private fun ask(options: Options): Int {
     val question = text(options, "ask", at = 0)
     val timeout = timeout(options) ?: DEFAULT_ASK_SECONDS
-    val result = Codec.result(call(Codec.request(Methods.ASK, AskParams.serializer(), AskParams(question, timeout))), AskResult.serializer())
+    // Asked again after a drop: the same text keeps its number, so the caller is told once.
+    val answer = try {
+      call(seconds = timeout, resendable = true) { left -> Codec.request(Methods.ASK, AskParams.serializer(), AskParams(question, left)) }
+    } catch (_: ClosedException) {
+      null
+    }
+    val result = answer?.let { Codec.result(it, AskResult.serializer()) } ?: AskResult(AskOutcome.TIMEOUT)
     when (result.outcome) {
       AskOutcome.ANSWER -> result.answer?.let(out)
       AskOutcome.TIMEOUT -> err("nikol: no answer yet; run the same command again to keep waiting")
@@ -238,7 +266,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   }
 
   private fun list(options: Options): Int {
-    val result = Codec.result(call(Codec.request(Methods.LIST)), ListResult.serializer())
+    val result = Codec.result(call(resendable = true) { Codec.request(Methods.LIST) }, ListResult.serializer())
     if (options.json) {
       out(Codec.json.encodeToString(ListResult.serializer(), result))
     } else {
@@ -250,7 +278,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   // The fixed text still helps when nikol is not running, so a failure to reach it only leaves the user's part out.
   private fun guide(): String {
     val instructions = try {
-      Codec.result(call(Codec.request(Methods.GUIDE)), GuideResult.serializer()).instructions
+      Codec.result(call(seconds = 0) { Codec.request(Methods.GUIDE) }, GuideResult.serializer()).instructions
     } catch (_: TransportException) {
       null
     } catch (_: CliException) {
@@ -262,7 +290,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
   }
 
   private fun roles(options: Options): Int {
-    val result = Codec.result(call(Codec.request(Methods.ROLES)), RolesResult.serializer())
+    val result = Codec.result(call(resendable = true) { Codec.request(Methods.ROLES) }, RolesResult.serializer())
     when {
       options.json -> out(Codec.json.encodeToString(RolesResult.serializer(), result))
       result.roles.isEmpty() -> out("no roles; the user can add them as md files in nikol's roles folder")
@@ -283,10 +311,30 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
 
   private fun runNumber(given: String): Int = given.toIntOrNull() ?: throw UsageException("'$given' is not a run id")
 
-  private fun call(line: String): Response {
-    val response = Codec.decodeResponse(platform.request(line))
-    if (!response.ok) throw CliException(response.error?.message ?: "nikol refused the request")
-    return response
+  /**
+   * Sends the request [line] builds from the seconds left of [seconds]. In a nikol tab, nikol that does not answer was closed with this tab's
+   * programs kept running, so the request waits for it to open again, until [seconds] run out.
+   * A request is sent again after its connection dropped only when [resendable], since nikol may have acted on it: a second send would type the text twice.
+   */
+  private fun call(seconds: Int = REOPEN_SECONDS, resendable: Boolean = false, line: (secondsLeft: Int) -> String): Response {
+    val deadline = platform.nowMillis() + seconds * 1000L
+    var told = false
+    while (true) {
+      val left = ((deadline - platform.nowMillis()) / 1000).toInt()
+      val answer = try {
+        platform.request(line(left.coerceAtLeast(1)))
+      } catch (e: TransportException) {
+        if (platform.env("TERM_PROGRAM") != "nikol" || (e.sent && !resendable)) throw e
+        if (left < 1) if (told) throw ClosedException() else throw e
+        if (!told) err("nikol: nikol is closed; waiting for it to open again")
+        told = true
+        platform.sleep(RETRY_MILLIS)
+        continue
+      }
+      val response = Codec.decodeResponse(answer)
+      if (!response.ok) throw CliException(response.error?.message ?: "nikol refused the request")
+      return response
+    }
   }
 
   private fun absolute(path: String): String = normalized(if (path.startsWith("/")) path else "${platform.cwd()}/$path")

@@ -9,12 +9,18 @@ import io.github.mataku.nikol.protocol.MAX_PROMPT_KIB
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
+import platform.posix.CLOCK_MONOTONIC
 import platform.posix.EINTR
+import platform.posix.clock_gettime
+import platform.posix.timespec
+import platform.posix.usleep
 import platform.posix.O_RDONLY
 import platform.posix.PATH_MAX
 import platform.posix.close
@@ -74,9 +80,21 @@ object PosixPlatform : CliPlatform {
     try {
       writeAll(fd, (line + "\n").encodeToByteArray())
       return readLine(fd)
+    } catch (e: TransportException) {
+      throw TransportException(e.message.orEmpty(), sent = true)
     } finally {
       close(fd)
     }
+  }
+
+  override fun nowMillis(): Long = memScoped {
+    val time = alloc<timespec>()
+    clock_gettime(CLOCK_MONOTONIC.convert(), time.ptr)
+    time.tv_sec * 1000 + time.tv_nsec / 1_000_000
+  }
+
+  override fun sleep(millis: Long) {
+    usleep((millis * 1000).convert())
   }
 
   internal fun readAll(fd: Int, maxBytes: Long): ByteArray? {
