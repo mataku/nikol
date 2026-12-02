@@ -658,5 +658,9 @@ class SettingsScreenTest {
     override fun edit(name: String) {}
 
     override fun showTemplates(): String? = null
+
+    override fun templateFiles(set: String) = emptyList<io.github.mataku.nikol.control.TemplateFile>()
+
+    override fun copySet(set: String) = io.github.mataku.nikol.control.SetCopy(emptyList(), emptyList(), null)
   }
 }

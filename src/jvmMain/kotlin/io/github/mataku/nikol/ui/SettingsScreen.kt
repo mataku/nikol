@@ -162,6 +162,7 @@ fun SettingsScreen(
     }
     val agentNames = remember(settings.agents) { agentsWith(settings.agents).keys.sorted() }
     roles?.let { RoleSheet(it, agentNames) }
+    roles?.let { TemplateSetSheet(it) }
     }
   }
 }

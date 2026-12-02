@@ -18,6 +18,10 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.input.key.Key
 import io.github.mataku.nikol.control.RoleEntry
+import io.github.mataku.nikol.control.Presence
+import io.github.mataku.nikol.control.RoleTemplates
+import io.github.mataku.nikol.control.SetCopy
+import io.github.mataku.nikol.control.TemplateFile
 import io.github.mataku.nikol.ui.mac.AlertQuestion
 import io.github.mataku.nikol.ui.mac.Alerts
 import io.github.mataku.nikol.ui.mac.LocalAlerts
@@ -81,6 +85,20 @@ class RoleRowsTest {
     override fun showTemplates(): String? {
       templatesShown++
       return null
+    }
+
+    var presence: Map<String, Presence> = emptyMap()
+    val copied = ArrayList<String>()
+
+    override fun templateFiles(set: String): List<TemplateFile> =
+      RoleTemplates.NAMES.map { TemplateFile(it, "$set $it", presence[it] ?: Presence.MISSING) }
+
+    override fun copySet(set: String): SetCopy {
+      copied += set
+      val kept = RoleTemplates.NAMES.filter { presence[it] != null }
+      val added = RoleTemplates.NAMES - kept.toSet()
+      roles = roles + added.associateWith { Role(it, null, null, null, "$set $it", "Work.") }
+      return SetCopy(added, kept, null)
     }
   }
 
@@ -213,5 +231,54 @@ class RoleRowsTest {
     onNodeWithTag("sheet-open-file").performClick()
     waitUntil { editor.edited.isNotEmpty() }
     assertEquals(listOf("review"), editor.edited)
+  }
+
+  @Test
+  fun aTemplateSetOpensOnTheAgentNeutralSetAndListsItsFiles() = runComposeUiTest {
+    editor.presence = mapOf("review" to Presence.PRESENT, "orchestrator" to Presence.EMPTY)
+    showScreen()
+    onNodeWithTag("role-add-set").performScrollTo().performClick()
+    waitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("template-set").assertTextEquals("any-agent")
+    onNodeWithText(RoleTemplates.summary("any-agent")).assertExists()
+    onNodeWithTag("template-file-implement").assertTextEquals("implement.md: any-agent implement")
+    onNodeWithTag("template-file-review").assertTextEquals("review.md: already there, kept")
+    onNodeWithTag("template-file-orchestrator").assertTextEquals("orchestrator.md: already there and empty, kept: delete it first to add the template's")
+  }
+
+  @Test
+  fun choosingTheOtherSetListsItsFiles() = runComposeUiTest {
+    showScreen()
+    onNodeWithTag("role-add-set").performScrollTo().performClick()
+    waitUntil { onAllNodesWithTag("template-set").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("template-set").performClick()
+    onNodeWithTag("template-set-item-claude-and-codex").performClick()
+    waitUntil { onAllNodesWithText("review.md: claude-and-codex review").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithText(RoleTemplates.summary("claude-and-codex")).assertExists()
+  }
+
+  @Test
+  fun addingASetCopiesItOnceClosesTheSheetAndNamesTheFilesKept() = runComposeUiTest {
+    editor.presence = mapOf("review" to Presence.PRESENT, "implement" to Presence.PRESENT)
+    showScreen()
+    onNodeWithTag("role-add-set").performScrollTo().performClick()
+    waitUntil { onAllNodesWithTag("template-add").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("template-add").performClick()
+    waitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isEmpty() }
+    assertEquals(listOf("any-agent"), editor.copied)
+    waitUntil { onAllNodesWithTag("role-edit-bugfix").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("role-problem").assertTextEquals("Kept implement.md and review.md, which were already there")
+  }
+
+  @Test
+  fun aSetWhoseFilesAreAllThereOffersNothingToAdd() = runComposeUiTest {
+    editor.presence = RoleTemplates.NAMES.associateWith { Presence.PRESENT }
+    showScreen()
+    onNodeWithTag("role-add-set").performScrollTo().performClick()
+    waitUntil { onAllNodesWithText("Every file of this set is already in the roles folder.").fetchSemanticsNodes().isNotEmpty() }
+    onAllNodesWithTag("template-add").assertCountEquals(0)
+    onNodeWithTag("template-cancel").performClick()
+    onAllNodesWithTag("template-sheet").assertCountEquals(0)
+    assertEquals(emptyList(), editor.copied)
   }
 }

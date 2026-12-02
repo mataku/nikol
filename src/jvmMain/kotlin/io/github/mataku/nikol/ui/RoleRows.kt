@@ -41,7 +41,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.mataku.nikol.control.Presence
 import io.github.mataku.nikol.control.RoleEntry
+import io.github.mataku.nikol.control.RoleTemplates
+import io.github.mataku.nikol.control.SetCopy
+import io.github.mataku.nikol.control.TemplateFile
+import io.github.mataku.nikol.run.ROLE_EXTENSION
+import kotlinx.coroutines.Job
 import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.run.RoleFields
 import io.github.mataku.nikol.run.fields
@@ -73,7 +79,15 @@ interface RoleEditor {
 
   /** Writes the bundled templates to nikol's own folder and shows it in the Finder; null when it did. */
   fun showTemplates(): String?
+
+  fun templateFiles(set: String): List<TemplateFile>
+
+  /** Only for the user's click on Add in the template set sheet. */
+  fun copySet(set: String): SetCopy
 }
+
+/** The template set sheet: the set chosen and its files as the roles folder has them. */
+data class TemplateSetDraft(val set: String, val files: List<TemplateFile>)
 
 /**
  * The roles the settings show, the changes made to them, and the role open in the sheet. Kept above the panes in [scope], the settings
@@ -90,6 +104,8 @@ class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope
   val problem: StateFlow<String?> = mutableProblem
   val draft: StateFlow<RoleDraft?> = mutableDraft
   val draftProblem: StateFlow<String?> = mutableDraftProblem
+  private val mutableTemplateSet = MutableStateFlow<TemplateSetDraft?>(null)
+  val templateSet: StateFlow<TemplateSetDraft?> = mutableTemplateSet
 
   // One change at a time: two saves at once would each read the file before the other wrote it, and the later write would undo the first.
   private val writes = Mutex()
@@ -163,6 +179,53 @@ class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope
   fun showTemplates() {
     scope.launch { mutableProblem.value = withContext(io) { editor.showTemplates() } }
   }
+
+  // Kept so that a read still running when the sheet is cancelled or another set is chosen cannot open the sheet again or show the wrong set.
+  private var templateRead: Job? = null
+
+  fun openTemplateSet() = chooseTemplateSet(RoleTemplates.SETS.first())
+
+  fun chooseTemplateSet(set: String) {
+    if (copying) return
+    templateRead?.cancel()
+    templateRead = scope.launch {
+      val files = withContext(io) { editor.templateFiles(set) }
+      mutableTemplateSet.value = TemplateSetDraft(set, files)
+    }
+  }
+
+  fun cancelTemplateSet() {
+    templateRead?.cancel()
+    mutableTemplateSet.value = null
+  }
+
+  // Touched only on the UI thread, as saving is.
+  private var copying = false
+
+  /** Copies the sheet's set and closes the sheet; the files kept, or why it stopped, show under the roles. A second Add while one runs is ignored. */
+  fun addTemplateSet() {
+    val draft = mutableTemplateSet.value ?: return
+    if (copying) return
+    copying = true
+    templateRead?.cancel()
+    scope.launch {
+      try {
+        val (copy, read) = writes.withLock { withContext(io) { editor.copySet(draft.set) to editor.entries() } }
+        mutableEntries.value = read
+        mutableProblem.value = copy.problem ?: keptMessage(copy.kept)
+        mutableTemplateSet.value = null
+      } finally {
+        copying = false
+      }
+    }
+  }
+}
+
+internal fun keptMessage(kept: List<String>): String? {
+  if (kept.isEmpty()) return null
+  val files = kept.map { "$it$ROLE_EXTENSION" }
+  val named = if (files.size == 1) files.single() else files.dropLast(1).joinToString(", ") + " and " + files.last()
+  return "Kept $named, which ${if (files.size == 1) "was" else "were"} already there"
 }
 
 fun deleteRoleQuestion(name: String): AlertQuestion =
@@ -214,7 +277,7 @@ internal fun WorkerRoleGroup(roles: RoleList, onRevealRoles: () -> Unit) {
   val workers = entries.filter { it.name != ORCHESTRATOR_ROLE }
   problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("role-problem")) }
   SettingsGroup {
-    if (workers.isEmpty()) BasicText("No roles yet. Add one, or copy a set of templates into the roles folder: any-agent runs every worker on the entry's agent, claude-and-codex runs them on Claude Code and reviews on Codex.", style = note)
+    if (workers.isEmpty()) BasicText("No roles yet. Roles are optional: without them every worker runs on the entry's agent with only the task it is given. Add one, or add a template set.", style = note)
     workers.forEachIndexed { index, entry ->
       if (index > 0) GroupDivider()
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -240,6 +303,7 @@ internal fun WorkerRoleGroup(roles: RoleList, onRevealRoles: () -> Unit) {
   }
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
     MacPushButton("+", { roles.open(RoleDraft.new()) }, Modifier.testTag("role-add"))
+    MacPushButton("Add Template Set…", roles::openTemplateSet, Modifier.testTag("role-add-set"))
     MacPushButton("Show Templates", roles::showTemplates, Modifier.testTag("role-templates"))
     Box(Modifier.weight(1f))
     MacPushButton("Show in Finder", onRevealRoles, Modifier.testTag("reveal-roles"))
@@ -316,6 +380,52 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
       Box(Modifier.weight(1f))
       MacPushButton("Cancel", roles::cancel, Modifier.testTag("sheet-cancel"))
       MacPushButton("Save", roles::save, Modifier.testTag("sheet-save"))
+    }
+  }
+}
+
+/** The sheet that copies a template set into the roles folder, which only the user's click on Add does. */
+@Composable
+internal fun TemplateSetSheet(roles: RoleList) {
+  val draft by roles.templateSet.collectAsState()
+  val current = draft ?: return
+  val colors = LocalMacColors.current
+  val label = TextStyle(color = colors.text, fontSize = 13.sp)
+  val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
+  Sheet("Add Template Set", onCancel = roles::cancelTemplateSet, tag = "template-sheet") {
+    SheetRow("Set") {
+      ChoicePicker(current.set, RoleTemplates.SETS, { it }, "template-set", roles::chooseTemplateSet, width = 240.dp)
+    }
+    BasicText(RoleTemplates.summary(current.set), style = note)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+      current.files.forEach { file ->
+        val state = when (file.presence) {
+          Presence.MISSING -> file.description?.let { visibleText(it) }.orEmpty()
+          Presence.PRESENT -> "already there, kept"
+          Presence.EMPTY -> "already there and empty, kept: delete it first to add the template's"
+        }
+        BasicText(
+          "${file.name}$ROLE_EXTENSION: $state",
+          style = if (file.presence == Presence.MISSING) label else note,
+          maxLines = 2,
+          modifier = Modifier.testTag("template-file-${file.name}"),
+        )
+      }
+    }
+    val adds = current.files.any { it.presence == Presence.MISSING }
+    BasicText(
+      if (adds) {
+        "Their text goes into the agents' prompts: orchestrator.md into the entry's, the others into each worker's. A file already in the roles folder is never replaced."
+      } else {
+        "Every file of this set is already in the roles folder."
+      },
+      style = note,
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+      MacPushButton("Show Templates", roles::showTemplates, Modifier.testTag("template-show"))
+      Box(Modifier.weight(1f))
+      MacPushButton("Cancel", roles::cancelTemplateSet, Modifier.testTag("template-cancel"))
+      if (adds) MacPushButton("Add", roles::addTemplateSet, Modifier.testTag("template-add"))
     }
   }
 }

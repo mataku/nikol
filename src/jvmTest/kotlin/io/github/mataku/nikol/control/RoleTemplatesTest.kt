@@ -130,4 +130,71 @@ class RoleTemplatesTest {
     assertFalse(folder.resolve("any-agent/review.md").isSymbolicLink())
     assertEquals("mine", outside.readText())
   }
+
+  private val roles = root.resolve("roles")
+  private val files = RoleFiles(roles)
+
+  @Test
+  fun everySetHasAOneLineSummary() {
+    for (set in RoleTemplates.SETS) assertTrue(RoleTemplates.summary(set).isNotBlank(), set)
+  }
+
+  @Test
+  fun copyingASetIntoAnEmptyFolderAddsEveryFileAsBundled() {
+    val copy = RoleTemplates.copySet("claude-and-codex", files)
+    assertEquals(SetCopy(RoleTemplates.NAMES, emptyList(), null), copy)
+    for (name in RoleTemplates.NAMES) assertEquals(RoleTemplates.bundled("claude-and-codex", name), roles.resolve("$name.md").readText())
+  }
+
+  @Test
+  fun copyingASetKeepsEveryFileAlreadyThereAndNamesIt() {
+    Files.createDirectories(roles)
+    roles.resolve("implement.md").writeText("mine")
+    Files.createSymbolicLink(roles.resolve("review.md"), root.resolve("gone.md"))
+    val copy = RoleTemplates.copySet("any-agent", files)
+    assertEquals(listOf("implement", "review"), copy.kept)
+    assertEquals(RoleTemplates.NAMES - "implement" - "review", copy.added)
+    assertNull(copy.problem)
+    assertEquals("mine", roles.resolve("implement.md").readText())
+    assertTrue(roles.resolve("review.md").isSymbolicLink())
+    assertFalse(root.resolve("gone.md").exists())
+  }
+
+  @Test
+  fun aRolesFolderThatIsALinkIsWrittenThrough() {
+    val dotfiles = Files.createDirectories(root.resolve("dotfiles"))
+    Files.createSymbolicLink(roles, dotfiles)
+    assertNull(RoleTemplates.copySet("any-agent", files).problem)
+    assertTrue(roles.isSymbolicLink())
+    assertEquals(RoleTemplates.bundled("any-agent", "review"), dotfiles.resolve("review.md").readText())
+  }
+
+  @Test
+  fun aRolesFolderThatCannotBeMadeGivesAProblem() {
+    root.resolve("roles").writeText("a file, not a folder")
+    val copy = RoleTemplates.copySet("any-agent", files)
+    assertEquals(emptyList(), copy.added)
+    assertTrue(copy.problem != null)
+  }
+
+  @Test
+  fun aRolesFolderThatIsALinkToNothingSaysSoRatherThanThatAFileExists() {
+    Files.createSymbolicLink(roles, root.resolve("gone"))
+    val copy = RoleTemplates.copySet("any-agent", files)
+    assertEquals(emptyList(), copy.added + copy.kept)
+    assertTrue(copy.problem!!.startsWith("the roles folder cannot be made"), copy.problem)
+  }
+
+  @Test
+  fun theSetsFilesSayWhichAreAlreadyThereAndWhichOfThoseAreEmpty() {
+    Files.createDirectories(roles)
+    roles.resolve("orchestrator.md").writeText("")
+    roles.resolve("review.md").writeText("---\ndescription: mine\n---\nReview.")
+    val shown = RoleTemplates.files("any-agent", files).associateBy { it.name }
+    assertEquals(RoleTemplates.NAMES, RoleTemplates.files("any-agent", files).map { it.name })
+    assertEquals(Presence.EMPTY, shown.getValue("orchestrator").presence)
+    assertEquals(Presence.PRESENT, shown.getValue("review").presence)
+    assertEquals(Presence.MISSING, shown.getValue("implement").presence)
+    assertEquals(role("any-agent", "implement").description, shown.getValue("implement").description)
+  }
 }

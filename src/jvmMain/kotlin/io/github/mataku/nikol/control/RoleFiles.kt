@@ -16,6 +16,7 @@ import io.github.mataku.nikol.run.isWorkerRoleName
 import io.github.mataku.nikol.run.parseRole
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import kotlin.io.path.isDirectory
 
@@ -81,17 +82,31 @@ class RoleFiles(val folder: Path) {
   }
 
   /** Null when an empty role was made; an existing file is never replaced. Only for the user's own click in the settings. */
-  fun create(name: String): String? {
+  fun create(name: String): String? = createWith(name, "")
+
+  /** As [create], with [text] in the new file. A link already there, also one to nothing, counts as an existing file. */
+  fun createWith(name: String, text: String): String? {
     if (!isRoleName(name)) return "a role's name is lowercase letters, digits and -, starting with a letter or a digit"
-    return try {
+    try {
       Files.createDirectories(folder)
-      Files.write(path(name), ByteArray(0), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+    } catch (e: IOException) {
+      return "the roles folder cannot be made (${e.message})"
+    }
+    return try {
+      Files.write(path(name), text.encodeToByteArray(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
       null
     } catch (_: FileAlreadyExistsException) {
       "$name$ROLE_EXTENSION already exists"
     } catch (e: IOException) {
       "$name$ROLE_EXTENSION cannot be made (${e.message})"
     }
+  }
+
+  /** Whether the role's file is there, and when it is, whether it has any instructions; a link to nothing is there, since it cannot be created over. */
+  fun presence(name: String): Presence = when (val read = read(name)) {
+    is Read.Found -> if (read.role.instructions.isBlank()) Presence.EMPTY else Presence.PRESENT
+    Read.Missing -> if (Files.exists(path(name), LinkOption.NOFOLLOW_LINKS)) Presence.PRESENT else Presence.MISSING
+    Read.TooLong, is Read.Unreadable -> Presence.PRESENT
   }
 
   /** Null when the role's file is gone; a link is removed, not the file it points to. */
@@ -133,6 +148,8 @@ class RoleFiles(val folder: Path) {
     const val MAX_SHOWN_ROLES = 200
   }
 }
+
+enum class Presence { MISSING, PRESENT, EMPTY }
 
 /** A role as the settings show it: [role] is null when its file is missing or [problem] says why it cannot be read. */
 data class RoleEntry(val name: String, val role: Role?, val problem: String?)

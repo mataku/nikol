@@ -166,6 +166,10 @@ private class RoleFileEditor(private val files: RoleFiles, private val templates
     }
   }
 
+  override fun templateFiles(set: String) = RoleTemplates.files(set, files)
+
+  override fun copySet(set: String) = RoleTemplates.copySet(set, files)
+
   // An md file may have no app of its own, and then it opens in the default text editor.
   override fun edit(name: String) {
     val file = files.path(name).toFile()

@@ -3,6 +3,7 @@ package io.github.mataku.nikol.control
 import io.github.mataku.nikol.persist.defaultLayoutPath
 import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.run.ROLE_EXTENSION
+import io.github.mataku.nikol.run.parseRole
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -11,12 +12,12 @@ import java.nio.file.StandardCopyOption
 fun defaultRoleTemplatesFolder(): Path = defaultLayoutPath().parent.resolve("role-templates")
 
 /**
- * The role templates that come with nikol, a set per folder, written to [folder], a folder of nikol's own, for the user to copy into the roles folder.
- * They are never written into the roles folder: a template's text would then reach agents without the user having read it.
+ * The role templates that come with nikol, a set per folder, written to [folder], a folder of nikol's own, for the user to read.
+ * nikol never writes a template into the roles folder by itself, so that no text reaches agents without the user's consent: only [copySet], run by the user's click on Add Template Set… in the settings, does.
  */
 class RoleTemplates(val folder: Path) {
   /** False when the files could not be written. Written again each time, so that a newer nikol's templates replace the old ones. */
-  // A folder that is a link is refused: one pointed at the roles folder would put the templates where agents read them.
+  // A folder that is a link is refused: one pointed at the roles folder would put the templates where agents read them without the user's consent.
   fun write(): Boolean {
     if (Files.isSymbolicLink(folder) || SETS.any { Files.isSymbolicLink(folder.resolve(it)) }) return false
     if (!removeSingleSet()) return false
@@ -38,8 +39,37 @@ class RoleTemplates(val folder: Path) {
     // What nikol wrote at the top of the folder before the templates came in sets.
     private val SINGLE_SET = listOf(ORCHESTRATOR_ROLE, "implement", "review")
 
+    private val SUMMARIES = mapOf(
+      "any-agent" to "Every worker runs on the entry's agent, whichever it is.",
+      "claude-and-codex" to "Workers run on Claude Code and reviews on Codex, so that another model reviews each change. Needs both installed and logged in.",
+    )
+
+    fun summary(set: String): String = SUMMARIES.getValue(set)
+
     fun bundled(set: String, name: String): String =
       RoleTemplates::class.java.getResource("/role-templates/$set/$name$ROLE_EXTENSION")!!.readText()
+
+    /** The set's files as the sheet lists them: each role's description, and whether the roles folder already has a file of that name. */
+    fun files(set: String, into: RoleFiles): List<TemplateFile> =
+      NAMES.map { TemplateFile(it, parseRole(it, bundled(set, it)).description, into.presence(it)) }
+
+    /**
+     * Adds the set's files that the roles folder lacks, from the app's own resources rather than the folder [write] fills, which any program of the user's can change.
+     * Only for the user's click in the settings. A file already there is kept, never replaced, so that a role the user edited, or a link in a dotfiles folder, stays as it is.
+     */
+    fun copySet(set: String, into: RoleFiles): SetCopy {
+      val added = ArrayList<String>()
+      val kept = ArrayList<String>()
+      for (name in NAMES) {
+        val problem = into.createWith(name, bundled(set, name))
+        when {
+          problem == null -> added += name
+          into.presence(name) != Presence.MISSING -> kept += name
+          else -> return SetCopy(added, kept, problem)
+        }
+      }
+      return SetCopy(added, kept, null)
+    }
   }
 }
 
@@ -59,3 +89,8 @@ internal fun writeReplacingLinks(folder: Path, files: Map<String, String>): Bool
 } catch (_: IOException) {
   false
 }
+
+data class TemplateFile(val name: String, val description: String?, val presence: Presence)
+
+/** What [RoleTemplates.copySet] did: [problem] is why it stopped, with the files before it added or kept. */
+data class SetCopy(val added: List<String>, val kept: List<String>, val problem: String?)
