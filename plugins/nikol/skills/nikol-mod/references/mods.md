@@ -4,7 +4,7 @@ A mod is a small JavaScript program that draws a panel on the right of the nikol
 
 A mod runs with your rights: it can read any file under your home folder and run any program, such as `docker` or `rm`. Put in the mods folder only mods whose code you have read or whose author you trust.
 
-Four examples work with nikol alone: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/home` is a popup that lists your home folder with `listFolder` and opens the entry you pick with `open`, and `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
+Five examples work with nikol alone: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/home` is a popup that lists your home folder with `listFolder` and opens the entry you pick with `open`, `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), and `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
 
 ## Where mods live
 
@@ -208,7 +208,7 @@ render() {
 }
 ```
 
-The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.spinner` and `ui.switch`; a `ui.terminal` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
+The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.spinner` and `ui.switch`; a `ui.terminal` or `ui.webview` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
 
 ## Header buttons
 
@@ -225,6 +225,27 @@ The icon can be an SVG file of your own, next to the manifest:
 ```
 
 A click opens the popup, where its key opens it, and closes it again; for the panel, a click hides it and shows it again while the mod keeps running. A hidden panel comes back when nikol opens again.
+
+## Web pages
+
+A panel or side mod can show a web page with `ui.webview`, such as the preview of a dev server next to the terminal that runs it:
+
+```js
+render() {
+  return ui.panel({
+    header: [ui.fill(), ui.switch("dark", dark)],
+    body: ui.webview("preview", { url: "http://localhost:5173", colorScheme: dark ? "dark" : "light" }),
+  });
+}
+```
+
+- **`url`** is loaded when it differs from the one the mod gave last time, so a link followed in the page stays while the mod renders again with the same `url`. Only `http` and `https` pages open, on any host. Without a `url` the page stays blank.
+- **`colorScheme`**, `"light"` or `"dark"`, is what the page's CSS sees as `prefers-color-scheme`; without it the page follows the window. A page without its own dark styles stays light.
+- **The page is kept** while the tree holds a web view with the same `id`, and ends when the tree no longer holds it, as when the side mod is hidden. A tree holds at most two web views. Popups and the footer show none.
+- **What a page may do:** it cannot download files, use the camera or microphone, or open other windows; a link meant for a new window opens in the same view. Cookies and local storage are kept in a store of nikol's own, shared by every mod's web views and separate from Safari's.
+- **Keys** go to the page while it has the focus; nikol's shortcuts still work, and a click on the terminal takes the focus back. Safari's Develop menu can open the Web Inspector on the page.
+
+The page is drawn by the system over nikol's window, so it is meant for a quick look; for real work in a page, open it in a browser.
 
 ## How a mod runs
 
@@ -320,6 +341,7 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | `ui.panel({ header, body })` | The root of a panel or side mod's tree, with `header` in the title row next to the mod's name and `body` below; see [The title row](#the-title-row) |
 | `ui.switch(id, on)` | An on/off switch drawn as macOS draws one, showing `on`; a click sends `"click"` with `{ id }`, and the mod flips its own value and renders again. It never takes the keyboard focus, so keys keep going to the terminal |
 | `ui.terminal(id)` | A terminal that takes the height left in its column, for a panel or side mod. nikol starts it with nothing running in it and sends `"terminal"` with `{ id, tty }`; hand the tty to a program you run with `exec`, which draws into it and reads clicks and keys from it. The terminal ends when the tree no longer holds it, and a mod loaded again gets new ones |
+| `ui.webview(id, options)` | A web page that takes the height left in its column, for a panel or side mod; `url` and `colorScheme`. See [Web pages](#web-pages) |
 | `ui.rail(rails, options)` | Tree lines on their own; `branch`. Prefer `ui.item` |
 
 ### SVG icons
