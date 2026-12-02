@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.mataku.nikol.git.PanePlaceWatch
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.process.loginPath
 import io.github.mataku.nikol.input.keyMap
@@ -98,6 +99,8 @@ import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.chrome.splitModel
 import io.github.mataku.nikol.state.MINIMUM_PANE
 import io.github.mataku.nikol.state.SplitNode
+import io.github.mataku.nikol.ui.PANE_HEADER_HEIGHT
+import io.github.mataku.nikol.ui.PaneHeader
 import io.github.mataku.nikol.ui.PaneMinimum
 import io.github.mataku.nikol.ui.SplitView
 import io.github.mataku.nikol.state.workspaceOf
@@ -226,6 +229,7 @@ fun main() {
   val agentIconFolder = AgentIconFolder(defaultConfigDirectory().resolve("icons"))
   val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
   val orchestratorFolder = defaultLayoutPath().parent.resolve("orchestrator")
+  val hostName = localHostName()
   val store = AppStore(
     host,
     AwtClipboard(),
@@ -233,7 +237,7 @@ fun main() {
     saver::save,
     layoutFile ?: LayoutSaver.NONE,
     agentSessions,
-    localHostName(),
+    hostName,
     sounds,
     themeFolder,
     orchestratorFiles = OrchestratorFolder(roleFiles, orchestratorFolder),
@@ -253,6 +257,7 @@ fun main() {
   }
   routeAppMenuToCommands(run)
   val home = Path.of(System.getProperty("user.home"))
+  PanePlaceWatch(store.state, hostName, home.toString()) { places -> SwingUtilities.invokeLater { run(Command.TerminalPlaces(places)) } }
   val modLog = ModLog(defaultModLogPath())
   keyMap(settings.settings.keys).problems.forEach { modLog.write("settings.json keys: $it") }
   // One copy of the state for every mod, since finding agents' sessions keeps a cache that is not shared across threads.
@@ -432,7 +437,7 @@ fun main() {
                       .onSizeChanged {
                         if (!started) {
                           started = true
-                          val size = glyphs.cells(inset).gridFor(it.width, it.height)
+                          val size = glyphs.cells(inset).gridFor(it.width, it.height - with(density) { PANE_HEADER_HEIGHT.roundToPx() })
                           run(if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size))
                         }
                       },
@@ -456,30 +461,33 @@ fun main() {
                         minimum,
                         onResize = { path, ratio -> run(Command.ResizeSplit(splitModel.focused, path, ratio)) },
                         Modifier.fillMaxSize(),
-                      ) { tab, terminal, focusedPane, modifier ->
-                        Box(modifier) {
-                          host.session(terminal)?.let { session ->
-                            key(terminal) {
-                              TerminalView(
-                                session, glyphs, theme, if (focusedPane) probe else null, run, Modifier.fillMaxSize(),
-                                takesFocus = takesFocus && worker == null && focusedPane,
-                                keyMap = keys,
-                                focusedPane = focusedPane,
-                                dimmed = split && !focusedPane,
-                                onFocusPane = { run(Command.SelectTab(tab)) },
-                              )
-                            }
-                          }
-                          if (focusedPane) {
-                            val workerSession = worker?.terminal?.let(host::session)
-                            if (workerTitle != null && worker != null && workerSession != null) {
-                              WorkerPopup(workerTitle, theme, run) { popup ->
-                                key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys) }
+                      ) { tab, terminal, header, focusedPane, modifier ->
+                        Column(modifier) {
+                          PaneHeader(header, theme, dimmed = split && !focusedPane, onFocus = { run(Command.SelectTab(tab)) }, onClose = { run(Command.CloseTab(tab)) })
+                          Box(Modifier.fillMaxWidth().weight(1f)) {
+                            host.session(terminal)?.let { session ->
+                              key(terminal) {
+                                TerminalView(
+                                  session, glyphs, theme, if (focusedPane) probe else null, run, Modifier.fillMaxSize(),
+                                  takesFocus = takesFocus && worker == null && focusedPane,
+                                  keyMap = keys,
+                                  focusedPane = focusedPane,
+                                  dimmed = split && !focusedPane,
+                                  onFocusPane = { run(Command.SelectTab(tab)) },
+                                )
                               }
                             }
-                            findBar?.let { model ->
-                              key(findTerminal) {
-                                FindBar(model, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (model.overWorker) FIND_OVER_WORKER else FIND_INSET))
+                            if (focusedPane) {
+                              val workerSession = worker?.terminal?.let(host::session)
+                              if (workerTitle != null && worker != null && workerSession != null) {
+                                WorkerPopup(workerTitle, theme, run) { popup ->
+                                  key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys) }
+                                }
+                              }
+                              findBar?.let { model ->
+                                key(findTerminal) {
+                                  FindBar(model, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (model.overWorker) FIND_OVER_WORKER else FIND_INSET))
+                                }
                               }
                             }
                           }

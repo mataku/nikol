@@ -54,7 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val AUTOSCROLL_INTERVAL_MS = 50L
-private const val UNFOCUSED_PANE_DIM = 0.4f
+internal const val UNFOCUSED_PANE_DIM = 0.4f
 private val INSET = 8.dp
 
 @Composable

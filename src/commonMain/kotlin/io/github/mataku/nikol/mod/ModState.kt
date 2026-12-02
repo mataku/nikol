@@ -10,7 +10,10 @@ import kotlinx.serialization.serializer
 data class ModAgent(val app: String, val name: String, val status: String, val unread: Boolean, val message: String)
 
 @Serializable
-/** [group] names the tab bar item a pane sits in by the id of its first pane, and is null for a worker; [shown] is whether it is on screen. */
+/**
+ * [group] names the tab bar item a pane sits in by the id of its first pane, and is null for a worker; [shown] is whether it is on screen.
+ * [place] and [branch] are what the pane's header shows: the repository or folder its shell is in, and the branch checked out there.
+ */
 data class ModTab(
   val id: Int,
   val name: String,
@@ -20,6 +23,8 @@ data class ModTab(
   val session: String?,
   val group: Int? = null,
   val shown: Boolean = false,
+  val place: String? = null,
+  val branch: String? = null,
 )
 
 @Serializable

@@ -22,6 +22,7 @@ import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.WorkspaceId
+import io.github.mataku.nikol.terminal.singleLine
 import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -49,6 +50,8 @@ fun modState(state: AppState, keys: KeyMap = KeyMap.DEFAULT, sessionOf: (Termina
           session = info?.let { sessionOf(tab.terminal, it) }?.takeIf(::isSessionId),
           group = groups[tab.id],
           shown = tab.id in shown,
+          place = info?.place?.name?.let { singleLine(it, MAX_PLACE_LENGTH) },
+          branch = info?.place?.branch?.let { singleLine(it, MAX_PLACE_LENGTH) },
         )
       },
     )
@@ -99,3 +102,5 @@ fun modCommand(name: String, argsJson: String): Command? {
     else -> null
   }
 }
+
+private const val MAX_PLACE_LENGTH = 200

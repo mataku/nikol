@@ -38,7 +38,7 @@ class SplitViewTest {
   fun eachPaneTakesItsShareAndKnowsWhetherItIsFocused() = runComposeUiTest {
     val focused = HashMap<TabId, Boolean>()
     setContent {
-      SplitView(model, Color.Gray, PaneMinimum(10f, 10f), { _, _ -> }, Modifier.size(400.dp, 200.dp)) { tab, _, isFocused, modifier ->
+      SplitView(model, Color.Gray, PaneMinimum(10f, 10f), { _, _ -> }, Modifier.size(400.dp, 200.dp)) { tab, _, _, isFocused, modifier ->
         focused[tab] = isFocused
         Box(modifier.testTag("pane-${tab.value}"))
       }
@@ -59,7 +59,7 @@ class SplitViewTest {
     val resized = ArrayList<Pair<List<SplitSide>, Float>>()
     val single = SplitModel(Branch(Axis.HORIZONTAL, 0.5f, Leaf(a), Leaf(b)), a, mapOf(a to TerminalId(10), b to TerminalId(20)))
     setContent {
-      SplitView(single, Color.Gray, PaneMinimum(10f, 10f), { path, ratio -> resized += path to ratio }, Modifier.size(400.dp, 200.dp)) { tab, _, _, modifier ->
+      SplitView(single, Color.Gray, PaneMinimum(10f, 10f), { path, ratio -> resized += path to ratio }, Modifier.size(400.dp, 200.dp)) { tab, _, _, _, modifier ->
         Box(modifier.testTag("pane-${tab.value}"))
       }
     }

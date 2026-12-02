@@ -11,6 +11,7 @@ import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
 
 import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Axis
 import io.github.mataku.nikol.state.Split
@@ -66,6 +67,13 @@ class AppModStateTest {
     assertEquals(listOf(2, 2), tabs.map { it.group })
     assertEquals(listOf(true, true), tabs.map { it.shown })
     assertEquals(listOf(false, true), tabs.map { it.active })
+  }
+
+  @Test
+  fun eachTabCarriesThePlaceAndBranchItsHeaderShows() {
+    val placed = state.copy(terminals = state.terminals + (TerminalId(1) to TerminalInfo(place = PanePlace("nikol", "feature/\u200Bx"))))
+    val tab = modState(placed).workspaces.single().tabs.first()
+    assertEquals("nikol" to "feature/x", tab.place to tab.branch)
   }
 
   // Claude Code turns a spinner in front of its topic; the agent's name, which the title feeds, must not change with it.

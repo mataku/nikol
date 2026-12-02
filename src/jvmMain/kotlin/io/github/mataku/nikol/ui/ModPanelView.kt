@@ -331,24 +331,7 @@ private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) 
         color,
       )
       "stop" -> drawRoundRect(color, Offset(w * 0.18f, h * 0.18f), Size(w * 0.64f, h * 0.64f), CornerRadius(w * 0.08f))
-      "branch" -> {
-        val stroke = w * 0.1f
-        val radius = w * 0.11f
-        val trunk = w * 0.3f
-        val top = Offset(trunk, h * 0.2f)
-        val bottom = Offset(trunk, h * 0.8f)
-        val tip = Offset(w * 0.72f, h * 0.3f)
-        drawLine(color, Offset(trunk, top.y + radius), Offset(trunk, bottom.y - radius), stroke, StrokeCap.Round)
-        drawPath(
-          Path().apply {
-            moveTo(tip.x, tip.y + radius)
-            cubicTo(tip.x, h * 0.6f, trunk, h * 0.5f, trunk, h * 0.68f)
-          },
-          color,
-          style = Stroke(stroke, cap = StrokeCap.Round),
-        )
-        for (center in listOf(top, bottom, tip)) drawCircle(color, radius, center, style = Stroke(stroke))
-      }
+      "branch" -> drawBranch(color)
       "reload" -> {
         val stroke = w * 0.12f
         val inset = stroke / 2 + w * 0.08f
