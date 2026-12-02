@@ -7,7 +7,13 @@ import io.github.mataku.nikol.server.vt.ghostty_terminal_resize
 import io.github.mataku.nikol.server.vt.ghostty_terminal_vt_write
 import io.github.mataku.nikol.server.vt.nikol_vt_colors
 import io.github.mataku.nikol.server.vt.nikol_vt_free
+import io.github.mataku.nikol.server.vt.nikol_prompt_kind
+import io.github.mataku.nikol.server.vt.nikol_status_kind
+import io.github.mataku.nikol.server.vt.nikol_status_progress
+import io.github.mataku.nikol.server.vt.nikol_status_state
+import io.github.mataku.nikol.server.vt.nikol_status_text
 import io.github.mataku.nikol.server.vt.nikol_vt_new
+import kotlinx.cinterop.useContents
 import io.github.mataku.nikol.server.vt.nikol_vt_snapshot
 import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.alloc
@@ -29,10 +35,26 @@ import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.usePinned
 
 // Room for an unfinished sequence as large as the largest image a program may send: a snapshot taken inside one needs all of it.
+private const val SEMANTIC_PROMPT_START = 1
+
+// Far longer than any status a program means to show; the rest is dropped, since a program could otherwise fill the server's log with one report.
+private const val MAX_TEXT_BYTES = 4096
+
+class RecordedStatus(val state: Int, val kind: Int, val progress: Int, val id: String, val app: String, val title: String, val message: String)
+
+private fun text(pointer: kotlinx.cinterop.CPointer<kotlinx.cinterop.UByteVar>?, length: platform.posix.size_t): String =
+  pointer?.readBytes(minOf(length.toLong(), MAX_TEXT_BYTES.toLong()).toInt())?.decodeToString().orEmpty()
+
 private const val CONTINUATION_BYTES = 64L * 1024 * 1024
 
 // A second parse of every byte rather than answers from the app's copy: once the app is closed, only this copy can answer a program.
-class VtEngine(size: WindowSize, colors: TerminalColors, private val reply: (ByteArray) -> Unit) {
+class VtEngine(
+  size: WindowSize,
+  colors: TerminalColors,
+  private val reply: (ByteArray) -> Unit,
+  private val status: (RecordedStatus) -> Unit = {},
+  private val promptStarted: () -> Unit = {},
+) {
   private val monitor = Monitor()
   private val self = StableRef.create(this)
   private var cols = size.cols
@@ -63,8 +85,14 @@ class VtEngine(size: WindowSize, colors: TerminalColors, private val reply: (Byt
         report.cell_height = engine.cellHeight.convert()
         true
       },
-      // Without it libghostty-vt does not answer OSC 7501 queries, and programs treat the reports as unsupported.
-      staticCFunction { _, _, _ -> },
+      staticCFunction { _, userdata, report ->
+        val engine = userdata!!.asStableRef<VtEngine>().get()
+        val texts = List(4) { which -> nikol_status_text(report, which).useContents { text(ptr, len) } }
+        engine.status(RecordedStatus(nikol_status_state(report), nikol_status_kind(report), nikol_status_progress(report), texts[0], texts[1], texts[2], texts[3]))
+      },
+      staticCFunction { _, userdata, event ->
+        if (nikol_prompt_kind(event) == SEMANTIC_PROMPT_START) userdata!!.asStableRef<VtEngine>().get().promptStarted()
+      },
     ),
   ) { "cannot create a terminal" }
 

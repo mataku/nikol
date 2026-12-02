@@ -3,6 +3,8 @@ package io.github.mataku.nikol.process
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.TerminalProcess
+import io.github.mataku.nikol.terminalserver.EventLog
+import io.github.mataku.nikol.terminalserver.RecordedEvent
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.vt.TerminalEngine
@@ -223,6 +225,62 @@ class KeptTerminalsTest {
     assertEquals("refused", sandboxed.inputStream.bufferedReader().readText().trim())
     val plain = ProcessBuilder("/usr/bin/python3", "-c", probe).start()
     assertEquals("admitted", plain.inputStream.bufferedReader().readText().trim())
+  }
+
+  // A second server would take the socket's name, and the first, with its programs, could never be reached again.
+  @Test
+  fun aSecondServerInTheSameFolderLeavesTheFirstReachable() {
+    val first = client()
+    val (process, recorder) = open(first, "echo up; sleep 30")
+    recorder.awaitText("up")
+    leave(first)
+    val second = runCatching { startServer(folder) }.getOrNull()
+    second?.let { clients += it }
+    val again = reconnect()
+    assertEquals(listOf(checkNotNull(process.liveId())), again.welcome.running.map { it.live })
+  }
+
+  @Test
+  fun aBusyServerIsNotMistakenForNone() {
+    client()
+    assertEquals(TerminalServerClient.Found.Busy, TerminalServerClient.find(folder.path))
+  }
+
+  @Test
+  fun theFirstOutputOfANewTerminalReachesTheApp() {
+    repeat(20) {
+      val (_, recorder) = open(client(), "echo first")
+      assertTrue(recorder.awaitExit())
+      assertContains(recorder.text, "first")
+      clients.removeLast().also { it.hangUp() }
+    }
+  }
+
+  private fun attachWithEvents(client: TerminalServerClient, live: String): EventLog =
+    (RemoteProcess.attach(client, live, size, Theme.DEFAULT) as RemoteProcess.Attachment.Running).events
+
+  @Test
+  fun reportsWhileTheAppIsAwayComeBackInOrderWithoutTheShellsOwn() {
+    val first = client()
+    // The status is printed by a child that is in front, as an agent's would be; the shell's own report is not taken.
+    val report = "printf '\\033]7501;state=working:app=fake\\007'"
+    val (process, recorder) = open(first, "set -m; $report; echo up; sleep 1.5; /bin/sh -c \"$report; sleep 2\"; sleep 30")
+    recorder.awaitText("up")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    Thread.sleep(5000)
+    val log = attachWithEvents(reconnect(), live)
+    val kinds = log.events.map {
+      when (it) {
+        is RecordedEvent.Foreground -> if (it.isShell) "shell" else "program"
+        is RecordedEvent.Status -> "status:${it.app}"
+        is RecordedEvent.Prompt -> "prompt"
+      }
+    }
+    assertEquals(1, kinds.count { it == "status:fake" }, kinds.toString())
+    assertEquals("program", kinds.first(), kinds.toString())
+    assertTrue(log.events.zipWithNext().all { (a, b) -> a.ageMillis >= b.ageMillis })
+    assertFalse(log.cut)
   }
 
   private fun leaveOpen(client: TerminalServerClient) {

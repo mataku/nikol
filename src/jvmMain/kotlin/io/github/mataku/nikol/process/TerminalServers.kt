@@ -16,7 +16,11 @@ object TerminalServers {
     client?.takeIf { it.isAlive }?.let { return it }
     val executable = executable() ?: return null
     val folder = folder(executable)
-    TerminalServerClient.connect(folder.path)?.let { return it.also { client = it } }
+    when (val found = TerminalServerClient.find(folder.path)) {
+      is TerminalServerClient.Found.Running -> return found.client.also { client = it }
+      TerminalServerClient.Found.Busy -> return null
+      TerminalServerClient.Found.None -> Unit
+    }
     if (endedBefore == null) endedBefore = readEnded(folder)
     return try {
       TerminalServerClient.start(executable.path, nativeFile("ctty").absolutePath, folder.path).also { client = it }

@@ -30,11 +30,22 @@ const val SOCKET_FILE = "terminals.sock"
 /** The app's side of a terminal server, which it either started ([start]) or found running from an earlier launch ([connect]). */
 class TerminalServerClient private constructor(private val control: Int, val serverPid: Int?) {
   interface Terminal {
-    /** [snapshotBytes] of the terminal's snapshot come first on [socket] when it was attached, and none when it was opened. */
-    fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int)
+    /** When it was attached, [snapshotBytes] of its snapshot and [eventBytes] of its EventLog come first on [socket]; none when it was opened. */
+    fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int, eventBytes: Int)
 
     fun exited(code: Int)
   }
+
+  sealed interface Found {
+    class Running(val client: TerminalServerClient) : Found
+
+    // Nothing listens in the folder, so a new server may take it.
+    data object None : Found
+
+    // Something listens but would not talk: another app holds it, or it refused this one. Starting a server then would take the folder from it.
+    data object Busy : Found
+  }
+
 
   private val welcomed = CompletableFuture<ControlMessage.Welcome>()
   private val lives = ConcurrentHashMap<Int, String>()
@@ -84,14 +95,14 @@ class TerminalServerClient private constructor(private val control: Int, val ser
       is ControlMessage.Opened -> {
         val socket = fds.removeFirstOrNull() ?: throw ProtocolException("terminal ${message.id} came without its socket")
         val terminal = terminals[message.id]
-        if (terminal == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket, message.live, 0)
+        if (terminal == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket, message.live, 0, 0)
       }
 
       is ControlMessage.Attached -> {
         val socket = fds.removeFirstOrNull() ?: throw ProtocolException("terminal ${message.id} came without its socket")
         val terminal = terminals[message.id]
         val live = lives[message.id]
-        if (terminal == null || live == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket, live, message.snapshotBytes)
+        if (terminal == null || live == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket, live, message.snapshotBytes, message.eventBytes)
       }
 
       is ControlMessage.Exited -> {
@@ -198,15 +209,17 @@ class TerminalServerClient private constructor(private val control: Int, val ser
       }
     }
 
-    /** Connects to a server an earlier launch left running in [folder], or returns null when none answers there. */
-    fun connect(folder: String): TerminalServerClient? {
-      val fd = ServerLibc.connect("$folder/$SOCKET_FILE") ?: return null
+    /** Looks for a server an earlier launch left running in [folder]. */
+    fun find(folder: String): Found {
+      val fd = ServerLibc.connect("$folder/$SOCKET_FILE") ?: return Found.None
       return try {
-        TerminalServerClient(fd, null).greet()
+        Found.Running(TerminalServerClient(fd, null).greet())
       } catch (_: IllegalStateException) {
-        null
+        Found.Busy
       }
     }
+
+    fun connect(folder: String): TerminalServerClient? = (find(folder) as? Found.Running)?.client
 
     private fun spawn(server: String, helper: String, folder: String, serverSide: Int): Int = Arena.ofConfined().use { arena ->
       val platform = ProcessPlatform.current

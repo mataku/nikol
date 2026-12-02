@@ -7,6 +7,7 @@ import io.github.mataku.nikol.server.system.nikol_openpty
 import io.github.mataku.nikol.server.system.nikol_set_window_size
 import io.github.mataku.nikol.server.system.nikol_socketpair
 import io.github.mataku.nikol.server.system.nikol_spawn
+import io.github.mataku.nikol.terminalserver.EventLogCodec
 import io.github.mataku.nikol.terminalserver.TerminalColors
 import io.github.mataku.nikol.terminalserver.WindowSize
 import kotlinx.cinterop.ByteVar
@@ -36,6 +37,7 @@ import platform.posix.waitpid
 import platform.posix.write
 
 private const val READ_BUFFER = 65536
+private const val STATE_CLEAR = 5
 private const val KILL_AFTER_MICROS = 2_000_000u
 private const val SPAWN_FAILED = 127
 private const val TTY_NAME_BUFFER = 128
@@ -69,12 +71,24 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   private val output = Monitor()
   private var link: AppLink? = null
   private var finished = false
+  private val recorder = EventRecorder()
 
   val processId: Int get() = monitor.locked { pid }
 
-  /** Starts the program and returns its pid, or null when it could not start; [exited] comes either way. */
-  fun start(argv: List<String>, environment: List<String>, directory: String?, fallbackDirectory: String?, size: WindowSize, colors: TerminalColors): Int? {
-    engine = VtEngine(size, colors, queue::reply)
+  /**
+   * Starts the program and returns its pid, or null when it could not start; [exited] comes either way.
+   * [announce] gets the app's socket and the pid, and the app is attached before any output is read, so that it misses none.
+   */
+  fun start(
+    argv: List<String>,
+    environment: List<String>,
+    directory: String?,
+    fallbackDirectory: String?,
+    size: WindowSize,
+    colors: TerminalColors,
+    announce: (appSocket: Int, pid: Int) -> Unit,
+  ): Int? {
+    engine = VtEngine(size, colors, queue::reply, ::recordStatus, recorder::prompt)
     val tty = openPty(size)
     if (tty == null) {
       engine?.close()
@@ -93,6 +107,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       events.exited(SPAWN_FAILED)
       return null
     }
+    if (!attach(withSnapshot = false) { socket, _, _ -> announce(socket, started) }) monitor.locked { signal(SIGKILL) }
     startThread { writeLoop() }
     startThread {
       outputLoop()
@@ -106,16 +121,17 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
    * since the snapshot is written to the socket after it and output follows the snapshot.
    * Returns false when the terminal has ended or a socket cannot be made.
    */
-  fun attach(withSnapshot: Boolean, announce: (appSocket: Int, snapshotBytes: Int) -> Unit): Boolean = output.locked {
+  fun attach(withSnapshot: Boolean, announce: (appSocket: Int, snapshotBytes: Int, eventBytes: Int) -> Unit): Boolean = output.locked {
     if (finished) return@locked false
     dropLink()
     val snapshot = if (withSnapshot) engine?.snapshot() ?: return@locked false else ByteArray(0)
+    val events = if (withSnapshot) EventLogCodec.encode(recorder.log()) else ByteArray(0)
     val pair = IntArray(2)
     if (pair.usePinned { nikol_socketpair(it.addressOf(0)) } != 0) return@locked false
-    announce(pair[0], snapshot.size)
+    announce(pair[0], snapshot.size, events.size)
     close(pair[0])
     val attached = AppLink(pair[1])
-    if (!writeAll(attached.socket, snapshot, snapshot.size)) {
+    if (!writeAll(attached.socket, snapshot + events, snapshot.size + events.size)) {
       close(attached.socket)
       return@locked false
     }
@@ -128,6 +144,24 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   }
 
   fun detach() = output.locked { dropLink() }
+
+  /** Records the program in the foreground when it changed; the server calls it about once a second, as the app looks when it is open. */
+  fun watchForeground() {
+    val (group, isShell) = foreground() ?: return
+    val name = processName(group) ?: return
+    recorder.foreground(name, isShell)
+  }
+
+  // Taken as the app takes them: a report while the shell is in front could be any file shown with cat, so only a clear passes then.
+  // The program in front is recorded first when the last look still saw the shell, so that the report counts as the agent's.
+  private fun recordStatus(status: RecordedStatus) {
+    if (status.state != STATE_CLEAR) {
+      val (group, isShell) = foreground() ?: return
+      if (isShell) return
+      if (recorder.foregroundIsShell) processName(group)?.let { recorder.foreground(it, false) }
+    }
+    recorder.status(status)
+  }
 
   fun resize(size: WindowSize) {
     engine?.resize(size)

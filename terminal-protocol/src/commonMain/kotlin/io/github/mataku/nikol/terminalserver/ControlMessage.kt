@@ -17,7 +17,8 @@ class TerminalColors(val foreground: Int, val background: Int, val cursor: Int, 
   }
 }
 
-// Raised whenever a message changes shape. Hello and Welcome keep their first two fields in every version, so that each side can tell the other's.
+// Raised whenever a message changes shape. Hello, the first two fields of Welcome, Keep and Shutdown keep their shape in every version:
+// an app that finds a server of another version must still learn its versions, and leave it running or end it.
 const val PROTOCOL_VERSION = 1
 
 data class RunningTerminal(val live: String, val pid: Int)
@@ -56,8 +57,8 @@ sealed interface ControlMessage {
 
   data class Opened(val id: Int, val pid: Int, val live: String) : ControlMessage
 
-  // The terminal's snapshot comes first on its socket, [snapshotBytes] long, and its output follows.
-  data class Attached(val id: Int, val pid: Int, val snapshotBytes: Int) : ControlMessage
+  // The terminal's snapshot comes first on its socket, [snapshotBytes] long, then its EventLog, [eventBytes] long, and then its output.
+  data class Attached(val id: Int, val pid: Int, val snapshotBytes: Int, val eventBytes: Int) : ControlMessage
 
   data class Exited(val id: Int, val code: Int) : ControlMessage
 

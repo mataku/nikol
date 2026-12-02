@@ -12,6 +12,10 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.addressOf
 import platform.posix.EEXIST
 import platform.posix.F_GETFD
+import platform.posix.LOCK_EX
+import platform.posix.LOCK_NB
+import platform.posix.O_CLOEXEC
+import platform.posix.flock
 import platform.posix.O_CREAT
 import platform.posix.O_NOFOLLOW
 import platform.posix.O_RDWR
@@ -43,6 +47,8 @@ fun main(args: Array<String>) {
     println("nikol-terminal-server: ${args[1]} is not a folder only this user can reach")
     exit(2)
   }
+  // A second server in the folder would take the socket's name, and the first, with its programs, could never be reached again.
+  if (!lockFolder(args[1])) exit(3)
   // Programs get every signal back at its default when they start, so ignoring SIGPIPE here does not reach them.
   nikol_ignore_sigpipe()
   TerminalServer(args[0], args[1]).run(CONTROL_FD)
@@ -55,6 +61,11 @@ private fun privateFolder(path: String): Boolean = memScoped {
   val info = alloc<stat>()
   if (lstat(path, info.ptr) != 0) return false
   info.st_mode.toInt() and S_IFMT == S_IFDIR && info.st_uid == getuid() && info.st_mode.toInt() and "077".toInt(8) == 0
+}
+
+private fun lockFolder(path: String): Boolean {
+  val fd = open("$path/lock", O_RDWR or O_CREAT or O_NOFOLLOW or O_CLOEXEC, "600".toUShort(8))
+  return fd >= 0 && flock(fd, LOCK_EX or LOCK_NB) == 0
 }
 
 internal fun writePrivateFile(path: String, text: String) {

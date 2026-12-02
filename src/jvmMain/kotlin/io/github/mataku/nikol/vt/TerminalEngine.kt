@@ -203,6 +203,15 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     }
   }
 
+  /** The title and the reported directory (OSC 7) the terminal holds, which a terminal built from a snapshot has from the start without a change to report. */
+  fun titleAndDirectory(): Pair<String, String> = lock.withLock {
+    if (closed) return@withLock "" to ""
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_TITLE, titleOut) as Int, "title")
+    val title = string(titleOut, 0)
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_PWD, titleOut) as Int, "pwd")
+    title to string(titleOut, 0)
+  }
+
   internal fun trackContinuation(maxBytes: Long) = locked { set(Vt.OPT_CONTINUATION_MAX_BYTES, arena.allocateFrom(JAVA_LONG, maxBytes)) }
 
   internal fun snapshot(): ByteArray = lock.withLock {

@@ -107,6 +107,7 @@ object ControlCodec {
         out.int(message.id)
         out.int(message.pid)
         out.int(message.snapshotBytes)
+        out.int(message.eventBytes)
       }
 
       is ControlMessage.Exited -> {
@@ -140,7 +141,7 @@ object ControlCodec {
       SHUTDOWN -> ControlMessage.Shutdown
       WELCOME -> welcome(input) ?: return ControlMessage.Welcome(input.peekedProtocol, input.peekedVersion, emptyList(), emptyList())
       OPENED -> ControlMessage.Opened(input.int(), input.int(), input.string())
-      ATTACHED -> ControlMessage.Attached(input.int(), input.int(), input.int())
+      ATTACHED -> ControlMessage.Attached(input.int(), input.int(), input.int(), input.int())
       EXITED -> ControlMessage.Exited(input.int(), input.int())
       FOREGROUND_ANSWER -> ControlMessage.ForegroundAnswer(input.int(), input.int(), input.optional(), input.byte() == 1.toByte())
       else -> throw ProtocolException("unknown message type $type")

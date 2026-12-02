@@ -45,6 +45,7 @@ private const val PROC_NAME_BUFFER = 64
 private const val SHUTDOWN_WAIT_MICROS = 3_000_000u
 private const val SHUTDOWN_POLL_MICROS = 20_000u
 private const val LIVE_ID_BYTES = 16
+private const val FOREGROUND_POLL_MICROS = 1_000_000u
 
 // One app at a time: a second would see every terminal of the first, and the two would answer each other's programs.
 class TerminalServer(private val helper: String, private val folder: String) {
@@ -55,6 +56,9 @@ class TerminalServer(private val helper: String, private val folder: String) {
   // Exits of terminals no app was attached to, kept until an app is told in its Welcome or, when the server ends first, in the ended file.
   private val ended = ArrayList<EndedTerminal>()
   private var control = -1
+
+  // Counts connections, so that an answer meant for an app that has gone never reaches the next one under the same terminal id.
+  private var connection = 0
   private var ids = HashMap<Int, String>()
   private var keep = false
   private var stopping = false
@@ -65,12 +69,20 @@ class TerminalServer(private val helper: String, private val folder: String) {
   fun run(first: Int) {
     val listener = nikol_listen(socketPath)
     if (listener >= 0) startThread { accept(listener) }
+    startThread { watchForegrounds() }
     monitor.locked { control = first }
     serve(first)
     monitor.locked { while (control >= 0 || (terminals.isNotEmpty() && !stopping)) monitor.await() }
     waitForTerminals()
     unlink(socketPath)
     writeEnded()
+  }
+
+  private fun watchForegrounds() {
+    while (true) {
+      usleep(FOREGROUND_POLL_MICROS)
+      monitor.locked { terminals.values.toList() }.forEach(PtyTerminal::watchForeground)
+    }
   }
 
   private fun accept(listener: Int) {
@@ -82,7 +94,10 @@ class TerminalServer(private val helper: String, private val folder: String) {
       }
       val taken = monitor.locked {
         val free = control < 0 && !stopping && admitted(fd)
-        if (free) control = fd
+        if (free) {
+          control = fd
+          connection++
+        }
         !free
       }
       if (taken) {
@@ -186,28 +201,33 @@ class TerminalServer(private val helper: String, private val folder: String) {
       false
     }
     if (known) throw ProtocolException("terminal $id is open already")
-    val pid = terminal.start(message.argv, message.environment, message.directory, message.fallbackDirectory, message.size, message.colors) ?: return
-    if (!terminal.attach(withSnapshot = false) { socket, _ -> send(ControlMessage.Opened(id, pid, live), socket) }) terminal.close()
+    terminal.start(message.argv, message.environment, message.directory, message.fallbackDirectory, message.size, message.colors) { socket, pid ->
+      send(ControlMessage.Opened(id, pid, live), socket)
+    }
   }
 
   // On a thread of its own: writing a long snapshot waits for the app to read it, and the app may first need to answer on this channel.
   private fun attach(message: ControlMessage.Attach) {
     val id = message.id
-    val terminal = monitor.locked {
+    val (terminal, endedCode, generation) = monitor.locked {
       if (id in ids) throw ProtocolException("terminal $id is open already")
       val found = terminals[message.live]
       if (found != null) ids[id] = message.live
-      found
+      // Ended after the Welcome that listed it as running.
+      val code = ended.firstOrNull { it.live == message.live }?.also { ended.remove(it) }?.code
+      Triple(found, code, connection)
     }
     if (terminal == null) {
-      send(ControlMessage.Exited(id, UNKNOWN_TERMINAL))
+      send(ControlMessage.Exited(id, endedCode ?: UNKNOWN_TERMINAL))
       return
     }
     terminal.resize(message.size)
     terminal.setColors(message.colors)
     startThread {
-      val attached = terminal.attach(withSnapshot = true) { socket, bytes -> send(ControlMessage.Attached(id, terminal.processId, bytes), socket) }
-      if (!attached) send(ControlMessage.Exited(id, UNKNOWN_TERMINAL))
+      val attached = terminal.attach(withSnapshot = true) { socket, snapshot, events ->
+        send(ControlMessage.Attached(id, terminal.processId, snapshot, events), socket, generation)
+      }
+      if (!attached) send(ControlMessage.Exited(id, UNKNOWN_TERMINAL), generation = generation)
     }
   }
 
@@ -236,11 +256,11 @@ class TerminalServer(private val helper: String, private val folder: String) {
 
   private fun terminal(id: Int): PtyTerminal? = monitor.locked { ids[id]?.let { terminals[it] } }
 
-  private fun send(message: ControlMessage, fd: Int = -1) {
+  private fun send(message: ControlMessage, fd: Int = -1, generation: Int? = null) {
     val bytes = ControlCodec.encode(message)
     // A failed send means the app is gone; its read loop sees that and hangs up.
     sending.locked {
-      val to = monitor.locked { control }
+      val to = monitor.locked { control.takeIf { generation == null || generation == connection } ?: -1 }
       if (to >= 0) bytes.usePinned { nikol_send(to, it.addressOf(0), bytes.size.convert(), fd) }
     }
   }
@@ -271,7 +291,7 @@ private fun newLiveId(): String = memScoped {
   buildString { for (i in 0 until LIVE_ID_BYTES) append(bytes[i].toString(16).padStart(2, '0')) }
 }
 
-private fun processName(pid: Int): String? = memScoped {
+internal fun processName(pid: Int): String? = memScoped {
   val buffer = allocArray<ByteVar>(PROC_NAME_BUFFER)
   if (nikol_proc_name(pid, buffer, PROC_NAME_BUFFER.convert()) <= 0) null else buffer.toKString()
 }

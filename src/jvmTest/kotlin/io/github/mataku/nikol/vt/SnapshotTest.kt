@@ -68,6 +68,14 @@ class SnapshotTest {
   }
 
   @Test
+  fun theTitleAndTheReportedDirectoryComeBack() {
+    val source = tracked().apply { feed("\u001b]2;my title\u0007\u001b]7;file://host/Users/me/src\u0007") }
+    val restored = TerminalEngine(size, Theme.DEFAULT, Replies(), source.snapshot())
+    assertEquals("my title" to "file://host/Users/me/src", restored.titleAndDirectory())
+    listOf(source, restored).forEach { it.close() }
+  }
+
+  @Test
   fun modesAProgramSetComeBack() {
     val replies = Replies()
     val source = tracked().apply { feed("\u001b[?2004h\u001b[?1000h\u001b[?2027l") }

@@ -4,6 +4,9 @@ import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminalserver.EventLog
+import io.github.mataku.nikol.terminalserver.EventLogCodec
+import io.github.mataku.nikol.terminalserver.ProtocolException
 import io.github.mataku.nikol.terminalserver.TerminalColors
 import io.github.mataku.nikol.terminalserver.ControlMessage
 import io.github.mataku.nikol.terminalserver.WindowSize
@@ -21,6 +24,7 @@ private const val WRITER_JOIN_MILLIS = 1000L
 // Far above any real terminal's snapshot (10 MB of scrollback and 64 MiB of images), and small enough that a bad length is refused rather than allocated.
 private const val MAX_SNAPSHOT_BYTES = 256 * 1024 * 1024
 private const val ATTACH_TIMEOUT_MILLIS = 10_000L
+private const val MAX_EVENT_BYTES = 4 * 1024 * 1024
 
 class RemoteProcess(
   private val client: TerminalServerClient,
@@ -31,7 +35,7 @@ class RemoteProcess(
 ) : TerminalProcess {
   /** A running terminal the app connected to again, with its [snapshot] to build the view from, or [Ended] when it is gone. */
   sealed interface Attachment {
-    class Running(val process: RemoteProcess, val snapshot: ByteArray) : Attachment
+    class Running(val process: RemoteProcess, val snapshot: ByteArray, val events: EventLog) : Attachment
 
     class Ended(val code: Int) : Attachment
   }
@@ -63,7 +67,7 @@ class RemoteProcess(
     }
     val id = client.register(
       object : TerminalServerClient.Terminal {
-        override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int) {
+        override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int, eventBytes: Int) {
           connected(pid, socket, live)
           startThreads()
         }
@@ -169,17 +173,17 @@ class RemoteProcess(
   // Before start: the snapshot must be read in full before any output, and the session that draws it is built from it.
   private fun attach(live: String, size: GridSize, theme: Theme): Attachment {
     setTheme(theme)
-    val opened = CompletableFuture<Pair<Int?, Int?>>()
+    val opened = CompletableFuture<Triple<Int?, Int?, Int?>>()
     val colors = synchronized(lock) { colors }
     val id = client.attach(
       object : TerminalServerClient.Terminal {
-        override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int) {
+        override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int, eventBytes: Int) {
           connected(pid, socket, live)
-          opened.complete(snapshotBytes to null)
+          opened.complete(Triple(snapshotBytes, eventBytes, null))
         }
 
         override fun exited(code: Int) {
-          if (!opened.complete(null to code)) ended(code)
+          if (!opened.complete(Triple(null, null, code))) ended(code)
         }
       },
       live,
@@ -192,16 +196,23 @@ class RemoteProcess(
     } catch (_: Exception) {
       null
     }
-    answer?.second?.let { return Attachment.Ended(it) }
+    answer?.third?.let { return Attachment.Ended(it) }
     val socket = synchronized(lock) { socket }
     val snapshot = answer?.first?.takeIf { it in 0..MAX_SNAPSHOT_BYTES }?.let { readFully(socket, it) }
-    if (snapshot == null) {
+    val events = answer?.second?.takeIf { it in 0..MAX_EVENT_BYTES }?.let { readFully(socket, it) }?.let { bytes ->
+      try {
+        EventLogCodec.decode(bytes)
+      } catch (_: ProtocolException) {
+        null
+      }
+    }
+    if (snapshot == null || events == null) {
       if (socket >= 0) ServerLibc.shutDown(socket)
       close()
       return Attachment.Ended(TerminalServerClient.SERVER_GONE)
     }
     synchronized(lock) { attachedEarly = true }
-    return Attachment.Running(this, snapshot)
+    return Attachment.Running(this, snapshot, events)
   }
 
   private fun readFully(socket: Int, length: Int): ByteArray? = Arena.ofConfined().use { arena ->

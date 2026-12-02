@@ -41,7 +41,7 @@ class ControlCodecTest {
         ended = listOf(EndedTerminal("cc", 0)),
       ),
       ControlMessage.Attach(8, "aa", WindowSize(80, 24, 8, 16), colors),
-      ControlMessage.Attached(8, pid = 100, snapshotBytes = 123_456),
+      ControlMessage.Attached(8, pid = 100, snapshotBytes = 123_456, eventBytes = 789),
       ControlMessage.Keep(true),
       ControlMessage.Shutdown,
       ControlMessage.Exited(7, code = 130),
