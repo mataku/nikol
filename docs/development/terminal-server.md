@@ -19,7 +19,7 @@ The server is started by the app as a child it leaves behind, not through launch
 Anyone who can reach the socket gets every tab's input and output, so the server takes one app at a time and refuses a peer that:
 
 - is sandboxed, by its audit token (`sandbox_check_by_audit_token`, looked up at run time; the server refuses everyone when it is missing). A coding agent's sandbox is what keeps it from the other tabs, and a sandboxed agent that could connect would leave it.
-- descends from a program in one of its terminals. A program in a tab, or one that left it by forking twice, would otherwise get every other tab.
+- descends from a program in one of its terminals, which would otherwise get every other tab. The walk follows each process's current parent, so a program that leaves its tab by forking twice, or runs inside tmux, is reparented to launchd and is not caught. That is accepted: such a program is not sandboxed, so it already has the user's own rights (it could read the user's files or start an agent itself), and a sandboxed one is refused by the check above. A check by the peer's executable or code signature would not close it either, since an unsandboxed program can run the app's own executable with code of its own loaded.
 
 The default Codex sandbox cannot connect to any Unix socket, but nikol's Codex workers run with network access, which can; the audit token tells both apart from the app.
 
@@ -50,6 +50,8 @@ The `nikol` command in a nikol tab (`TERM_PROGRAM=nikol`) that cannot reach the 
 ## Memory
 
 The server keeps its own copy of each screen, with the same scrollback as the app (`EngineSettings.SCROLLBACK_BYTES`, 10 MB) and up to 64 MiB of an unfinished escape sequence, which a snapshot taken in the middle of one needs. While the app is open, every scrollback is held twice. Measured on 2026-12-02: 7.3 MiB with no terminals, 17 MiB with 20 idle shells, and 210 MiB with 20 more whose scrollback is full; attaching to all 40 took 0.8 s.
+
+The app does not check who listens at `terminals.sock`: only the user can create a socket in the 0700 folder, and a program of the user's that did so while no server holds the folder could equally read the user's files.
 
 ## Not done
 

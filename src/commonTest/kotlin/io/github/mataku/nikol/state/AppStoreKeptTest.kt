@@ -28,8 +28,9 @@ class AppStoreKeptTest {
   private val saver = FakeLayoutSaver()
   private val sounds = FakeSounds()
   private val posted = ArrayList<() -> Unit>()
+  private var runFolders = setOf("/runs/4-1")
   private val scripts = object : ResumeScripts {
-    override fun isRunFolder(folder: String) = true
+    override fun isRunFolder(folder: String) = folder in runFolders
 
     override fun write(run: Int, script: String): String = "/nikol/resume/$run.sh"
   }
@@ -95,6 +96,43 @@ class AppStoreKeptTest {
     assertEquals(worker, restored.terminal)
     assertFalse(restored.restored)
     assertTrue(state.workspaces.single().tabs[1].id in state.workerTabs)
+  }
+
+  @Test
+  fun aKeptWorkerWhoseRunFolderIsGoneIsEnded() {
+    runFolders = emptySet()
+    host.kept = KeptTerminals(setOf(a, b), emptyMap())
+    restore(SavedTab("/src/app", agent, live = a), SavedTab("/src/app", agent, worker = true, run = run, live = b))
+    assertTrue(state.runs.isEmpty())
+    assertEquals(1, state.workspaces.single().tabs.size)
+    assertEquals(setOf(b), host.discarded)
+  }
+
+  @Test
+  fun withTheServerOutOfReachKeptTabsResumeNothingAndKeptWorkersStayOut() {
+    host.kept = KeptTerminals.UNREACHABLE
+    restore(SavedTab("/src/app", agent, live = a), SavedTab("/src/app", agent, worker = true, run = run, live = b), SavedTab("/src/app", agent))
+    val tabs = terminals()
+    assertEquals(2, tabs.size)
+    assertEquals(null, host.inputs[tabs[0]])
+    assertEquals("claude --resume $session\r", host.inputs[tabs[1]])
+  }
+
+  // The log runs from the terminal's start: an agent that exited there before the quit had its workers closed then, not the ones kept now.
+  @Test
+  fun aShellReturnBeforeTheQuitDoesNotCloseKeptWorkers() {
+    host.kept = KeptTerminals(setOf(a, b), emptyMap())
+    restore(SavedTab("/src/app", agent, live = a), SavedTab("/src/app", agent, worker = true, run = run, live = b))
+    val caller = terminals()[0]
+    replay(
+      caller,
+      PastEvent.Foreground(9_000, "claude", isShell = false),
+      status(8_500, State.DONE),
+      PastEvent.Foreground(8_000, "zsh", isShell = true),
+      PastEvent.Foreground(7_000, "claude", isShell = false),
+      PastEvent.Detached(6_000),
+    )
+    assertEquals(2, state.workspaces.single().tabs.size)
   }
 
   @Test

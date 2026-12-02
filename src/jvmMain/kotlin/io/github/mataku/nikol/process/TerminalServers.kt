@@ -10,6 +10,7 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminalserver.EndedTerminal
 import io.github.mataku.nikol.terminalserver.RecordedEvent
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.security.MessageDigest
@@ -45,7 +46,7 @@ object TerminalServers : KeptServer {
   }
 
   override fun kept(): KeptTerminals {
-    val client = current() ?: return KeptTerminals.NONE
+    val client = current() ?: return if (synchronized(this) { unavailable }) KeptTerminals.UNREACHABLE else KeptTerminals.NONE
     val ended = client.welcome.ended + endedBeforeLaunch()
     return KeptTerminals(client.welcome.running.mapTo(HashSet()) { it.live }, ended.associate { it.live to it.code })
   }
@@ -76,11 +77,20 @@ object TerminalServers : KeptServer {
   }
 
   // Not trusted: a program could write it while the server is gone, so only lines of a live id and a number are taken, and only from a regular file.
-  private fun readEnded(folder: File): List<EndedTerminal> {
+  // Removed whatever it holds, so that a file that cannot be read is not tried again for every tab.
+  internal fun readEnded(folder: File): List<EndedTerminal> {
     val file = File(folder, TerminalServerFolder.ENDED_FILE).toPath()
-    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > MAX_ENDED_BYTES) return emptyList()
-    val lines = Files.readAllLines(file)
-    Files.deleteIfExists(file)
+    val lines = try {
+      if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > MAX_ENDED_BYTES) {
+        emptyList()
+      } else {
+        Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(MAX_ENDED_BYTES.toInt()) }.decodeToString().lines()
+      }
+    } catch (_: IOException) {
+      emptyList()
+    } finally {
+      runCatching { Files.deleteIfExists(file) }
+    }
     return lines.mapNotNull { line ->
       val (live, code) = line.split(' ').takeIf { it.size == 2 } ?: return@mapNotNull null
       val number = code.toIntOrNull() ?: return@mapNotNull null

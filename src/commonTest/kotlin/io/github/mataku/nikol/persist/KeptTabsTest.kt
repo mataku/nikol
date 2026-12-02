@@ -49,6 +49,13 @@ class KeptTabsTest {
     assertEquals(setOf(c, d), kept.discard)
   }
 
+  // Its program may still run there, and a resume would start the same session a second time, out of sight.
+  @Test
+  fun withTheServerOutOfReachATabThatWasKeptStartsAShellAndResumesNothing() {
+    val kept = layout(SavedTab(live = a), SavedTab()).keptTabs(KeptTerminals.UNREACHABLE)
+    assertEquals(listOf(TabReturn.SHELL, TabReturn.RESTORE), (0..1).map { kept.outcome(0, it) })
+  }
+
   @Test
   fun aLiveIdOfAnotherShapeIsDropped() {
     assertEquals(null, SavedTab(live = "../x").normalized().live)

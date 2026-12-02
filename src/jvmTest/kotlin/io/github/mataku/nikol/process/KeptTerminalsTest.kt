@@ -202,7 +202,7 @@ class KeptTerminalsTest {
     assertEquals(null, TerminalServerClient.connect(folder.path))
   }
 
-  // A program in a tab, or one that left it by forking twice, must not get every other tab's input.
+  // A program in a tab must not get every other tab's input.
   @Test
   fun aProgramInATerminalCannotConnect() {
     val first = client()
@@ -349,6 +349,18 @@ class KeptTerminalsTest {
     first.discard(checkNotNull(process.liveId()))
     Thread.sleep(500)
     assertTrue(ProcessHandle.of(checkNotNull(process.processId()).toLong()).isPresent)
+  }
+
+  @Test
+  fun anEndedFileThatCannotBeReadIsDroppedOnce() {
+    val file = File(folder, TerminalServerFolder.ENDED_FILE)
+    file.writeBytes(byteArrayOf(0xff.toByte(), 0xfe.toByte(), '\n'.code.toByte()) + "${"a".repeat(32)} 3\n".toByteArray())
+    assertEquals(listOf("a".repeat(32) to 3), TerminalServers.readEnded(folder).map { it.live to it.code })
+    assertFalse(file.exists())
+    file.writeText("x")
+    file.setReadable(false)
+    assertEquals(emptyList(), TerminalServers.readEnded(folder))
+    assertFalse(file.exists())
   }
 
   private fun leaveOpen(client: TerminalServerClient) {

@@ -18,6 +18,7 @@ import platform.posix.O_CLOEXEC
 import platform.posix.flock
 import platform.posix.O_CREAT
 import platform.posix.O_NOFOLLOW
+import platform.posix.O_NONBLOCK
 import platform.posix.O_RDWR
 import platform.posix.O_TRUNC
 import platform.posix.O_WRONLY
@@ -69,7 +70,8 @@ private fun lockFolder(path: String): Int? {
 }
 
 internal fun writePrivateFile(path: String, text: String) {
-  val fd = open(path, O_WRONLY or O_CREAT or O_TRUNC or O_NOFOLLOW, "600".toUShort(8))
+  // Without a reader, a FIFO put in its place makes the open fail rather than wait, which would keep the folder locked.
+  val fd = open(path, O_WRONLY or O_CREAT or O_TRUNC or O_NOFOLLOW or O_NONBLOCK, "600".toUShort(8))
   if (fd < 0) return
   val bytes = text.encodeToByteArray()
   bytes.usePinned { write(fd, it.addressOf(0), bytes.size.convert()) }

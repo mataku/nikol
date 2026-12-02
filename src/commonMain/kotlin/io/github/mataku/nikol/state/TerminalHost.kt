@@ -50,9 +50,11 @@ interface TerminalHost {
 
 data class TerminalProbe(val directory: String?, val foreground: Foreground?, val processId: Int? = null, val live: String? = null)
 
-data class KeptTerminals(val running: Set<String>, val ended: Map<String, Int>) {
+/** [reachable] is false when a server runs that nikol cannot use, one busy with another app or of another version, which may hold the saved tabs' programs. */
+data class KeptTerminals(val running: Set<String>, val ended: Map<String, Int>, val reachable: Boolean = true) {
   companion object {
     val NONE = KeptTerminals(emptySet(), emptyMap())
+    val UNREACHABLE = KeptTerminals(emptySet(), emptyMap(), reachable = false)
   }
 }
 

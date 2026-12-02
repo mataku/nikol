@@ -283,8 +283,8 @@ class AppStore(
     normalized.workspaces.forEachIndexed { w, workspace ->
       workspace.tabs.forEachIndexed { index, tab ->
         when (kept.outcome(w, index)) {
-          TabReturn.REATTACH -> if (tab.run == null || claimed.add(tab.run.id)) resuming += w to index
-          TabReturn.ENDED -> Unit
+          TabReturn.REATTACH -> if (tab.run == null || (resumeScripts.isRunFolder(tab.run.folder) && claimed.add(tab.run.id))) resuming += w to index
+          TabReturn.ENDED, TabReturn.SHELL -> Unit
           TabReturn.RESTORE -> {
             val run = tab.run?.takeIf { workspace.callerResumes(it, index) && claimed.add(it.id) }
             run?.let { workerResumeInput(tab, agents, resumeScripts) }?.let { input ->
@@ -301,6 +301,7 @@ class AppStore(
       val tab = normalized.workspaces[w].tabs[index]
       kept.outcome(w, index) != TabReturn.ENDED && (!tab.worker || (w to index) in resuming)
     }
+    val shells = kept.shell.mapNotNullTo(HashSet()) { (w, index) -> normalized.workspaces[w].tabs[index].live }
     val named = kept.reattach.mapNotNullTo(HashSet()) { (w, index) -> normalized.workspaces[w].tabs[index].live }
     // A kept worker left out after all, whose run another tab claimed, is ended with the terminals no tab names.
     val reattached = layout.workspaces.flatMap { it.tabs }.mapNotNullTo(HashSet()) { it.live?.takeIf(named::contains) }
@@ -315,6 +316,8 @@ class AppStore(
         val live = saved.live?.takeIf { it in reattached }
         val tab = if (live != null) {
           Tab(TabId(nextTab++), startTerminal(size, saved.directory, input = null, worker = saved.worker, live = live))
+        } else if (saved.live != null && saved.live in shells) {
+          Tab(TabId(nextTab++), startTerminal(size, saved.directory, input = null, worker = saved.worker))
         } else {
           val input = run?.let { workerInputs[it.id] }
           val typed = input ?: saved.agent?.takeUnless { saved.worker }?.resumeInput()
@@ -490,14 +493,14 @@ class AppStore(
     changeRuns(id) { it.reported(status, order, time) }
   }
 
-  private fun foregroundChanged(id: TerminalId, process: String, isShell: Boolean, time: Long) {
+  private fun foregroundChanged(id: TerminalId, process: String, isShell: Boolean, time: Long, closesWorkers: Boolean = true) {
     val before = state.value.terminals[id]
     change(id) {
       it.copy(process = process, foregroundIsShell = isShell, agentReportedSinceShell = it.agentReportedSinceShell && !isShell)
     }
     changeRuns(id) { it.foreground(isShell, time) }
     // Only an agent heard from before the shell came back counts: nikol typed into the shell, and a restored tab before its resume, also go back to it.
-    if (isShell && before?.agentReportedSinceShell == true) closeWorkersOf(id)
+    if (closesWorkers && isShell && before?.agentReportedSinceShell == true) closeWorkersOf(id)
   }
 
   // The server took reports only while a program was in front, as reportStatus does, so they are not checked again; the program in front now says nothing of then.
@@ -511,7 +514,7 @@ class AppStore(
       when (event) {
         is PastEvent.Status -> takeStatus(id, event.status, wallClock() - event.ageMillis, time)
         is PastEvent.Prompt -> change(id) { it.copy(agent = it.agent.promptStarted()) }
-        is PastEvent.Foreground -> foregroundChanged(id, event.process, event.isShell, time)
+        is PastEvent.Foreground -> foregroundChanged(id, event.process, event.isShell, time, closesWorkers = index > seenUntil)
         is PastEvent.Detached -> Unit
       }
       if (index == seenUntil) {
