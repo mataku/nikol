@@ -655,7 +655,7 @@ class SettingsScreenTest {
 
     override fun delete(name: String): String? = null
 
-    override fun edit(name: String) {}
+    override fun reveal(name: String): String? = null
 
     override fun showTemplates(): String? = null
 

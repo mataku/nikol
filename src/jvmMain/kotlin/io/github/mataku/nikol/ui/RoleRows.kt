@@ -74,8 +74,8 @@ interface RoleEditor {
 
   fun delete(name: String): String?
 
-  /** Opens the role's file in the app the user has for it, for the instructions. */
-  fun edit(name: String)
+  /** Shows the role's file in the Finder, for the user to open the instructions in an editor of their own choosing; null when it did. */
+  fun reveal(name: String): String?
 
   /** Writes the bundled templates to nikol's own folder and shows it in the Finder; null when it did. */
   fun showTemplates(): String?
@@ -172,8 +172,8 @@ class RoleList(private val editor: RoleEditor, private val scope: CoroutineScope
     }
   }
 
-  fun edit(name: String) {
-    scope.launch(io) { editor.edit(name) }
+  fun reveal(name: String) {
+    scope.launch { withContext(io) { editor.reveal(name) }?.let { mutableProblem.value = it } }
   }
 
   fun showTemplates() {
@@ -259,7 +259,7 @@ internal fun OrchestratorGroup(roles: RoleList) {
       when {
         role == null && entry.problem == null -> MacPushButton("Create", { roles.change { it.create(ORCHESTRATOR_ROLE) } }, Modifier.testTag("role-create-orchestrator"))
         role != null -> MacPushButton("Edit…", { roles.open(RoleDraft.edit(ORCHESTRATOR_ROLE, role.fields)) }, Modifier.testTag("role-edit-orchestrator"))
-        else -> MacPushButton("Open File…", { roles.edit(ORCHESTRATOR_ROLE) }, Modifier.testTag("role-open-orchestrator"))
+        else -> MacPushButton("Show in Finder", { roles.reveal(ORCHESTRATOR_ROLE) }, Modifier.testTag("role-reveal-orchestrator"))
       }
     }
   }
@@ -295,7 +295,7 @@ internal fun WorkerRoleGroup(roles: RoleList, onRevealRoles: () -> Unit) {
         if (role != null) {
           MacPushButton("Edit…", { roles.open(RoleDraft.edit(entry.name, role.fields)) }, Modifier.testTag("role-edit-${entry.name}"))
         } else {
-          MacPushButton("Open File…", { roles.edit(entry.name) }, Modifier.testTag("role-open-${entry.name}"))
+          MacPushButton("Show in Finder", { roles.reveal(entry.name) }, Modifier.testTag("role-reveal-${entry.name}"))
         }
         MacPushButton("−", { confirming = entry.name }, Modifier.testTag("role-remove-${entry.name}"))
       }
@@ -322,7 +322,7 @@ internal fun WorkerRoleGroup(roles: RoleList, onRevealRoles: () -> Unit) {
   }
 }
 
-/** The sheet that adds a role or edits one's fields; the text below the frontmatter is edited in the user's own app, through Open File…. */
+/** The sheet that adds a role or edits one's fields; the text below the frontmatter is edited in the user's own editor, found through Show in Finder. */
 @Composable
 internal fun RoleSheet(roles: RoleList, agents: List<String>) {
   val draft by roles.draft.collectAsState()
@@ -376,7 +376,7 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
     )
     problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("sheet-problem")) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-      if (!current.isNew) MacPushButton("Open File…", { roles.edit(current.name) }, Modifier.testTag("sheet-open-file"))
+      if (!current.isNew) MacPushButton("Show in Finder", { roles.reveal(current.name) }, Modifier.testTag("sheet-reveal"))
       Box(Modifier.weight(1f))
       MacPushButton("Cancel", roles::cancel, Modifier.testTag("sheet-cancel"))
       MacPushButton("Save", roles::save, Modifier.testTag("sheet-save"))

@@ -33,6 +33,7 @@ import java.awt.Desktop
 import java.io.IOException
 import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RoleTemplates
+import io.github.mataku.nikol.run.ROLE_EXTENSION
 import io.github.mataku.nikol.control.defaultRoleTemplatesFolder
 import io.github.mataku.nikol.control.RunFolders
 import androidx.compose.runtime.rememberCoroutineScope
@@ -170,19 +171,16 @@ private class RoleFileEditor(private val files: RoleFiles, private val templates
 
   override fun copySet(set: String) = RoleTemplates.copySet(set, files)
 
-  // An md file may have no app of its own, and then it opens in the default text editor.
-  override fun edit(name: String) {
-    val file = files.path(name).toFile()
-    if (!file.exists()) return
-    try {
-      Desktop.getDesktop().open(file)
-    } catch (_: IOException) {
-      try {
-        ProcessBuilder("open", "-t", file.path).start()
-      } catch (_: IOException) {
-      }
-    } catch (_: IllegalArgumentException) {
-    }
+  // Not opened in the app macOS has for md files: that is often Xcode, and nikol cannot know which editor the user wants.
+  override fun reveal(name: String): String? = try {
+    revealInFinder(files.path(name))
+    null
+  } catch (_: IOException) {
+    "the Finder could not show $name$ROLE_EXTENSION"
+  } catch (_: UnsupportedOperationException) {
+    "the Finder could not show $name$ROLE_EXTENSION"
+  } catch (_: IllegalArgumentException) {
+    "the Finder could not show $name$ROLE_EXTENSION"
   }
 }
 

@@ -41,7 +41,7 @@ class RoleRowsTest {
     val saved = ArrayList<Pair<String, RoleFields>>()
     val created = ArrayList<String>()
     val deleted = ArrayList<String>()
-    val edited = ArrayList<String>()
+    val revealed = ArrayList<String>()
 
     var reads = 0
 
@@ -76,8 +76,11 @@ class RoleRowsTest {
       return null
     }
 
-    override fun edit(name: String) {
-      edited += name
+    var revealProblem: String? = null
+
+    override fun reveal(name: String): String? {
+      revealed += name
+      return revealProblem
     }
 
     var templatesShown = 0
@@ -225,12 +228,31 @@ class RoleRowsTest {
   }
 
   @Test
-  fun openFileInTheSheetOpensTheRolesFile() = runComposeUiTest {
+  fun showInFinderInTheSheetRevealsTheRolesFile() = runComposeUiTest {
     showScreen()
     onNodeWithTag("role-edit-review").performScrollTo().performClick()
-    onNodeWithTag("sheet-open-file").performClick()
-    waitUntil { editor.edited.isNotEmpty() }
-    assertEquals(listOf("review"), editor.edited)
+    onNodeWithTag("sheet-reveal").assertTextEquals("Show in Finder").performClick()
+    waitUntil { editor.revealed.isNotEmpty() }
+    assertEquals(listOf("review"), editor.revealed)
+  }
+
+  @Test
+  fun aRoleThatCannotBeReadIsShownInTheFinderFromItsRow() = runComposeUiTest {
+    editor.roles = editor.roles + ("broken" to null)
+    showScreen()
+    onNodeWithTag("role-reveal-broken").performScrollTo().assertTextEquals("Show in Finder").performClick()
+    waitUntil { editor.revealed.isNotEmpty() }
+    assertEquals(listOf("broken"), editor.revealed)
+  }
+
+  @Test
+  fun aFinderThatCannotShowTheFileSaysSoUnderTheRoles() = runComposeUiTest {
+    editor.revealProblem = "the Finder could not show broken.md"
+    editor.roles = editor.roles + ("broken" to null)
+    showScreen()
+    onNodeWithTag("role-reveal-broken").performScrollTo().performClick()
+    waitUntil { onAllNodesWithTag("role-problem").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("role-problem").assertTextEquals("the Finder could not show broken.md")
   }
 
   @Test
