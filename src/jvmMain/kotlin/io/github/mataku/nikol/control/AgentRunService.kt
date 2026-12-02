@@ -64,11 +64,10 @@ import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.hasTab
 import io.github.mataku.nikol.state.TerminalProbe
 import io.github.mataku.nikol.terminal.visibleText
+import io.github.mataku.nikol.files.readUntrusted
 import java.io.IOException
-import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.nio.file.StandardOpenOption
 import java.nio.file.Path
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
@@ -377,23 +376,9 @@ class AgentRunService(
 
   private fun unknownRun(id: RunId) = Codec.failure(ErrorCodes.UNKNOWN_RUN, "nikol has no run ${id.value}; runs are forgotten when nikol quits")
 
-  // Not through a link, and only a regular file: a worker could point result.md at /dev/zero or a FIFO, and the read would never end.
-  private fun readResult(path: Path): String? = try {
-    if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-      null
-    } else {
-      Files.newByteChannel(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
-        val buffer = ByteBuffer.allocate(MAX_RESULT_BYTES + 1)
-        while (buffer.hasRemaining()) {
-          if (channel.read(buffer) < 0) break
-        }
-        val cut = buffer.position() > MAX_RESULT_BYTES
-        val text = String(buffer.array(), 0, minOf(buffer.position(), MAX_RESULT_BYTES), Charsets.UTF_8)
-        (if (cut) "$text\n[nikol: the report was cut at 4 MiB]" else text).takeIf { it.isNotBlank() }
-      }
-    }
-  } catch (_: IOException) {
-    null
+  private fun readResult(path: Path): String? {
+    val read = readUntrusted(path, MAX_RESULT_BYTES) ?: return null
+    return (if (read.cut) "${read.text}\n[nikol: the report was cut at 4 MiB]" else read.text).takeIf { it.isNotBlank() }
   }
 
   private val RunOutcome.wire: WaitOutcome

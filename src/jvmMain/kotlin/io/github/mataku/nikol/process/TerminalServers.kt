@@ -9,10 +9,9 @@ import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminalserver.EndedTerminal
 import io.github.mataku.nikol.terminalserver.RecordedEvent
+import io.github.mataku.nikol.files.readUntrusted
 import java.io.File
-import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.security.MessageDigest
 
 object TerminalServers : KeptServer {
@@ -90,13 +89,7 @@ object TerminalServers : KeptServer {
   internal fun readEnded(folder: File): List<EndedTerminal> {
     val file = File(folder, TerminalServerFolder.ENDED_FILE).toPath()
     val lines = try {
-      if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > MAX_ENDED_BYTES) {
-        emptyList()
-      } else {
-        Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(MAX_ENDED_BYTES.toInt()) }.decodeToString().lines()
-      }
-    } catch (_: IOException) {
-      emptyList()
+      readUntrusted(file, MAX_ENDED_BYTES)?.takeUnless { it.cut }?.text?.lines().orEmpty()
     } finally {
       runCatching { Files.deleteIfExists(file) }
     }
@@ -117,7 +110,7 @@ object TerminalServers : KeptServer {
   private const val EXECUTABLE = "nikol-terminal-server"
   private const val BUSY_RETRIES = 10
   private const val BUSY_RETRY_MILLIS = 200L
-  private const val MAX_ENDED_BYTES = 1L shl 20
+  private const val MAX_ENDED_BYTES = 1 shl 20
   private val LIVE_ID = Regex("[0-9a-f]{32}")
 }
 

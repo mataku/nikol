@@ -11,13 +11,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.file.Files
+import io.github.mataku.nikol.files.readUntrusted
 import java.nio.file.InvalidPathException
-import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 import java.util.concurrent.Executors
 
 /** Keeps each terminal's [PanePlace] up to date on a thread of its own, and hands each change to [report]. */
@@ -47,23 +43,9 @@ class PanePlaceWatch(
   }
 }
 
-// Opened without following a link and read into a fixed buffer, not checked first and then read by path: a worker can write the repository, and could swap HEAD
-// for a link to /dev/zero between the check and the read. A FIFO swapped in after the check still blocks the open; that stops only this thread, not the window.
+// A worker can write the repository, so HEAD is read as an untrusted file.
 internal fun readGitFile(path: String): String? = try {
-  val file = Path.of(path)
-  if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-    null
-  } else {
-    Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
-      val buffer = ByteBuffer.allocate(MAX_GIT_FILE_BYTES + 1)
-      while (buffer.hasRemaining()) {
-        if (channel.read(buffer) < 0) break
-      }
-      if (buffer.position() > MAX_GIT_FILE_BYTES) null else String(buffer.array(), 0, buffer.position(), Charsets.UTF_8)
-    }
-  }
-} catch (e: IOException) {
-  null
+  readUntrusted(Path.of(path), MAX_GIT_FILE_BYTES)?.takeUnless { it.cut }?.text
 } catch (e: InvalidPathException) {
   null
 }
