@@ -27,6 +27,10 @@ interface TerminalProcess {
 
   fun resize(size: GridSize)
 
+  fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) = resize(size)
+
+  fun setTheme(theme: Theme) = Unit
+
   fun close()
 
   /** May be called from any thread. */

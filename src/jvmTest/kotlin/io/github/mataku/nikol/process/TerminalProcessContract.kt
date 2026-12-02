@@ -16,10 +16,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class PtyProcessTest {
-  private val started = ArrayList<PtyProcess>()
+abstract class TerminalProcessContract {
+  protected abstract fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String? = null, fallbackDirectory: String? = null): TerminalProcess
 
-  private class Recorder : TerminalProcess.Listener {
+  private val started = ArrayList<TerminalProcess>()
+
+  protected class Recorder : TerminalProcess.Listener {
     private val output = ByteArrayOutputStream()
     private val exited = CountDownLatch(1)
     @Volatile var code: Int? = null
@@ -46,8 +48,8 @@ class PtyProcessTest {
     }
   }
 
-  private fun run(script: String, size: GridSize = GridSize(80, 24)): Pair<PtyProcess, Recorder> {
-    val process = PtyProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"))
+  protected fun run(script: String, size: GridSize = GridSize(80, 24)): Pair<TerminalProcess, Recorder> {
+    val process = newProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"))
     started += process
     val recorder = Recorder()
     process.start(size, recorder)
@@ -138,6 +140,96 @@ class PtyProcessTest {
   }
 
   @Test
+  fun foregroundProcessFollowsTheProgramTheShellStarts() {
+    val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
+    started += process
+    val recorder = Recorder()
+    process.start(GridSize.DEFAULT, recorder)
+    awaitForeground(process, "zsh")
+    process.write("sleep 30\n".toByteArray())
+    awaitForeground(process, "sleep")
+    process.write(byteArrayOf(3))
+    awaitForeground(process, "zsh")
+  }
+
+  @Test
+  fun foregroundProcessIsNullOnceTheProgramHasEnded() {
+    val (process, recorder) = run("exit 0")
+    assertTrue(recorder.awaitExit())
+    assertNull(process.foreground()?.name)
+  }
+
+  private fun awaitForeground(process: TerminalProcess, expected: String) {
+    val deadline = System.nanoTime() + 5_000_000_000
+    while (process.foreground()?.name != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    assertEquals(expected, process.foreground()?.name)
+  }
+
+  @Test
+  fun foregroundTellsTheShellFromAProgramItStarts() {
+    val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
+    started += process
+    process.start(GridSize.DEFAULT, Recorder())
+    awaitForeground(process, "zsh")
+    assertEquals(true, process.foreground()?.isShell)
+    process.write("sleep 30\n".toByteArray())
+    awaitForeground(process, "sleep")
+    assertEquals(false, process.foreground()?.isShell)
+  }
+
+  @Test
+  fun directoryFollowsTheShell() {
+    val home = Files.createTempDirectory("nikol-pty").toFile().canonicalFile
+    val inner = File(home, "inner").apply { mkdir() }
+    try {
+      val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"), home.path)
+      started += process
+      process.start(GridSize.DEFAULT, Recorder())
+      awaitDirectory(process, home.path)
+      process.write("cd inner\n".toByteArray())
+      awaitDirectory(process, inner.path)
+    } finally {
+      home.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun aDirectoryThatIsGoneFallsBack() {
+    val fallback = Files.createTempDirectory("nikol-pty").toFile().canonicalFile
+    try {
+      val process = newProcess(listOf("/bin/sh", "-c", "pwd"), emptyMap(), "/nonexistent/nikol", fallback.path)
+      started += process
+      val recorder = Recorder()
+      process.start(GridSize.DEFAULT, recorder)
+      recorder.awaitText(fallback.path)
+      assertTrue(recorder.awaitExit())
+      assertEquals(0, recorder.code)
+    } finally {
+      fallback.deleteRecursively()
+    }
+  }
+
+  private fun awaitDirectory(process: TerminalProcess, expected: String) {
+    val deadline = System.nanoTime() + 5_000_000_000
+    while (process.directory() != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    assertEquals(expected, process.directory())
+  }
+
+  @Test
+  fun startFailureIsReported() {
+    val process = newProcess(listOf("/nonexistent/program"), emptyMap())
+    val recorder = Recorder()
+    process.start(GridSize.DEFAULT, recorder)
+    assertTrue(recorder.awaitExit())
+    assertEquals(127, recorder.code)
+  }
+}
+
+class PtyProcessTest : TerminalProcessContract() {
+  override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess =
+    PtyProcess(argv, environment, directory, fallbackDirectory)
+
+  @Test
   fun aReplyReachesTheProgram() {
     val (process, recorder) = run("stty raw -echo; echo ready; head -c 1; echo end")
     recorder.awaitText("ready")
@@ -156,90 +248,5 @@ class PtyProcessTest {
     process.write("Z".toByteArray())
     recorder.awaitText("Zend")
     assertFalse("R" in recorder.text.substringAfter("ready"))
-  }
-
-  @Test
-  fun foregroundProcessFollowsTheProgramTheShellStarts() {
-    val process = PtyProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
-    started += process
-    val recorder = Recorder()
-    process.start(GridSize.DEFAULT, recorder)
-    awaitForeground(process, "zsh")
-    process.write("sleep 30\n".toByteArray())
-    awaitForeground(process, "sleep")
-    process.write(byteArrayOf(3))
-    awaitForeground(process, "zsh")
-  }
-
-  @Test
-  fun foregroundProcessIsNullOnceTheProgramHasEnded() {
-    val (process, recorder) = run("exit 0")
-    assertTrue(recorder.awaitExit())
-    assertNull(process.foreground()?.name)
-  }
-
-  private fun awaitForeground(process: PtyProcess, expected: String) {
-    val deadline = System.nanoTime() + 5_000_000_000
-    while (process.foreground()?.name != expected && System.nanoTime() < deadline) Thread.sleep(10)
-    assertEquals(expected, process.foreground()?.name)
-  }
-
-  @Test
-  fun foregroundTellsTheShellFromAProgramItStarts() {
-    val process = PtyProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
-    started += process
-    process.start(GridSize.DEFAULT, Recorder())
-    awaitForeground(process, "zsh")
-    assertEquals(true, process.foreground()?.isShell)
-    process.write("sleep 30\n".toByteArray())
-    awaitForeground(process, "sleep")
-    assertEquals(false, process.foreground()?.isShell)
-  }
-
-  @Test
-  fun directoryFollowsTheShell() {
-    val home = Files.createTempDirectory("nikol-pty").toFile().canonicalFile
-    val inner = File(home, "inner").apply { mkdir() }
-    try {
-      val process = PtyProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"), home.path)
-      started += process
-      process.start(GridSize.DEFAULT, Recorder())
-      awaitDirectory(process, home.path)
-      process.write("cd inner\n".toByteArray())
-      awaitDirectory(process, inner.path)
-    } finally {
-      home.deleteRecursively()
-    }
-  }
-
-  @Test
-  fun aDirectoryThatIsGoneFallsBack() {
-    val fallback = Files.createTempDirectory("nikol-pty").toFile().canonicalFile
-    try {
-      val process = PtyProcess(listOf("/bin/sh", "-c", "pwd"), emptyMap(), "/nonexistent/nikol", fallback.path)
-      started += process
-      val recorder = Recorder()
-      process.start(GridSize.DEFAULT, recorder)
-      recorder.awaitText(fallback.path)
-      assertTrue(recorder.awaitExit())
-      assertEquals(0, recorder.code)
-    } finally {
-      fallback.deleteRecursively()
-    }
-  }
-
-  private fun awaitDirectory(process: PtyProcess, expected: String) {
-    val deadline = System.nanoTime() + 5_000_000_000
-    while (process.directory() != expected && System.nanoTime() < deadline) Thread.sleep(10)
-    assertEquals(expected, process.directory())
-  }
-
-  @Test
-  fun startFailureIsReported() {
-    val process = PtyProcess(listOf("/nonexistent/program"), emptyMap())
-    val recorder = Recorder()
-    process.start(GridSize.DEFAULT, recorder)
-    assertTrue(recorder.awaitExit())
-    assertEquals(127, recorder.code)
   }
 }

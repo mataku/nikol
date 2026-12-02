@@ -1,0 +1,47 @@
+package io.github.mataku.nikol.terminalserver
+
+data class WindowSize(val cols: Int, val rows: Int, val cellWidth: Int, val cellHeight: Int)
+
+class TerminalColors(val foreground: Int, val background: Int, val cursor: Int, val palette: IntArray) {
+  init {
+    require(palette.size == PALETTE_SIZE) { "a palette has $PALETTE_SIZE colors" }
+  }
+
+  override fun equals(other: Any?): Boolean =
+    other is TerminalColors && foreground == other.foreground && background == other.background && cursor == other.cursor && palette.contentEquals(other.palette)
+
+  override fun hashCode(): Int = ((foreground * 31 + background) * 31 + cursor) * 31 + palette.contentHashCode()
+
+  companion object {
+    const val PALETTE_SIZE = 256
+  }
+}
+
+// Output and input are not messages here but a socket per terminal, handed over with Opened: on one shared stream a busy terminal would hold up every other.
+sealed interface ControlMessage {
+  data class Open(
+    val id: Int,
+    val size: WindowSize,
+    val argv: List<String>,
+    val environment: List<String>,
+    val directory: String?,
+    val fallbackDirectory: String?,
+    val colors: TerminalColors,
+  ) : ControlMessage
+
+  data class Resize(val id: Int, val size: WindowSize) : ControlMessage
+
+  data class Close(val id: Int) : ControlMessage
+
+  data class ForegroundQuery(val request: Int, val id: Int) : ControlMessage
+
+  data class Colors(val id: Int, val colors: TerminalColors) : ControlMessage
+
+  data class Opened(val id: Int, val pid: Int) : ControlMessage
+
+  data class Exited(val id: Int, val code: Int) : ControlMessage
+
+  data class ForegroundAnswer(val request: Int, val group: Int, val name: String?, val isShell: Boolean) : ControlMessage
+}
+
+class ProtocolException(message: String) : Exception(message)

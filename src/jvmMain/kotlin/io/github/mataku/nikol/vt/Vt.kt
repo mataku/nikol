@@ -163,7 +163,6 @@ internal object Vt {
   const val ROW_CELLS_RAW = 5
   const val CELL_STYLE = 2
   const val CELL_GRAPHEMES_UTF8 = 9
-  const val MODE_GRAPHEME_CLUSTER = 2027
   const val POINT_VIEWPORT = 1
   const val GESTURE_PRESS = 0
   const val GESTURE_RELEASE = 1

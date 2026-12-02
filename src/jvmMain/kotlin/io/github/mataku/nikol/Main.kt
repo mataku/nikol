@@ -70,6 +70,9 @@ import io.github.mataku.nikol.persist.LayoutLoad
 import io.github.mataku.nikol.persist.defaultLayoutPath
 import io.github.mataku.nikol.persist.loadLayout
 import io.github.mataku.nikol.process.PtyProcess
+import io.github.mataku.nikol.process.RemoteProcess
+import io.github.mataku.nikol.process.TerminalServers
+import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.process.localHostName
 import io.github.mataku.nikol.session.FileAgentSessions
 import io.github.mataku.nikol.process.loginShell
@@ -622,11 +625,13 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   return server
 }
 
-private fun newShell(command: String?, directory: String?): PtyProcess {
+private fun newShell(command: String?, directory: String?): TerminalProcess {
   val shell = loginShell()
   val argv = if (command != null) listOf("/bin/zsh", "-f", "-c", command) else listOf(shell, "-l")
   val home = System.getProperty("user.home")
-  return PtyProcess(argv, shellEnvironment(System.getenv(), shell), directory ?: home, fallbackDirectory = home)
+  val environment = shellEnvironment(System.getenv(), shell)
+  val server = TerminalServers.current() ?: return PtyProcess(argv, environment, directory ?: home, fallbackDirectory = home)
+  return RemoteProcess(server, argv, environment, directory ?: home, fallbackDirectory = home)
 }
 
 // Watched before anything under it sees the press, and left unconsumed, so that a click outside the popup also does what it would have done.

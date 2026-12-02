@@ -31,7 +31,7 @@ import kotlinx.coroutines.channels.ReceiveChannel
 class TerminalSession(
   private val process: TerminalProcess,
   initialSize: GridSize,
-  theme: Theme,
+  @Volatile private var theme: Theme,
   private val onResized: (GridSize) -> Unit = {},
   private val events: (TerminalEvent) -> Unit,
 ) : ViewedTerminal,
@@ -45,12 +45,16 @@ class TerminalSession(
   var size = initialSize
     private set
   private var exited = false
+  private var cellWidth = 0
+  private var cellHeight = 0
 
   private val engine = TerminalEngine(
     initialSize,
     theme,
     object : TerminalEngine.Events {
       override fun onReply(bytes: ByteArray) = process.reply(bytes)
+
+      override fun onPasted(bytes: ByteArray) = process.write(bytes)
 
       override fun onStatus(status: ProgramStatus) = events(TerminalEvent.StatusReported(status))
 
@@ -86,7 +90,7 @@ class TerminalSession(
   var isReleased = false
     private set
 
-  fun start() = process.start(
+  fun start() = process.also { it.setTheme(theme) }.start(
     size,
     object : TerminalProcess.Listener {
       override fun onOutput(buffer: ByteArray, length: Int) {
@@ -152,7 +156,11 @@ class TerminalSession(
 
   override val autoscroll: Autoscroll get() = engine.autoscroll
 
-  fun setTheme(theme: Theme) = changed { engine.setTheme(theme) }
+  fun setTheme(theme: Theme) = changed {
+    this.theme = theme
+    engine.setTheme(theme)
+    process.setTheme(theme)
+  }
 
   /** A null or empty [query] ends the search. */
   fun find(query: String?) {
@@ -184,7 +192,9 @@ class TerminalSession(
   override fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) {
     val sizeChanged = synchronized(lock) { (size != this.size).also { this.size = size } }
     engine.resize(size, cellWidth, cellHeight)
-    if (sizeChanged) process.resize(size)
+    if (sizeChanged || cellWidth != this.cellWidth || cellHeight != this.cellHeight) process.resize(size, cellWidth, cellHeight)
+    this.cellWidth = cellWidth
+    this.cellHeight = cellHeight
     onResized(size)
     changes.trySend(Unit)
   }
