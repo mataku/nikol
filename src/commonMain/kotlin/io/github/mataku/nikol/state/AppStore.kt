@@ -3,6 +3,7 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.chrome.PANEL_MOD_WIDTHS
 import io.github.mataku.nikol.chrome.SIDE_MOD_WIDTHS
 import io.github.mataku.nikol.chrome.sidebarWidth
+import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.input.resetKey
 import io.github.mataku.nikol.notice.FoundNotice
 import io.github.mataku.nikol.notice.MAX_NOTICES
@@ -222,6 +223,7 @@ class AppStore(
       is Command.TerminalDirectory -> change(command.id) {
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
       }
+      is Command.TerminalPlaces -> placed(command.places)
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
       is Command.TerminalForeground -> {
         val before = state.value.terminals[command.id]
@@ -659,6 +661,14 @@ class AppStore(
     if (savesLayout()) layoutSaver.saveNow(currentLayout())
     mutableState.update { it.copy(quitting = true) }
     state.value.terminals.keys.forEach(host::close)
+  }
+
+  private fun placed(places: Map<TerminalId, PanePlace?>) {
+    mutableState.update { state ->
+      val known = places.filterKeys { it in state.terminals }
+      if (known.isEmpty()) return@update state
+      state.copy(terminals = state.terminals + known.mapValues { (id, place) -> state.terminals.getValue(id).copy(place = place) })
+    }
   }
 
   private fun change(id: TerminalId, transform: (TerminalInfo) -> TerminalInfo) {

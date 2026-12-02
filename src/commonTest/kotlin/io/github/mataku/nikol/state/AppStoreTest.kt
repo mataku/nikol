@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentMark
+import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.settings.DockBadgeSettings
@@ -479,6 +480,16 @@ class AppStoreTest {
     assertEquals("vim", state.workspaceName(workspace))
     send(id, TerminalEvent.DirectoryChanged("file://host/Users/me/src/nikol"))
     assertEquals("nikol", state.workspaceName(workspace))
+  }
+
+  @Test
+  fun placesFoundTogetherReachEveryTerminalAndSkipOnesAlreadyClosed() {
+    val first = create()
+    val second = create()
+    val closed = TerminalId(second.value + 100)
+    store.run(Command.TerminalPlaces(mapOf(first to PanePlace("nikol", "main"), second to PanePlace("nikol", "main"), closed to PanePlace("gone", null))))
+    assertEquals(listOf(PanePlace("nikol", "main"), PanePlace("nikol", "main")), listOf(first, second).map { state.terminals.getValue(it).place })
+    assertFalse(closed in state.terminals)
   }
 
   @Test

@@ -11,22 +11,22 @@ import java.nio.file.WatchKey
 import kotlin.concurrent.thread
 
 /**
- * Calls [onChange] when an entry of a watched folder is added, removed or written. Folders are not watched recursively.
+ * Calls [onChange] when an entry of a watched folder that [accepts] takes is added, removed or written. Folders are not watched recursively.
  * On the JetBrains Runtime the watch service is backed by FSEvents (`sun.nio.fs.MacOSXWatchService`); the JDK's own macOS service
  * polls every few seconds instead, which only matters for tests run on another JDK.
  */
-class FolderWatcher(private val onChange: () -> Unit) : AutoCloseable {
+class FolderWatcher(name: String = "nikol-mod-watch", private val accepts: (Path) -> Boolean = { true }, private val onChange: () -> Unit) : AutoCloseable {
   private val service = FileSystems.getDefault().newWatchService()
   private val keys = mutableMapOf<Path, WatchKey>()
 
   init {
-    thread(name = "nikol-mod-watch", isDaemon = true) {
+    thread(name = name, isDaemon = true) {
       try {
         while (true) {
           val key = service.take()
-          key.pollEvents()
+          val changed = key.pollEvents().any { event -> (event.context() as? Path)?.let(accepts) ?: true }
           key.reset()
-          onChange()
+          if (changed) onChange()
         }
       } catch (e: ClosedWatchServiceException) {
         // closed

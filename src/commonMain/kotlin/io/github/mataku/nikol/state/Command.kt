@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.notice.NoticeKind
@@ -193,6 +194,8 @@ sealed class Command(val name: String) {
   internal data class TerminalTitle(val id: TerminalId, val title: String) : Command("terminal.title")
 
   internal data class TerminalDirectory(val id: TerminalId, val reported: String) : Command("terminal.directory")
+
+  internal data class TerminalPlaces(val places: Map<TerminalId, PanePlace?>) : Command("terminal.places")
 
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
 

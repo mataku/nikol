@@ -59,7 +59,6 @@ private val ICON_SIZE = AGENT_ICON_SIZE
 private val CLOSE_SIZE = Spacing.m
 private val CLOSE_ARM = 3.5.dp
 private val PLUS_ARM = 5.dp
-private val PROMPT_ARM = 3.dp
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
@@ -192,13 +191,7 @@ private fun TabIcon(label: TabLabel, color: Color, middle: Dp, modifier: Modifie
   Box(modifier.size(ICON_SIZE, TAB_HEIGHT)) {
     when (label) {
       is TabLabel.Agent -> AgentIconView(label.app, Modifier.offset(y = middle - ICON_SIZE / 2))
-      is TabLabel.Program -> Canvas(Modifier.fillMaxSize()) {
-        val arm = PROMPT_ARM.toPx()
-        val tip = Offset(size.width / 2 + arm / 2, middle.toPx())
-        val stroke = 1.5.dp.toPx()
-        drawLine(color, tip - Offset(arm, arm), tip, stroke, StrokeCap.Round)
-        drawLine(color, tip - Offset(arm, -arm), tip, stroke, StrokeCap.Round)
-      }
+      is TabLabel.Program -> Canvas(Modifier.fillMaxSize()) { drawPrompt(color, Offset(size.width / 2, middle.toPx())) }
     }
   }
 }
