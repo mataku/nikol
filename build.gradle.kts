@@ -32,10 +32,10 @@ kotlin {
       implementation(project(":protocol"))
       implementation(project(":mod-core"))
       implementation(project(":settings-core"))
+      implementation(project(":terminal-protocol"))
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {
-      implementation(project(":terminal-protocol"))
       implementation(libs.compose.runtime)
       implementation(libs.compose.foundation)
       implementation(libs.compose.ui)

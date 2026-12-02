@@ -8,8 +8,10 @@ import io.github.mataku.nikol.server.system.nikol_set_window_size
 import io.github.mataku.nikol.server.system.nikol_socketpair
 import io.github.mataku.nikol.server.system.nikol_spawn
 import io.github.mataku.nikol.terminalserver.EventLogCodec
+import io.github.mataku.nikol.terminalserver.STATUS_STATE_CLEAR
 import io.github.mataku.nikol.terminalserver.TerminalColors
 import io.github.mataku.nikol.terminalserver.WindowSize
+import io.github.mataku.nikol.terminalserver.takesStatus
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -37,7 +39,6 @@ import platform.posix.waitpid
 import platform.posix.write
 
 private const val READ_BUFFER = 65536
-private const val STATE_CLEAR = 5
 private const val KILL_AFTER_MICROS = 2_000_000u
 private const val SPAWN_FAILED = 127
 private const val TTY_NAME_BUFFER = 128
@@ -152,14 +153,12 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     recorder.foreground(name, isShell)
   }
 
-  // Taken as the app takes them: a report while the shell is in front could be any file shown with cat, so only a clear passes then.
   // The program in front is recorded first when the last look still saw the shell, so that the report counts as the agent's.
   private fun recordStatus(status: RecordedStatus) {
-    if (status.state != STATE_CLEAR) {
-      val (group, isShell) = foreground() ?: return
-      if (isShell) return
-      if (recorder.foregroundIsShell) processName(group)?.let { recorder.foreground(it, false) }
-    }
+    val clears = status.state == STATUS_STATE_CLEAR
+    val front = if (clears) null else foreground() ?: return
+    if (!takesStatus(clears, shellInFront = front?.second == true)) return
+    if (front != null && recorder.foregroundIsShell) processName(front.first)?.let { recorder.foreground(it, false) }
     recorder.status(status)
   }
 
