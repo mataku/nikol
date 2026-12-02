@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
+import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.AgentApp
@@ -42,6 +43,7 @@ data class TerminalInfo(
   val worker: Boolean = false,
   // Not read from the records when the shell comes back: the shell's next prompt ends them, and it reaches nikol before the foreground change does.
   val agentReportedSinceShell: Boolean = false,
+  val place: PanePlace? = null,
 )
 
 val TerminalInfo.runningAgent: AgentApp?

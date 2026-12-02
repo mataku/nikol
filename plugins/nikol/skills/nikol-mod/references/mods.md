@@ -285,7 +285,9 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
           "session": "3ebfc2a0-dbc3-4249-8cba-0368c2577591",
           "agents": [{ "app": "claude-code", "name": "Fix the build", "status": "working", "unread": false, "message": "" }],
           "group": 3,
-          "shown": true
+          "shown": true,
+          "place": "nikol",
+          "branch": "develop"
         }
       ]
     }
@@ -295,6 +297,7 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 ```
 
 - A tab split into panes lists each pane as a tab of its own, so that each has its own agents and `session`. `group` is the same number for the panes of one tab in the tab bar (the `id` of its first pane), and `null` for a worker, which is not in the tab bar. `shown` is whether the pane is on screen: every pane of the tab on screen is, while `active` is the one pane of each workspace that takes input when it shows.
+- `place` and `branch` are what the header over the pane shows: the repository its shell is in (`nikol/.claude/worktrees/fix` in a worktree of `nikol` inside it), or the folder's name outside a repository, and the branch checked out there, or the first 7 characters of the commit when no branch is. Both are `null` until the shell reports its directory, and `branch` is `null` outside a repository. nikol takes the directory from the shell, so a program that changes its own directory after it starts does not move them.
 - `session` is the session id of the coding agent running in the tab (Claude Code or Codex), or `null`. A plugin on the agent's side can write files named after it, which a mod then reads with `readTextFile`; that is how a mod can show, for example, the task plan of the agent in the shown tab.
 - An agent's `status` is `working`, `blocked`, `done`, `error` or `idle`, from the status the agent reports to the terminal.
 - `keys` lists nikol's shortcuts with the keys set now, as Settings shows them: `{ command, description, key }`, where `key` is `null` for a shortcut without a key, such as `{ "command": "app.shortcuts.toggle", "description": "Show shortcuts", "key": "⌘/" }`. A popup's key has `command` `mod.popup.toggle` and the mod's folder name in `id`.
