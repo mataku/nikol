@@ -10,7 +10,17 @@ import kotlinx.serialization.serializer
 data class ModAgent(val app: String, val name: String, val status: String, val unread: Boolean, val message: String)
 
 @Serializable
-data class ModTab(val id: Int, val name: String, val directory: String, val active: Boolean, val agents: List<ModAgent>, val session: String?)
+/** [group] names the tab bar item a pane sits in by the id of its first pane, and is null for a worker; [shown] is whether it is on screen. */
+data class ModTab(
+  val id: Int,
+  val name: String,
+  val directory: String,
+  val active: Boolean,
+  val agents: List<ModAgent>,
+  val session: String?,
+  val group: Int? = null,
+  val shown: Boolean = false,
+)
 
 @Serializable
 data class ModWorkspace(val id: Int, val name: String, val active: Boolean, val tabs: List<ModTab>)

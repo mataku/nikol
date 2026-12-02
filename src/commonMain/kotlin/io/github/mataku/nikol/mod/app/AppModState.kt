@@ -15,6 +15,8 @@ import io.github.mataku.nikol.state.agentRows
 import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.workspaceName
 import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.barItems
+import io.github.mataku.nikol.state.shownPanes
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TerminalId
@@ -30,6 +32,8 @@ import kotlinx.serialization.json.intOrNull
 /** [sessionOf] gives the session id of the agent running in a terminal, which agent-side mods use to name the files they write. */
 fun modState(state: AppState, keys: KeyMap = KeyMap.DEFAULT, sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null }): ModState = ModState(
   workspaces = state.workspaces.map { workspace ->
+    val groups = state.barItems(workspace).flatMap { item -> item.panes.map { it to item.panes.first().value } }.toMap()
+    val shown = if (workspace.id == state.activeWorkspace) state.shownPanes.toSet() else emptySet()
     ModWorkspace(
       id = workspace.id.value,
       name = state.workspaceName(workspace),
@@ -43,6 +47,8 @@ fun modState(state: AppState, keys: KeyMap = KeyMap.DEFAULT, sessionOf: (Termina
           active = tab.id == workspace.activeTab,
           agents = info?.agentRows().orEmpty().map(::modAgent),
           session = info?.let { sessionOf(tab.terminal, it) }?.takeIf(::isSessionId),
+          group = groups[tab.id],
+          shown = tab.id in shown,
         )
       },
     )

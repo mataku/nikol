@@ -12,6 +12,9 @@ import io.github.mataku.nikol.mod.ModWorkspace
 
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.Axis
+import io.github.mataku.nikol.state.Split
+import io.github.mataku.nikol.state.SplitNode
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.Tab
@@ -44,8 +47,8 @@ class AppModStateTest {
             "nikol",
             active = true,
             tabs = listOf(
-              ModTab(1, "fish", "/Users/me/nikol", active = false, agents = emptyList(), session = null),
-              ModTab(2, "vim", "/Users/me/dotfiles", active = true, agents = emptyList(), session = null),
+              ModTab(1, "fish", "/Users/me/nikol", active = false, agents = emptyList(), session = null, group = 1, shown = false),
+              ModTab(2, "vim", "/Users/me/dotfiles", active = true, agents = emptyList(), session = null, group = 2, shown = true),
             ),
           ),
         ),
@@ -53,6 +56,16 @@ class AppModStateTest {
       ),
       modState(state).copy(keys = emptyList()),
     )
+  }
+
+  @Test
+  fun panesOfASplitTabShareTheirGroupAndAreAllShown() {
+    val root = SplitNode.Branch(Axis.HORIZONTAL, 0.5f, SplitNode.Leaf(TabId(2)), SplitNode.Leaf(TabId(1)))
+    val split = state.copy(workspaces = state.workspaces.map { it.copy(splits = listOf(Split(root, TabId(2)))) })
+    val tabs = modState(split).workspaces.single().tabs
+    assertEquals(listOf(2, 2), tabs.map { it.group })
+    assertEquals(listOf(true, true), tabs.map { it.shown })
+    assertEquals(listOf(false, true), tabs.map { it.active })
   }
 
   // Claude Code turns a spinner in front of its topic; the agent's name, which the title feeds, must not change with it.
