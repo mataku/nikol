@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +30,11 @@ import kotlinx.coroutines.sync.withLock
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -441,14 +450,29 @@ private fun SheetRow(label: String, field: @Composable () -> Unit) {
 
 private val SHEET_LABEL_WIDTH = 88.dp
 
+private val WithoutLineBreaks = InputTransformation {
+  val text = asCharSequence()
+  for (i in text.indices.reversed()) if (text[i] == '\n') replace(i, i + 1, "")
+}
+
 // Committed on Return or when the focus leaves, rather than on each key, so that a half-typed model is never written to the file.
 @Composable
 private fun CommitField(value: String, tag: String, width: Dp?, placeholder: String = "", onChange: (String) -> Unit = {}, onCommit: (String) -> Unit) {
   val colors = LocalMacColors.current
   val text = TextStyle(color = colors.text, fontSize = 13.sp)
-  var typed by remember(value) { mutableStateOf(value) }
+  val field = remember { TextFieldState(value) }
+  val empty by remember { derivedStateOf { field.text.isEmpty() } }
   var focused by remember { mutableStateOf(false) }
+  val change by rememberUpdatedState(onChange)
+  LaunchedEffect(value) {
+    // Replaced only when it differs, since replacing the text moves the cursor to its end.
+    if (field.text.toString() != value) field.setTextAndPlaceCursorAtEnd(value)
+  }
+  LaunchedEffect(field) {
+    snapshotFlow { field.text.toString() }.drop(1).collect { change(it) }
+  }
   fun commit() {
+    val typed = field.text.toString()
     if (typed != value) onCommit(typed)
   }
   Box(
@@ -456,14 +480,11 @@ private fun CommitField(value: String, tag: String, width: Dp?, placeholder: Str
       .border(0.5.dp, colors.border, ControlShape)
       .padding(horizontal = Spacing.s, vertical = Spacing.xs),
   ) {
-    if (typed.isEmpty()) BasicText(placeholder, style = text.copy(color = colors.mutedText))
+    if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
     BasicTextField(
-      typed,
-      {
-        typed = it.replace("\n", "")
-        onChange(typed)
-      },
-      singleLine = true,
+      field,
+      inputTransformation = WithoutLineBreaks,
+      lineLimits = TextFieldLineLimits.SingleLine,
       textStyle = text,
       cursorBrush = SolidColor(colors.text),
       modifier = Modifier

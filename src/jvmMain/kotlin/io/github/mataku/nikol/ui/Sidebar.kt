@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.IntState
@@ -35,7 +37,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -158,7 +159,7 @@ fun Sidebar(
 
 @Composable
 private fun WorkspaceNameField(row: WorkspaceRow, style: TextStyle, onCommand: (Command) -> Unit) {
-  var value by remember { mutableStateOf(TextFieldValue(row.name, TextRange(0, row.name.length))) }
+  val field = remember { TextFieldState(row.name, TextRange(0, row.name.length)) }
   val focusRequester = remember { FocusRequester() }
   var focused by remember { mutableStateOf(false) }
   // Only the first end counts: leaving the composition takes the focus away, which would otherwise rename after Escape.
@@ -170,11 +171,10 @@ private fun WorkspaceNameField(row: WorkspaceRow, style: TextStyle, onCommand: (
   }
   LaunchedEffect(Unit) { focusRequester.requestFocus() }
   // A field that never had the focus, such as one scrolled out of the list, gets no focus change, and the terminal would stay without the focus.
-  DisposableEffect(Unit) { onDispose { end(Command.RenameWorkspace(row.id, value.text)) } }
+  DisposableEffect(Unit) { onDispose { end(Command.RenameWorkspace(row.id, field.text.toString())) } }
   BasicTextField(
-    value,
-    { value = it },
-    singleLine = true,
+    field,
+    lineLimits = TextFieldLineLimits.SingleLine,
     textStyle = style,
     cursorBrush = SolidColor(style.color),
     modifier = Modifier
@@ -182,13 +182,13 @@ private fun WorkspaceNameField(row: WorkspaceRow, style: TextStyle, onCommand: (
       .testTag("workspace-name-field")
       .focusRequester(focusRequester)
       .onFocusChanged {
-        if (focused && !it.isFocused) end(Command.RenameWorkspace(row.id, value.text))
+        if (focused && !it.isFocused) end(Command.RenameWorkspace(row.id, field.text.toString()))
         focused = it.isFocused
       }
       .onPreviewKeyEvent { event ->
         val chord = event.chord() ?: return@onPreviewKeyEvent false
-        when (renameKey(chord, composing = value.composition != null)) {
-          RenameKey.COMMIT -> end(Command.RenameWorkspace(row.id, value.text))
+        when (renameKey(chord, composing = field.composition != null)) {
+          RenameKey.COMMIT -> end(Command.RenameWorkspace(row.id, field.text.toString()))
           RenameKey.CANCEL -> end(Command.CancelRenameWorkspace)
           RenameKey.TO_FIELD -> return@onPreviewKeyEvent false
         }

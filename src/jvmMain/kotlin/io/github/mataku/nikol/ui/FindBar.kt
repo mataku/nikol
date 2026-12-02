@@ -10,13 +10,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -27,8 +29,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.chrome.FindBarModel
@@ -37,6 +37,7 @@ import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.findKey
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
+import kotlinx.coroutines.flow.filterNotNull
 
 private val FIND_BAR_WIDTH = 320.dp
 
@@ -47,11 +48,19 @@ fun FindBar(model: FindBarModel, theme: Theme, keys: KeyMap, onCommand: (Command
   val muted = foreground.copy(alpha = 0.6f)
   val type = LocalInterfaceText.current
   val text = type.style(type.type.body, foreground)
-  var value by remember { mutableStateOf(TextFieldValue(model.query)) }
+  val field = remember { TextFieldState(model.query) }
   val focusRequester = remember { FocusRequester() }
   LaunchedEffect(model.focusRequest) {
-    value = value.copy(selection = TextRange(0, value.text.length))
+    field.edit { selectAll() }
     focusRequester.requestFocus()
+  }
+  val query by rememberUpdatedState(model.query)
+  val runCommand by rememberUpdatedState(onCommand)
+  LaunchedEffect(field) {
+    // The query waits for the IME to commit, so that half-typed readings are not searched.
+    snapshotFlow { field.text.toString().takeIf { field.composition == null } }
+      .filterNotNull()
+      .collect { text -> if (text != query) runCommand(Command.SetFindQuery(text)) }
   }
   Row(
     modifier
@@ -65,15 +74,10 @@ fun FindBar(model: FindBarModel, theme: Theme, keys: KeyMap, onCommand: (Command
     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
   ) {
     Box(Modifier.weight(1f).padding(vertical = Spacing.xs)) {
-      if (value.text.isEmpty()) BasicText("Find", style = text.copy(color = muted))
+      if (field.text.isEmpty()) BasicText("Find", style = text.copy(color = muted))
       BasicTextField(
-        value,
-        { next ->
-          value = next
-          // The query waits for the IME to commit, so that half-typed readings are not searched.
-          if (next.composition == null && next.text != model.query) onCommand(Command.SetFindQuery(next.text))
-        },
-        singleLine = true,
+        field,
+        lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = text,
         cursorBrush = SolidColor(foreground),
         modifier = Modifier
@@ -81,7 +85,7 @@ fun FindBar(model: FindBarModel, theme: Theme, keys: KeyMap, onCommand: (Command
           .focusRequester(focusRequester)
           .onPreviewKeyEvent { event ->
             val chord = event.chord() ?: return@onPreviewKeyEvent false
-            when (val routed = findKey(keys, chord, composing = value.composition != null)) {
+            when (val routed = findKey(keys, chord, composing = field.composition != null)) {
               is FindKey.Run -> {
                 routed.commands.forEach(onCommand)
                 true

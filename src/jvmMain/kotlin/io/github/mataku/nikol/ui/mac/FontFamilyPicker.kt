@@ -12,8 +12,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +61,8 @@ fun FontFamilyPicker(
 private fun FontPopupContent(selected: String?, families: List<String>?, defaultLabel: String, onSelect: (String?) -> Unit) {
   val colors = LocalMacColors.current
   val text = TextStyle(color = colors.text, fontSize = 13.sp)
-  var query by remember { mutableStateOf("") }
+  val field = rememberTextFieldState()
+  val query by remember { derivedStateOf { field.text.toString() } }
   val choices = remember(families, query) { families?.let { fontChoices(it, query) } }
   val focusRequester = remember { FocusRequester() }
   LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -70,9 +74,8 @@ private fun FontPopupContent(selected: String?, families: List<String>?, default
     Box(Modifier.fillMaxWidth().background(colors.text.copy(alpha = 0.06f)).padding(horizontal = Spacing.m, vertical = Spacing.s)) {
       if (query.isEmpty()) BasicText("Search", style = text.copy(color = colors.mutedText))
       BasicTextField(
-        query,
-        { query = it },
-        singleLine = true,
+        field,
+        lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = text,
         cursorBrush = SolidColor(colors.text),
         modifier = Modifier.fillMaxWidth().testTag("font-filter").focusRequester(focusRequester),

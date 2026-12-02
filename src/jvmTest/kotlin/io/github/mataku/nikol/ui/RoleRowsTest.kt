@@ -145,6 +145,16 @@ class RoleRowsTest {
   }
 
   @Test
+  fun aLineBreakTypedInASheetFieldIsLeftOut() = runComposeUiTest {
+    showScreen()
+    onNodeWithTag("role-edit-review").performScrollTo().performClick()
+    onNodeWithTag("sheet-model").performTextReplacement("gpt\n-5")
+    onNodeWithTag("sheet-save").performClick()
+    waitUntil { editor.saved.isNotEmpty() }
+    assertEquals("gpt-5", editor.saved.single().second.model)
+  }
+
+  @Test
   fun cancellingTheSheetSavesNothing() = runComposeUiTest {
     showScreen()
     onNodeWithTag("role-edit-review").performScrollTo().performClick()
