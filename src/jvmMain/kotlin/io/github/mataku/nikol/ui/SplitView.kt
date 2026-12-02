@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import io.github.mataku.nikol.chrome.PaneHeaderModel
 import io.github.mataku.nikol.chrome.SplitModel
 import io.github.mataku.nikol.chrome.draggedRatio
 import io.github.mataku.nikol.state.Axis
@@ -45,7 +46,7 @@ private val UPDOWN = PointerIcon(Cursor(Cursor.N_RESIZE_CURSOR))
 data class PaneMinimum(val widthPx: Float, val heightPx: Float)
 
 /**
- * The panes of the tab on screen, each drawn by [pane] with whether it is the focused one.
+ * The panes of the tab on screen, each drawn by [pane] with its header and whether it is the focused one.
  * A border follows the pointer while dragged and reports its ratio through [onResize] only when let go, as the sidebar's edge does.
  */
 @Composable
@@ -55,7 +56,7 @@ fun SplitView(
   minimum: PaneMinimum,
   onResize: (path: List<SplitSide>, ratio: Float) -> Unit,
   modifier: Modifier = Modifier,
-  pane: @Composable (tab: TabId, terminal: TerminalId, focused: Boolean, modifier: Modifier) -> Unit,
+  pane: @Composable (tab: TabId, terminal: TerminalId, header: PaneHeaderModel, focused: Boolean, modifier: Modifier) -> Unit,
 ) {
   Box(modifier) {
     SplitNodeView(model.root, emptyList(), model, borderColor, minimum, onResize, pane)
@@ -70,10 +71,12 @@ private fun SplitNodeView(
   borderColor: Color,
   minimum: PaneMinimum,
   onResize: (List<SplitSide>, Float) -> Unit,
-  pane: @Composable (TabId, TerminalId, Boolean, Modifier) -> Unit,
+  pane: @Composable (TabId, TerminalId, PaneHeaderModel, Boolean, Modifier) -> Unit,
 ) {
   when (node) {
-    is SplitNode.Leaf -> model.terminals[node.tab]?.let { terminal -> pane(node.tab, terminal, node.tab == model.focused, Modifier.fillMaxSize()) }
+    is SplitNode.Leaf -> model.terminals[node.tab]?.let { terminal ->
+      pane(node.tab, terminal, model.headers[node.tab] ?: PaneHeaderModel(), node.tab == model.focused, Modifier.fillMaxSize())
+    }
     is SplitNode.Branch -> BranchView(node, path, model, borderColor, minimum, onResize, pane)
   }
 }
@@ -86,7 +89,7 @@ private fun BranchView(
   borderColor: Color,
   minimum: PaneMinimum,
   onResize: (List<SplitSide>, Float) -> Unit,
-  pane: @Composable (TabId, TerminalId, Boolean, Modifier) -> Unit,
+  pane: @Composable (TabId, TerminalId, PaneHeaderModel, Boolean, Modifier) -> Unit,
 ) {
   val across = node.axis == Axis.HORIZONTAL
   var dragged by remember(node.ratio) { mutableStateOf<Float?>(null) }
