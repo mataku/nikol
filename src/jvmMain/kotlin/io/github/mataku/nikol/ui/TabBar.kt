@@ -4,9 +4,6 @@ import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -59,7 +56,6 @@ private val TAB_HEIGHT = TITLE_BAR_HEIGHT
 private val TAB_SHAPE = RoundedCornerShape(topStart = Corners.surface, topEnd = Corners.surface)
 private val NEW_TAB_WIDTH = Spacing.xxl
 private val ICON_SIZE = AGENT_ICON_SIZE
-private val PANES_ICON_SIZE = 10.dp
 private val CLOSE_SIZE = Spacing.m
 private val CLOSE_ARM = 3.5.dp
 private val PLUS_ARM = 5.dp
@@ -92,7 +88,6 @@ fun TabBar(
               label = tab.label,
               active = tab.active,
               separated = tab.separated,
-              panes = tab.panes,
               background = Color(opaque(theme.background)),
               text = text,
               middle = middle,
@@ -134,7 +129,6 @@ private fun TabItem(
   label: TabLabel,
   active: Boolean,
   separated: Boolean,
-  panes: Int,
   background: Color,
   text: TextStyle,
   middle: Dp,
@@ -173,7 +167,6 @@ private fun TabItem(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f, fill = false),
       )
-      if (panes > 1) PaneCount(panes, text.copy(color = nameColor.copy(alpha = nameColor.alpha * 0.7f)), middle)
       val shown = active || hovered
       val cross = text.color.copy(alpha = 0.45f)
       Canvas(
@@ -191,21 +184,6 @@ private fun TabItem(
         drawLine(cross, center + Offset(-arm, arm), center + Offset(arm, -arm), stroke, StrokeCap.Round)
       }
     }
-  }
-}
-
-/** Two boxes side by side and the number of panes, so that a split tab is told from one whose name is the same. */
-@Composable
-private fun PaneCount(panes: Int, text: TextStyle, middle: Dp) {
-  Row(Modifier.padding(start = Spacing.s).testTag("pane-count"), verticalAlignment = Alignment.CenterVertically) {
-    Canvas(Modifier.size(PANES_ICON_SIZE, TAB_HEIGHT)) {
-      val side = PANES_ICON_SIZE.toPx()
-      val top = middle.toPx() - side / 2
-      val stroke = 1.dp.toPx()
-      drawRect(text.color, Offset(stroke / 2, top), Size(side - stroke, side), style = Stroke(stroke))
-      drawLine(text.color, Offset(side / 2, top), Offset(side / 2, top + side), stroke)
-    }
-    BasicText("$panes", style = text, modifier = Modifier.padding(start = Spacing.xs))
   }
 }
 
