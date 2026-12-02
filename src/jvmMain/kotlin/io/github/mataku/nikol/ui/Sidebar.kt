@@ -209,45 +209,65 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupN
       modifier = row.runs(line.select, onCommand).padding(start = Spacing.m, end = Spacing.m, top = Spacing.s, bottom = Spacing.xs),
     )
 
-    is AgentLine.Agent -> Row(
-      row.highlighted(line.shown, text.color, agentShape(line)).runs(line.select, onCommand).padding(start = Spacing.m + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      AgentIconView(line.app, Modifier.padding(end = Spacing.s))
-      Column(Modifier.weight(1f)) {
-        BasicText(line.name, style = if (line.shown) text else text.copy(color = groupName.color), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (line.message.isNotEmpty()) {
-          BasicText(
-            line.message,
-            style = text.copy(color = text.color.copy(alpha = if (line.shown) 0.6f else 0.35f), fontSize = LocalInterfaceText.current.type.note.sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
+    is AgentLine.Agent -> if (line.menu.isEmpty()) {
+      AgentRowView(line, row, theme, text, groupName, spin, now, onCommand)
+    } else {
+      ContextMenuArea(items = { line.menu.map { ContextMenuItem(it.label) { onCommand(it.command) } } }) {
+        AgentRowView(line, row, theme, text, groupName, spin, now, onCommand)
       }
-      line.idleSince?.let { AgentAgeText(it, now, text.copy(color = text.color.copy(alpha = 0.5f), fontSize = LocalInterfaceText.current.type.note.sp)) }
-      val mark = Color(opaque(markColor(line.mark, theme)))
-      // One slot for every mark, so that the name and the age do not shift when an agent starts or stops working.
-      Box(Modifier.padding(start = Spacing.s).size(MARK_SLOT_SIZE).testTag("agent-mark"), contentAlignment = Alignment.Center) {
-        when (line.mark) {
-          AgentMark.IDLE -> Unit
+    }
+  }
+}
 
-          AgentMark.WORKING -> {
-            val track = Color(opaque(theme.agentMarks.idle)).copy(alpha = 0.5f)
-            // Turned by the layer, which reads spin only while drawing: the ring is not redrawn and the row is not recomposed on each step.
-            Canvas(Modifier.fillMaxSize().testTag("agent-mark-ring").graphicsLayer { rotationZ = spin.intValue * SPIN_STEP_DEGREES }) {
-              val stroke = size.minDimension * 0.22f
-              val ring = Stroke(stroke, cap = StrokeCap.Round)
-              val topLeft = Offset(stroke / 2, stroke / 2)
-              val ringSize = Size(size.width - stroke, size.height - stroke)
-              drawArc(track, 0f, 360f, false, topLeft, ringSize, style = Stroke(stroke))
-              drawArc(mark, -90f, 90f, false, topLeft, ringSize, style = ring)
-            }
+@Composable
+private fun AgentRowView(
+  line: AgentLine.Agent,
+  row: Modifier,
+  theme: Theme,
+  text: TextStyle,
+  groupName: TextStyle,
+  spin: IntState,
+  now: LongState,
+  onCommand: (Command) -> Unit,
+) {
+  Row(
+    row.highlighted(line.shown, text.color, agentShape(line)).runs(line.select, onCommand).padding(start = Spacing.m + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    AgentIconView(line.app, Modifier.padding(end = Spacing.s))
+    Column(Modifier.weight(1f)) {
+      BasicText(line.name, style = if (line.shown) text else text.copy(color = groupName.color), maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (line.message.isNotEmpty()) {
+        BasicText(
+          line.message,
+          style = text.copy(color = text.color.copy(alpha = if (line.shown) 0.6f else 0.35f), fontSize = LocalInterfaceText.current.type.note.sp),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+    line.idleSince?.let { AgentAgeText(it, now, text.copy(color = text.color.copy(alpha = 0.5f), fontSize = LocalInterfaceText.current.type.note.sp)) }
+    val mark = Color(opaque(markColor(line.mark, theme)))
+    // One slot for every mark, so that the name and the age do not shift when an agent starts or stops working.
+    Box(Modifier.padding(start = Spacing.s).size(MARK_SLOT_SIZE).testTag("agent-mark"), contentAlignment = Alignment.Center) {
+      when (line.mark) {
+        AgentMark.IDLE -> Unit
+
+        AgentMark.WORKING -> {
+          val track = Color(opaque(theme.agentMarks.idle)).copy(alpha = 0.5f)
+          // Turned by the layer, which reads spin only while drawing: the ring is not redrawn and the row is not recomposed on each step.
+          Canvas(Modifier.fillMaxSize().testTag("agent-mark-ring").graphicsLayer { rotationZ = spin.intValue * SPIN_STEP_DEGREES }) {
+            val stroke = size.minDimension * 0.22f
+            val ring = Stroke(stroke, cap = StrokeCap.Round)
+            val topLeft = Offset(stroke / 2, stroke / 2)
+            val ringSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(track, 0f, 360f, false, topLeft, ringSize, style = Stroke(stroke))
+            drawArc(mark, -90f, 90f, false, topLeft, ringSize, style = ring)
           }
-
-          // A circle rather than the ● glyph: the glyph sits on the text baseline and is off center.
-          else -> Canvas(Modifier.size(MARK_DOT_SIZE).testTag("agent-mark-dot")) { drawCircle(mark) }
         }
+
+        // A circle rather than the ● glyph: the glyph sits on the text baseline and is off center.
+        else -> Canvas(Modifier.size(MARK_DOT_SIZE).testTag("agent-mark-dot")) { drawCircle(mark) }
       }
     }
   }

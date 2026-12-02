@@ -82,7 +82,7 @@ class SettingsScreenTest {
     }
     onNodeWithText("Claude Code: claude --model <model> --effort <effort> --append-system-prompt-file ~/o/prompt.md").performScrollTo().assertExists()
     onNodeWithText("Before the task: the role's instructions, when the agent names a role").assertExists()
-    onNodeWithText("claude: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>").assertExists()
+    onNodeWithText("claude: CLAUDE_CODE_SKIP_PROMPT_HISTORY=1 claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>").assertExists()
     onNodeWithTag("reveal-roles").performScrollTo().performClick()
     assertEquals(1, revealed)
   }
@@ -96,9 +96,27 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun choosingHowManyIdleWorkersToKeepSetsTheLimit() = runComposeUiTest {
+    setContent(screen(Settings(), pane = SettingsPage.ORCHESTRATION))
+    onNodeWithText(IDLE_WORKERS_NOTE).performScrollTo().assertExists()
+    onNodeWithTag("idle-worker-limit").performScrollTo().assertTextEquals("5").performClick()
+    onNodeWithTag("idle-worker-limit-item-No limit").performClick()
+    assertEquals(listOf<Command>(Command.SetIdleWorkerLimit(null)), commands)
+  }
+
+  @Test
+  fun theHistorySwitchSaysWhatEachAgentKeepsAndTurnsItOn() = runComposeUiTest {
+    setContent(screen(Settings(), pane = SettingsPage.ORCHESTRATION))
+    onNodeWithText(WORKER_HISTORY_NOTE).performScrollTo().assertExists()
+    onNodeWithText(SHELL_HISTORY_NOTE).performScrollTo().assertExists()
+    onNodeWithTag("worker-history").performScrollTo().performClick()
+    assertEquals(listOf<Command>(Command.SetSaveWorkerHistory(true)), commands)
+  }
+
+  @Test
   fun choosingAWorkerPermissionSetsItAndTheWorkersLineFollows() = runComposeUiTest {
     setContent(screen(Settings(workerPermissions = mapOf("claude" to "manual")), pane = SettingsPage.ORCHESTRATION))
-    onNodeWithText("claude: claude --permission-mode manual --settings <settings that allow writing its report> --model <model> --effort <effort>").performScrollTo().assertExists()
+    onNodeWithText("claude: CLAUDE_CODE_SKIP_PROMPT_HISTORY=1 claude --permission-mode manual --settings <settings that allow writing its report> --model <model> --effort <effort>").performScrollTo().assertExists()
     onNodeWithTag("permission-claude").performScrollTo().assertTextEquals("Ask every time").performClick()
     onNodeWithTag("permission-claude-item-Bypass permissions").performClick()
     assertEquals(listOf<Command>(Command.SetWorkerPermission("claude", "bypass")), commands)

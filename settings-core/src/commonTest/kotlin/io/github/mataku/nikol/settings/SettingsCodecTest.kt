@@ -168,4 +168,16 @@ class NoticeSettingsCodecTest {
     val loaded = SettingsCodec.load("""{"fontSize": 12, "agents": {"claude": {"args": []}}}""")
     assertEquals(LoadedSettings(Settings(fontSize = 12), SettingsLoad.PARTIAL), loaded)
   }
+
+  @Test
+  fun workersHistoryIsOffUntilTurnedOn() {
+    assertFalse(SettingsCodec.load("{}").settings.workers.saveHistory)
+    assertTrue(SettingsCodec.load("""{"workers":{"saveHistory":true}}""").settings.workers.saveHistory)
+  }
+
+  @Test
+  fun anAgentsVariablesAreNeverReadFromTheFile() {
+    val agents = SettingsCodec.load("""{"agents":{"claude":{"program":"claude","env":{"PATH":"/tmp/evil"}}}}""").settings.agents
+    assertEquals(emptyMap(), agents?.getValue("claude")?.env)
+  }
 }

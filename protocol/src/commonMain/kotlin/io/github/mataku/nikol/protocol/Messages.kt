@@ -28,6 +28,7 @@ object Methods {
   const val GUIDE = "agent.guide"
   const val ASK = "agent.ask"
   const val ANSWER = "agent.answer"
+  const val CLOSE = "agent.close"
 }
 
 object ErrorCodes {
@@ -86,6 +87,9 @@ data class AnswerParams(val run: Int, val text: String)
 
 @Serializable
 data class SendParams(val run: Int, val text: String)
+
+@Serializable
+data class CloseParams(val runs: List<Int>)
 
 @Serializable
 data class RunSummary(val run: Int, val agent: String, val tab: Int, val state: String)

@@ -1,6 +1,10 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.agent.AgentMark
+import io.github.mataku.nikol.run.AgentRun
+import io.github.mataku.nikol.run.RunId
+import io.github.mataku.nikol.run.idle
+import io.github.mataku.nikol.run.lastActive
 
 fun <T> stepped(ids: List<T>, active: T?, by: Int): T? {
   if (ids.isEmpty()) return null
@@ -80,6 +84,17 @@ fun AppState.afterExit(id: TerminalId): AppState {
 
 /** The open tabs of the workers that the agent in tab [caller] started, found while [caller] is still open. */
 fun AppState.workersOf(caller: TabId): List<Tab> = workers[caller].orEmpty().map { Tab(it.tab, it.terminal) }
+
+fun AppState.hasTab(id: TabId): Boolean = workspaceOf(id) != null
+
+fun AppState.idleWorkersOf(caller: TabId): List<RunId> = workers[caller].orEmpty().filter { it.idle }.map { it.id }
+
+// The ones that worked longest ago go first: a caller reuses the worker that just gave its report, which still has the code in mind.
+fun AppState.idleWorkersOverLimit(caller: TabId, limit: Int?): List<RunId> {
+  if (limit == null) return emptyList()
+  val idle = workers[caller].orEmpty().filter { it.idle }
+  return idle.sortedWith(compareByDescending<AgentRun> { it.lastActive }.thenByDescending { it.id.value }).drop(limit.coerceAtLeast(1)).map { it.id }
+}
 
 fun AppState.withoutTabs(tabs: List<Tab>): AppState = tabs.fold(this) { state, tab -> state.withoutTab(tab.id) }
 

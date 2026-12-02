@@ -2,12 +2,14 @@ package io.github.mataku.nikol.chrome
 
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.state.AgentGroup
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.state.agentGroups
+import io.github.mataku.nikol.state.idleWorkersOf
 import io.github.mataku.nikol.state.isShown
 import io.github.mataku.nikol.state.workspaceName
 
@@ -34,31 +36,39 @@ sealed interface AgentLine {
     val joinsAbove: Boolean = false,
     val joinsBelow: Boolean = false,
     val idleSince: Long? = null,
+    val menu: List<MenuAction> = emptyList(),
   ) : AgentLine {
     override val select: Command get() = Command.SelectTab(tab)
   }
 }
 
+data class MenuAction(val label: String, val command: Command)
+
 fun AppState.sidebarModel(): SidebarModel {
   val groups = agentGroups
   return SidebarModel(
     workspaces = workspaces.map { WorkspaceRow(it.id, workspaceName(it), it.id == activeWorkspace, it.id == overlays.renamingWorkspace) },
-    agents = agentLines(groups, ::isShown),
+    agents = agentLines(groups, ::isShown, ::idleWorkersOf),
     anyWorking = groups.any { group -> group.agents.any { it.isWorking } },
   )
 }
 
-fun agentLines(groups: List<AgentGroup>, isShown: (TabId) -> Boolean): List<AgentLine> = joined(buildList {
-  fun add(tab: TabId, row: AgentRow, depth: Int) {
+fun agentLines(
+  groups: List<AgentGroup>,
+  isShown: (TabId) -> Boolean,
+  idleWorkers: (TabId) -> List<RunId> = { emptyList() },
+): List<AgentLine> = joined(buildList {
+  fun add(tab: TabId, row: AgentRow, depth: Int, menu: List<MenuAction> = emptyList()) {
     val idleSince = if (row.mark == AgentMark.WORKING) null else row.stateSince
-    add(AgentLine.Agent(tab, row.name, row.app, row.mark, row.message, depth, isShown(tab), idleSince = idleSince))
+    add(AgentLine.Agent(tab, row.name, row.app, row.mark, row.message, depth, isShown(tab), idleSince = idleSince, menu = menu))
     row.children.forEach { add(tab, it, depth + 1) }
   }
   for (group in groups) {
     add(AgentLine.Group(group.workspace, group.name))
     for (agent in group.agents) {
-      add(agent.tab, agent.row, 0)
-      agent.workers.forEach { add(it.tab, it.row, 1) }
+      val idle = if (agent.workers.isEmpty()) emptyList() else idleWorkers(agent.tab)
+      add(agent.tab, agent.row, 0, if (idle.isEmpty()) emptyList() else listOf(MenuAction("Close Idle Workers", Command.CloseRuns(idle))))
+      agent.workers.forEach { add(it.tab, it.row, 1, listOf(MenuAction("Close", Command.CloseTab(it.tab)))) }
     }
   }
 })

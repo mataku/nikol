@@ -47,6 +47,7 @@ data class AgentRun(
   val restored: Boolean = false,
   val question: Question? = null,
   val questions: Int = 0,
+  val savesSession: Boolean = true,
 ) {
   val resultPath: String get() = "$folder/$RESULT_FILE"
 
@@ -87,6 +88,11 @@ data class AgentRun(
     question = null,
   )
 }
+
+val AgentRun.lastActive: Long get() = maxOf(phaseSince, lastReportAt ?: phaseSince)
+
+val AgentRun.idle: Boolean
+  get() = agentLeft || (question == null && ((restored && lastState == null) || lastState == State.DONE || lastState == State.ERROR))
 
 data class Question(val number: Int, val text: String, val answer: String? = null)
 

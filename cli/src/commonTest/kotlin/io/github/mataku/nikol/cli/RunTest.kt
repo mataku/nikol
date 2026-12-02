@@ -10,6 +10,7 @@ import io.github.mataku.nikol.protocol.AnswerParams
 import io.github.mataku.nikol.protocol.AskOutcome
 import io.github.mataku.nikol.protocol.AskParams
 import io.github.mataku.nikol.protocol.AskResult
+import io.github.mataku.nikol.protocol.CloseParams
 import io.github.mataku.nikol.protocol.Codec
 import io.github.mataku.nikol.protocol.ErrorCodes
 import io.github.mataku.nikol.protocol.GuideResult
@@ -308,6 +309,21 @@ class RunTest {
   @Test
   fun sendRefusesTextSplitIntoSeveralArguments() {
     assertEquals(2, run("agent", "send", "7", "fix", "the", "tests"))
+    assertTrue(platform.requests.isEmpty())
+  }
+
+  @Test
+  fun closeSendsEveryRunOnce() {
+    assertEquals(0, run("agent", "close", "7", "8", "7"))
+    assertEquals(CloseParams(listOf(7, 8)), Codec.params(lastRequest(), CloseParams.serializer()))
+    assertEquals(Methods.CLOSE, lastRequest().method)
+  }
+
+  @Test
+  fun closeNeedsARunAndTakesAtMostTheWaitLimit() {
+    assertEquals(2, run("agent", "close"))
+    assertEquals(2, run("agent", "close", *(1..17).map { it.toString() }.toTypedArray()))
+    assertEquals(2, run("agent", "close", "seven"))
     assertTrue(platform.requests.isEmpty())
   }
 

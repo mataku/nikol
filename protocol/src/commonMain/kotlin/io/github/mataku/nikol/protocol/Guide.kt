@@ -62,7 +62,15 @@ The worker runs in a new tab next to yours. The user can watch it there and answ
    Then wait again: the report of the previous instruction is removed when you send.
    When a worker that has finished already read the code your next task is about, send it the task instead of starting a new worker: it keeps the files it read and its prompt cache, so the task is faster and cheaper.
 
-5. nikol agent list shows the runs started from your workspace.
+5. Close workers you will not send more to, so that they do not pile up in the user's window:
+
+     nikol agent close <run>...
+
+   It closes their tabs at once, also while they work. A wait for a closed run still prints the report it left.
+   Close a worker once you have its report and will not reuse it (step 4), for example after a review passed; close one that went wrong instead of leaving it running.
+   nikol also keeps only as many idle workers (finished, waiting for more instructions) per agent as the user set, closing the one that worked longest ago; if send says a worker is not running, start a new one.
+
+6. nikol agent list shows the runs started from your workspace.
 
 Notes
 - nikol must be running, and the command must run inside a nikol tab; it finds your tab from the process that calls it.

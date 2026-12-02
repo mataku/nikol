@@ -242,8 +242,41 @@ class AgentLaunchTest {
   }
 
   @Test
-  fun shellInputRunsTheStartScriptWithSh() {
-    assertEquals("sh '/runs/1/start.sh'\r", startInput("/runs/1"))
+  fun shellInputRunsTheStartScriptWithShAfterASpaceThatKeepsItOutOfTheShellsHistory() {
+    assertEquals(" sh '/nikol/start/1.sh'\r", workerInput("/nikol/start/1.sh"))
+  }
+
+  @Test
+  fun withoutHistoryClaudeCodeGetsTheVariableThatStopsItsTranscriptAndCodexItsPromptHistory() {
+    val agents = agentsWith(null, saveHistory = false)
+    assertEquals(mapOf("CLAUDE_CODE_SKIP_PROMPT_HISTORY" to "1"), agents.getValue("claude").env)
+    assertFalse(agents.getValue("claude").savesSession)
+    assertEquals(listOf("-c", "history.persistence=none"), agents.getValue("codex").args.takeLast(2))
+    assertTrue(agents.getValue("codex").env.isEmpty())
+    assertTrue(agents.getValue("codex").savesSession)
+  }
+
+  @Test
+  fun withHistoryNeitherAgentGetsAnything() {
+    val agents = agentsWith(null, saveHistory = true)
+    assertTrue(agents.values.all { it.env.isEmpty() && it.savesSession })
+    assertFalse("history.persistence=none" in agents.getValue("codex").args)
+  }
+
+  @Test
+  fun aReplacedAgentKeepsItsHistoryAsItsOwnArgumentsDecide() {
+    val agents = agentsWith(mapOf("claude" to AgentDefinition("claude"), "codex" to AgentDefinition("codex")), saveHistory = false)
+    assertTrue(agents.getValue("claude").env.isEmpty())
+    assertEquals(emptyList(), agents.getValue("codex").args)
+  }
+
+  @Test
+  fun theStartScriptExportsTheAgentsVariablesBeforeItStarts() {
+    val script = startScript(agentsWith(null, saveHistory = false).getValue("claude").copy(settingsFlag = null), "/runs/1", "/src")
+    assertEquals(
+      "#!/bin/sh\ncd '/src' || exit 1\nexport CLAUDE_CODE_SKIP_PROMPT_HISTORY='1'\nexec 'claude' '--permission-mode' 'auto' '--' \"\$(cat '/runs/1/prompt.md')\"\n",
+      script,
+    )
   }
 
   private val session = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"

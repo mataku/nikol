@@ -29,7 +29,7 @@ class AppStoreRunTest {
   }
 
   private fun start(caller: TerminalId, id: RunId = RunId(1)) =
-    store.run(Command.StartRun(id, caller, "codex", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app"))
+    store.run(Command.StartRun(id, caller, "codex", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app", script = "/start/1.sh"))
 
   private fun report(state: State, id: String = "") =
     TerminalEvent.StatusReported(ProgramStatus(state, ProgramStatus.Kind.NONE, null, id, "codex", "", ""))
@@ -47,9 +47,40 @@ class AppStoreRunTest {
     assertEquals(caller, workspace.activeTerminal)
     assertEquals(run.tab, workspace.tabs[1].id)
     assertEquals("/src/app", host.directories[run.terminal])
-    assertEquals("sh '/runs/1-100/start.sh'\r", host.inputs[run.terminal])
+    assertEquals(" sh '/start/1.sh'\r", host.inputs[run.terminal])
     assertEquals(1_000L, run.phaseSince)
     assertEquals(RunPhase.STARTING, run.phase)
+  }
+
+  private fun finish(id: RunId, at: Long) {
+    val worker = state.runs.getValue(id).terminal
+    now = at
+    send(worker, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    send(worker, report(State.DONE))
+  }
+
+  @Test
+  fun aWorkerFinishingOverTheLimitClosesTheOneThatWorkedLongestAgo() {
+    val caller = create()
+    store.run(Command.SetIdleWorkerLimit(2))
+    (1..3).forEach { start(caller, RunId(it)) }
+    finish(RunId(2), at = 2_000)
+    finish(RunId(1), at = 3_000)
+    assertTrue(host.closed.isEmpty())
+    finish(RunId(3), at = 4_000)
+    assertEquals(listOf(state.runs.getValue(RunId(2)).terminal), host.closed)
+    assertEquals(3, state.runs.size)
+  }
+
+  @Test
+  fun loweringTheLimitClosesIdleWorkersAtOnceAndNoLimitKeepsThem() {
+    val caller = create()
+    store.run(Command.SetIdleWorkerLimit(null))
+    (1..3).forEach { start(caller, RunId(it)) }
+    (1..3).forEach { finish(RunId(it), at = 1_000L + it) }
+    assertTrue(host.closed.isEmpty())
+    store.run(Command.SetIdleWorkerLimit(1))
+    assertEquals(listOf(RunId(1), RunId(2)).map { state.runs.getValue(it).terminal }.toSet(), host.closed.toSet())
   }
 
   @Test

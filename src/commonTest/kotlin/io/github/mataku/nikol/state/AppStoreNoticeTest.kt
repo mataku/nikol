@@ -41,7 +41,7 @@ class AppStoreNoticeTest {
   }
 
   private fun startWorker(caller: TerminalId): TerminalId {
-    store.run(Command.StartRun(RunId(1), caller, "claude", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app"))
+    store.run(Command.StartRun(RunId(1), caller, "claude", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app", script = "/start/1.sh"))
     return state.runs.getValue(RunId(1)).terminal
   }
 
@@ -139,6 +139,13 @@ class AppStoreNoticeTest {
     store.run(Command.WindowFocus(false))
     report(caller, State.DONE)
     assertEquals(listOf(tabOf(caller)), state.notices.map { it.tab })
+  }
+
+  @Test
+  fun savingWorkersHistoryIsSaved() {
+    store.run(Command.SetSaveWorkerHistory(true))
+    assertEquals(true, state.settings.workers.saveHistory)
+    assertEquals(state.settings, saved.last())
   }
 
   @Test

@@ -60,6 +60,7 @@ import io.github.mataku.nikol.run.workerPermission
 import io.github.mataku.nikol.run.agentsWith
 import io.github.mataku.nikol.control.RunFolders
 import java.util.Locale
+import io.github.mataku.nikol.settings.IDLE_WORKER_LIMITS
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
@@ -482,6 +483,23 @@ private fun AgentPane(
       }
     }
   }
+  Section("Idle workers") {
+    SettingRow("Keep at most", IDLE_WORKERS_NOTE) {
+      ChoicePicker(
+        settings.workers.idleLimit,
+        IDLE_WORKER_LIMITS,
+        { it?.toString() ?: "No limit" },
+        "idle-worker-limit",
+        { onCommand(Command.SetIdleWorkerLimit(it)) },
+      )
+    }
+  }
+  Section("Worker history") {
+    SettingRow("Save workers' history", WORKER_HISTORY_NOTE) {
+      MacSwitch(settings.workers.saveHistory, { onCommand(Command.SetSaveWorkerHistory(it)) }, Modifier.testTag("worker-history"))
+    }
+  }
+  BasicText(SHELL_HISTORY_NOTE, style = note)
   Section("Notices") {
     SettingRow("When a worker finishes", "Show a notice in the window; no sound plays, since the agent you talk to reports the result") {
       MacSwitch(settings.notices.workerDone, { onCommand(Command.SetWorkerDoneNotice(it)) }, Modifier.testTag("notice-worker-done"))
@@ -659,3 +677,16 @@ private fun FontSizeSlider(size: Int, range: IntRange, tag: String, onChange: (I
     )
   }
 }
+
+const val WORKER_HISTORY_NOTE =
+  "When off, Claude Code workers keep no conversation or prompt history: they are not in /resume, and they do not come back after nikol restarts. " +
+    "Codex workers keep no prompt history, but Codex has no way to keep its sessions off disk, so they stay in codex resume and come back after a restart."
+
+const val SHELL_HISTORY_NOTE =
+  "The line that starts a worker begins with a space, so fish leaves it out of its history; zsh and bash do so only when set to " +
+    "(HIST_IGNORE_SPACE, HISTCONTROL=ignorespace). nikol does not change your shell's settings."
+
+const val IDLE_WORKERS_NOTE =
+  "A worker is idle when it has given its report, or its agent exited, and waits for more instructions. For each agent you talk to, " +
+    "when one more of its workers becomes idle, the idle one that worked longest ago closes; the agent can still read its report. " +
+    "The agent you talk to also closes workers it will not reuse."

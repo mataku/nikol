@@ -7,8 +7,9 @@ import io.github.mataku.nikol.run.DEFAULT_AGENTS
 import io.github.mataku.nikol.run.RESULT_FILE
 import io.github.mataku.nikol.run.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.run.Role
-import io.github.mataku.nikol.run.agentsWith
+import io.github.mataku.nikol.run.workerAgents
 import io.github.mataku.nikol.run.choiceArgs
+import io.github.mataku.nikol.run.savesSession
 import io.github.mataku.nikol.run.isChoiceValue
 import io.github.mataku.nikol.run.promptWithResult
 import io.github.mataku.nikol.run.shellQuoted
@@ -98,7 +99,7 @@ fun workerPromptLines(): List<String> = listOf(
 )
 
 /** What nikol adds when an agent starts a worker, for the settings; taken from the definitions so that it cannot drift from them. */
-fun workerLines(settings: Settings): List<String> = agentsWith(settings.agents, settings.workerPermissions).entries.sortedBy { it.key }.flatMap { (name, agent) ->
+fun workerLines(settings: Settings): List<String> = settings.workerAgents().entries.sortedBy { it.key }.flatMap { (name, agent) ->
   val flags = agent.writableDirFlag?.let { listOf(it, "<run folder>") }.orEmpty() + agent.args +
     agent.settingsFlag?.takeIf { it.isNotEmpty() }?.let { listOf(it, "<settings that allow writing its report>") }.orEmpty() + agent.choiceArgs(Choice("<model>", "<effort>"))
   val resumed = when (AgentApp.entries.firstOrNull { it.program == agent.program }) {
@@ -106,7 +107,9 @@ fun workerLines(settings: Settings): List<String> = agentsWith(settings.agents, 
     AgentApp.CODEX -> listOf(agent.program, "resume") + flags + "<session>"
     null -> null
   }
-  listOfNotNull("$name: ${(listOf(agent.program) + flags).joinToString(" ")}", resumed?.let { "$name, resumed after nikol restarts: ${it.joinToString(" ")}" })
+  val variables = agent.env.entries.joinToString("") { (variable, value) -> "$variable=$value " }
+  val shownResume = resumed?.takeIf { agent.savesSession }?.let { "$name, resumed after nikol restarts: $variables${it.joinToString(" ")}" }
+  listOfNotNull("$name: $variables${(listOf(agent.program) + flags).joinToString(" ")}", shownResume)
 }
 
 // Codex reads a -c value as TOML first, so the text is a TOML string: plain text that happened to parse as TOML would change.

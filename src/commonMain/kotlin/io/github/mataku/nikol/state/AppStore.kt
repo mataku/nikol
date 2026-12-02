@@ -30,9 +30,10 @@ import io.github.mataku.nikol.run.MonotonicClock
 import kotlin.time.Clock
 import io.github.mataku.nikol.run.ResumeScripts
 import io.github.mataku.nikol.run.RunId
-import io.github.mataku.nikol.run.agentsWith
+import io.github.mataku.nikol.run.workerAgents
+import io.github.mataku.nikol.run.idle
+import io.github.mataku.nikol.run.workerInput
 import io.github.mataku.nikol.run.workerResumeInput
-import io.github.mataku.nikol.run.startInput
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
@@ -130,6 +131,7 @@ class AppStore(
       is Command.CloseTab -> requestCloseTab(command.id ?: state.value.shownWorkerTab?.id ?: state.value.currentWorkspace?.activeTab)
       is Command.StartRun -> startRun(command)
       is Command.SendToRun -> sendToRun(command.id, command.text)
+      is Command.CloseRuns -> closeRuns(command.ids)
       is Command.AskRun -> changeRun(command.id) { it.asked(command.text) }
       is Command.AnswerRun -> changeRun(command.id) { it.answered(command.question, command.text) }
       is Command.TakeAnswer -> changeRun(command.id) { run -> if (run.question?.number == command.question) run.answerTaken() else run }
@@ -173,6 +175,11 @@ class AppStore(
       is Command.ResetKey -> changeSettings { it.copy(keys = resetKey(it.keys, command.action)) }
       is Command.SetNotice -> changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(enabled = command.on))) }
       is Command.SetWorkerDoneNotice -> changeSettings { it.copy(notices = it.notices.copy(workerDone = command.on)) }
+      is Command.SetSaveWorkerHistory -> changeSettings { it.copy(workers = it.workers.copy(saveHistory = command.on)) }
+      is Command.SetIdleWorkerLimit -> {
+        changeSettings { it.copy(workers = it.workers.copy(idleLimit = command.limit)) }
+        state.value.workers.keys.forEach(::closeIdleOverLimit)
+      }
       is Command.SetNoticeSound -> {
         changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(sound = command.sound))) }
         command.sound?.let(sounds::play)
@@ -255,7 +262,7 @@ class AppStore(
   private fun restore(saved: SavedLayout, size: GridSize?) {
     val normalized = saved.normalized()
     normalized.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
-    val agents = state.value.settings.let { agentsWith(it.agents, it.workerPermissions) }
+    val agents = state.value.settings.workerAgents()
     val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
     // Decided before any tab starts: a worker resumed with its rights must have a run, or nothing would stop it from starting runs of its own.
     val workerInputs = HashMap<Int, String>()
@@ -298,6 +305,8 @@ class AppStore(
       )
     }
     hasOpened = true
+    // Restored workers come back idle without becoming idle, so until another of their caller's workers does, nothing else would close the ones over the limit.
+    runs.mapNotNull { it.caller }.distinct().forEach(::closeIdleOverLimit)
   }
 
   private fun restoredRun(run: SavedRun, tab: Tab, workspace: Workspace, caller: Tab, agents: Map<String, AgentDefinition>) = AgentRun(
@@ -341,7 +350,7 @@ class AppStore(
   private fun startRun(command: Command.StartRun) {
     val workspace = state.value.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == command.caller } } ?: return
     val after = workspace.tabs.first { it.terminal == command.caller }.id
-    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = startInput(command.folder), worker = true))
+    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = workerInput(command.script), worker = true))
     replace(workspace.withTabAfter(tab, after))
     val run = AgentRun(
       command.id,
@@ -356,6 +365,7 @@ class AppStore(
       model = command.model,
       effort = command.effort,
       directory = command.directory,
+      savesSession = command.savesSession,
     )
     mutableState.update { it.copy(runs = it.runs + (run.id to run)) }
   }
@@ -364,7 +374,8 @@ class AppStore(
   // The system is asked as well as the state, which learns that the agent has exited up to a second late.
   private fun sendToRun(id: RunId, text: String) {
     val run = state.value.runs[id] ?: return
-    if (state.value.terminals[run.terminal]?.foregroundIsShell != false) return
+    // A closed run's agent may still run until its terminal exits, but nothing shows it any more.
+    if (!state.value.hasTab(run.tab) || state.value.terminals[run.terminal]?.foregroundIsShell != false) return
     if (host.probe(run.terminal)?.foreground?.isShell != false) return
     host.submit(run.terminal, text)
     mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock()))) }
@@ -377,7 +388,15 @@ class AppStore(
 
   private fun changeRuns(terminal: TerminalId, transform: (AgentRun) -> AgentRun) {
     if (state.value.runs.values.none { it.terminal == terminal }) return
+    val before = state.value.runs.values.filter { it.terminal == terminal }
     mutableState.update { state -> state.copy(runs = state.runs.mapValues { (_, run) -> if (run.terminal == terminal) transform(run) else run }) }
+    before.filter { !it.idle && state.value.runs[it.id]?.idle == true }.mapNotNull { it.caller }.distinct().forEach(::closeIdleOverLimit)
+  }
+
+  // Checked when a worker becomes idle rather than on every change of state: only then can the count of idle workers grow.
+  private fun closeIdleOverLimit(caller: TabId) {
+    val over = state.value.idleWorkersOverLimit(caller, state.value.settings.workers.idleLimit)
+    if (over.isNotEmpty()) closeRuns(over)
   }
 
   private fun startTerminal(size: GridSize?, directory: String?, agent: SavedAgent? = null, input: String? = agent?.resumeInput(), worker: Boolean = false): TerminalId {
@@ -481,6 +500,16 @@ class AppStore(
     mutableState.update { it.withoutTabs(workers).withoutTab(id) }
     quitIfEmpty()
     (workers.map { it.terminal } + terminal).forEach { run(Command.CloseTerminal(it)) }
+  }
+
+  // Without the confirmation Cmd+W asks for: the agent that started the runs decided, and a dialog nobody watches would hold its close.
+  // The runs stay in the state, so that a wait still prints their reports.
+  private fun closeRuns(ids: List<RunId>) {
+    val terminals = ids.mapNotNullTo(HashSet()) { state.value.runs[it]?.terminal }
+    val workers = state.value.workspaces.flatMap { workspace -> workspace.tabs.filter { it.terminal in terminals } }
+    if (workers.isEmpty()) return
+    mutableState.update { it.withoutTabs(workers) }
+    workers.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
   private fun closeWorkersOf(caller: TerminalId) {

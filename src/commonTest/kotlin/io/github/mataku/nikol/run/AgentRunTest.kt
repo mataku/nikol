@@ -6,6 +6,8 @@ import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 class AgentRunTest {
@@ -16,6 +18,24 @@ class AgentRunTest {
   private fun AgentRun.outcome(now: Long, alive: Boolean = true, resultSince: Long? = null) = runOutcome(this, alive, resultSince, now)
 
   private val working = started.foreground(isShell = false, now = 2_000).reported(status(State.WORKING), order = 5, now = 3_000)
+
+  @Test
+  fun aWorkerIsIdleOnceItReportsDoneOrFailsOrItsAgentLeft() {
+    assertTrue(working.reported(status(State.DONE), order = 6, now = 4_000).idle)
+    assertTrue(working.reported(status(State.ERROR), order = 6, now = 4_000).idle)
+    assertTrue(working.foreground(isShell = true, now = 4_000).idle)
+    assertTrue(started.copy(restored = true).idle)
+  }
+
+  @Test
+  fun aWorkerThatWorksWaitsOrAsksIsNotIdle() {
+    assertFalse(started.idle)
+    assertFalse(working.idle)
+    assertFalse(working.reported(status(State.BLOCKED), order = 6, now = 4_000).idle)
+    assertFalse(working.reported(status(State.DONE), order = 6, now = 4_000).asked("String or number?").idle)
+    assertFalse(working.reported(status(State.DONE), order = 6, now = 4_000).sent(now = 5_000).idle)
+    assertFalse(started.copy(restored = true).foreground(isShell = false, now = 2_000).reported(status(State.WORKING), order = 5, now = 3_000).idle)
+  }
 
   @Test
   fun waitsWhileTheShellStillHasTheForegroundAfterStart() {

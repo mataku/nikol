@@ -110,6 +110,7 @@ private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<P
       choices.none { it.id == id } -> add("\"workerPermissions.$agent\" must be one of ${choices.joinToString(", ") { it.id }}; nikol uses ${WorkerPermission.narrowest(agent)?.id}")
     }
   }
+  settings.workers.idleLimit?.takeIf { it < 1 }?.let { add("\"workers.idleLimit\" must be 1 or more, or null for no limit; nikol uses 1") }
   for ((name, agent) in settings.agents.orEmpty()) {
     if (agent.program.isBlank()) add("\"agents.$name.program\" is empty")
   }
