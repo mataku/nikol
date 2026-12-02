@@ -48,10 +48,10 @@ fun main(args: Array<String>) {
     exit(2)
   }
   // A second server in the folder would take the socket's name, and the first, with its programs, could never be reached again.
-  if (!lockFolder(args[1])) exit(3)
+  val lock = lockFolder(args[1]) ?: return exit(3)
   // Programs get every signal back at its default when they start, so ignoring SIGPIPE here does not reach them.
   nikol_ignore_sigpipe()
-  TerminalServer(args[0], args[1]).run(CONTROL_FD)
+  TerminalServer(args[0], args[1], lock).run(CONTROL_FD)
   exit(0)
 }
 
@@ -63,9 +63,9 @@ private fun privateFolder(path: String): Boolean = memScoped {
   info.st_mode.toInt() and S_IFMT == S_IFDIR && info.st_uid == getuid() && info.st_mode.toInt() and "077".toInt(8) == 0
 }
 
-private fun lockFolder(path: String): Boolean {
+private fun lockFolder(path: String): Int? {
   val fd = open("$path/lock", O_RDWR or O_CREAT or O_NOFOLLOW or O_CLOEXEC, "600".toUShort(8))
-  return fd >= 0 && flock(fd, LOCK_EX or LOCK_NB) == 0
+  return fd.takeIf { it >= 0 && flock(it, LOCK_EX or LOCK_NB) == 0 }
 }
 
 internal fun writePrivateFile(path: String, text: String) {

@@ -19,15 +19,19 @@ sealed interface RecordedEvent {
   data class Prompt(override val ageMillis: Long) : RecordedEvent
 
   data class Foreground(override val ageMillis: Long, val process: String, val isShell: Boolean) : RecordedEvent
+
+  /** The app stopped showing the terminal here; what came before it, the user had already seen. */
+  data class Detached(override val ageMillis: Long) : RecordedEvent
 }
 
-/** The events, oldest first; [cut] when older ones were dropped to stay within the log's bounds. */
+/** The events, oldest first; [cut] when older ones were dropped to stay within the log's bounds, and then the program in front where it was cut comes first. */
 data class EventLog(val events: List<RecordedEvent>, val cut: Boolean)
 
 object EventLogCodec {
   private const val STATUS: Byte = 1
   private const val PROMPT: Byte = 2
   private const val FOREGROUND: Byte = 3
+  private const val DETACHED: Byte = 4
 
   fun encode(log: EventLog): ByteArray {
     val out = Writer()
@@ -55,6 +59,11 @@ object EventLogCodec {
           out.string(event.process)
           out.byte(if (event.isShell) 1 else 0)
         }
+
+        is RecordedEvent.Detached -> {
+          out.byte(DETACHED)
+          out.long(event.ageMillis)
+        }
       }
     }
     return out.bytes()
@@ -70,6 +79,7 @@ object EventLogCodec {
         STATUS -> RecordedEvent.Status(input.long(), input.int(), input.int(), input.int(), input.string(), input.string(), input.string(), input.string())
         PROMPT -> RecordedEvent.Prompt(input.long())
         FOREGROUND -> RecordedEvent.Foreground(input.long(), input.string(), input.byte() == 1.toByte())
+        DETACHED -> RecordedEvent.Detached(input.long())
         else -> throw ProtocolException("unknown event type $type")
       }
     }

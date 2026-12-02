@@ -232,6 +232,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   private fun dropLink() {
     val app = link ?: return
     link = null
+    recorder.detached()
     platform.posix.shutdown(app.socket, platform.posix.SHUT_RDWR)
     release(app)
   }

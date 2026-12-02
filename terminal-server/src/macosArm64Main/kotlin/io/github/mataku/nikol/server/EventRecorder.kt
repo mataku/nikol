@@ -24,9 +24,14 @@ class EventRecorder(private val now: () -> Long = ::monotonicMillis) {
   private var cut = false
   private var lastForeground: Pair<String, Boolean>? = null
 
+  // The program in front where the log was cut, put back at its head: reports after it would otherwise come with no program to belong to.
+  private var foregroundAtCut: Pair<Long, RecordedEvent>? = null
+
   fun status(status: RecordedStatus) = add(RecordedEvent.Status(0, status.state, status.kind, status.progress, status.id, status.app, status.title, status.message))
 
   fun prompt() = add(RecordedEvent.Prompt(0))
+
+  fun detached() = add(RecordedEvent.Detached(0))
 
   fun foreground(process: String, isShell: Boolean) = monitor.locked {
     if (lastForeground == (process to isShell)) return@locked
@@ -38,7 +43,8 @@ class EventRecorder(private val now: () -> Long = ::monotonicMillis) {
 
   fun log(): EventLog = monitor.locked {
     val at = now()
-    EventLog(events.map { (time, event) -> event.aged(at - time) }, cut)
+    val kept = listOfNotNull(foregroundAtCut.takeIf { cut }) + events
+    EventLog(kept.map { (time, event) -> event.aged(at - time) }, cut)
   }
 
   private fun add(event: RecordedEvent) = monitor.locked { addLocked(event) }
@@ -47,7 +53,9 @@ class EventRecorder(private val now: () -> Long = ::monotonicMillis) {
     events.addLast(now() to event)
     textBytes += event.textBytes
     while (events.size > MAX_EVENTS || textBytes > MAX_TEXT_BYTES) {
-      textBytes -= events.removeFirst().second.textBytes
+      val dropped = events.removeFirst()
+      textBytes -= dropped.second.textBytes
+      if (dropped.second is RecordedEvent.Foreground) foregroundAtCut = dropped
       cut = true
     }
   }
@@ -57,13 +65,14 @@ private val RecordedEvent.textBytes: Int
   get() = when (this) {
     is RecordedEvent.Status -> id.length + app.length + title.length + message.length
     is RecordedEvent.Foreground -> process.length
-    is RecordedEvent.Prompt -> 0
+    is RecordedEvent.Prompt, is RecordedEvent.Detached -> 0
   }
 
 private fun RecordedEvent.aged(age: Long): RecordedEvent = when (this) {
   is RecordedEvent.Status -> copy(ageMillis = age)
   is RecordedEvent.Prompt -> copy(ageMillis = age)
   is RecordedEvent.Foreground -> copy(ageMillis = age)
+  is RecordedEvent.Detached -> copy(ageMillis = age)
 }
 
 fun monotonicMillis(): Long = memScoped {

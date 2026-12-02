@@ -241,6 +241,16 @@ class KeptTerminalsTest {
   }
 
   @Test
+  fun anAppLaunchedRightAfterAQuitGetsAServer() {
+    val first = client()
+    val (_, recorder) = open(first, "trap '' HUP; echo up; while :; do sleep 0.1; done")
+    recorder.awaitText("up")
+    first.hangUp()
+    waitUntil(2) { TerminalServerClient.find(folder.path) != TerminalServerClient.Found.Busy }
+    assertTrue(runCatching { client() }.isSuccess)
+  }
+
+  @Test
   fun aBusyServerIsNotMistakenForNone() {
     client()
     assertEquals(TerminalServerClient.Found.Busy, TerminalServerClient.find(folder.path))
@@ -275,10 +285,12 @@ class KeptTerminalsTest {
         is RecordedEvent.Foreground -> if (it.isShell) "shell" else "program"
         is RecordedEvent.Status -> "status:${it.app}"
         is RecordedEvent.Prompt -> "prompt"
+        is RecordedEvent.Detached -> "detached"
       }
     }
     assertEquals(1, kinds.count { it == "status:fake" }, kinds.toString())
-    assertEquals("program", kinds.first(), kinds.toString())
+    assertEquals("program", kinds[kinds.indexOf("status:fake") - 1], kinds.toString())
+    assertTrue(kinds.indexOf("detached") in 0 until kinds.indexOf("status:fake"), kinds.toString())
     assertTrue(log.events.zipWithNext().all { (a, b) -> a.ageMillis >= b.ageMillis })
     assertFalse(log.cut)
   }

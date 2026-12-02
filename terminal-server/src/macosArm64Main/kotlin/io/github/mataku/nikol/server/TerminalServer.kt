@@ -48,7 +48,7 @@ private const val LIVE_ID_BYTES = 16
 private const val FOREGROUND_POLL_MICROS = 1_000_000u
 
 // One app at a time: a second would see every terminal of the first, and the two would answer each other's programs.
-class TerminalServer(private val helper: String, private val folder: String) {
+class TerminalServer(private val helper: String, private val folder: String, private val lock: Int) {
   private val monitor = Monitor()
   private val sending = Monitor()
   private val terminals = HashMap<String, PtyTerminal>()
@@ -73,9 +73,13 @@ class TerminalServer(private val helper: String, private val folder: String) {
     monitor.locked { control = first }
     serve(first)
     monitor.locked { while (control >= 0 || (terminals.isNotEmpty() && !stopping)) monitor.await() }
-    waitForTerminals()
-    unlink(socketPath)
+    // The folder is given up before the closed programs are waited for, so that an app launched right after a quit can start a server of its own.
+    // The ended file comes first: an app finds no socket, starts a server and reads the file, all before this one could write it later.
+    // Exits that come in while the programs close were closed on purpose and are not written.
     writeEnded()
+    unlink(socketPath)
+    close(lock)
+    waitForTerminals()
   }
 
   private fun watchForegrounds() {
