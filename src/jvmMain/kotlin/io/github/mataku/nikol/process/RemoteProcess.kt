@@ -206,9 +206,11 @@ class RemoteProcess(
         null
       }
     }
+    // Left without a Close: the program is the user's, kept for a tab, and the server takes the closed socket as the app leaving it.
     if (snapshot == null || events == null) {
-      if (socket >= 0) ServerLibc.shutDown(socket)
-      close()
+      client.forget(id)
+      val leftover = synchronized(lock) { this.socket.also { this.socket = -1 } }
+      if (leftover >= 0) Libc.close.invoke(leftover) as Int
       return Attachment.Ended(TerminalServerClient.SERVER_GONE)
     }
     synchronized(lock) { attachedEarly = true }

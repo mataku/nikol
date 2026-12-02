@@ -156,6 +156,14 @@ class TerminalServerClient private constructor(private val control: Int, val ser
     answers.keys.toList().forEach { id -> answers.remove(id)?.complete(null) }
   }
 
+  /** Stops waiting for terminal [id]: a socket the server sends for it later is closed unread, which leaves its program running. */
+  fun forget(id: Int) {
+    terminals.remove(id)
+    lives.remove(id)
+  }
+
+  fun discard(live: String) = send(ControlMessage.Discard(live))
+
   fun register(terminal: Terminal): Int {
     val id = ids.incrementAndGet()
     terminals[id] = terminal

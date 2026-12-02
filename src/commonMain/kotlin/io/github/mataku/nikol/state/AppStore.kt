@@ -277,7 +277,6 @@ class AppStore(
     val agents = state.value.settings.workerAgents()
     val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
     val kept = normalized.keptTabs(host.kept())
-    host.discard(kept.discard)
     // Decided before any tab starts: a worker resumed with its rights must have a run, or nothing would stop it from starting runs of its own.
     val workerInputs = HashMap<Int, String>()
     val resuming = HashSet<Pair<Int, Int>>()
@@ -302,7 +301,11 @@ class AppStore(
       val tab = normalized.workspaces[w].tabs[index]
       kept.outcome(w, index) != TabReturn.ENDED && (!tab.worker || (w to index) in resuming)
     }
-    val reattached = kept.reattach.mapNotNullTo(HashSet()) { (w, index) -> normalized.workspaces[w].tabs[index].live }
+    val named = kept.reattach.mapNotNullTo(HashSet()) { (w, index) -> normalized.workspaces[w].tabs[index].live }
+    // A kept worker left out after all, whose run another tab claimed, is ended with the terminals no tab names.
+    val reattached = layout.workspaces.flatMap { it.tabs }.mapNotNullTo(HashSet()) { it.live?.takeIf(named::contains) }
+    host.discard(kept.discard + (named - reattached))
+    host.prepare(reattached, size)
     if (layout.workspaces.isEmpty()) return createWorkspace(size)
     val runs = ArrayList<AgentRun>()
     val workspaces = layout.workspaces.map { workspace ->

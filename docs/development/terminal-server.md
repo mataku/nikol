@@ -33,7 +33,9 @@ Each saved tab holds its terminal's id (`SavedTab.live`, 128 random bits in hex)
 - A tab whose terminal ended while nikol was closed goes, as it would have at the exit.
 - Any other tab starts a new shell and resumes its agent, as after any restart.
 - A worker connects again only with the agent that started it, which must also have kept running; its run keeps its rights and is not marked restored. A worker whose caller is gone is ended, as it would have been with the caller.
-- A running terminal no saved tab names is ended rather than opened as a new tab: it might be a worker whose run is lost, and as an ordinary tab it would become a caller.
+- A running terminal no saved tab names is ended rather than opened as a new tab: it might be a worker whose run is lost, and as an ordinary tab it would become a caller. The app ends it with `Discard`, which the server takes only for a terminal no app shows. A launch that restores no layout ends every kept terminal the same way, since no tab would come back to them.
+
+The tabs' attaches start together on a few threads (`SessionHost.prepare`), and each tab is then built from its snapshot on the UI thread. An attach that fails or times out closes its socket without `Close`: the program is the user's, and the server takes the closed socket as the app leaving it.
 
 An attach is answered with the terminal's snapshot (`ghostty_snapshot_encode_alloc`), then its event log, then its output. The server feeds its own copy of the screen, passes output to the app and takes a snapshot under one lock, so the snapshot meets the output without a gap or an overlap, also in the middle of an escape sequence. The snapshot brings back the screen, the scrollback, the alternate screen, modes, the title and the OSC 7 directory.
 
@@ -44,6 +46,10 @@ Agent status comes only from OSC 7501, and libghostty-vt does not keep the repor
 ## nikol agent while nikol is closed
 
 The `nikol` command in a nikol tab (`TERM_PROGRAM=nikol`) that cannot reach the app runs in a kept terminal, so it waits for the app to open again rather than fail. A request that could not connect is sent once the app answers. One whose connection dropped after it was sent is sent again only for `wait`, `ask`, `list` and `roles`, which the app answers the same way twice; `send` would type its text twice. A `wait` keeps its own timeout across the gap and ends as a timeout, so that the caller runs it again.
+
+## Memory
+
+The server keeps its own copy of each screen, with the same scrollback as the app (`EngineSettings.SCROLLBACK_BYTES`, 10 MB) and up to 64 MiB of an unfinished escape sequence, which a snapshot taken in the middle of one needs. While the app is open, every scrollback is held twice. Measured on 2026-12-02: 7.3 MiB with no terminals, 17 MiB with 20 idle shells, and 210 MiB with 20 more whose scrollback is full; attaching to all 40 took 0.8 s.
 
 ## Not done
 

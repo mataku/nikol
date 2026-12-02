@@ -131,7 +131,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     announce(pair[0], snapshot.size, events.size)
     close(pair[0])
     val attached = AppLink(pair[1])
-    if (!writeAll(attached.socket, snapshot + events, snapshot.size + events.size)) {
+    if (!writeAll(attached.socket, snapshot, snapshot.size) || !writeAll(attached.socket, events, events.size)) {
       close(attached.socket)
       return@locked false
     }

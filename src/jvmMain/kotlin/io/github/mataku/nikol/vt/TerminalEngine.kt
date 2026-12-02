@@ -189,7 +189,8 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
 
   // Modes are not set again here: the snapshot carries the program's own, and a default set now would undo one it changed.
   private fun restore(snapshot: ByteArray): MemorySegment = Arena.ofConfined().use { scratch ->
-    val bytes = scratch.allocateFrom(JAVA_BYTE, *snapshot)
+    val bytes = scratch.allocate(snapshot.size.toLong().coerceAtLeast(1))
+    MemorySegment.copy(snapshot, 0, bytes, JAVA_BYTE, 0, snapshot.size)
     checkOk(Vt.snapshotDecoderNewBuf.invoke(MemorySegment.NULL, out, bytes, snapshot.size.toLong()) as Int, "snapshot_decoder_new")
     val decoder = out.get(ADDRESS, 0)
     try {

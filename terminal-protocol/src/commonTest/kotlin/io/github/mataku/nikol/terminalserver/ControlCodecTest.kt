@@ -42,6 +42,7 @@ class ControlCodecTest {
       ),
       ControlMessage.Attach(8, "aa", WindowSize(80, 24, 8, 16), colors),
       ControlMessage.Attached(8, pid = 100, snapshotBytes = 123_456, eventBytes = 789),
+      ControlMessage.Discard("0123456789abcdef0123456789abcdef"),
       ControlMessage.Keep(true),
       ControlMessage.Shutdown,
       ControlMessage.Exited(7, code = 130),

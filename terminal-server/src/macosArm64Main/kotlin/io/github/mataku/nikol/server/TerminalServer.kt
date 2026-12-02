@@ -174,6 +174,8 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       is ControlMessage.ForegroundQuery -> send(foreground(message))
       is ControlMessage.Colors -> terminal(message.id)?.setColors(message.colors)
       is ControlMessage.Keep -> monitor.locked { keep = message.keep }
+      // Only a terminal no app shows: the app attached to one closes it by its own id.
+      is ControlMessage.Discard -> monitor.locked { terminals[message.live]?.takeIf { message.live !in ids.values } }?.close()
       ControlMessage.Shutdown -> monitor.locked {
         stopping = true
         terminals.values.toList()

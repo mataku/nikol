@@ -10,6 +10,7 @@ import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -26,6 +27,9 @@ class SessionHost(
   @Volatile
   private var lastSize: GridSize? = null
 
+  // Attaches started together, since each waits for the server to encode a snapshot and for its bytes; the tabs are then created one by one.
+  private val prepared = ConcurrentHashMap<String, CompletableFuture<KeptServer.Reattached?>>()
+
   override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, live: String?, events: (TerminalEvent) -> Unit) {
     val gridSize = size ?: lastSize ?: GridSize.DEFAULT
     if (live != null && reattach(id, gridSize, live, events)) return
@@ -38,7 +42,8 @@ class SessionHost(
 
   // False when the server cannot be reached, and the tab then starts a new shell; a terminal the server no longer has ends the tab, as its exit would have.
   private fun reattach(id: TerminalId, size: GridSize, live: String, events: (TerminalEvent) -> Unit): Boolean {
-    when (val found = keptServer.attach(live, size, theme)) {
+    val found = prepared.remove(live)?.join() ?: keptServer.attach(live, size, theme)
+    when (found) {
       null -> return false
       is KeptServer.Reattached.Ended -> events(TerminalEvent.Exited(found.code))
       is KeptServer.Reattached.Running -> {
@@ -55,6 +60,14 @@ class SessionHost(
   }
 
   override fun kept(): KeptTerminals = keptServer.kept()
+
+  override fun prepare(lives: Set<String>, size: GridSize?) {
+    val gridSize = size ?: lastSize ?: GridSize.DEFAULT
+    val theme = theme
+    lives.forEach { live ->
+      prepared[live] = CompletableFuture.supplyAsync({ keptServer.attach(live, gridSize, theme) }, attaching)
+    }
+  }
 
   override fun keepOnQuit() = keptServer.keepOnQuit()
 
@@ -118,6 +131,9 @@ class SessionHost(
 
   private companion object {
     const val SUBMIT_DELAY_MILLIS = 300L
+    const val ATTACH_THREADS = 4
+
+    val attaching = Executors.newFixedThreadPool(ATTACH_THREADS) { Thread(it, "terminal-attach").apply { isDaemon = true } }
   }
 
   private fun isDirectory(path: String): Boolean {

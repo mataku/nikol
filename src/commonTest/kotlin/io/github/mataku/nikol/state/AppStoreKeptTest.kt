@@ -65,6 +65,7 @@ class AppStoreKeptTest {
     restore(SavedTab("/src/app", agent, live = a), SavedTab("/src/app", agent))
     val (kept, restored) = terminals()
     assertEquals(a, host.lives[kept])
+    assertEquals(setOf(a), host.prepared)
     assertEquals(null, host.inputs[kept])
     assertEquals(null, host.lives[restored])
     assertEquals("claude --resume $session\r", host.inputs[restored])

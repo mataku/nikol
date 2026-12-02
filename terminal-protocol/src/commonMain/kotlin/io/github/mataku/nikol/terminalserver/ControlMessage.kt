@@ -53,6 +53,9 @@ sealed interface ControlMessage {
 
   data object Shutdown : ControlMessage
 
+  /** Ends the kept terminal [live] that no app is attached to, for a tab that does not come back. */
+  data class Discard(val live: String) : ControlMessage
+
   data class Welcome(val protocol: Int, val vtVersion: String, val running: List<RunningTerminal>, val ended: List<EndedTerminal>) : ControlMessage
 
   data class Opened(val id: Int, val pid: Int, val live: String) : ControlMessage

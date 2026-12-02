@@ -341,6 +341,16 @@ class KeptTerminalsTest {
     assertFalse(ProcessHandle.of(pid).isPresent)
   }
 
+  @Test
+  fun aTerminalAnAppShowsIsNotDiscarded() {
+    val first = client()
+    val (process, recorder) = open(first, "echo up; sleep 30")
+    recorder.awaitText("up")
+    first.discard(checkNotNull(process.liveId()))
+    Thread.sleep(500)
+    assertTrue(ProcessHandle.of(checkNotNull(process.processId()).toLong()).isPresent)
+  }
+
   private fun leaveOpen(client: TerminalServerClient) {
     val (_, recorder) = open(client, "echo up; sleep 30")
     recorder.awaitText("up")

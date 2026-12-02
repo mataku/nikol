@@ -6,7 +6,6 @@ import io.github.mataku.nikol.state.KeptTerminals
 import io.github.mataku.nikol.state.PastEvent
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
-import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminalserver.EndedTerminal
 import io.github.mataku.nikol.terminalserver.RecordedEvent
@@ -17,16 +16,23 @@ import java.security.MessageDigest
 
 object TerminalServers : KeptServer {
   private var client: TerminalServerClient? = null
+
+  // Busy or of another version: asked once per launch rather than for each new tab, since each Welcome takes the server's list of ended terminals.
+  private var unavailable = false
   private var endedBefore: List<EndedTerminal>? = null
 
   @Synchronized
   fun current(): TerminalServerClient? {
     client?.takeIf { it.isAlive }?.let { return it }
+    if (unavailable) return null
     val executable = executable() ?: return null
     val folder = folder(executable)
     when (val found = TerminalServerClient.find(folder.path)) {
       is TerminalServerClient.Found.Running -> return found.client.also { client = it }
-      TerminalServerClient.Found.Busy, is TerminalServerClient.Found.OtherVersion -> return null
+      TerminalServerClient.Found.Busy, is TerminalServerClient.Found.OtherVersion -> {
+        unavailable = true
+        return null
+      }
       TerminalServerClient.Found.None -> Unit
     }
     if (endedBefore == null) endedBefore = readEnded(folder)
@@ -100,20 +106,7 @@ internal fun reattach(client: TerminalServerClient, live: String, size: GridSize
     is RemoteProcess.Attachment.Running -> KeptServer.Reattached.Running(attachment.process, attachment.snapshot, attachment.events.events.mapNotNull(::pastEvent))
   }
 
-// Attached only to be closed: the server has no other way to end a terminal for an app that never opened it.
-internal fun discard(client: TerminalServerClient, lives: Set<String>) {
-  lives.forEach { live ->
-    val attachment = RemoteProcess.attach(client, live, GridSize.DEFAULT, Theme.DEFAULT) as? RemoteProcess.Attachment.Running ?: return@forEach
-    attachment.process.start(GridSize.DEFAULT, Discarded)
-    attachment.process.close()
-  }
-}
-
-private object Discarded : TerminalProcess.Listener {
-  override fun onOutput(buffer: ByteArray, length: Int) = Unit
-
-  override fun onExit(code: Int) = Unit
-}
+internal fun discard(client: TerminalServerClient, lives: Set<String>) = lives.forEach(client::discard)
 
 private fun pastEvent(event: RecordedEvent): PastEvent? = when (event) {
   is RecordedEvent.Status -> ProgramStatus.State.entries.getOrNull(event.state)?.let { state ->

@@ -39,6 +39,12 @@ internal class FakeHost : TerminalHost {
     keptOnQuit = true
   }
 
+  val prepared = HashSet<String>()
+
+  override fun prepare(lives: Set<String>, size: GridSize?) {
+    prepared += lives
+  }
+
   override fun discard(lives: Set<String>) {
     discarded += lives
   }

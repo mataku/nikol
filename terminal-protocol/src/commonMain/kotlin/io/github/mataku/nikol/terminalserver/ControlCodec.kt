@@ -14,6 +14,7 @@ private const val HELLO: Byte = 6
 private const val ATTACH: Byte = 7
 private const val KEEP: Byte = 8
 private const val SHUTDOWN: Byte = 9
+private const val DISCARD: Byte = 10
 private const val OPENED: Byte = 64
 private const val EXITED: Byte = 65
 private const val FOREGROUND_ANSWER: Byte = 66
@@ -79,6 +80,11 @@ object ControlCodec {
 
       ControlMessage.Shutdown -> out.byte(SHUTDOWN)
 
+      is ControlMessage.Discard -> {
+        out.byte(DISCARD)
+        out.string(message.live)
+      }
+
       is ControlMessage.Welcome -> {
         out.byte(WELCOME)
         out.int(message.protocol)
@@ -139,6 +145,7 @@ object ControlCodec {
       ATTACH -> ControlMessage.Attach(input.int(), input.string(), input.size(), input.colors())
       KEEP -> ControlMessage.Keep(input.byte() == 1.toByte())
       SHUTDOWN -> ControlMessage.Shutdown
+      DISCARD -> ControlMessage.Discard(input.string())
       WELCOME -> welcome(input) ?: return ControlMessage.Welcome(input.peekedProtocol, input.peekedVersion, emptyList(), emptyList())
       OPENED -> ControlMessage.Opened(input.int(), input.int(), input.string())
       ATTACHED -> ControlMessage.Attached(input.int(), input.int(), input.int(), input.int())

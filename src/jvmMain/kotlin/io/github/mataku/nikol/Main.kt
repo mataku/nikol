@@ -217,6 +217,8 @@ fun main() {
   // A benchmark or a test command runs in a throwaway window, which must neither open the saved workspaces nor replace them.
   val layoutFile = if (command == null && probe == null) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
   val savedLayout = layoutFile?.let { (it.load as? LayoutLoad.Loaded)?.layout }?.takeIf { settings.settings.restoreWorkspaces }
+  // Without a layout to restore no tab comes back to kept programs, which would otherwise run unseen until the next quit.
+  if (layoutFile != null && savedLayout == null) thread(name = "nikol-discard-kept", isDaemon = true) { host.discard(host.kept().running) }
   val agentSessions = FileAgentSessions()
   val soundFolder = defaultConfigDirectory().resolve("sounds")
   val sounds = platformSounds(soundFolder)
