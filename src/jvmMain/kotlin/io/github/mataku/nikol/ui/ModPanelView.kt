@@ -2,7 +2,7 @@ package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
-import io.github.mataku.nikol.mod.terminalIds
+import io.github.mataku.nikol.mod.fillsPanel
 import org.jetbrains.compose.resources.decodeToSvgPainter
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.CornerRadius
@@ -96,7 +97,7 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
     ) { BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
       // A terminal takes the height left, which it can only do when the tree above it is as tall as the panel.
-      content?.let { NodeView(it, colors, body, onClick, if (terminalIds(it).isEmpty()) stacked(it) else Modifier.fillMaxSize()) }
+      content?.let { NodeView(it, colors, body, onClick, if (fillsPanel(it)) Modifier.fillMaxSize() else stacked(it)) }
     }
     panel.error?.let { error ->
       BasicText(
@@ -145,6 +146,7 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
     is ModNode.Spinner -> SpinnerView(node, colors, modifier)
     is ModNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
     is ModNode.Terminal -> LocalModTerminal.current(node.id, modifier)
+    is ModNode.WebView -> LocalModWebView.current(node, modifier)
     is ModNode.Switch -> SwitchView(node, colors, onClick, modifier)
     // Only a popup or the footer draws a panel here, since they have no title row: its header goes on a row above its body.
     is ModNode.Panel -> Column(modifier) {
@@ -195,13 +197,14 @@ private fun SwitchView(node: ModNode.Switch, colors: ModColors, onClick: (String
 private fun ColumnView(node: ModNode.Column, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
   Column(modifier.padding(node.padding.dp), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
     // A list shrinks to the height left, so that what comes after it stays inside a panel or popup of bounded height.
-    node.children.forEach {
+    node.children.forEachIndexed { index, it ->
       val child = when (it) {
         is ModNode.Scroll -> Modifier.weight(1f, fill = false)
-        is ModNode.Terminal -> Modifier.weight(1f).fillMaxWidth()
+        is ModNode.Terminal, is ModNode.WebView -> Modifier.weight(1f).fillMaxWidth()
         else -> stacked(it)
       }
-      NodeView(it, colors, body, onClick, child)
+      // A web view follows its id, so that a line shown or dropped above it does not close the page and load it again.
+      key(if (it is ModNode.WebView) "webview:${it.id}" else index) { NodeView(it, colors, body, onClick, child) }
     }
   }
 }
@@ -263,6 +266,9 @@ private val LocalReveal = compositionLocalOf<String?> { null }
 
 /** Draws a mod's terminal by its id; the place that shows the mod provides it, since only it knows which mod's terminals to look up. */
 val LocalModTerminal = compositionLocalOf<@Composable (id: String, modifier: Modifier) -> Unit> { { _, _ -> } }
+
+/** Draws a mod's web view; only the right panel and side mods provide it, so a popup or the footer leaves the place empty. */
+val LocalModWebView = compositionLocalOf<@Composable (node: ModNode.WebView, modifier: Modifier) -> Unit> { { _, _ -> } }
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 

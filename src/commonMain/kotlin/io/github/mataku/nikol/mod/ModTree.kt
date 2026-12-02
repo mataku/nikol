@@ -15,6 +15,8 @@ enum class TextStyle { BODY, HEADING, DIM }
 
 enum class TextAlign { START, END }
 
+enum class ColorScheme { LIGHT, DARK }
+
 sealed interface ModNode {
   data class Column(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
 
@@ -87,12 +89,25 @@ sealed interface ModNode {
 
   /** A terminal nikol runs for the mod, which learns its tty from a `"terminal"` event and hands it to a program of its own. */
   data class Terminal(val id: String) : ModNode
+
+  /**
+   * A web page; nikol loads [url] when it differs from the one the mod gave before, so a link followed in the page stays.
+   * [colorScheme] is what the page's `prefers-color-scheme` answers; without it the page follows the window.
+   */
+  data class WebView(val id: String, val url: String, val colorScheme: ColorScheme? = null) : ModNode
 }
 
-fun terminalIds(node: ModNode): Set<String> = buildSet {
+fun terminalIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.Terminal)?.id }
+
+fun webViewIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.WebView)?.id }
+
+/** Whether [node] holds a part that takes the height left, which makes it fill its panel. */
+fun fillsPanel(node: ModNode): Boolean = terminalIds(node).isNotEmpty() || webViewIds(node).isNotEmpty()
+
+private fun idsOf(node: ModNode, idOf: (ModNode) -> String?): Set<String> = buildSet {
   fun visit(node: ModNode) {
+    idOf(node)?.let(::add)
     when (node) {
-      is ModNode.Terminal -> add(node.id)
       is ModNode.Column -> node.children.forEach(::visit)
       is ModNode.Row -> node.children.forEach(::visit)
       is ModNode.Scroll -> node.children.forEach(::visit)
@@ -120,6 +135,10 @@ const val MAX_MOD_NODES = 2_000
 
 // Each is a pseudo-terminal, of which the system has a few hundred for every program: a mod naming a new one on each render would use them up.
 const val MAX_MOD_TERMINALS = 4
+
+// Each web view starts a WebKit content process of its own.
+const val MAX_MOD_WEB_VIEWS = 2
+private const val MAX_URL = 2_048
 private const val MAX_TERMINAL_ID = 100
 
 fun modTree(reply: String, svg: (String) -> String? = { null }): ModTree {
@@ -143,6 +162,7 @@ private class InvalidTree(message: String) : Exception(message)
 private class Reader(private val svg: (String) -> String?) {
   private var nodes = 0
   private val terminals = HashSet<String>()
+  private val webViews = HashSet<String>()
 
   fun node(element: JsonElement, depth: Int): ModNode {
     if (depth > MAX_MOD_DEPTH) throw InvalidTree("the tree is deeper than $MAX_MOD_DEPTH")
@@ -166,6 +186,7 @@ private class Reader(private val svg: (String) -> String?) {
       "panel" -> panel(fields, depth)
       "switch" -> ModNode.Switch(fields.string("id")?.ifBlank { null } ?: throw InvalidTree("a switch needs an id"), fields.boolean("on") ?: false)
       "terminal" -> terminal(fields)
+      "webview" -> webView(fields)
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
   }
@@ -220,6 +241,7 @@ private class Reader(private val svg: (String) -> String?) {
     if (depth != 1) throw InvalidTree("a panel can only be the root of the tree")
     val header = (fields["header"] as? JsonArray).orEmpty().map { node(it, depth + 1) }
     if (terminalIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a terminal")
+    if (webViewIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a web view")
     val body = fields["body"]?.takeIf { it !is JsonNull }?.let { node(it, depth + 1) }
     return ModNode.Panel(header, body)
   }
@@ -238,6 +260,17 @@ private class Reader(private val svg: (String) -> String?) {
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a terminal needs an id")
     if (terminals.add(id) && terminals.size > MAX_MOD_TERMINALS) throw InvalidTree("the tree has more than $MAX_MOD_TERMINALS terminals")
     return ModNode.Terminal(id)
+  }
+
+  private fun webView(fields: JsonObject): ModNode.WebView {
+    val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a web view needs an id")
+    if (webViews.add(id) && webViews.size > MAX_MOD_WEB_VIEWS) throw InvalidTree("the tree has more than $MAX_MOD_WEB_VIEWS web views")
+    val colorScheme = when (fields.string("colorScheme")) {
+      "light" -> ColorScheme.LIGHT
+      "dark" -> ColorScheme.DARK
+      else -> null
+    }
+    return ModNode.WebView(id, fields.string("url").orEmpty().take(MAX_URL), colorScheme)
   }
 
   private fun rails(fields: JsonObject): List<Boolean> =
