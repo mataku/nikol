@@ -41,6 +41,15 @@ import io.github.mataku.nikol.run.isWorkerRoleName
 import io.github.mataku.nikol.run.launchFor
 import io.github.mataku.nikol.run.withRole
 import io.github.mataku.nikol.run.workerAgents
+import io.github.mataku.nikol.run.CallCheck
+import io.github.mataku.nikol.run.callCheck
+import io.github.mataku.nikol.run.callerPresent
+import io.github.mataku.nikol.run.isWorker
+import io.github.mataku.nikol.run.listedRuns
+import io.github.mataku.nikol.run.ownRun
+import io.github.mataku.nikol.run.runAgentInFront
+import io.github.mataku.nikol.run.runIn
+import io.github.mataku.nikol.run.stateName
 import io.github.mataku.nikol.run.callerAgent
 import io.github.mataku.nikol.run.callerTerminal
 import io.github.mataku.nikol.run.chooseOutcome
@@ -121,15 +130,11 @@ class AgentRunService(
     }
     val caller = caller(peerPid) ?: return Codec.failure(ErrorCodes.NOT_IN_NIKOL, "run nikol agent from a tab in nikol")
     val state = state()
-    val ownRun = state.runs.values.firstOrNull { it.terminal == caller }
-    val worker = ownRun != null || state.terminals[caller]?.worker == true
-    if (request.method == Methods.ASK && !worker) {
-      return Codec.failure(ErrorCodes.NOT_A_WORKER, "only a worker started by nikol agent can ask; it asks the agent that started it")
-    }
-    // A worker may run with fewer rights than the agent it would start (Codex in its sandbox starting Claude Code in auto mode, which runs most commands unasked), or steer a worker that has more.
-    // Asking only hands text to the agent that started it, which reads it as it reads the report.
-    if (worker && request.method != Methods.ASK) {
-      return Codec.failure(ErrorCodes.WORKER, "a worker started by nikol agent cannot start or steer runs; it can only ask the agent that started it")
+    val ownRun = state.runIn(caller)
+    when (callCheck(state.isWorker(caller), asks = request.method == Methods.ASK)) {
+      CallCheck.NOT_A_WORKER -> return Codec.failure(ErrorCodes.NOT_A_WORKER, "only a worker started by nikol agent can ask; it asks the agent that started it")
+      CallCheck.WORKER_STEERS -> return Codec.failure(ErrorCodes.WORKER, "a worker started by nikol agent cannot start or steer runs; it can only ask the agent that started it")
+      CallCheck.ALLOWED -> Unit
     }
     return try {
       when (request.method) {
@@ -231,15 +236,10 @@ class AgentRunService(
     return false
   }
 
-  private fun ownRun(caller: TerminalId, id: RunId, state: AppState = state()): AgentRun? {
-    val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == caller } }?.id ?: return null
-    return state.runs[id]?.takeIf { it.workspace == workspace }
-  }
-
   private fun wait(caller: TerminalId, params: WaitParams, peerGone: () -> Boolean): String {
     val ids = params.runs.distinct().map(::RunId)
     if (ids.isEmpty() || ids.size > MAX_WAIT_RUNS) return Codec.failure(ErrorCodes.BAD_REQUEST, "wait takes from 1 to $MAX_WAIT_RUNS runs")
-    ids.firstOrNull { ownRun(caller, it) == null }?.let { return unknownRun(it) }
+    ids.firstOrNull { state().ownRun(caller, it) == null }?.let { return unknownRun(it) }
     val until = clock() + params.timeoutSeconds.coerceIn(1, MAX_WAIT_SECONDS) * 1000L
     while (true) {
       val state = state()
@@ -275,7 +275,7 @@ class AgentRunService(
   private fun ask(id: RunId?, params: AskParams, peerGone: () -> Boolean): String {
     if (params.text.isBlank()) return Codec.failure(ErrorCodes.BAD_REQUEST, "the question is empty")
     if (params.text.encodeToByteArray().size > MAX_QUESTION_BYTES) return Codec.failure(ErrorCodes.FAILED, "a question is at most $MAX_QUESTION_KIB KiB")
-    if (id == null || !callerPresent(state(), id)) return Codec.success(AskResult.serializer(), AskResult(AskOutcome.GONE))
+    if (id == null || !state().callerPresent(id)) return Codec.success(AskResult.serializer(), AskResult(AskOutcome.GONE))
     // One wait per worker: the same question asked many times at once would otherwise hold every connection the socket has.
     if (!synchronized(asking) { asking.add(id) }) return Codec.failure(ErrorCodes.FAILED, "this worker is already waiting for an answer")
     return try {
@@ -292,7 +292,7 @@ class AgentRunService(
     while (true) {
       val state = state()
       val question = state.runs[id]?.question?.takeIf { it.text == params.text }
-      if (question == null || !callerPresent(state, id)) return Codec.success(AskResult.serializer(), AskResult(AskOutcome.GONE))
+      if (question == null || !state.callerPresent(id)) return Codec.success(AskResult.serializer(), AskResult(AskOutcome.GONE))
       question.answer?.let { answer ->
         run(Command.TakeAnswer(id, question.number))
         return Codec.success(AskResult.serializer(), AskResult(AskOutcome.ANSWER, answer))
@@ -302,16 +302,9 @@ class AgentRunService(
     }
   }
 
-  // The caller has gone when its tab is closed or its agent has left it; a worker waiting for it would wait forever.
-  private fun callerPresent(state: AppState, id: RunId): Boolean {
-    val run = state.runs[id] ?: return false
-    val terminal = state.workspaces.firstNotNullOfOrNull { workspace -> workspace.tabs.firstOrNull { it.id == run.caller }?.terminal } ?: return false
-    return state.terminals[terminal]?.foregroundIsShell == false
-  }
-
   private fun answer(caller: TerminalId, params: AnswerParams): String {
     val id = RunId(params.run)
-    val run = ownRun(caller, id) ?: return unknownRun(id)
+    val run = state().ownRun(caller, id) ?: return unknownRun(id)
     val question = run.question?.takeIf { it.answer == null } ?: return Codec.failure(ErrorCodes.NO_QUESTION, "run ${params.run} has no question waiting for an answer")
     if (params.text.isBlank()) return Codec.failure(ErrorCodes.BAD_REQUEST, "the answer is empty")
     if (params.text.encodeToByteArray().size > MAX_PROMPT_BYTES) return Codec.failure(ErrorCodes.FAILED, "an answer is at most $MAX_PROMPT_KIB KiB")
@@ -325,8 +318,8 @@ class AgentRunService(
   private fun send(caller: TerminalId, params: SendParams): String {
     val id = RunId(params.run)
     val state = state()
-    val run = ownRun(caller, id, state) ?: return unknownRun(id)
-    if (!state.hasTab(run.tab) || state.terminals[run.terminal]?.foregroundIsShell != false || probe(run.terminal)?.foreground?.isShell != false) {
+    val run = state.ownRun(caller, id) ?: return unknownRun(id)
+    if (!state.runAgentInFront(run) || probe(run.terminal)?.foreground?.isShell != false) {
       return Codec.failure(ErrorCodes.NOT_RUNNING, "the agent of run ${params.run} is not running in its tab")
     }
     Path.of(run.resultPath).deleteIfExists()
@@ -344,7 +337,7 @@ class AgentRunService(
     val ids = params.runs.distinct().map(::RunId)
     if (ids.isEmpty() || ids.size > MAX_WAIT_RUNS) return Codec.failure(ErrorCodes.BAD_REQUEST, "close takes from 1 to $MAX_WAIT_RUNS runs")
     val state = state()
-    ids.firstOrNull { ownRun(caller, it, state) == null }?.let { return unknownRun(it) }
+    ids.firstOrNull { state.ownRun(caller, it) == null }?.let { return unknownRun(it) }
     run(Command.CloseRuns(ids))
     if (!awaitState { now -> ids.none { now.hasTab(now.runs.getValue(it).tab) } }) {
       return Codec.failure(ErrorCodes.FAILED, "nikol could not close the runs")
@@ -353,11 +346,7 @@ class AgentRunService(
   }
 
   private fun list(caller: TerminalId): String {
-    val state = state()
-    val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == caller } }?.id
-    val runs = state.runs.values
-      .filter { run -> run.terminal in state.terminals && run.workspace == workspace }
-      .sortedBy { it.id.value }
+    val runs = state().listedRuns(caller)
       .map { RunSummary(it.id.value, it.agent, it.tab.value, it.stateName()) }
     return Codec.success(ListResult.serializer(), ListResult(runs))
   }
@@ -385,8 +374,6 @@ class AgentRunService(
       Codec.failure(ErrorCodes.UNKNOWN_ROLE, "no role named $name; nikol knows $known")
     }
   }
-
-  private fun AgentRun.stateName(): String = if (phase == RunPhase.STARTING) "starting" else lastState?.name?.lowercase() ?: "working"
 
   private fun unknownRun(id: RunId) = Codec.failure(ErrorCodes.UNKNOWN_RUN, "nikol has no run ${id.value}; runs are forgotten when nikol quits")
 

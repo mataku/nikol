@@ -38,6 +38,8 @@ import io.github.mataku.nikol.run.ResumeScripts
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.run.workerAgents
 import io.github.mataku.nikol.run.idle
+import io.github.mataku.nikol.run.runAgentInFront
+import io.github.mataku.nikol.run.workspaceOfTerminal
 import io.github.mataku.nikol.run.workerInput
 import io.github.mataku.nikol.run.workerResumeInput
 import io.github.mataku.nikol.settings.LoadedSettings
@@ -399,7 +401,7 @@ class AppStore(
   }
 
   private fun startRun(command: Command.StartRun) {
-    val workspace = state.value.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == command.caller } } ?: return
+    val workspace = state.value.workspaceOfTerminal(command.caller) ?: return
     val after = workspace.tabs.first { it.terminal == command.caller }.id
     val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = workerInput(command.script), worker = true))
     replace(workspace.withTabAfter(tab, after))
@@ -425,8 +427,7 @@ class AppStore(
   // The system is asked as well as the state, which learns that the agent has exited up to a second late.
   private fun sendToRun(id: RunId, text: String) {
     val run = state.value.runs[id] ?: return
-    // A closed run's agent may still run until its terminal exits, but nothing shows it any more.
-    if (!state.value.hasTab(run.tab) || state.value.terminals[run.terminal]?.foregroundIsShell != false) return
+    if (!state.value.runAgentInFront(run)) return
     if (host.probe(run.terminal)?.foreground?.isShell != false) return
     host.submit(run.terminal, text)
     mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock()))) }
@@ -547,7 +548,7 @@ class AppStore(
     if (found.isEmpty()) return
     val state = state.value
     val settings = state.settings.notices
-    val workspace = state.workspaces.firstOrNull { workspace -> workspace.tabs.any { it.terminal == terminal } } ?: return
+    val workspace = state.workspaceOfTerminal(terminal) ?: return
     val tab = workspace.tabs.first { it.terminal == terminal }.id
     val worker = state.terminals[terminal]?.worker == true
     val shown = noticesToShow(found, settings, worker)
