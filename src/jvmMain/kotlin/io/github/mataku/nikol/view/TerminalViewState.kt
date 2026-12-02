@@ -7,6 +7,7 @@ import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
+import io.github.mataku.nikol.webview.WebViewPlatform
 import kotlinx.coroutines.channels.ReceiveChannel
 
 class TerminalViewState(
@@ -24,7 +25,7 @@ class TerminalViewState(
   private var cursorX = 0
   private var cursorY = 0
 
-  val keys = KeyRouter(onCommand, keyMap) {
+  val keys = KeyRouter(onCommand, keyMap, WebViewPlatform::handedByPage) {
     onKeySent()
     terminal.key(it)
   }

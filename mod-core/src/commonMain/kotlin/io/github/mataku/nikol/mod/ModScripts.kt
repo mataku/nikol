@@ -76,6 +76,7 @@ const val MOD_BOOTSTRAP = """
       panel: (options) => ({ type: "panel", header: (options && options.header) || [], body: options && options.body !== undefined ? options.body : null }),
       switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
       terminal: (id) => ({ type: "terminal", id: String(id) }),
+      webview: (id, options) => withOptions({ type: "webview", id: String(id) }, options),
     };
 
     return {

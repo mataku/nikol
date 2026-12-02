@@ -1,0 +1,1 @@
+{ "name": "Preview", "slot": "side", "side": { "width": 560 }, "button": { "icon": "play", "label": "Preview", "tooltip": "Preview a dev server" }, "enabled": false }

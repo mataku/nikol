@@ -2,7 +2,9 @@ package io.github.mataku.nikol.mod
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ModTreeTest {
@@ -233,5 +235,39 @@ class ModTreeTest {
     fun tree(vararg ids: String) = modTree("""{"tree":{"type":"column","children":[${ids.joinToString(",") { """{"type":"terminal","id":"$it"}""" }}]}}""")
     assertIs<ModTree.Shown>(tree("a", "b", "c", "d", "a"))
     assertIs<ModTree.Invalid>(tree("a", "b", "c", "d", "e"))
+  }
+
+  @Test
+  fun readsAWebViewByItsIdWithItsUrl() {
+    assertEquals(
+      ModNode.Column(listOf(ModNode.WebView("preview", "http://localhost:5173"))),
+      assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"column","children":[{"type":"webview","id":"preview","url":"http://localhost:5173"}]}}""")).node,
+    )
+    assertEquals(ModNode.WebView("p", ""), assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"webview","id":"p"}}""")).node)
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"webview","url":"http://localhost"}}"""))
+    assertTrue(fillsPanel(ModNode.Column(listOf(ModNode.WebView("p", "")))))
+    assertFalse(fillsPanel(ModNode.Column(listOf(ModNode.Text("bar")))))
+  }
+
+  @Test
+  fun aWebViewTakesTheColorSchemeTheModGivesAndInheritsOtherwise() {
+    fun scheme(value: String) = assertIs<ModNode.WebView>(assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"webview","id":"p","colorScheme":$value}}""")).node).colorScheme
+    assertEquals(ColorScheme.DARK, scheme("\"dark\""))
+    assertEquals(ColorScheme.LIGHT, scheme("\"light\""))
+    assertNull(scheme("\"sepia\""))
+    assertNull(scheme("true"))
+    assertNull(assertIs<ModNode.WebView>(assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"webview","id":"p"}}""")).node).colorScheme)
+  }
+
+  @Test
+  fun aWebViewCannotSitInAPanelsHeader() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"panel","header":[{"type":"webview","id":"p"}]}}"""))
+  }
+
+  @Test
+  fun aTreeWithMoreThanTwoWebViewsIsRefused() {
+    fun tree(vararg ids: String) = modTree("""{"tree":{"type":"column","children":[${ids.joinToString(",") { """{"type":"webview","id":"$it"}""" }}]}}""")
+    assertIs<ModTree.Shown>(tree("a", "b", "a"))
+    assertIs<ModTree.Invalid>(tree("a", "b", "c"))
   }
 }

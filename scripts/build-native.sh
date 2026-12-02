@@ -27,5 +27,9 @@ clang -dynamiclib -arch arm64 \
   -install_name @rpath/libghostty-vt.1.dylib \
   -o "$NATIVE/libghostty-vt.1.dylib"
 clang -O2 -arch arm64 -o "$NATIVE/ctty" "$NATIVE/ctty.c"
-echo "$VERSION $(shasum -a 256 "$NATIVE/ctty.c" | cut -d " " -f 1)" > "$NATIVE/stamp"
-echo "Built $NATIVE/libghostty-vt.1.dylib and $NATIVE/ctty"
+clang -dynamiclib -O2 -arch arm64 -fobjc-arc -mmacosx-version-min=26.0 \
+  -framework AppKit -framework WebKit \
+  -install_name @rpath/libnikol-webview.dylib \
+  -o "$NATIVE/libnikol-webview.dylib" "$NATIVE/webview.m"
+echo "$VERSION $(shasum -a 256 "$NATIVE/ctty.c" | cut -d " " -f 1) $(shasum -a 256 "$NATIVE/webview.m" | cut -d " " -f 1)" > "$NATIVE/stamp"
+echo "Built $NATIVE/libghostty-vt.1.dylib, $NATIVE/ctty and $NATIVE/libnikol-webview.dylib"
