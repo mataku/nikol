@@ -53,6 +53,23 @@ sealed class Command(val name: String) {
 
   data class CloseTab(val id: TabId? = null) : Command("tab.close")
 
+  /** Closes every pane of [id]'s tab, or of the tab on screen. */
+  data class CloseTabGroup(val id: TabId? = null) : Command("tab.group.close")
+
+  /** [size] is the focused pane's, which the split must leave room in for two panes. */
+  data class SplitPane(val axis: Axis, val size: GridSize?) : Command(if (axis == Axis.HORIZONTAL) "pane.splitRight" else "pane.splitDown")
+
+  data class FocusPane(val direction: Direction) : Command("pane.focus${direction.name.lowercase().replaceFirstChar { it.uppercase() }}")
+
+  data object NextPane : Command("pane.next")
+
+  data object PreviousPane : Command("pane.previous")
+
+  /** Sets the ratio of the border on [path] in the tab of pane [id]. */
+  data class ResizeSplit(val id: TabId, val path: List<SplitSide>, val ratio: Float) : Command("pane.resize")
+
+  data object EqualizePanes : Command("pane.equalize")
+
   data object ConfirmCloseTab : Command("tab.close.confirm")
 
   data object CancelCloseTab : Command("tab.close.cancel")

@@ -138,8 +138,17 @@ class AppStore(
       is Command.HideWorker -> mutableState.update { it.copy(shownWorker = null) }
       is Command.ConfirmCloseTab -> state.value.overlays.pendingClose?.let {
         mutableState.update { it.withOverlays { it.copy(pendingClose = null) } }
-        closeTab(it.tab)
+        if (it.wholeTab) closeWholeTab(it.tab) else closeTab(it.tab)
       }
+      is Command.CloseTabGroup -> requestClose(state.value.closeWholeTabRequest(command.id ?: state.value.currentWorkspace?.activeTab))
+      is Command.SplitPane -> splitPane(command.axis, command.size)
+      is Command.FocusPane -> state.value.currentWorkspace?.let { workspace ->
+        workspace.splitOf(workspace.activeTab)?.let { neighbor(it.root, workspace.activeTab, command.direction) }?.let(::focusPane)
+      }
+      is Command.NextPane -> stepPane(1)
+      is Command.PreviousPane -> stepPane(-1)
+      is Command.ResizeSplit -> state.value.workspaceOf(command.id)?.let { replace(it.withSplitRoot(command.id) { root -> resized(root, command.path, command.ratio) }) }
+      is Command.EqualizePanes -> state.value.currentWorkspace?.let { replace(it.withSplitRoot(it.activeTab, ::equalized)) }
       is Command.CancelCloseTab -> mutableState.update { it.withOverlays { it.copy(pendingClose = null) } }
       is Command.CloseTerminal -> if (command.id in state.value.terminals) host.close(command.id)
       is Command.Quit -> quit()
@@ -248,8 +257,10 @@ class AppStore(
 
   private fun markActiveSeen() {
     val state = state.value
-    val id = state.active ?: return
-    if (state.windowFocused && state.terminals[id]?.agent?.hasUnread == true) change(id) { it.copy(agent = it.agent.seen()) }
+    if (!state.windowFocused) return
+    val workspace = state.currentWorkspace
+    val shown = state.shownPanes.mapNotNull { pane -> workspace?.tabs?.firstOrNull { it.id == pane }?.terminal } + listOfNotNull(state.active)
+    shown.distinct().filter { state.terminals[it]?.agent?.hasUnread == true }.forEach { id -> change(id) { it.copy(agent = it.agent.seen()) } }
   }
 
   private fun createWorkspace(size: GridSize?) {
@@ -472,25 +483,57 @@ class AppStore(
   private fun selectTab(id: TabId) {
     val workspace = state.value.workspaceOf(id) ?: return
     val caller = if (id in state.value.workerTabs) state.value.runs.values.first { it.tab == id }.caller else null
-    replace(workspace.copy(activeTab = caller ?: id))
+    replace(workspace.focusing(caller ?: id))
     select(workspace.id)
     mutableState.update { it.copy(shownWorker = if (caller != null) id else null) }
   }
 
   private fun stepTab(by: Int) {
     val workspace = state.value.currentWorkspace ?: return
-    stepped(state.value.barTabs(workspace).map { it.id }, workspace.activeTab, by)?.let { tab ->
-      replace(workspace.copy(activeTab = tab))
+    val items = state.value.barItems(workspace)
+    val current = items.firstOrNull { workspace.activeTab in it.panes }?.focused
+    stepped(items.map { it.focused }, current, by)?.let { tab ->
+      replace(workspace.focusing(tab))
       mutableState.update { it.copy(shownWorker = null) }
     }
   }
 
-  private fun requestCloseTab(id: TabId?) {
-    when (val request = state.value.closeRequest(id)) {
+  private fun requestCloseTab(id: TabId?) = requestClose(state.value.closeRequest(id))
+
+  private fun requestClose(request: CloseRequest) {
+    when (request) {
       is CloseRequest.Ignored -> Unit
-      is CloseRequest.Ask -> mutableState.update { it.withOverlays { it.copy(pendingClose = PendingClose(request.tab)) } }
-      is CloseRequest.Close -> closeTab(request.tab)
+      is CloseRequest.Ask -> mutableState.update { it.withOverlays { it.copy(pendingClose = PendingClose(request.tab, request.wholeTab)) } }
+      is CloseRequest.Close -> if (request.wholeTab) closeWholeTab(request.tab) else closeTab(request.tab)
     }
+  }
+
+  private fun closeWholeTab(id: TabId) {
+    state.value.workspaceOf(id)?.panesOf(id)?.forEach(::closeTab)
+  }
+
+  private fun splitPane(axis: Axis, size: GridSize?) {
+    val workspace = state.value.currentWorkspace ?: return
+    if (size == null || !canSplit(size, axis, MINIMUM_PANE)) return
+    val target = workspace.activeTab
+    val terminal = workspace.activeTerminal
+    val directory = state.value.terminals[terminal]?.let { tabDirectory(it, host.probe(terminal), hostName) }
+    val half = if (axis == Axis.HORIZONTAL) GridSize(size.cols / 2, size.rows) else GridSize(size.cols, size.rows / 2)
+    val pane = Tab(TabId(nextTab++), startTerminal(half, directory))
+    replace(state.value.currentWorkspace!!.withPane(target, axis, pane))
+    mutableState.update { it.copy(shownWorker = null) }
+  }
+
+  private fun focusPane(id: TabId) {
+    val workspace = state.value.workspaceOf(id) ?: return
+    replace(workspace.focusing(id))
+    mutableState.update { it.copy(shownWorker = null) }
+  }
+
+  private fun stepPane(by: Int) {
+    val workspace = state.value.currentWorkspace ?: return
+    val split = workspace.splitOf(workspace.activeTab) ?: return
+    stepped(split.root.leaves, workspace.activeTab, by)?.let(::focusPane)
   }
 
   // The workers leave the state with their caller rather than at their own exit, so that none is an ordinary tab in between, to be shown or saved.
