@@ -45,6 +45,10 @@ object QuitMenu {
     arena,
   )
 
+  private const val MAX_TRIES = 20
+  private const val RETRY_MILLIS = 500L
+  private val tries = java.util.concurrent.atomic.AtomicInteger()
+
   private const val COMMAND = 1L shl 20
   private const val OPTION = 1L shl 19
 
@@ -54,6 +58,11 @@ object QuitMenu {
   /** Shows [title] as the item under Quit while Option is held, or no item with null. */
   fun show(title: String?) {
     wanted.set(title ?: "")
+    tries.set(0)
+    dispatch()
+  }
+
+  private fun dispatch() {
     dispatchAsync.invokeExact(mainQueue, MemorySegment.NULL, applyStub) as Unit
   }
 
@@ -70,25 +79,27 @@ object QuitMenu {
   private fun apply(@Suppress("UNUSED_PARAMETER") context: MemorySegment) {
     try {
       val title = wanted.get() ?: return
-      Arena.ofConfined().use { local -> place(local, title) }
+      val placed = Arena.ofConfined().use { local -> place(local, title) }
+      // AWT may build the app menu after the first window shows, so a menu that is not there yet is looked for again a little later.
+      if (!placed && tries.incrementAndGet() < MAX_TRIES) Thread({ Thread.sleep(RETRY_MILLIS); dispatch() }, "nikol-quit-menu").apply { isDaemon = true }.start()
     } catch (e: Throwable) {
       System.err.println("nikol: cannot change the Quit menu: $e")
     }
   }
 
-  private fun place(local: Arena, title: String) {
+  private fun place(local: Arena, title: String): Boolean {
     if (item == MemorySegment.NULL) {
       val app = send.invokeExact(cls("NSApplication"), sel("sharedApplication")) as MemorySegment
       val main = send.invokeExact(app, sel("mainMenu")) as MemorySegment
-      if (main == MemorySegment.NULL) return
+      if (main == MemorySegment.NULL) return false
       val appMenu = send.invokeExact(sendIndex.invokeExact(main, sel("itemAtIndex:"), 0L) as MemorySegment, sel("submenu")) as MemorySegment
-      if (appMenu == MemorySegment.NULL) return
+      if (appMenu == MemorySegment.NULL) return false
       val terminate = sel("terminate:")
       val count = sendLong.invokeExact(appMenu, sel("numberOfItems")) as Long
       val quit = (0 until count).firstOrNull { index ->
         val candidate = sendIndex.invokeExact(appMenu, sel("itemAtIndex:"), index) as MemorySegment
         (send.invokeExact(candidate, sel("action")) as MemorySegment) == terminate
-      } ?: return
+      } ?: return false
       val created = send.invokeExact(cls("NSMenuItem"), sel("alloc")) as MemorySegment
       item = sendThree.invokeExact(created, sel("initWithTitle:action:keyEquivalent:"), string(local, title), terminate, string(local, "q")) as MemorySegment
       sendLongArg.invokeExact(item, sel("setKeyEquivalentModifierMask:"), COMMAND or OPTION) as Unit
@@ -97,6 +108,7 @@ object QuitMenu {
     }
     sendPointer.invokeExact(item, sel("setTitle:"), string(local, title.ifEmpty { " " })) as MemorySegment
     sendFlag.invokeExact(item, sel("setHidden:"), title.isEmpty()) as Unit
+    return true
   }
 
   private fun string(local: Arena, text: String): MemorySegment =

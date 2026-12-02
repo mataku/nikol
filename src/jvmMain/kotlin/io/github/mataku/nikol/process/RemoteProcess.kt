@@ -127,6 +127,13 @@ class RemoteProcess(
 
   override fun liveId(): String? = synchronized(lock) { live }
 
+  /** Lets go of an attached terminal that was never started, without ending its program, which the server keeps for a later app. */
+  fun leave() {
+    val (id, leftover) = synchronized(lock) { id to socket.also { socket = -1 } }
+    client.forget(id)
+    if (leftover >= 0) Libc.close.invoke(leftover) as Int
+  }
+
   private fun connected(pid: Int, socket: Int, live: String) = synchronized(lock) {
     this.pid = pid
     this.socket = socket
@@ -208,9 +215,7 @@ class RemoteProcess(
     }
     // Left without a Close: the program is the user's, kept for a tab, and the server takes the closed socket as the app leaving it.
     if (snapshot == null || events == null) {
-      client.forget(id)
-      val leftover = synchronized(lock) { this.socket.also { this.socket = -1 } }
-      if (leftover >= 0) Libc.close.invoke(leftover) as Int
+      leave()
       return Attachment.Ended(TerminalServerClient.SERVER_GONE)
     }
     synchronized(lock) { attachedEarly = true }

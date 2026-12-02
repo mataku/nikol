@@ -32,8 +32,11 @@ Each saved tab holds its terminal's id (`SavedTab.live`, 128 random bits in hex)
 - A tab whose terminal runs connects to it and types nothing: a resume line would reach the running agent as a prompt.
 - A tab whose terminal ended while nikol was closed goes, as it would have at the exit.
 - Any other tab starts a new shell and resumes its agent, as after any restart.
+- With a server nikol cannot use (busy with another app, or of another version), a tab that was kept starts a shell, resumes nothing, and is saved as it was.
 - A worker connects again only with the agent that started it, which must also have kept running; its run keeps its rights and is not marked restored. A worker whose caller is gone is ended, as it would have been with the caller.
 - A running terminal no saved tab names is ended rather than opened as a new tab: it might be a worker whose run is lost, and as an ordinary tab it would become a caller. The app ends it with `Discard`, which the server takes only for a terminal no app shows. A launch that restores no layout ends every kept terminal the same way, since no tab would come back to them.
+
+Each copy of the app other than the one in `/Applications` also keeps its own `workspaces-<tag>.json`, with the same tag as its server folder: its tabs would not find the installed app's kept programs and would resume their agents a second time. The socket for `nikol agent` opens only once the tabs are back, so that a call that comes during the launch keeps waiting rather than find no tab for its caller.
 
 The tabs' attaches start together on a few threads (`SessionHost.prepare`), and each tab is then built from its snapshot on the UI thread. An attach that fails or times out closes its socket without `Close`: the program is the user's, and the server takes the closed socket as the app leaving it.
 
@@ -56,4 +59,4 @@ The app does not check who listens at `terminals.sock`: only the user can create
 ## Not done
 
 - A slow app is not caught up by a fresh snapshot: the server writes output to the app's socket as it comes, as before keeping existed.
-- A server of another version is left running without a way to replace it from the app; its programs come back once an app of its version opens.
+- A server of another version, or one busy with another app, is left running, and the app runs its terminals inside itself. Tabs that were kept start a shell and resume nothing, since their agents may still run there, and are saved as they were, so that a later launch that can use the server connects to them. There is no way yet to replace a server of another version from the app (`Shutdown` keeps its shape for that); its programs stay until it is ended by hand.

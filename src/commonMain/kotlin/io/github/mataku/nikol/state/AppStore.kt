@@ -240,7 +240,7 @@ class AppStore(
     val state = state.value
     return savedLayout(state) { id ->
       val probe = host.probe(id)
-      state.terminals[id]?.let { savedTab(it, probe, hostName, agentSessions).copy(live = probe?.live) } ?: SavedTab()
+      state.terminals[id]?.let { it.unreachable ?: savedTab(it, probe, hostName, agentSessions).copy(live = probe?.live) } ?: SavedTab()
     }
   }
 
@@ -350,7 +350,7 @@ class AppStore(
 
   private fun restoredTerminal(saved: SavedTab, size: GridSize?, live: String?, shellOnly: Boolean, workerInputs: Map<Int, String>): TerminalId = when {
     live != null -> startTerminal(size, saved.directory, input = null, worker = saved.worker, live = live)
-    shellOnly -> startTerminal(size, saved.directory, input = null, worker = saved.worker)
+    shellOnly -> startTerminal(size, saved.directory, input = null, worker = saved.worker, unreachable = saved)
     else -> {
       val input = saved.run?.takeIf { saved.worker }?.let { workerInputs[it.id] }
       startTerminal(size, saved.directory, saved.agent, input = input ?: saved.agent?.takeUnless { saved.worker }?.resumeInput(), worker = saved.worker)
@@ -435,11 +435,11 @@ class AppStore(
     mutableState.update { it.copy(runs = it.runs + (id to transform(run))) }
   }
 
-  private fun changeRuns(terminal: TerminalId, transform: (AgentRun) -> AgentRun) {
+  private fun changeRuns(terminal: TerminalId, checksIdle: Boolean = true, transform: (AgentRun) -> AgentRun) {
     if (state.value.runs.values.none { it.terminal == terminal }) return
     val before = state.value.runs.values.filter { it.terminal == terminal }
     mutableState.update { state -> state.copy(runs = state.runs.mapValues { (_, run) -> if (run.terminal == terminal) transform(run) else run }) }
-    before.filter { !it.idle && state.value.runs[it.id]?.idle == true }.mapNotNull { it.caller }.distinct().forEach(::closeIdleOverLimit)
+    if (checksIdle) before.filter { !it.idle && state.value.runs[it.id]?.idle == true }.mapNotNull { it.caller }.distinct().forEach(::closeIdleOverLimit)
   }
 
   // Checked when a worker becomes idle rather than on every change of state: only then can the count of idle workers grow.
@@ -455,12 +455,14 @@ class AppStore(
     input: String? = agent?.resumeInput(),
     worker: Boolean = false,
     live: String? = null,
+    unreachable: SavedTab? = null,
   ): TerminalId {
     val id = TerminalId(nextTerminal++)
     val info = TerminalInfo(
       restoredAgent = agent?.takeIf { input != null },
       restoredTitle = agent?.title?.takeIf { input != null }?.let { RestoredTitle(it, agent.app) },
       worker = worker,
+      unreachable = unreachable,
     )
     mutableState.update { it.copy(terminals = it.terminals + (id to info)) }
     host.create(id, size, directory, input, live) { event ->
@@ -491,7 +493,7 @@ class AppStore(
     notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
   }
 
-  private fun takeStatus(id: TerminalId, status: ProgramStatus, wallTime: Long, time: Long) {
+  private fun takeStatus(id: TerminalId, status: ProgramStatus, wallTime: Long, time: Long, checksIdle: Boolean = true) {
     val order = nextReport++
     val stoppedBeforeRestart = state.value.terminals[id]?.restoredAgent?.since?.takeIf { status.state != ProgramStatus.State.WORKING }
     change(id) {
@@ -502,15 +504,15 @@ class AppStore(
         agentReportedSinceShell = it.agentReportedSinceShell || (status.state != ProgramStatus.State.CLEAR && !it.foregroundIsShell),
       )
     }
-    changeRuns(id) { it.reported(status, order, time) }
+    changeRuns(id, checksIdle) { it.reported(status, order, time) }
   }
 
-  private fun foregroundChanged(id: TerminalId, process: String, isShell: Boolean, time: Long, closesWorkers: Boolean = true) {
+  private fun foregroundChanged(id: TerminalId, process: String, isShell: Boolean, time: Long, replayed: Boolean = false, closesWorkers: Boolean = true) {
     val before = state.value.terminals[id]
     change(id) {
       it.copy(process = process, foregroundIsShell = isShell, agentReportedSinceShell = it.agentReportedSinceShell && !isShell)
     }
-    changeRuns(id) { it.foreground(isShell, time) }
+    changeRuns(id, checksIdle = !replayed) { it.foreground(isShell, time) }
     // Only an agent heard from before the shell came back counts: nikol typed into the shell, and a restored tab before its resume, also go back to it.
     if (closesWorkers && isShell && before?.agentReportedSinceShell == true) closeWorkersOf(id)
   }
@@ -524,9 +526,9 @@ class AppStore(
     events.forEachIndexed { index, event ->
       val time = clock() - event.ageMillis
       when (event) {
-        is PastEvent.Status -> takeStatus(id, event.status, wallClock() - event.ageMillis, time)
+        is PastEvent.Status -> takeStatus(id, event.status, wallClock() - event.ageMillis, time, checksIdle = false)
         is PastEvent.Prompt -> change(id) { it.copy(agent = it.agent.promptStarted()) }
-        is PastEvent.Foreground -> foregroundChanged(id, event.process, event.isShell, time, closesWorkers = index > seenUntil)
+        is PastEvent.Foreground -> foregroundChanged(id, event.process, event.isShell, time, replayed = true, closesWorkers = index > seenUntil)
         is PastEvent.Detached -> Unit
       }
       if (index == seenUntil) {
@@ -535,6 +537,8 @@ class AppStore(
       }
     }
     state.value.terminals[id]?.let { notify(id, noticesBetween(before, it.agent)) }
+    // Only where the runs stand after the whole log counts toward the idle limit, as it would have had nikol watched.
+    state.value.runs.values.filter { it.terminal == id && it.idle }.mapNotNull { it.caller }.distinct().forEach(::closeIdleOverLimit)
   }
 
   private fun notify(terminal: TerminalId, found: List<FoundNotice>) {

@@ -11,6 +11,7 @@ import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
+import io.github.mataku.nikol.settings.WorkerSettings
 import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
@@ -133,6 +134,33 @@ class AppStoreKeptTest {
       PastEvent.Detached(6_000),
     )
     assertEquals(2, state.workspaces.single().tabs.size)
+  }
+
+  // A worker reused with send reports done and then works again: only where it stands now counts toward the idle limit.
+  @Test
+  fun aKeptWorkerThatWasDoneBeforeAndWorksNowIsNotClosedAsIdle() {
+    store = store(Settings(workers = WorkerSettings(idleLimit = 1)))
+    host.kept = KeptTerminals(setOf(a, b, c), emptyMap())
+    val second = run.copy(id = 5, folder = "/runs/5-1")
+    runFolders = setOf("/runs/4-1", "/runs/5-1")
+    restore(
+      SavedTab("/src/app", agent, live = a),
+      SavedTab("/src/app", agent, worker = true, run = run, live = b),
+      SavedTab("/src/app", agent, worker = true, run = second, live = c),
+    )
+    val (_, first, other) = terminals()
+    val claude = PastEvent.Foreground(9_000, "claude", isShell = false)
+    replay(other, claude, status(8_000, State.DONE), PastEvent.Detached(7_000))
+    replay(first, claude, status(8_000, State.DONE), status(7_500, State.WORKING), PastEvent.Detached(7_000))
+    assertEquals(3, state.workspaces.single().tabs.size)
+  }
+
+  @Test
+  fun aTabKeptOutOfReachIsSavedAsItWasSoThatALaterLaunchFindsItsProgram() {
+    host.kept = KeptTerminals.UNREACHABLE
+    restore(SavedTab("/src/app", agent, live = a))
+    store.run(Command.Quit)
+    assertEquals(SavedTab("/src/app", agent, live = a), saver.saved.last().workspaces.single().tabs.single())
   }
 
   @Test

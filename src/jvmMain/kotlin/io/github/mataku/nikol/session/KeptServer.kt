@@ -17,7 +17,8 @@ interface KeptServer {
   fun discard(lives: Set<String>)
 
   sealed interface Reattached {
-    class Running(val process: TerminalProcess, val snapshot: ByteArray, val events: List<PastEvent>) : Reattached
+    /** [leave] lets go of the terminal without ending its program, for a tab that cannot be built from it. */
+    class Running(val process: TerminalProcess, val snapshot: ByteArray, val events: List<PastEvent>, val leave: () -> Unit = {}) : Reattached
 
     class Ended(val code: Int) : Reattached
   }

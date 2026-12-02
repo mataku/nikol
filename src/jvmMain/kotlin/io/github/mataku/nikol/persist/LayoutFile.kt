@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.persist
 
+import io.github.mataku.nikol.process.TerminalServers
+
 import io.github.mataku.nikol.state.LayoutSaver
 import java.io.IOException
 import java.nio.file.Files
@@ -21,7 +23,9 @@ private const val DEBOUNCE_MILLIS = 1000L
 private const val SAVE_NOW_MILLIS = 2000L
 private val OWNER_ONLY = PosixFilePermissions.fromString("rw-------")
 
-fun defaultLayoutPath(): Path = Path(System.getProperty("user.home"), "Library", "Application Support", "nikol", "workspaces.json")
+// A copy other than the installed app keeps its own: its tabs would not find the installed app's kept programs, and would resume their agents a second time.
+fun defaultLayoutPath(): Path =
+  Path(System.getProperty("user.home"), "Library", "Application Support", "nikol", TerminalServers.copyTag()?.let { "workspaces-$it.json" } ?: "workspaces.json")
 
 fun loadLayout(path: Path): LayoutLoad = try {
   LayoutCodec.load(path.readText())

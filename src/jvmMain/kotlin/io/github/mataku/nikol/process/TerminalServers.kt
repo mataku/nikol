@@ -28,7 +28,14 @@ object TerminalServers : KeptServer {
     if (unavailable) return null
     val executable = executable() ?: return null
     val folder = folder(executable)
-    when (val found = TerminalServerClient.find(folder.path)) {
+    // Busy for a moment after a quit that kept the programs, until the server sees the earlier app leave.
+    var found = TerminalServerClient.find(folder.path)
+    repeat(BUSY_RETRIES) {
+      if (found != TerminalServerClient.Found.Busy) return@repeat
+      Thread.sleep(BUSY_RETRY_MILLIS)
+      found = TerminalServerClient.find(folder.path)
+    }
+    when (found) {
       is TerminalServerClient.Found.Running -> return found.client.also { client = it }
       TerminalServerClient.Found.Busy, is TerminalServerClient.Found.OtherVersion -> {
         unavailable = true
@@ -68,12 +75,14 @@ object TerminalServers : KeptServer {
   fun endedBeforeLaunch(): List<EndedTerminal> = endedBefore.orEmpty()
 
   // One folder per copy of the app: a development build must never reach the terminals of the copy the user works in.
-  fun folder(executable: File): File {
-    val support = File(System.getProperty("user.home"), "Library/Application Support/nikol")
-    val installed = executable.canonicalPath.startsWith("/Applications/nikol.app/")
-    if (installed) return File(support, "server")
-    val digest = MessageDigest.getInstance("SHA-256").digest(executable.canonicalPath.toByteArray())
-    return File(support, "server-" + digest.take(6).joinToString("") { "%02x".format(it) })
+  fun folder(executable: File): File =
+    File(System.getProperty("user.home"), "Library/Application Support/nikol/" + (copyTag(executable)?.let { "server-$it" } ?: "server"))
+
+  /** Null for the app in /Applications, and otherwise a tag of this copy's place, for the files that must not be shared with it. */
+  fun copyTag(executable: File? = executable() ?: System.getProperty("user.dir")?.let(::File)): String? {
+    val path = executable?.canonicalPath ?: return "unknown"
+    if (path.startsWith("/Applications/nikol.app/")) return null
+    return MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
   }
 
   // Not trusted: a program could write it while the server is gone, so only lines of a live id and a number are taken, and only from a regular file.
@@ -106,6 +115,8 @@ object TerminalServers : KeptServer {
   }
 
   private const val EXECUTABLE = "nikol-terminal-server"
+  private const val BUSY_RETRIES = 10
+  private const val BUSY_RETRY_MILLIS = 200L
   private const val MAX_ENDED_BYTES = 1L shl 20
   private val LIVE_ID = Regex("[0-9a-f]{32}")
 }
@@ -113,7 +124,8 @@ object TerminalServers : KeptServer {
 internal fun reattach(client: TerminalServerClient, live: String, size: GridSize, theme: Theme): KeptServer.Reattached =
   when (val attachment = RemoteProcess.attach(client, live, size, theme)) {
     is RemoteProcess.Attachment.Ended -> KeptServer.Reattached.Ended(attachment.code)
-    is RemoteProcess.Attachment.Running -> KeptServer.Reattached.Running(attachment.process, attachment.snapshot, attachment.events.events.mapNotNull(::pastEvent))
+    is RemoteProcess.Attachment.Running ->
+      KeptServer.Reattached.Running(attachment.process, attachment.snapshot, attachment.events.events.mapNotNull(::pastEvent), attachment.process::leave)
   }
 
 internal fun discard(client: TerminalServerClient, lives: Set<String>) = lives.forEach(client::discard)

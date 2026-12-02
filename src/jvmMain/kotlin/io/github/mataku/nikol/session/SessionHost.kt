@@ -47,7 +47,14 @@ class SessionHost(
       null -> return false
       is KeptServer.Reattached.Ended -> events(TerminalEvent.Exited(found.code))
       is KeptServer.Reattached.Running -> {
-        val session = TerminalSession(found.process, size, theme, onResized = { lastSize = it }, events = events, snapshot = found.snapshot)
+        // A snapshot libghostty-vt cannot read leaves the program running for a later launch, and the tab starts a new shell.
+        val session = try {
+          TerminalSession(found.process, size, theme, onResized = { lastSize = it }, events = events, snapshot = found.snapshot)
+        } catch (e: IllegalStateException) {
+          System.err.println("nikol: cannot show a kept terminal: ${e.message}")
+          found.leave()
+          return false
+        }
         sessions[id] = session
         events(TerminalEvent.Replayed(found.events))
         val (title, reported) = session.titleAndDirectory()

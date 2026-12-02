@@ -5,6 +5,7 @@ import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.persist.SavedAgent
+import io.github.mataku.nikol.persist.SavedTab
 import io.github.mataku.nikol.run.AgentRun
 import io.github.mataku.nikol.run.RunId
 import io.github.mataku.nikol.settings.Settings
@@ -38,6 +39,8 @@ data class TerminalInfo(
   // A restored agent has not started yet when the layout is next saved, so without this the saved session would be lost.
   val restoredAgent: SavedAgent? = null,
   val restoredTitle: RestoredTitle? = null,
+  // The saved tab of a program kept in a server nikol could not use: saved as it was, so that a later launch finds the program and its session.
+  val unreachable: SavedTab? = null,
   // Kept for the tab's lifetime, even when its run is not: a worker must not become a caller by outliving its run.
   val worker: Boolean = false,
   // Not read from the records when the shell comes back: the shell's next prompt ends them, and it reaches nikol before the foreground change does.

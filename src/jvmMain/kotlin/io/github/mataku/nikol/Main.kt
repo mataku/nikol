@@ -623,6 +623,8 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   val socket = SocketPlatform.current.socketPath(Path.of(System.getProperty("user.home")))
   val server = UnixSocketServer(socket, admits = service::admits, handle = service::handle)
   thread(name = "nikol-control-start", isDaemon = true) {
+    // Opened once the tabs are back: a call that came before would find no tab for its caller and fail, while one that cannot connect waits and is sent again.
+    while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) Thread.sleep(CONTROL_START_POLL_MILLIS)
     try {
       // Only the nikol that answers nikol agent: another one's runs are not in this state, and one open for over a week may still wait for a report.
       if (server.start()) {
@@ -639,6 +641,8 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   }
   return server
 }
+
+private const val CONTROL_START_POLL_MILLIS = 50L
 
 private fun newShell(command: String?, directory: String?): TerminalProcess {
   val shell = loginShell()
