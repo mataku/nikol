@@ -105,11 +105,13 @@ private val LIVE_ID = Regex("[0-9a-f]{32}")
 fun SavedLayout.normalized(): SavedLayout {
   val kept = workspaces.withIndex().filter { it.value.tabs.isNotEmpty() }
   val active = kept.indexOfFirst { it.index == activeWorkspace }.coerceAtLeast(0)
+  // Only the first tab naming a kept terminal connects to it: two tabs on one terminal would both read its output and type into it, and closing either would end the other's program.
+  val claimedLive = HashSet<String>()
   return SavedLayout(
     version = SavedLayout.VERSION,
     activeWorkspace = active,
     workspaces = kept.map { (_, workspace) ->
-      val tabs = workspace.tabs.map { it.normalized() }
+      val tabs = workspace.tabs.map { tab -> tab.normalized().let { if (it.live == null || claimedLive.add(it.live)) it else it.copy(live = null) } }
       SavedWorkspace(
         activeTab = workspace.activeTab.takeIf { it in workspace.tabs.indices } ?: 0,
         tabs = tabs,

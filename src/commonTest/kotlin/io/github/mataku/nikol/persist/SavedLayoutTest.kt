@@ -198,4 +198,16 @@ class SavedLayoutTest {
     assertEquals(false, isSessionId("$claude "))
     assertEquals(false, isSessionId("7a9412ae-d34d-4fa9-9053"))
   }
+
+  @Test
+  fun onlyTheFirstTabNamingAKeptTerminalKeepsIt() {
+    val live = "0123456789abcdef0123456789abcdef"
+    val layout = SavedLayout(
+      workspaces = listOf(
+        SavedWorkspace(tabs = listOf(SavedTab("/a", live = live), SavedTab("/b", live = live))),
+        SavedWorkspace(tabs = listOf(SavedTab("/c", live = live))),
+      ),
+    ).normalized()
+    assertEquals(listOf(live, null, null), layout.workspaces.flatMap { it.tabs }.map { it.live })
+  }
 }
