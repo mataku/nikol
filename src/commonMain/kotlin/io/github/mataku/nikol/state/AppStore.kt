@@ -8,8 +8,6 @@ import io.github.mataku.nikol.input.resetKey
 import io.github.mataku.nikol.notice.FoundNotice
 import io.github.mataku.nikol.notice.MAX_NOTICES
 import io.github.mataku.nikol.notice.noticesBetween
-import io.github.mataku.nikol.notice.noticesToShow
-import io.github.mataku.nikol.notice.soundKindOf
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminalserver.takesStatus
@@ -18,6 +16,7 @@ import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.persist.keptTabs
+import io.github.mataku.nikol.persist.layoutInputs
 import io.github.mataku.nikol.persist.SavedRun
 import io.github.mataku.nikol.persist.activeOrCaller
 import io.github.mataku.nikol.persist.SavedTab
@@ -247,18 +246,6 @@ class AppStore(
       state.terminals[id]?.let { it.unreachable ?: savedTab(it, probe, hostName, agentSessions).copy(live = probe?.live) } ?: SavedTab()
     }
   }
-
-  private fun layoutInputs(state: AppState) = LayoutInputs(
-    state.workspaces,
-    state.activeWorkspace,
-    state.sidebarWidth,
-    state.terminals.mapValues { (_, info) ->
-      val running = info.agent.records.values.filterNot { it.ended }
-      listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
-    },
-  )
-
-  private data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val sidebarWidth: Int, val terminals: Map<TerminalId, List<String>>)
 
   private fun markActiveSeen() {
     val state = state.value
@@ -503,20 +490,12 @@ class AppStore(
 
   private fun notify(terminal: TerminalId, found: List<FoundNotice>) {
     if (found.isEmpty()) return
-    val state = state.value
-    val settings = state.settings.notices
-    val workspace = state.workspaceOfTerminal(terminal) ?: return
-    val tab = workspace.tabs.first { it.terminal == terminal }.id
-    val worker = state.terminals[terminal]?.worker == true
-    val shown = noticesToShow(found, settings, worker)
-    if (shown.isEmpty()) return
-    val info = state.terminals.getValue(terminal)
-    val rows = info.agentRows().associateBy { it.id }
-    val notices = shown.map { Notice(NoticeId(nextNotice++), it.kind, tab, rows[it.id]?.name.orEmpty(), state.workspaceName(workspace)) }
-    mutableState.update { it.copy(notices = (it.notices + notices).takeLast(MAX_NOTICES)) }
-    val watched = state.windowFocused && state.active == terminal
-    soundKindOf(shown, quietDone = watched || worker)?.let { settings[it].sound }?.let(sounds::play)
+    val shown = terminalNotices(state.value, terminal, found, nextNotice) ?: return
+    nextNotice += shown.notices.size
+    mutableState.update { it.copy(notices = (it.notices + shown.notices).takeLast(MAX_NOTICES)) }
+    shown.sound?.let { state.value.settings.notices[it].sound }?.let(sounds::play)
   }
+
 
   private fun select(id: WorkspaceId) {
     if (state.value.workspaces.any { it.id == id }) mutableState.update { it.copy(activeWorkspace = id, shownWorker = it.shownWorker.takeIf { _ -> it.activeWorkspace == id }) }

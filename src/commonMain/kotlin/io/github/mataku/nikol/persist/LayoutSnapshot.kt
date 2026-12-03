@@ -8,6 +8,7 @@ import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.TerminalProbe
 import io.github.mataku.nikol.state.Workspace
+import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.state.savedTitle
 import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.isThisMachine
@@ -61,3 +62,17 @@ private fun savedRun(run: AgentRun, workspace: Workspace): SavedRun? {
   val caller = workspace.tabs.indexOfFirst { it.id == run.caller }.takeIf { it >= 0 } ?: return null
   return SavedRun(run.id.value, run.agent, run.folder, caller, run.model, run.effort, run.directory)
 }
+
+/** The parts of [AppState] that a saved layout is made from; when they are unchanged after a command, the layout needs no new save. */
+data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val sidebarWidth: Int, val terminals: Map<TerminalId, List<String>>)
+
+// A title is left out though a tab keeps one: agents turn a spinner in it several times a second, and each change would write the file again.
+fun layoutInputs(state: AppState) = LayoutInputs(
+  state.workspaces,
+  state.activeWorkspace,
+  state.sidebarWidth,
+  state.terminals.mapValues { (_, info) ->
+    val running = info.agent.records.values.filterNot { it.ended }
+    listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
+  },
+)
