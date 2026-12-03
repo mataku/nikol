@@ -126,10 +126,10 @@ class ModRuntime(
     val timers = AtomicInteger()
 
     // The timers of this version, cancelled with its engine: a timer holds the version it was set by, and a long one left running would keep its source, icons and processes long after it was replaced.
-    val timerJobs = SupervisorJob(scope.coroutineContext[Job])
+    val timerScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
     fun stopEngine() {
-      timerJobs.cancel()
+      timerScope.cancel()
       engine.close()
     }
 
@@ -495,7 +495,7 @@ class ModRuntime(
         owner.timers.decrementAndGet()
         return
       }
-      scope.launch(owner.timerJobs) {
+      owner.timerScope.launch {
         delay(millis.coerceAtLeast(MIN_TIMER_MILLIS))
         owner.timers.decrementAndGet()
         if (loaded === owner) send(owner, event("timer", "id" to JsonPrimitive(id)))
