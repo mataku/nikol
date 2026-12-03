@@ -70,7 +70,7 @@ fun PaneHeader(model: PaneHeaderModel, theme: Theme, dimmed: Boolean, onFocus: (
         drawLine(divider, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
         if (dimmed) drawRect(dim)
       }
-      .padding(horizontal = Spacing.s)
+      .padding(start = TAB_PADDING, end = Spacing.s)
       .testTag("pane-header"),
     verticalAlignment = Alignment.CenterVertically,
   ) {

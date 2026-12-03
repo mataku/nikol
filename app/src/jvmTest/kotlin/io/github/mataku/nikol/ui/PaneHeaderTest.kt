@@ -72,6 +72,18 @@ class PaneHeaderTest {
   }
 
   @Test
+  fun theIconLinesUpWithTheFirstTabsIconAbove() = runComposeUiTest {
+    val tabs = TabBarModel(listOf(BarTab(TabId(1), TabLabel.Program("fish"), active = true, separated = false)), null)
+    setContent {
+      Column(Modifier.width(600.dp)) {
+        TabBar(tabs, Theme.DEFAULT, {}, Modifier.fillMaxWidth().height(TITLE_BAR_HEIGHT))
+        PaneHeader(PaneHeaderModel(place = "nikol"), Theme.DEFAULT, dimmed = false, onFocus = {}, onClose = {}, Modifier.fillMaxWidth())
+      }
+    }
+    assertEquals(onNodeWithTag("tab-1-icon").getBoundsInRoot().left, onNodeWithTag("pane-header-icon").getBoundsInRoot().left)
+  }
+
+  @Test
   fun drawsPaneHeadersUnderTheTabBarForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
     val tabs = TabBarModel(

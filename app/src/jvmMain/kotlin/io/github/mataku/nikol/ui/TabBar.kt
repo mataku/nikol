@@ -41,6 +41,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +58,9 @@ private val TAB_SHAPE = RoundedCornerShape(topStart = Corners.surface, topEnd = 
 private val NEW_TAB_WIDTH = Spacing.xxl
 private val ICON_SIZE = AGENT_ICON_SIZE
 private val CLOSE_SIZE = Spacing.m
+
+/** The room on either side of a tab's content, which the pane header under it keeps on its left too. */
+internal val TAB_PADDING = Spacing.m
 private val CLOSE_ARM = 3.5.dp
 private val PLUS_ARM = 5.dp
 
@@ -154,11 +158,11 @@ private fun TabItem(
         .background(if (active) background else Color.Transparent, TAB_SHAPE)
         .hoverable(hover)
         .macTap { onSelect() }
-        .padding(horizontal = Spacing.m),
+        .padding(horizontal = TAB_PADDING),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      TabIcon(label, nameColor.copy(alpha = nameColor.alpha * 0.7f), middle, Modifier.padding(end = Spacing.s))
+      TabIcon(label, nameColor.copy(alpha = nameColor.alpha * 0.7f), middle, Modifier.padding(end = Spacing.s).testTag("$key-icon"))
       BasicText(
         label.name,
         style = text.copy(color = nameColor),
