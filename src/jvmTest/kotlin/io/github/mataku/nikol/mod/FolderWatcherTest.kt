@@ -17,7 +17,10 @@ class FolderWatcherTest {
       watcher.watch(setOf(folder))
 
       folder.resolve("index").writeText("written by git status")
-      assertFalse(calls.tryAcquire(QUIET_SECONDS, TimeUnit.SECONDS), "a change to index woke the watcher")
+      val deadline = System.nanoTime() + WAIT_SECONDS * 1_000_000_000
+      while (watcher.batches == 0 && System.nanoTime() < deadline) Thread.sleep(10)
+      assertTrue(watcher.batches > 0, "the change to index never reached the watcher")
+      assertFalse(calls.tryAcquire(), "a change to index woke the watcher")
 
       folder.resolve("HEAD").writeText("ref: refs/heads/feature")
       assertTrue(calls.tryAcquire(WAIT_SECONDS, TimeUnit.SECONDS), "a change to HEAD did not wake the watcher")
@@ -26,7 +29,6 @@ class FolderWatcherTest {
   }
 
   private companion object {
-    const val QUIET_SECONDS = 2L
     const val WAIT_SECONDS = 10L
   }
 }
