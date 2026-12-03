@@ -16,7 +16,7 @@ class ModData(private val root: Path, private val maxBytes: Long = 1024 * 1024) 
   fun read(id: String, path: String): String? {
     val file = inside(id, path, create = false)?.takeIf { it.isRegularFile() } ?: return null
     return try {
-      readAtMost(file, maxBytes)
+      readAtMost(file, maxBytes, strict = true)
     } catch (e: IOException) {
       null
     }

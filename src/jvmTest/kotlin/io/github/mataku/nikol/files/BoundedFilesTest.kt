@@ -37,8 +37,9 @@ class BoundedFilesTest {
   }
 
   @Test
-  fun bytesThatAreNotUtf8Throw() {
+  fun bytesThatAreNotUtf8AreReplacedOrThrowWhenStrict() {
     val file = folder.resolve("a.bin").apply { writeBytes(byteArrayOf(0xC3.toByte(), 0x28)) }
-    assertFailsWith<IOException> { readAtMost(file, 16) }
+    assertEquals("\uFFFD(", readAtMost(file, 16))
+    assertFailsWith<IOException> { readAtMost(file, 16, strict = true) }
   }
 }

@@ -30,7 +30,7 @@ class ModFiles(home: Path, private val maxBytes: Long = 1024 * 1024) {
   fun read(path: String): String? {
     val file = resolve(path)?.takeIf { it.isRegularFile() } ?: return null
     return try {
-      readAtMost(file, maxBytes)
+      readAtMost(file, maxBytes, strict = true)
     } catch (e: IOException) {
       null
     }
