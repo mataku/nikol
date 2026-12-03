@@ -97,6 +97,7 @@ fun TerminalView(
   onFocusPane: () -> Unit = {},
 ) {
   val currentKeyMap by rememberUpdatedState(keyMap)
+  val currentProbe by rememberUpdatedState(probe)
   val focusPane by rememberUpdatedState(onFocusPane)
   val density = LocalDensity.current.density
   val cells = glyphs.cells(terminalInset())
@@ -110,7 +111,7 @@ fun TerminalView(
       session,
       cells,
       onCommand,
-      onKeySent = { probe?.keyArrived() },
+      onKeySent = { currentProbe?.keyArrived() },
       onCompositionChanged = { frames++ },
       keyMap = { currentKeyMap },
       scrollbar = scrollbar,
@@ -135,7 +136,7 @@ fun TerminalView(
       withFrameNanos {
         val start = System.nanoTime()
         val changed = screen.update(state::readFrame)
-        probe?.frameRead(start, changed)
+        currentProbe?.frameRead(start, changed)
         frames++
       }
       state.changed.receive()
