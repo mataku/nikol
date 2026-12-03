@@ -36,7 +36,7 @@ fun loadLayout(path: Path): LayoutLoad = try {
   LayoutLoad.Unusable
 }
 
-class LayoutFile(private val path: Path, val load: LayoutLoad) : LayoutSaver {
+class LayoutFile(private val path: Path, val load: LayoutLoad, private val debounceMillis: Long = DEBOUNCE_MILLIS) : LayoutSaver {
   private val executor = Executors.newSingleThreadScheduledExecutor { Thread(it, "nikol-layout").apply { isDaemon = true } }
   private val backup = path.resolveSibling("${path.fileName}.bak")
   private var needsBackUp = load == LayoutLoad.Unusable
@@ -47,7 +47,7 @@ class LayoutFile(private val path: Path, val load: LayoutLoad) : LayoutSaver {
 
   override fun changed(): Unit = synchronized(this) {
     if (scheduled?.isDone == false) return
-    scheduled = executor.schedule({ source()?.let(::write) }, DEBOUNCE_MILLIS, TimeUnit.MILLISECONDS)
+    scheduled = executor.schedule({ source()?.let(::write) }, debounceMillis, TimeUnit.MILLISECONDS)
   }
 
   override fun saveNow(layout: SavedLayout) {

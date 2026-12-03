@@ -37,7 +37,7 @@ class LayoutFileTest {
 
   @Test
   fun aChangeIsWrittenFromTheSourceOnceItSettles() {
-    val file = LayoutFile(path, LayoutLoad.Missing)
+    val file = LayoutFile(path, LayoutLoad.Missing, debounceMillis = 100)
     var reads = 0
     file.source = { reads++; layout }
     file.changed()
@@ -50,7 +50,7 @@ class LayoutFileTest {
 
   @Test
   fun nothingIsWrittenWhenTheSourceHasNothing() {
-    val file = LayoutFile(path, LayoutLoad.Missing)
+    val file = LayoutFile(path, LayoutLoad.Missing, debounceMillis = 100)
     file.changed()
     file.close()
     assertFalse(path.exists())
@@ -70,7 +70,7 @@ class LayoutFileTest {
   fun discardRemovesTheFileAndItsBackup() {
     Files.createDirectories(path.parent)
     backup.writeText("{}")
-    val file = LayoutFile(path, LayoutLoad.Missing)
+    val file = LayoutFile(path, LayoutLoad.Missing, debounceMillis = 100)
     file.saveNow(layout)
     file.discard()
     file.close()
