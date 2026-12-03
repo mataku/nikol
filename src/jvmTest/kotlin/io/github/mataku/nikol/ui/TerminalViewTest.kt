@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.ui
 
+import java.nio.file.Path
+import java.nio.file.Files
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -82,8 +84,25 @@ class TerminalViewTest {
     fail("timed out waiting for $what")
   }
 
+  private val folder: Path = Files.createTempDirectory("nikol-view")
+
+  // The program prints only once the test creates the file, so that the output comes while the view is away.
+  private fun printsRedOnGo(go: Path) = "while [ ! -e '$go' ]; do sleep 0.02; done; printf '\\033[41mred\\033[0m'; sleep 20"
+
+  private fun awaitRead(session: TerminalSession) {
+    val deadline = System.nanoTime() + 10_000_000_000
+    while (System.nanoTime() < deadline) {
+      var red = false
+      session.readFrame(true) { _, row -> if (row.codepoints.joinToString("") { if (it == 0) " " else String(Character.toChars(it)) }.contains("red")) red = true }
+      if (red) return
+      Thread.sleep(5)
+    }
+    fail("the hidden terminal never read its output")
+  }
+
   @AfterTest
   fun close() {
+    folder.toFile().deleteRecursively()
     if (::scene.isInitialized) scene.close()
     sessions.forEach { it.release() }
   }
@@ -109,12 +128,14 @@ class TerminalViewTest {
 
   @Test
   fun detachingAndAttachingAgainShowsOutputFromInBetween() {
-    val session = start("sleep 0.6; printf '\\033[41mred\\033[0m'; sleep 20")
+    val go = folder.resolve("go")
+    val session = start(printsRedOnGo(go))
     show(session)
     render()
     shown = false
     render()
-    Thread.sleep(900)
+    Files.createFile(go)
+    awaitRead(session)
     assertEquals(0, textRowHeight(render()))
     shown = true
     renderUntil("the red cells") { textRowHeight(it) > 0 }
@@ -196,13 +217,15 @@ class TerminalViewTest {
   @Test
   fun switchingToAHiddenTerminalShowsWhatItPrintedWhileHidden() {
     val visible = start("printf '\\033[42mgreen\\033[0m'; sleep 20")
-    val hidden = start("sleep 0.6; printf '\\033[41mred\\033[0m'; sleep 20")
+    val go = folder.resolve("go")
+    val hidden = start(printsRedOnGo(go))
     var current by mutableStateOf(visible)
     scene = ImageComposeScene(800, 400, Density(1f)) {
       key(current) { TerminalView(current, rememberGlyphs(), theme, null, {}, Modifier.fillMaxSize()) }
     }
     renderUntil("the green cells") { textRowHeight(it, theme.ansi[2]) > 0 }
-    Thread.sleep(900)
+    Files.createFile(go)
+    awaitRead(hidden)
     assertEquals(0, textRowHeight(render()))
     current = hidden
     renderUntil("the red cells") { textRowHeight(it) > 0 && textRowHeight(it, theme.ansi[2]) == 0 }
