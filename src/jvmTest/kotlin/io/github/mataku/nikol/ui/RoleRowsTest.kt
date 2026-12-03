@@ -122,7 +122,7 @@ class RoleRowsTest {
   }
 
   private fun screen() = @androidx.compose.runtime.Composable {
-    CompositionLocalProvider(LocalAlerts provides alerts) { SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, roleEditor = editor, initialPane = SettingsPage.ORCHESTRATION) }
+    CompositionLocalProvider(LocalAlerts provides alerts) { SettingsScreen(Settings(), SettingsLoad.OK, emptyList(), "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, orchestration = OrchestrationInputs(roleEditor = editor), initialPane = SettingsPage.ORCHESTRATION) }
   }
 
   @Test

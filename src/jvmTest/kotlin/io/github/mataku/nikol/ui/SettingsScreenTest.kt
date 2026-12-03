@@ -76,8 +76,8 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/o", onRevealRoles = { revealed++ }, initialPane = SettingsPage.ORCHESTRATION,
-        roleEditor = ReviewRoles,
+        orchestration = OrchestrationInputs(ShownFolder("~/.config/nikol/roles") { revealed++ }, "~/o", ReviewRoles),
+        initialPane = SettingsPage.ORCHESTRATION,
       )
     }
     onNodeWithText("Claude Code: claude --model <model> --effort <effort> --append-system-prompt-file ~/o/prompt.md").performScrollTo().assertExists()
@@ -135,7 +135,8 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        runsFolder = "~/runs", runUsage = RunFolders.Usage(3, 2 * 1024 * 1024, cleanable = true), onCleanRuns = { cleaned++ }, initialPane = SettingsPage.ORCHESTRATION,
+        orchestration = OrchestrationInputs(runs = RunsInputs("~/runs", RunFolders.Usage(3, 2 * 1024 * 1024, cleanable = true)) { cleaned++ }),
+        initialPane = SettingsPage.ORCHESTRATION,
       )
     }
     onNodeWithText("Run folders: 3 folders, 2.0 MB in ~/runs; folders older than 7 days go when nikol starts").performScrollTo().assertExists()
@@ -148,7 +149,8 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        runsFolder = "~/runs", runUsage = RunFolders.Usage(1, 10, cleanable = false), initialPane = SettingsPage.ORCHESTRATION,
+        orchestration = OrchestrationInputs(runs = RunsInputs("~/runs", RunFolders.Usage(1, 10, cleanable = false))),
+        initialPane = SettingsPage.ORCHESTRATION,
       )
     }
     onNodeWithTag("run-usage").performScrollTo().assertExists()
@@ -184,7 +186,7 @@ class SettingsScreenTest {
   fun theSetupShowsTheLinkCommandItIsGivenAndNoneWithoutOne() = runComposeUiTest {
     var command by mutableStateOf<String?>("ln -sfn '/apps/nikol.app/nikol' ~/.local/bin/nikol")
     setContent {
-      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, linkCommand = command)
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, orchestration = OrchestrationInputs(linkCommand = command))
     }
     onNodeWithText("ln -sfn '/apps/nikol.app/nikol' ~/.local/bin/nikol").assertExists()
     onNodeWithText("~/.local/bin must be on your PATH. nikol does not change your shell's settings, so add it there if it is not.").assertExists()
@@ -297,7 +299,7 @@ class SettingsScreenTest {
   @Test
   fun aMissingInterfaceFamilyIsReported() = runComposeUiTest {
     setContent {
-      SettingsScreen(Settings(interfaceFontFamily = "Gone Sans"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = null, initialPane = SettingsPage.APPEARANCE)
+      SettingsScreen(Settings(interfaceFontFamily = "Gone Sans"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, appearance = AppearanceInputs(usedInterfaceFamily = null), initialPane = SettingsPage.APPEARANCE)
     }
     onNodeWithText("Gone Sans is not installed; using Figtree.").assertExists()
     onNodeWithTag("interface-font-picker").assertTextEquals("Gone Sans")
@@ -306,7 +308,7 @@ class SettingsScreenTest {
   @Test
   fun theDefaultInterfaceFontIsFigtreeAndTheSystemFontIsAChoice() = runComposeUiTest {
     setContent {
-      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, interfaceFamilies = listOf("System", "Helvetica"), initialPane = SettingsPage.APPEARANCE)
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, appearance = AppearanceInputs(interfaceFamilies = listOf("System", "Helvetica")), initialPane = SettingsPage.APPEARANCE)
     }
     onNodeWithTag("interface-font-picker").assertTextEquals("Default (Figtree)")
   }
@@ -314,7 +316,7 @@ class SettingsScreenTest {
   @Test
   fun choosingSystemIsNotReportedAsMissing() = runComposeUiTest {
     setContent {
-      SettingsScreen(Settings(interfaceFontFamily = "System"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, usedInterfaceFamily = "System", initialPane = SettingsPage.APPEARANCE)
+      SettingsScreen(Settings(interfaceFontFamily = "System"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, appearance = AppearanceInputs(usedInterfaceFamily = "System"), initialPane = SettingsPage.APPEARANCE)
     }
     onNodeWithText("Font used in the sidebar, tabs, mod panels and notices").assertExists()
   }
@@ -464,11 +466,14 @@ class SettingsScreenTest {
     val shot = ImageComposeScene(1640, 2600, Density(2f)) {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, Modifier.fillMaxSize(),
-        rolesFolder = "~/.config/nikol/roles", orchestratorFolder = "~/Library/Application Support/nikol/orchestrator",
-        runsFolder = "~/Library/Application Support/nikol/runs", runUsage = RunFolders.Usage(4, 120_000, cleanable = true),
+        orchestration = OrchestrationInputs(
+          ShownFolder("~/.config/nikol/roles"),
+          "~/Library/Application Support/nikol/orchestrator",
+          ReviewRoles,
+          RunsInputs("~/Library/Application Support/nikol/runs", RunFolders.Usage(4, 120_000, cleanable = true)),
+          "ln -sf '/Applications/nikol.app/Contents/app/resources/nikol' ~/.local/bin/nikol",
+        ),
         initialPane = SettingsPage.ORCHESTRATION,
-        roleEditor = ReviewRoles,
-        linkCommand = "ln -sf '/Applications/nikol.app/Contents/app/resources/nikol' ~/.local/bin/nikol",
       )
     }
     try {
@@ -488,9 +493,7 @@ class SettingsScreenTest {
       theme,
       { commands += it },
       {},
-      themeFiles = listOf("Nord", "Solarized"),
-      themeProblem = problem,
-      themeFolder = "~/.config/nikol/themes",
+      appearance = AppearanceInputs(themeFiles = listOf("Nord", "Solarized"), themeProblem = problem, themeFolder = ShownFolder("~/.config/nikol/themes")),
       initialPane = SettingsPage.APPEARANCE,
     )
   }
@@ -542,7 +545,7 @@ class SettingsScreenTest {
   private val soundChoices = SoundChoices(listOf("Basso", "Glass", "Ping"), listOf("chime.mp3"), listOf("mp3", "wav"))
 
   private fun noticeScreen(settings: Settings = Settings(), sounds: SoundChoices? = soundChoices): @Composable () -> Unit = {
-    SettingsScreen(settings, SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, sounds = sounds, soundFolder = "~/.config/nikol/sounds", initialPane = SettingsPage.NOTIFICATIONS)
+    SettingsScreen(settings, SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, notifications = NotificationInputs(sounds, ShownFolder("~/.config/nikol/sounds")), initialPane = SettingsPage.NOTIFICATIONS)
   }
 
   @Test
@@ -623,7 +626,7 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ },
-        iconFolder = "~/.config/nikol/icons", onRevealIcons = { icons++ }, initialPane = SettingsPage.APPEARANCE,
+        appearance = AppearanceInputs(iconFolder = ShownFolder("~/.config/nikol/icons") { icons++ }), initialPane = SettingsPage.APPEARANCE,
       )
     }
     onNodeWithText("claude-code.svg", substring = true).performScrollTo().assertTextContains("~/.config/nikol/icons", substring = true)
@@ -635,7 +638,7 @@ class SettingsScreenTest {
   fun theSoundButtonRevealsTheSoundFolder() = runComposeUiTest {
     var sounds = 0
     setContent {
-      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, onRevealSounds = { sounds++ }, initialPane = SettingsPage.NOTIFICATIONS)
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, { revealed++ }, notifications = NotificationInputs(soundFolder = ShownFolder { sounds++ }), initialPane = SettingsPage.NOTIFICATIONS)
     }
     onNodeWithTag("reveal-sounds").performScrollTo().performClick()
     assertEquals(1, sounds)

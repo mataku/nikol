@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import androidx.compose.runtime.Stable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,3 +79,7 @@ internal fun FontSizeSlider(size: Int, range: IntRange, tag: String, onChange: (
     )
   }
 }
+
+/** A folder the settings name by its [path], with a button that shows it in Finder. */
+@Stable
+data class ShownFolder(val path: String = "", val onReveal: () -> Unit = {})

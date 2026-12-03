@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import androidx.compose.runtime.Stable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,4 +107,21 @@ private fun AgentIconRow(iconFolder: String, onRevealIcons: () -> Unit) {
     )
     MacPushButton("Show in Finder", onRevealIcons, Modifier.testTag("reveal-icons"))
   }
+}
+
+/** What the Appearance page shows besides the settings: the font families found, the theme files and their problem, and the folders of themes and icons. */
+@Stable
+data class AppearanceInputs(
+  val interfaceFamilies: List<String>? = null,
+  val usedInterfaceFamily: String? = null,
+  val themeFiles: List<String>? = null,
+  val themeProblem: ThemeProblem? = null,
+  val themeFolder: ShownFolder = ShownFolder(),
+  val iconFolder: ShownFolder = ShownFolder(),
+)
+
+@Composable
+internal fun AppearancePane(settings: Settings, inputs: AppearanceInputs, onCommand: (Command) -> Unit) {
+  Section("Theme") { ThemeRows(settings.theme, inputs.themeFiles, inputs.themeProblem, inputs.themeFolder.path, onCommand, inputs.themeFolder.onReveal) }
+  Section("Interface") { InterfaceRows(settings, inputs.interfaceFamilies, inputs.usedInterfaceFamily, inputs.iconFolder.path, onCommand, inputs.iconFolder.onReveal) }
 }

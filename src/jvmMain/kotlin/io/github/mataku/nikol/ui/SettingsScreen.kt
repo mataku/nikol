@@ -39,22 +39,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.input.KeyMap
-import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.delegation.agentsWith
-import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.SettingsPage
 import io.github.mataku.nikol.terminal.Theme
-import io.github.mataku.nikol.terminal.ThemeProblem
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacPopup
 import io.github.mataku.nikol.ui.mac.popupSurface
 import io.github.mataku.nikol.ui.mac.MacColors
 import io.github.mataku.nikol.ui.mac.MacContextMenuRepresentation
 import io.github.mataku.nikol.ui.mac.MacPushButton
-import io.github.mataku.nikol.ui.mac.MacSwitch
 
 @Composable
 fun SettingsScreen(
@@ -68,33 +64,17 @@ fun SettingsScreen(
   onReveal: () -> Unit,
   modifier: Modifier = Modifier,
   keys: KeyMap = KeyMap.DEFAULT,
-  sounds: SoundChoices? = null,
-  soundFolder: String = "",
-  onRevealSounds: () -> Unit = {},
-  interfaceFamilies: List<String>? = null,
-  usedInterfaceFamily: String? = null,
-  themeFiles: List<String>? = null,
-  themeProblem: ThemeProblem? = null,
-  themeFolder: String = "",
-  onRevealThemes: () -> Unit = {},
-  iconFolder: String = "",
-  onRevealIcons: () -> Unit = {},
-  rolesFolder: String = "",
-  orchestratorFolder: String = "",
-  onRevealRoles: () -> Unit = {},
-  roleEditor: RoleEditor? = null,
-  runsFolder: String = "",
-  runUsage: RunFolders.Usage? = null,
-  onCleanRuns: () -> Unit = {},
+  appearance: AppearanceInputs = AppearanceInputs(),
+  notifications: NotificationInputs = NotificationInputs(),
+  orchestration: OrchestrationInputs = OrchestrationInputs(),
   initialPane: SettingsPage = SettingsPage.GENERAL,
   openRequest: Int = 0,
   onOpenLink: (String) -> Unit = {},
-  linkCommand: String? = null,
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   var pane by remember(initialPane, openRequest) { mutableStateOf(initialPane) }
   val scope = rememberCoroutineScope()
-  val roles = remember(roleEditor) { roleEditor?.let { RoleList(it, scope) } }
+  val roles = remember(orchestration.roleEditor) { orchestration.roleEditor?.let { RoleList(it, scope) } }
   val contextMenu = remember(colors) { MacContextMenuRepresentation(colors) }
   CompositionLocalProvider(LocalMacColors provides colors, LocalContextMenuRepresentation provides contextMenu) {
     Box(modifier) {
@@ -116,19 +96,10 @@ fun SettingsScreen(
       }
       when (pane) {
         SettingsPage.GENERAL -> GeneralPane(settings, families, usedFamily, settingsPath, onCommand, onReveal)
-        SettingsPage.APPEARANCE -> {
-          Section("Theme") { ThemeRows(settings.theme, themeFiles, themeProblem, themeFolder, onCommand, onRevealThemes) }
-          Section("Interface") { InterfaceRows(settings, interfaceFamilies, usedInterfaceFamily, iconFolder, onCommand, onRevealIcons) }
-        }
-        SettingsPage.NOTIFICATIONS -> Section(null) {
-          NoticeRows(settings.notices, sounds, soundFolder, onCommand, onRevealSounds)
-          SettingRow("Show waiting agents on the Dock icon", "Count tabs whose agent waits for your answer, added to the mods' count") {
-            MacSwitch(settings.dockBadge.waitingAgents, { onCommand(Command.SetDockBadgeWaitingAgents(it)) }, Modifier.testTag("dock-badge-waiting"))
-          }
-        }
+        SettingsPage.APPEARANCE -> AppearancePane(settings, appearance, onCommand)
+        SettingsPage.NOTIFICATIONS -> NotificationsPane(settings, notifications, onCommand)
         SettingsPage.KEYBOARD -> Section(null) { ShortcutRows(keys, onCommand) }
-        SettingsPage.ORCHESTRATION ->
-          AgentPane(settings, rolesFolder, orchestratorFolder, roles, runsFolder, runUsage, linkCommand, onCommand, onRevealRoles, onCleanRuns)
+        SettingsPage.ORCHESTRATION -> AgentPane(settings, orchestration, roles, onCommand)
       }
     }
       }

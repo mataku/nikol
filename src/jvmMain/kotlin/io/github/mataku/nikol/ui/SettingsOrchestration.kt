@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import androidx.compose.runtime.Stable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,18 +36,11 @@ import io.github.mataku.nikol.ui.mac.MacSwitch
 // What nikol runs is shown in full, since nikol starts the user's own agents on their login; it comes last, after the parts the user decides,
 // since the lines read only once the roles and workers above are known. How it all works is in the help and docs/orchestration.md, not here.
 @Composable
-internal fun AgentPane(
-  settings: Settings,
-  rolesFolder: String,
-  orchestratorFolder: String,
-  roles: RoleList?,
-  runsFolder: String,
-  runUsage: RunFolders.Usage?,
-  linkCommand: String?,
-  onCommand: (Command) -> Unit,
-  onRevealRoles: () -> Unit,
-  onCleanRuns: () -> Unit,
-) {
+internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: RoleList?, onCommand: (Command) -> Unit) {
+  val (rolesFolder, onRevealRoles) = inputs.rolesFolder
+  val (runsFolder, runUsage, onCleanRuns) = inputs.runs
+  val orchestratorFolder = inputs.orchestratorFolder
+  val linkCommand = inputs.linkCommand
   val colors = LocalMacColors.current
   val label = TextStyle(color = colors.text, fontSize = 13.sp)
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
@@ -157,3 +151,20 @@ const val IDLE_WORKERS_NOTE =
   "A worker is idle when it has given its report, or its agent exited, and waits for more instructions. For each agent you talk to, " +
     "when one more of its workers becomes idle, the idle one that worked longest ago closes; the agent can still read its report. " +
     "The agent you talk to also closes workers it will not reuse."
+
+/** The run folders' path, how much they hold, and what cleans them. */
+@Stable
+data class RunsInputs(val folder: String = "", val usage: RunFolders.Usage? = null, val onClean: () -> Unit = {})
+
+/**
+ * What the Orchestration page shows besides the settings: the roles' folder, the orchestrator's folder, what edits roles, the run folders,
+ * and the command that links `nikol` onto PATH.
+ */
+@Stable
+data class OrchestrationInputs(
+  val rolesFolder: ShownFolder = ShownFolder(),
+  val orchestratorFolder: String = "",
+  val roleEditor: RoleEditor? = null,
+  val runs: RunsInputs = RunsInputs(),
+  val linkCommand: String? = null,
+)

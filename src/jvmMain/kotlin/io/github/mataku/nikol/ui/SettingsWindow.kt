@@ -92,37 +92,34 @@ fun SettingsWindow(
         onReveal = { revealInFinder(settingsPath) },
         modifier = Modifier.fillMaxWidth().weight(1f),
         keys = keys,
-        sounds = soundChoices,
-        soundFolder = soundFolder?.let(::displayPath).orEmpty(),
-        onRevealSounds = { soundFolder?.let(::openFolder) },
-        interfaceFamilies = interfaceFamilies,
-        usedInterfaceFamily = usedInterfaceFamily,
-        themeFiles = themeFiles,
-        themeProblem = themeProblem,
-        themeFolder = themeFolder?.folder?.let(::displayPath).orEmpty(),
-        onRevealThemes = { themeFolder?.folder?.let(::openFolder) },
-        iconFolder = iconFolder?.let(::displayPath).orEmpty(),
-        onRevealIcons = { iconFolder?.let(::openFolder) },
-        rolesFolder = agentFolders?.roles?.let(::displayPath).orEmpty(),
-        orchestratorFolder = agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
-        onRevealRoles = { agentFolders?.roles?.let(::openFolder) },
+        appearance = AppearanceInputs(
+          interfaceFamilies,
+          usedInterfaceFamily,
+          themeFiles,
+          themeProblem,
+          ShownFolder(themeFolder?.folder?.let(::displayPath).orEmpty()) { themeFolder?.folder?.let(::openFolder) },
+          ShownFolder(iconFolder?.let(::displayPath).orEmpty()) { iconFolder?.let(::openFolder) },
+        ),
+        notifications = NotificationInputs(soundChoices, ShownFolder(soundFolder?.let(::displayPath).orEmpty()) { soundFolder?.let(::openFolder) }),
+        orchestration = OrchestrationInputs(
+          ShownFolder(agentFolders?.roles?.let(::displayPath).orEmpty()) { agentFolders?.roles?.let(::openFolder) },
+          agentFolders?.orchestrator?.let(::displayPath).orEmpty(),
+          remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles), RoleTemplates(defaultRoleTemplatesFolder())) } },
+          RunsInputs(runs?.folder?.let(::displayPath).orEmpty(), runUsage) {
+            if (runs != null) {
+              scope.launch {
+                runUsage = withContext(Dispatchers.IO) {
+                  runs.clean()
+                  runs.usage()
+                }
+              }
+            }
+          },
+          agentFolders?.linkCommand,
+        ),
         initialPane = page,
         openRequest = frontRequests,
         onOpenLink = { openLink(it) },
-        linkCommand = agentFolders?.linkCommand,
-        roleEditor = remember(agentFolders) { agentFolders?.let { RoleFileEditor(RoleFiles(it.roles), RoleTemplates(defaultRoleTemplatesFolder())) } },
-        runsFolder = runs?.folder?.let(::displayPath).orEmpty(),
-        runUsage = runUsage,
-        onCleanRuns = {
-          if (runs != null) {
-            scope.launch {
-              runUsage = withContext(Dispatchers.IO) {
-                runs.clean()
-                runs.usage()
-              }
-            }
-          }
-        },
       )
     }
   }

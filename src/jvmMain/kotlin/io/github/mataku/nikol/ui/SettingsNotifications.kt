@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import androidx.compose.runtime.Stable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.settings.NoticeSettings
+import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.label
 import io.github.mataku.nikol.ui.mac.SoundPicker
@@ -67,4 +69,18 @@ private fun noticeLabel(kind: NoticeKind): String = when (kind) {
 private fun noticeDescription(kind: NoticeKind): String = when (kind) {
   NoticeKind.DONE -> "Show a notice in the window and play a sound, unless its tab is on screen and nikol is focused"
   NoticeKind.ERROR, NoticeKind.BLOCKED -> "Show a notice in the window and play a sound"
+}
+
+/** What the Notifications page shows besides the settings: the sounds to choose from and the folder of the user's own. */
+@Stable
+data class NotificationInputs(val sounds: SoundChoices? = null, val soundFolder: ShownFolder = ShownFolder())
+
+@Composable
+internal fun NotificationsPane(settings: Settings, inputs: NotificationInputs, onCommand: (Command) -> Unit) {
+  Section(null) {
+    NoticeRows(settings.notices, inputs.sounds, inputs.soundFolder.path, onCommand, inputs.soundFolder.onReveal)
+    SettingRow("Show waiting agents on the Dock icon", "Count tabs whose agent waits for your answer, added to the mods' count") {
+      MacSwitch(settings.dockBadge.waitingAgents, { onCommand(Command.SetDockBadgeWaitingAgents(it)) }, Modifier.testTag("dock-badge-waiting"))
+    }
+  }
 }
