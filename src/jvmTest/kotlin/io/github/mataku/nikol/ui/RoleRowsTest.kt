@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.control.RoleEditor
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText

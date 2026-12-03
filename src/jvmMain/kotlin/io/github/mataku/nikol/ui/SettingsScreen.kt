@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.control.RoleList
 import io.github.mataku.nikol.ui.mac.macClickable
 import androidx.compose.foundation.LocalContextMenuRepresentation
 import androidx.compose.foundation.background

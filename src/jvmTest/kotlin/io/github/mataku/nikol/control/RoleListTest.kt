@@ -1,10 +1,5 @@
-package io.github.mataku.nikol.ui
+package io.github.mataku.nikol.control
 
-import io.github.mataku.nikol.control.Presence
-import io.github.mataku.nikol.control.RoleEntry
-import io.github.mataku.nikol.control.RoleTemplates
-import io.github.mataku.nikol.control.SetCopy
-import io.github.mataku.nikol.control.TemplateFile
 import io.github.mataku.nikol.delegation.RoleFields
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
