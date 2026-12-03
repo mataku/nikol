@@ -65,6 +65,8 @@ class AgentRunServiceTest {
     probe = host::probe,
     parentOf = parents::get,
     clock = MonotonicClock::millis,
+    secondMillis = SECOND_MILLIS,
+    pollMillis = POLL_MILLIS,
   )
   private val caller: TerminalId
 
@@ -94,12 +96,12 @@ class AgentRunServiceTest {
 
   private fun started(): StartResult = Codec.result(start(), StartResult.serializer())
 
-  private fun waitFor(run: Int, seconds: Int = 5, pid: Int = CALLER_PID): WaitResult = waitForAll(listOf(run), seconds, pid)
+  private fun waitFor(run: Int, seconds: Int = 50, pid: Int = CALLER_PID): WaitResult = waitForAll(listOf(run), seconds, pid)
 
-  private fun waitForAll(runs: List<Int>, seconds: Int = 5, pid: Int = CALLER_PID): WaitResult =
+  private fun waitForAll(runs: List<Int>, seconds: Int = 50, pid: Int = CALLER_PID): WaitResult =
     Codec.result(call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(runs, seconds)), pid), WaitResult.serializer())
 
-  private fun ask(pid: Int, text: String, seconds: Int = 5): Response = call(Codec.request(Methods.ASK, AskParams.serializer(), AskParams(text, seconds)), pid)
+  private fun ask(pid: Int, text: String, seconds: Int = 50): Response = call(Codec.request(Methods.ASK, AskParams.serializer(), AskParams(text, seconds)), pid)
 
   private fun answer(run: Int, text: String): Response = call(Codec.request(Methods.ANSWER, AnswerParams.serializer(), AnswerParams(run, text)))
 
@@ -636,15 +638,18 @@ class AgentRunServiceTest {
 
   @Test
   fun waitsBeyondTheLimitAreRefusedSoThatShortRequestsStillGetThrough() {
-    val limited = AgentRunService(runsDir, RoleFiles(rolesDir), { store.state.value }, { storeThread.execute { store.run(it) } }, host::probe, parents::get, MonotonicClock::millis, maxWaiting = 1)
+    val limited = AgentRunService(
+      runsDir, RoleFiles(rolesDir), { store.state.value }, { storeThread.execute { store.run(it) } }, host::probe, parents::get, MonotonicClock::millis,
+      maxWaiting = 1, secondMillis = SECOND_MILLIS, pollMillis = POLL_MILLIS,
+    )
     val run = started().run
     agentInForeground(worker(run))
     report(worker(run), State.WORKING)
-    val waitLine = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 2))
+    val waitLine = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 5))
     val holder = Executors.newSingleThreadExecutor()
     try {
       val held = holder.submit<String> { limited.handle(CALLER_PID, waitLine) }
-      Thread.sleep(300)
+      waitUntil { limited.waitsHeld == 1 }
       assertEquals(ErrorCodes.FAILED, Codec.decodeResponse(limited.handle(CALLER_PID, waitLine)).error?.code)
       assertTrue(Codec.decodeResponse(limited.handle(CALLER_PID, Codec.request(Methods.LIST))).ok)
       assertEquals(WaitOutcome.TIMEOUT, Codec.result(Codec.decodeResponse(held.get(5, TimeUnit.SECONDS)), WaitResult.serializer()).outcome)
@@ -717,8 +722,8 @@ class AgentRunServiceTest {
     val pid = inWorkerTab(run)
     val asking = Executors.newSingleThreadExecutor()
     try {
-      val held = asking.submit<Response> { ask(pid, "String or number?", seconds = 2) }
-      Thread.sleep(300)
+      val held = asking.submit<Response> { ask(pid, "String or number?", seconds = 5) }
+      waitUntil { store.state.value.runs.getValue(RunId(run)).question != null }
       assertEquals(ErrorCodes.FAILED, ask(pid, "String or number?").error?.code)
       assertEquals(AskOutcome.TIMEOUT, Codec.result(held.get(5, TimeUnit.SECONDS), AskResult.serializer()).outcome)
     } finally {
@@ -756,6 +761,8 @@ class AgentRunServiceTest {
 
   private companion object {
     const val CALLER_PID = 30
+    const val SECOND_MILLIS = 100L
+    const val POLL_MILLIS = 10L
     const val SHELL_PID = 20
     const val WORKER_PID = 60
     const val WORKER_SHELL_PID = 50

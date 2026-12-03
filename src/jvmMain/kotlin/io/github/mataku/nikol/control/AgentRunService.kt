@@ -107,8 +107,13 @@ class AgentRunService(
   private val wallClock: () -> Long = System::currentTimeMillis,
   maxWaiting: Int = MAX_WAITING,
   private val startScripts: ResumeScripts = startScriptFolder(runsDir),
+  private val secondMillis: Long = 1000L,
+  private val pollMillis: Long = POLL_MILLIS,
 ) {
   private val waiting = Semaphore(maxWaiting)
+  private val maxWaiting = maxWaiting
+
+  internal val waitsHeld: Int get() = maxWaiting - waiting.availablePermits()
 
   private val nextRun = AtomicInteger(1)
   private val attentions = Attentions()
@@ -234,7 +239,7 @@ class AgentRunService(
     val until = clock() + APPLY_MILLIS
     while (clock() < until) {
       if (done(state())) return true
-      Thread.sleep(POLL_MILLIS / 4)
+      Thread.sleep(pollMillis / 4)
     }
     return false
   }
@@ -243,7 +248,7 @@ class AgentRunService(
     val ids = params.runs.distinct().map(::RunId)
     if (ids.isEmpty() || ids.size > MAX_WAIT_RUNS) return Codec.failure(ErrorCodes.BAD_REQUEST, "wait takes from 1 to $MAX_WAIT_RUNS runs")
     ids.firstOrNull { state().ownRun(caller, it) == null }?.let { return unknownRun(it) }
-    val until = clock() + params.timeoutSeconds.coerceIn(1, MAX_WAIT_SECONDS) * 1000L
+    val until = clock() + params.timeoutSeconds.coerceIn(1, MAX_WAIT_SECONDS) * secondMillis
     while (true) {
       val state = state()
       ids.firstOrNull { it !in state.runs }?.let { return unknownRun(it) }
@@ -262,7 +267,7 @@ class AgentRunService(
         return Codec.success(WaitResult.serializer(), WaitResult(chosen.outcome.wire, text, run.id.value))
       }
       if (now >= until) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT))
-      Thread.sleep(POLL_MILLIS)
+      Thread.sleep(pollMillis)
     }
   }
 
@@ -291,7 +296,7 @@ class AgentRunService(
   private fun awaitAnswer(id: RunId, params: AskParams, peerGone: () -> Boolean): String {
     run(Command.AskRun(id, params.text))
     if (!awaitState { it.runs[id]?.question?.text == params.text }) return Codec.failure(ErrorCodes.FAILED, "nikol could not pass the question on")
-    val until = clock() + params.timeoutSeconds.coerceIn(1, MAX_ASK_SECONDS) * 1000L
+    val until = clock() + params.timeoutSeconds.coerceIn(1, MAX_ASK_SECONDS) * secondMillis
     while (true) {
       val state = state()
       val question = state.runs[id]?.question?.takeIf { it.text == params.text }
@@ -301,7 +306,7 @@ class AgentRunService(
         return Codec.success(AskResult.serializer(), AskResult(AskOutcome.ANSWER, answer))
       }
       if (peerGone() || clock() >= until) return Codec.success(AskResult.serializer(), AskResult(AskOutcome.TIMEOUT))
-      Thread.sleep(POLL_MILLIS)
+      Thread.sleep(pollMillis)
     }
   }
 
