@@ -57,19 +57,41 @@ class TerminalSession(
 
       override fun onPasted(bytes: ByteArray) = process.write(bytes)
 
-      override fun onStatus(status: ProgramStatus) = events(TerminalEvent.StatusReported(status))
+      override fun onStatus(status: ProgramStatus) = emit(TerminalEvent.StatusReported(status))
 
-      override fun onTitle(title: String) = events(TerminalEvent.TitleChanged(title))
+      override fun onTitle(title: String) = emit(TerminalEvent.TitleChanged(title))
 
-      override fun onDirectory(reported: String) = events(TerminalEvent.DirectoryChanged(reported))
+      override fun onDirectory(reported: String) = emit(TerminalEvent.DirectoryChanged(reported))
 
-      override fun onPromptStarted() = events(TerminalEvent.PromptStarted)
+      override fun onPromptStarted() = emit(TerminalEvent.PromptStarted)
     },
     snapshot,
   )
 
   @Volatile
   private var foreground: Pair<String, Boolean>? = null
+
+  // Events of the output being fed, sent once it is fed, so that whether the shell is in front is asked once per chunk on the reader thread rather than by the store on the UI thread for each report, where it is a round trip to the terminal server.
+  private var feedingThread: Thread? = null
+  private val fed = ArrayList<TerminalEvent>()
+
+  private fun emit(event: TerminalEvent) {
+    if (Thread.currentThread() === feedingThread) fed += event else events(event)
+  }
+
+  private fun feed(buffer: ByteArray, length: Int) {
+    feedingThread = Thread.currentThread()
+    try {
+      engine.feed(buffer, length)
+    } finally {
+      feedingThread = null
+    }
+    if (fed.isEmpty()) return
+    val reports = fed.any { it is TerminalEvent.StatusReported && it.status.state != ProgramStatus.State.CLEAR }
+    val shellInFront = reports && process.foreground()?.isShell == true
+    fed.forEach { events(if (it is TerminalEvent.StatusReported) it.copy(shellInFront = shellInFront) else it) }
+    fed.clear()
+  }
 
   private val finding = AtomicBoolean(false)
   private val findWanted = AtomicBoolean(false)
@@ -98,7 +120,7 @@ class TerminalSession(
     size,
     object : TerminalProcess.Listener {
       override fun onOutput(buffer: ByteArray, length: Int) {
-        engine.feed(buffer, length)
+        feed(buffer, length)
         if (synchronizedOutput.output(engine.isSynchronizedOutput, System.nanoTime())) {
           heldUntil = null
           changes.trySend(Unit)

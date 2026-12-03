@@ -224,7 +224,7 @@ class AppStore(
       }
       is Command.CancelPaste -> mutableState.update { it.withOverlays { it.copy(pendingPaste = null) } }
       is Command.TerminalExited -> exited(command.id)
-      is Command.TerminalStatus -> reportStatus(command.id, command.status)
+      is Command.TerminalStatus -> reportStatus(command.id, command.status, command.shellInFront)
       is Command.TerminalTitle -> change(command.id) { it.copy(title = command.title) }
       is Command.TerminalDirectory -> change(command.id) {
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
@@ -417,7 +417,7 @@ class AppStore(
         run(
           when (event) {
             is TerminalEvent.Exited -> Command.TerminalExited(id, event.code)
-            is TerminalEvent.StatusReported -> Command.TerminalStatus(id, event.status)
+            is TerminalEvent.StatusReported -> Command.TerminalStatus(id, event.status, event.shellInFront)
             is TerminalEvent.TitleChanged -> Command.TerminalTitle(id, event.title)
             is TerminalEvent.DirectoryChanged -> Command.TerminalDirectory(id, event.reported)
             is TerminalEvent.PromptStarted -> Command.TerminalPrompt(id)
@@ -431,11 +431,11 @@ class AppStore(
     return id
   }
 
-  private fun reportStatus(id: TerminalId, status: ProgramStatus) {
+  // shellInFront comes from the system rather than the state, which learns of a new foreground up to a second late.
+  private fun reportStatus(id: TerminalId, status: ProgramStatus, shellInFront: Boolean) {
     val before = state.value.terminals[id]?.agent ?: return
-    // The system is asked rather than the state, which learns of a new foreground up to a second late.
     val clears = status.state == ProgramStatus.State.CLEAR
-    if (!takesStatus(clears, shellInFront = !clears && host.probe(id)?.foreground?.isShell == true)) return
+    if (!takesStatus(clears, shellInFront = !clears && shellInFront)) return
     takeStatus(id, status, wallClock(), clock())
     notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
   }

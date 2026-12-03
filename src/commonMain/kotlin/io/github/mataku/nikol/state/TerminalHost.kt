@@ -107,7 +107,8 @@ interface Clipboard {
 sealed interface TerminalEvent {
   data class Exited(val code: Int) : TerminalEvent
 
-  data class StatusReported(val status: ProgramStatus) : TerminalEvent
+  /** [shellInFront] tells whether the shell was in the foreground when the report came, asked on the thread that reads the output. */
+  data class StatusReported(val status: ProgramStatus, val shellInFront: Boolean = false) : TerminalEvent
 
   data class TitleChanged(val title: String) : TerminalEvent
 

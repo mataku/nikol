@@ -865,8 +865,7 @@ class AppStoreTest {
   @Test
   fun aReportWhileTheShellIsInTheForegroundIsIgnored() {
     val id = create()
-    host.probes[id] = TerminalProbe("/Users/me", Foreground(100, "fish", isShell = true))
-    send(id, report(ProgramStatus.State.BLOCKED))
+    send(id, report(ProgramStatus.State.BLOCKED).copy(shellInFront = true))
     assertTrue(state.terminals.getValue(id).agent.isEmpty)
   }
 
@@ -874,8 +873,7 @@ class AppStoreTest {
   fun aClearIsTakenEvenWhileTheShellIsInTheForeground() {
     val id = create()
     send(id, report(ProgramStatus.State.WORKING))
-    host.probes[id] = TerminalProbe("/Users/me", Foreground(100, "fish", isShell = true))
-    send(id, report(ProgramStatus.State.CLEAR))
+    send(id, report(ProgramStatus.State.CLEAR).copy(shellInFront = true))
     assertTrue(state.terminals.getValue(id).agent.isEmpty)
   }
 

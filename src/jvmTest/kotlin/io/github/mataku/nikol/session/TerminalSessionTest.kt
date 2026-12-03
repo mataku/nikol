@@ -428,4 +428,27 @@ class TerminalSessionTest {
     session.find("read")
     await("second count") { counts().count { it == FindCount(1, null, false) } == 2 }
   }
+
+  @Test
+  fun aReportSaysWhetherTheShellWasInFrontAndKeepsItsPlaceAmongTheEvents() {
+    val (process, _) = fake()
+    process.foreground = "fish"
+    process.foregroundIsShell = true
+    events.clear()
+    process.output("\u001b]2;before\u0007\u001b]7501;state=working:app=x\u0007\u001b]2;after\u0007")
+    assertEquals(
+      listOf("before", "report:true", "after"),
+      events.mapNotNull {
+        when (it) {
+          is TerminalEvent.TitleChanged -> it.title
+          is TerminalEvent.StatusReported -> "report:${it.shellInFront}"
+          else -> null
+        }
+      },
+    )
+    process.foregroundIsShell = false
+    events.clear()
+    process.output("\u001b]7501;state=idle:app=x\u0007")
+    assertEquals(listOf(false), events.filterIsInstance<TerminalEvent.StatusReported>().map { it.shellInFront })
+  }
 }
