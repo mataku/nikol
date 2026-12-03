@@ -81,7 +81,7 @@ fun SettingsWindow(
     LaunchedEffect(runs) { if (runs != null) runUsage = withContext(Dispatchers.IO) { runs.usage() } }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
     val usedInterfaceFamily = remember(settings.interfaceFontFamily) { resolvedInterfaceFamily(settings.interfaceFontFamily) }
-    Column(Modifier.fillMaxSize().crossfadeOnChange(theme).background(Color(opaque(theme.background))).padding(top = inset)) {
+    Column(Modifier.fillMaxSize().hiddenUntilOpened(window).crossfadeOnChange(theme).background(Color(opaque(theme.background))).padding(top = inset)) {
       SettingsScreen(
         settings,
         load,

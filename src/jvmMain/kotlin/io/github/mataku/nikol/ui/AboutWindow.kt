@@ -37,7 +37,7 @@ fun AboutWindow(frontRequests: Int, theme: Theme, onCommand: (Command) -> Unit) 
     LaunchedEffect(frontRequests) { window.toFront() }
     val entries by produceState(emptyList()) { value = withContext(Dispatchers.IO) { AcknowledgementResources.load() } }
     val icon = remember { appIcon() }
-    Column(Modifier.fillMaxSize().background(Color(opaque(theme.background))).padding(top = inset)) {
+    Column(Modifier.fillMaxSize().hiddenUntilOpened(window).background(Color(opaque(theme.background))).padding(top = inset)) {
       AboutScreen(entries, AcknowledgementResources::text, theme, icon, Modifier.fillMaxWidth().weight(1f))
     }
   }
