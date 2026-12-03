@@ -1,23 +1,17 @@
 package io.github.mataku.nikol.ui.mac
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,23 +33,10 @@ fun <T> ChoicePicker(selected: T, choices: List<T>, label: (T) -> String, tag: S
         ) {
           for (choice in choices) {
             val isSelected = choice == selected
-            BasicText(
-              label(choice),
-              style = if (isSelected) text.copy(color = Color.White) else text,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier
-                .testTag("$tag-item-${label(choice)}")
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp)
-                .clip(ControlShape)
-                .background(if (isSelected) colors.accent else Color.Transparent)
-                .macClickable {
-                  open = false
-                  onSelect(choice)
-                }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+            PickerItem(label(choice), isSelected, "$tag-item-${label(choice)}", text, colors) {
+              open = false
+              onSelect(choice)
+            }
           }
         }
       }

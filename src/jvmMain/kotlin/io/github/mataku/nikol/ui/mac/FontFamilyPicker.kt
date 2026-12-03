@@ -22,14 +22,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.settings.fontChoices
@@ -86,28 +83,10 @@ private fun FontPopupContent(selected: String?, families: List<String>?, default
       return@Column
     }
     LazyColumn(Modifier.heightIn(max = 320.dp).padding(vertical = 4.dp)) {
-      item(key = "default") { FontItem(defaultLabel, selected == null, "font-item-default", text, colors) { onSelect(null) } }
+      item(key = "default") { PickerItem(defaultLabel, selected == null, "font-item-default", text, colors) { onSelect(null) } }
       items(choices, key = { it }) { family ->
-        FontItem(family, family.equals(selected, ignoreCase = true), "font-item-$family", text, colors) { onSelect(family) }
+        PickerItem(family, family.equals(selected, ignoreCase = true), "font-item-$family", text, colors) { onSelect(family) }
       }
     }
   }
-}
-
-@Composable
-private fun FontItem(name: String, isSelected: Boolean, tag: String, text: TextStyle, colors: MacColors, onClick: () -> Unit) {
-  BasicText(
-    name,
-    style = if (isSelected) text.copy(color = Color.White) else text,
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis,
-    modifier = Modifier
-      .testTag(tag)
-      .fillMaxWidth()
-      .padding(horizontal = 4.dp)
-      .clip(ControlShape)
-      .background(if (isSelected) colors.accent else Color.Transparent)
-      .macClickable(onClick = onClick)
-      .padding(horizontal = 8.dp, vertical = 4.dp),
-  )
 }

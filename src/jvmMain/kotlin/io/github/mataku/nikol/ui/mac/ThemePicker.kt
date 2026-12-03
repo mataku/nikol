@@ -1,27 +1,19 @@
 package io.github.mataku.nikol.ui.mac
 
-import io.github.mataku.nikol.ui.Spacing
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.terminal.BUILTIN_THEMES
@@ -69,23 +61,10 @@ private fun ThemePopupContent(selected: String?, entries: List<ThemeEntry>, onSe
   ) {
     items(entries, key = { if (it is ThemeEntry.Choice) "choice-${it.name}" else (it as ThemeEntry.Divider).key }) { entry ->
       when (entry) {
-        is ThemeEntry.Divider -> Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m, vertical = Spacing.xs).height(1.dp).background(colors.border))
+        is ThemeEntry.Divider -> PickerDivider(colors)
         is ThemeEntry.Choice -> {
           val isSelected = entry.name == selected
-          BasicText(
-            entry.label,
-            style = if (isSelected) text.copy(color = Color.White) else text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-              .testTag("theme-item-${entry.name ?: "default"}")
-              .fillMaxWidth()
-              .padding(horizontal = 4.dp)
-              .clip(ControlShape)
-              .background(if (isSelected) colors.accent else Color.Transparent)
-              .macClickable { onSelect(entry.name) }
-              .padding(horizontal = 8.dp, vertical = 4.dp),
-          )
+          PickerItem(entry.label, isSelected, "theme-item-${entry.name ?: "default"}", text, colors) { onSelect(entry.name) }
         }
       }
     }
