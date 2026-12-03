@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 class ModProcessesTest {
   private val home = Files.createTempDirectory("nikol-mod-exec").toRealPath()
   private val results = LinkedBlockingQueue<JsonObject>()
-  private val processes = ModProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 2_000)
+  private val processes = ModProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 1_000, outputGraceMillis = 200)
 
   @AfterTest
   fun cleanUp() {
@@ -132,7 +132,7 @@ class ModProcessesTest {
   // The mod's call that asks for a program has a time limit, and reading the login shell's PATH can take seconds.
   @Test
   fun aSlowEnvironmentDoesNotHoldTheCaller() {
-    val slow = ModProcesses(home, environment = { Thread.sleep(1_500); mapOf("PATH" to "/bin") })
+    val slow = ModProcesses(home, environment = { Thread.sleep(600); mapOf("PATH" to "/bin") })
     try {
       val started = System.nanoTime()
       slow.start("a", "echo", listOf("late"), null) { results += it }
@@ -167,7 +167,7 @@ class ModProcessesTest {
 
   @Test
   fun aTimeoutOfZeroLetsTheProgramRunPastEveryLimit() {
-    run("a", "sleep", "2.5", timeout = 0)
+    run("a", "sleep", "1.3", timeout = 0)
     val result = next()
     assertEquals(0, result["code"]?.jsonPrimitive?.intOrNull)
     assertNull(result.text("error"))

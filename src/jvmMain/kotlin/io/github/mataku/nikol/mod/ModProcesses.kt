@@ -18,6 +18,7 @@ class ModProcesses(
   private val home: Path,
   private val environment: () -> Map<String, String>,
   private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+  private val outputGraceMillis: Long = OUTPUT_GRACE_MILLIS,
 ) : AutoCloseable {
   private val running = mutableSetOf<Process>()
   private val names = HashMap<Process, String>()
@@ -52,8 +53,8 @@ class ModProcesses(
       if (!finished) stop(process)
       // A child the program left running, such as a device it started in the background, keeps the output open after the program ends;
       // waiting for it would hold the program's place and its event until the child ends, and stopping it would end what it started.
-      stdout.join(OUTPUT_GRACE_MILLIS)
-      stderr.join(OUTPUT_GRACE_MILLIS)
+      stdout.join(outputGraceMillis)
+      stderr.join(outputGraceMillis)
       val (reported, wasStopped) = synchronized(running) {
         names.remove(process)
         unlimited.remove(process)
