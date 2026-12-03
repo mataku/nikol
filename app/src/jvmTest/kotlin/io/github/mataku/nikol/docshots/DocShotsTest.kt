@@ -1,0 +1,82 @@
+package io.github.mataku.nikol.docshots
+
+import io.github.mataku.nikol.session.TerminalSession
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.vt.RowData
+import java.nio.file.Files
+import kotlin.io.path.Path
+import kotlin.io.path.readText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+class DocShotsTest {
+  private val sessions = ArrayList<TerminalSession>()
+
+  @AfterTest
+  fun releaseAll() = sessions.forEach { it.release() }
+
+  private fun firstRow(session: TerminalSession): String {
+    var row = ""
+    session.readFrame(true) { index, data -> if (index == 0) row = text(data) }
+    return row
+  }
+
+  private fun text(row: RowData) = row.codepoints.joinToString("") { if (it == 0) " " else String(Character.toChars(it)) }.trimEnd()
+
+  private fun awaitFirstRow(session: TerminalSession, expected: String) {
+    val deadline = System.nanoTime() + 5_000_000_000L
+    while (firstRow(session) != expected) {
+      if (System.nanoTime() > deadline) fail("first row is '${firstRow(session)}', not '$expected'")
+      Thread.sleep(10)
+    }
+  }
+
+  @Test
+  fun everySceneHasAScreenForEachTerminalItShows() {
+    for ((name, build) in SCENES) {
+      val scene = build()
+      val shown = scene.state.workspaces.flatMap { workspace -> workspace.tabs.map { it.terminal } }.toSet()
+      assertEquals(shown, scene.screens.keys, "scene $name")
+      assertEquals(shown, scene.state.terminals.keys, "scene $name")
+    }
+  }
+
+  @Test
+  fun everyModASceneTurnsOnIsAnExampleThatShipsTurnedOff() {
+    for ((name, build) in SCENES) {
+      for (id in build().mods - FOOTER) {
+        val manifest = Path("examples/mods", id, "manifest.json").readText()
+        assertTrue("\"enabled\": false" in manifest, "scene $name: examples/mods/$id cannot be turned on by the scene")
+      }
+    }
+  }
+
+  @Test
+  fun theFakeDockerPrintsOneContainerPerLineForPsAndNothingElse() {
+    val work = Files.createTempDirectory("doc-shots-test")
+    try {
+      val docker = fakeDocker(work).resolve("docker").toString()
+      fun run(vararg args: String) = ProcessBuilder(listOf(docker) + args).start().let { it.inputStream.readAllBytes().decodeToString().also { _ -> it.waitFor() } }
+      val listed = run("ps", "-a", "--format", "{{json .}}").lines().filter { it.isNotBlank() }
+      assertTrue(listed.size > 1)
+      assertTrue(listed.all { it.startsWith("{\"ID\":") })
+      assertEquals("", run("stop", "a1"))
+    } finally {
+      work.toFile().deleteRecursively()
+    }
+  }
+
+  @Test
+  fun aScriptedProgramDrawsItsScreenAgainForANewSize() {
+    val process = ScriptedProcess("fish", "/", { size -> "${size.cols} columns" })
+    val session = TerminalSession(process, GridSize(40, 10), Theme.DEFAULT) {}.also { sessions += it }
+    session.start()
+    awaitFirstRow(session, "40 columns")
+    session.resize(GridSize(60, 10), 8, 16)
+    awaitFirstRow(session, "60 columns")
+  }
+}

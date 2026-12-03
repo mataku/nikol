@@ -12,3 +12,8 @@ install:
 	ditto "$(BUILT_APP)" "$(APPDIR)/$(APP)"
 	mkdir -p "$(BINDIR)"
 	ln -sfn "$(APPDIR)/$(APP)/Contents/app/resources/nikol" "$(BINDIR)/nikol"
+
+# Captures the screenshots in docs/images/; needs pngquant and the Screen Recording permission for the app that runs it.
+.PHONY: doc-shots
+doc-shots:
+	scripts/doc-shots.sh

@@ -226,6 +226,18 @@ afterEvaluate {
   }
 }
 
+// The scenes and their scripted terminals sit with the tests, so that none of them ships in the app; scripts/doc-shots.sh runs one scene at a time.
+tasks.register<JavaExec>("runDocShots") {
+  val test = kotlin.jvm().compilations.getByName("test")
+  dependsOn(prepareRunBundle)
+  classpath(test.output.allOutputs, test.runtimeDependencyFiles)
+  mainClass.set("io.github.mataku.nikol.docshots.DocShotsKt")
+  jvmArgs(nativeArgs(nativeDir))
+  javaLauncher.set(runBundleLauncher)
+  // The example mods sit in the repository's root.
+  workingDir = rootDir
+}
+
 class RunBundleJavaLauncher(private val toolchain: JavaLauncher, private val executable: RegularFile) : JavaLauncher {
   override fun getMetadata(): JavaInstallationMetadata = toolchain.metadata
 

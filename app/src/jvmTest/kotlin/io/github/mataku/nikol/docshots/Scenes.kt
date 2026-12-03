@@ -1,0 +1,102 @@
+package io.github.mataku.nikol.docshots
+
+import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.delegation.AgentRun
+import io.github.mataku.nikol.delegation.RunId
+import io.github.mataku.nikol.delegation.RunPhase
+import io.github.mataku.nikol.git.PanePlace
+import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.Overlays
+import io.github.mataku.nikol.state.Tab
+import io.github.mataku.nikol.state.TabId
+import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.TerminalInfo
+import io.github.mataku.nikol.state.Workspace
+import io.github.mataku.nikol.state.WorkspaceId
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.ProgramStatus
+
+/** One picture: the state the window shows, the screen of each terminal in it, and the example mods turned on. */
+class Scene(val state: AppState, val screens: Map<TerminalId, Screen>, val mods: Set<String> = setOf(FOOTER))
+
+class Screen(val program: String, val directory: String, val draw: (GridSize) -> String)
+
+const val FOOTER = "footer"
+
+private const val HOME = "/Users/you"
+private const val NIKOL = "$HOME/src/nikol"
+private const val WEBSITE = "$HOME/src/website"
+private const val DOTFILES = "$HOME/src/dotfiles"
+private const val MINUTE = 60_000L
+
+private const val CLAUDE_CODE = "claude-code"
+private const val CODEX = "codex"
+
+private class Pane(val info: TerminalInfo, val screen: Screen)
+
+private fun shell(directory: String, branch: String) = Pane(
+  TerminalInfo(title = directory.substringAfterLast('/'), directory = directory, process = ScriptedProcess.SHELL, place = PanePlace(directory.substringAfterLast('/'), branch)),
+  Screen(ScriptedProcess.SHELL, directory, shellScreen(directory.substringAfterLast('/'), branch)),
+)
+
+private fun agent(app: String, title: String, state: ProgramStatus.State, minutesAgo: Long, directory: String, branch: String, draw: (GridSize) -> String, worker: Boolean = false): Pane {
+  val kind = if (state == ProgramStatus.State.BLOCKED) ProgramStatus.Kind.PERMISSION else ProgramStatus.Kind.NONE
+  val program = if (app == CLAUDE_CODE) "claude" else CODEX
+  val records = AgentRecords().report(ProgramStatus(state, kind, null, "", app, "", ""), 1, at = System.currentTimeMillis() - minutesAgo * MINUTE)
+  return Pane(
+    TerminalInfo(title = title, directory = directory, process = program, foregroundIsShell = false, agent = records, worker = worker, place = PanePlace(directory.substringAfterLast('/'), branch)),
+    Screen(program, directory, draw),
+  )
+}
+
+private val findBarTask = "Add a find bar to the terminal view that searches the scrollback"
+
+private val panes = mapOf(
+  1 to agent(CLAUDE_CODE, "✳ Find bar for the terminal", ProgramStatus.State.WORKING, 3, NIKOL, "feature/find-bar", claudeCodeScreen(findBarTask, working = true)),
+  2 to shell(NIKOL, "feature/find-bar"),
+  3 to agent(CODEX, "Review the find bar | nikol", ProgramStatus.State.DONE, 6, NIKOL, "feature/find-bar", codexScreen("Review the change on feature/find-bar")),
+  4 to shell(NIKOL, "develop"),
+  5 to agent(CLAUDE_CODE, "✳ Landing page copy", ProgramStatus.State.BLOCKED, 12, WEBSITE, "main", claudeCodeAskingScreen()),
+  6 to shell(DOTFILES, "main"),
+)
+
+private fun tab(id: Int) = Tab(TabId(id), TerminalId(id))
+
+private fun workspaces(extraNikolTabs: List<Tab> = emptyList()) = listOf(
+  Workspace(WorkspaceId(1), listOf(tab(1), tab(2), tab(3), tab(4)) + extraNikolTabs, TabId(1)),
+  Workspace(WorkspaceId(2), listOf(tab(5)), TabId(5)),
+  Workspace(WorkspaceId(3), listOf(tab(6)), TabId(6)),
+)
+
+private fun scene(state: AppState, panes: Map<Int, Pane>, mods: Set<String> = setOf(FOOTER)): Scene {
+  val terminals = panes.mapKeys { TerminalId(it.key) }
+  return Scene(state.copy(terminals = terminals.mapValues { it.value.info }), terminals.mapValues { it.value.screen }, mods)
+}
+
+private fun hero() = scene(AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1)), panes)
+
+private fun orchestration(): Scene {
+  val entry = agent(CLAUDE_CODE, "✳ Orchestrate the find bar", ProgramStatus.State.WORKING, 9, NIKOL, "develop", claudeCodeScreen("Plan the find bar, then hand the change and its review to workers", working = true))
+  val implement = agent(CLAUDE_CODE, "✳ Implement the find bar", ProgramStatus.State.WORKING, 4, NIKOL, "feature/find-bar", claudeCodeScreen(findBarTask, working = true), worker = true)
+  val review = agent(CODEX, "Review the find bar | nikol", ProgramStatus.State.DONE, 1, NIKOL, "feature/find-bar", codexScreen("Review the change on feature/find-bar"), worker = true)
+  val now = System.currentTimeMillis()
+  fun run(id: Int, app: String, tab: Int) = AgentRun(RunId(id), app, TabId(tab), TerminalId(tab), "/tmp/run-$id", reportsStatus = true, phaseSince = now, phase = RunPhase.WORKING, workspace = WorkspaceId(1), caller = TabId(1))
+  val state = AppState(
+    workspaces = workspaces(extraNikolTabs = listOf(tab(8), tab(9))),
+    activeWorkspace = WorkspaceId(1),
+    runs = mapOf(RunId(1) to run(1, CLAUDE_CODE, 8), RunId(2) to run(2, CODEX, 9)),
+  )
+  return scene(state, panes + mapOf(1 to entry, 8 to implement, 9 to review))
+}
+
+private fun mods() = scene(
+  AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1), overlays = Overlays(popupMod = "containers")),
+  panes,
+  mods = setOf(FOOTER, "agents", "containers", "preview"),
+)
+
+val SCENES: Map<String, () -> Scene> = mapOf(
+  "hero" to ::hero,
+  "orchestration" to ::orchestration,
+  "mods" to ::mods,
+)
