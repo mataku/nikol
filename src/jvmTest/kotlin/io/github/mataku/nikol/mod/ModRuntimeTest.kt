@@ -124,6 +124,7 @@ class ModRuntimeTest {
     val failed = awaitPanel { it?.error != null }
     assertTrue(failed?.isShown == false, "a mod without a tree opened the panel")
     assertTrue(synchronized(logged) { logged.single().startsWith("Note: ") }, synchronized(logged) { logged.toString() })
+    runBlocking { withTimeout(10_000) { while (runtime.checks == 0) kotlinx.coroutines.delay(10) } }
     val attempts = runtime.loadAttempts
     val checks = runtime.checks
     write(mods.resolve("unrelated.txt"), "x")

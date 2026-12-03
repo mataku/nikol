@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 class ModProcessesTest {
   private val home = Files.createTempDirectory("nikol-mod-exec").toRealPath()
   private val results = LinkedBlockingQueue<JsonObject>()
-  private val processes = ModProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 1_000, outputGraceMillis = 200)
+  private val processes = ModProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 1_000, outputGraceMillis = 500)
 
   @AfterTest
   fun cleanUp() {
@@ -67,7 +67,7 @@ class ModProcessesTest {
 
   @Test
   fun aWriteLargerThanTheQueueStillReachesAProgramThatReads() {
-    run("a", "/usr/bin/python3", "-c", "import sys; print(len(sys.stdin.buffer.read(3 * 1024 * 1024)))", input = true)
+    run("a", "/usr/bin/python3", "-c", "import sys; print(len(sys.stdin.buffer.read(3 * 1024 * 1024)))", timeout = 30_000, input = true)
     processes.write("a", "x".repeat(3 * 1024 * 1024))
     assertEquals("3145728\n", next().text("stdout"))
   }

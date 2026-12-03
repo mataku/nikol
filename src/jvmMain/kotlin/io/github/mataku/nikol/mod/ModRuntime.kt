@@ -70,6 +70,7 @@ class ModRuntime(
   private val terminals: TerminalHost? = null,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
+    private set
   @Volatile internal var checks = 0
     private set
 

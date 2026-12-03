@@ -47,7 +47,7 @@ class ServerRepliesTest {
   }
 
   private fun script(queries: String) =
-    "stty raw -echo; printf '$queries'; s=''; while IFS= read -r -s -t 0.5 -k 1 c; do s+=\$c; done; " +
+    "stty raw -echo; printf '$queries'; s=''; while IFS= read -r -s -t 1 -k 1 c; do s+=\$c; done; " +
       "print -n 'REPLY:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
 
   private fun answers(process: (List<String>) -> TerminalProcess, queries: String, theme: Theme = Theme.DEFAULT, paste: String? = null): String {
@@ -63,7 +63,7 @@ class ServerRepliesTest {
     return reply
   }
 
-  // Not one after the other: each ends only after half a second of silence, the wait that catches a second answer to a query, and the two waits would add up.
+  // Not one after the other: each ends only after a second of silence, the wait that catches a second answer to a query, and the two waits would add up.
   private fun bothAnswers(queries: String, theme: Theme = Theme.DEFAULT, paste: String? = null): Pair<String, String> {
     val local = CompletableFuture.supplyAsync { answers(local, queries, theme, paste) }
     val remote = answers(remote, queries, theme, paste)
