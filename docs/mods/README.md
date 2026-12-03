@@ -4,7 +4,7 @@ A mod is a small JavaScript program that draws a panel on the right of the nikol
 
 A mod runs with your rights: it can read any file under your home folder and run any program, such as `docker` or `rm`. Put in the mods folder only mods whose code you have read or whose author you trust.
 
-Five examples work with nikol alone: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/home` is a popup that lists your home folder with `listFolder` and opens the entry you pick with `open`, `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), and `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
+Five examples come with nikol: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/containers` is a popup that lists your Docker containers with `exec` and starts or stops the one you pick (it needs `docker` on your PATH), `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), and `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
 
 ## Where mods live
 
@@ -133,7 +133,7 @@ Returning `null` shows nothing, and the panel stays closed until the file exists
 
 A popup opens over the top of the window when you press its key, and closes on Esc, on its key again, on a click outside it, on any nikol shortcut, and when another tab comes on screen. It is as tall as what it holds, up to `popup.maxHeight`; a `ui.scroll` in it shrinks so that what follows the list stays inside.
 
-A popup mod is loaded each time its popup opens and dropped when it closes, so its variables start over and its timers and programs stop. A program still running when the popup closes is stopped, so a popup that runs something and then closes itself, such as `examples/mods/home` opening a file, calls `popup.close()` from the program's `"exec"` event rather than right after `exec`. While it is open, the keys you press reach it as `"key"` events, except Esc and nikol's shortcuts.
+A popup mod is loaded each time its popup opens and dropped when it closes, so its variables start over and its timers and programs stop. A program still running when the popup closes is stopped, so a popup that runs something and then closes itself, such as one that opens a file with `open`, calls `popup.close()` from the program's `"exec"` event rather than right after `exec`. While it is open, the keys you press reach it as `"key"` events, except Esc and nikol's shortcuts.
 
 ### Give it a key
 

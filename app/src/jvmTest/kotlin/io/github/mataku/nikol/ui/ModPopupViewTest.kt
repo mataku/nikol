@@ -27,6 +27,8 @@ import androidx.compose.ui.test.withKeyDown
 import org.jetbrains.skia.Bitmap
 import java.io.File
 import kotlin.test.Test
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -65,13 +67,12 @@ class ModPopupViewTest {
   }
 
   @Test
-  fun theHomeExampleListsTheHomeFolderAndSelectsTheFirstEntry() {
+  fun theContainersExampleListsWhatDockerPrintsAndSelectsTheFirstContainer() {
     val runs = mutableListOf<String>()
     val host = object : ModHost {
       override fun readTextFile(path: String): String? = null
 
-      override fun listFolder(path: String): String? =
-        if (path == "~") """[{"name":"notes.txt","modified":2,"folder":false},{"name":"Documents","modified":1,"folder":true}]""" else null
+      override fun listFolder(path: String): String? = null
 
       override fun home(): String = "/Users/me"
 
@@ -86,15 +87,19 @@ class ModPopupViewTest {
       }
     }
     val tree = QuickJsEngine(host).use { engine ->
-      assertIs<ModResult.Reply>(engine.load(File("examples/mods/home/main.js").readText()))
-      val started = engine.dispatch("""{"start":true,"state":{"workspaces":[],"focused":true}}""")
-      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(started).json)).node
+      assertIs<ModResult.Reply>(engine.load(File("examples/mods/containers/main.js").readText()))
+      engine.dispatch("""{"start":true,"state":{"workspaces":[],"focused":true}}""")
+      val printed = """{"ID":"a1","Names":"web","Image":"node:22","State":"running","Status":"Up 2 hours","Labels":"com.docker.compose.project=shop"}"""
+      val payload = JsonObject(mapOf("id" to JsonPrimitive("ps"), "code" to JsonPrimitive(0), "stdout" to JsonPrimitive(printed), "stderr" to JsonPrimitive("")))
+      val listed = engine.dispatch(JsonObject(mapOf("event" to JsonObject(mapOf("name" to JsonPrimitive("exec"), "payload" to payload)))).toString())
+      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(listed).json)).node
     }
-    assertEquals(emptyList(), runs)
-    val rows = assertIs<ModNode.Scroll>(assertIs<ModNode.Column>(tree).children[2])
-    assertEquals("entry:Documents", rows.reveal)
-    assertEquals(listOf(true, false), rows.children.map { assertIs<ModNode.Button>(it).selected })
-    draw(tree, ModPopup(width = 520, maxHeight = 0.6))
+    assertEquals(1, runs.size)
+    assertTrue("\"docker\"" in runs.single())
+    val rows = assertIs<ModNode.Scroll>(assertIs<ModNode.Column>(assertIs<ModNode.Column>(tree).children[2]).children.single())
+    assertEquals("row:a1", rows.reveal)
+    assertEquals(listOf(true), rows.children.filterIsInstance<ModNode.Button>().map { it.selected })
+    draw(tree, ModPopup(width = 760, maxHeight = 0.7))
   }
 
   @OptIn(ExperimentalTestApi::class)
