@@ -33,6 +33,7 @@ internal object MacProcessPlatform : ProcessPlatform {
 
   // O_RDONLY, O_NONBLOCK, O_NOFOLLOW and O_CLOEXEC.
   override val untrustedReadFlags = 0 or 0x4 or 0x100 or 0x1000000
+  override val linkedReadFlags = 0 or 0x4 or 0x1000000
 
   override val passwdShellOffset = 56L
   override val passwdSize = 72L

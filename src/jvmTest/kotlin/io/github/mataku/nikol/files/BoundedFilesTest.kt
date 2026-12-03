@@ -31,9 +31,22 @@ class BoundedFilesTest {
   }
 
   @Test
-  fun aLinkToADeviceWithoutEndStopsAtTheLimit() {
+  fun aLinkToADeviceIsRefused() {
     val link = Files.createSymbolicLink(folder.resolve("zero"), java.nio.file.Path.of("/dev/zero"))
-    assertNull(readAtMost(link, 1024))
+    assertFailsWith<IOException> { readAtMost(link, 1024) }
+  }
+
+  @Test
+  fun aLinkToAFileIsFollowed() {
+    val file = folder.resolve("a.txt").apply { writeText("abc") }
+    assertEquals("abc", readAtMost(Files.createSymbolicLink(folder.resolve("link"), file), 16))
+  }
+
+  @Test
+  fun aFifoIsRefusedWithoutWaitingForAWriter() {
+    val fifo = folder.resolve("fifo")
+    assertEquals(0, ProcessBuilder("mkfifo", fifo.toString()).start().waitFor())
+    assertFailsWith<IOException> { readAtMost(fifo, 16) }
   }
 
   @Test
