@@ -42,6 +42,7 @@ class SettingsLintTest {
       dockBadge = DockBadgeSettings(waitingAgents = false),
       notices = NoticeSettings(workerDone = false),
       workers = WorkerSettings(saveHistory = true, idleLimit = null),
+      sidebar = SidebarSettings(SidebarLayout.NESTED),
     )
     assertEquals(emptyList(), lint(SettingsCodec.encode(changed)))
   }
@@ -66,6 +67,13 @@ class SettingsLintTest {
     assertEquals(2, problems.size, problems.toString())
     assertTrue(problems[0].startsWith("\"fontSize\" cannot be read, so nikol leaves it out"), problems[0])
     assertTrue(problems[1].startsWith("\"copyOnSelect\" cannot be read"), problems[1])
+  }
+
+  @Test
+  fun anUnknownSidebarLayoutIsReportedAsLeftOut() {
+    val problems = messages("""{"sidebar":{"layout":"tree"}}""")
+    assertEquals(1, problems.size, problems.toString())
+    assertTrue(problems[0].startsWith("\"sidebar\" cannot be read, so nikol leaves it out"), problems[0])
   }
 
   @Test

@@ -6,6 +6,7 @@ import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.delegation.RunId
+import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -153,6 +154,8 @@ sealed class Command(val name: String) {
   data class SetKeepProgramsOnQuit(val on: Boolean) : Command("settings.keepProgramsOnQuit.set")
 
   data class SetDockBadgeWaitingAgents(val on: Boolean) : Command("settings.dockBadge.waitingAgents.set")
+
+  data class SetSidebarLayout(val layout: SidebarLayout) : Command("settings.sidebarLayout.set")
 
   data class SetKey(val action: KeyAction, val chord: KeyChord?) : Command("settings.keys.set")
 

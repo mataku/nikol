@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.settings.INTERFACE_FONT_SIZES
 import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SidebarLayout
+import io.github.mataku.nikol.ui.mac.ChoicePicker
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.ThemeProblem
@@ -94,7 +96,15 @@ internal fun InterfaceRows(
   SettingRow("Letter spacing", "Space between letters, as a percentage of the font size") {
     LetterSpacingSlider(settings.interfaceLetterSpacing) { onCommand(Command.SetInterfaceLetterSpacing(it)) }
   }
+  SettingRow("Sidebar", "Agents in a list of their own below the workspaces, or under the workspace they run in") {
+    ChoicePicker(settings.sidebar.layout, SidebarLayout.entries, ::sidebarLayoutLabel, "sidebar-layout", { onCommand(Command.SetSidebarLayout(it)) }, width = 220.dp)
+  }
   AgentIconRow(iconFolder, onRevealIcons)
+}
+
+private fun sidebarLayoutLabel(layout: SidebarLayout): String = when (layout) {
+  SidebarLayout.SPLIT -> "Workspaces and agents apart"
+  SidebarLayout.NESTED -> "Agents under workspaces"
 }
 
 @Composable

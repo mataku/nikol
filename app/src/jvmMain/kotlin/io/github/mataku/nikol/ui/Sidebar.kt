@@ -51,12 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.chrome.AgentLine
+import io.github.mataku.nikol.chrome.SidebarLine
 import io.github.mataku.nikol.chrome.SidebarModel
 import io.github.mataku.nikol.chrome.WorkspaceRow
 import io.github.mataku.nikol.chrome.agentAge
 import io.github.mataku.nikol.chrome.untilAgeChanges
 import io.github.mataku.nikol.input.RenameKey
 import io.github.mataku.nikol.input.renameKey
+import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
@@ -65,6 +67,7 @@ private val HEADER_BUTTON_SIZE = Spacing.xl
 private val AGENT_INDENT = AGENT_ICON_SIZE + Spacing.s
 private val MARK_SLOT_SIZE = Spacing.grid(3)
 private val MARK_DOT_SIZE = Spacing.s
+private val NESTED_AGENT_INDENT = Spacing.m
 
 // Taps go through macTap rather than macClickable: a clickable is focusable and could keep the focus away from the terminal.
 @Composable
@@ -81,62 +84,90 @@ fun Sidebar(
   val text = type.style(type.type.body, foreground)
   val heading = type.style(type.type.small, foreground.copy(alpha = 0.7f), FontWeight.SemiBold)
   val groupName = type.style(type.type.small, foreground.copy(alpha = 0.5f))
+  val spin = rememberSpinSteps(running = model.anyWorking)
+  val now = remember { mutableLongStateOf(wallClock()) }
+  val sinces = remember(model.agents, model.lines) {
+    model.agents.mapNotNull { (it as? AgentLine.Agent)?.idleSince } + model.lines.mapNotNull { (it as? SidebarLine.Agent)?.line?.idleSince }
+  }
+  LaunchedEffect(sinces) {
+    while (true) {
+      now.longValue = wallClock()
+      delay(untilAgeChanges(sinces, now.longValue) ?: break)
+    }
+  }
   Column(modifier.background(Color(opaque(theme.chrome))).padding(top = topInset)) {
-    Column(Modifier.weight(1f).fillMaxWidth()) {
-      Row(
-        Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        BasicText("Workspaces", style = heading, modifier = Modifier.weight(1f))
-        Box(
-          Modifier.size(HEADER_BUTTON_SIZE).macTap { onCommand(Command.CreateWorkspace()) },
-          contentAlignment = Alignment.Center,
-        ) {
-          BasicText("+", style = text.copy(color = foreground.copy(alpha = 0.8f), fontSize = type.type.symbol.sp))
+    when (model.layout) {
+      SidebarLayout.SPLIT -> {
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+          WorkspacesHeading(heading, text, onCommand)
+          LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = Spacing.xs)) {
+            items(model.workspaces, key = { it.id.value }) { workspace -> WorkspaceRowView(workspace, text, foreground, onCommand) }
+          }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+          Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).height(1.dp).background(foreground.copy(alpha = 0.12f)))
+          BasicText("Agents", style = heading, modifier = Modifier.padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs))
+          LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = Spacing.s)) {
+            items(model.agents, key = { it.key }) { line -> AgentLineView(line, theme, text, groupName, spin, now, onCommand) }
+          }
         }
       }
-      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = Spacing.xs)) {
-        items(model.workspaces, key = { it.id.value }) { workspace ->
-          ContextMenuArea(
-            items = {
-              listOf(
-                ContextMenuItem("Rename") { onCommand(Command.StartRenameWorkspace(workspace.id)) },
-                ContextMenuItem("Close") { onCommand(Command.CloseWorkspace(workspace.id)) },
-              )
-            },
-          ) {
-            Box(
-              Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.xs)
-                .highlighted(workspace.active, foreground)
-                .runs(Command.SelectWorkspace(workspace.id), onCommand)
-                .padding(horizontal = Spacing.m, vertical = Spacing.s),
-            ) {
-              if (workspace.renaming) {
-                WorkspaceNameField(workspace, text, onCommand)
-              } else {
-                BasicText(workspace.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-              }
+
+      SidebarLayout.NESTED -> {
+        WorkspacesHeading(heading, text, onCommand)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = Spacing.xs, bottom = Spacing.s)) {
+          items(model.lines, key = { it.key }) { line ->
+            when (line) {
+              // Bold rather than filled: the fill would run into the fill of the shown agent's line right below it.
+              is SidebarLine.Workspace -> WorkspaceRowView(line.row, if (line.row.active) text.copy(fontWeight = FontWeight.SemiBold) else text, foreground, onCommand, filled = false)
+              is SidebarLine.Agent -> AgentLineView(line.line, theme, text, groupName, spin, now, onCommand, indent = NESTED_AGENT_INDENT)
             }
           }
         }
       }
     }
-    val spin = rememberSpinSteps(running = model.anyWorking)
-    val now = remember { mutableLongStateOf(wallClock()) }
-    val sinces = remember(model.agents) { model.agents.mapNotNull { (it as? AgentLine.Agent)?.idleSince } }
-    LaunchedEffect(sinces) {
-      while (true) {
-        now.longValue = wallClock()
-        delay(untilAgeChanges(sinces, now.longValue) ?: break)
-      }
+  }
+}
+
+@Composable
+private fun WorkspacesHeading(heading: TextStyle, text: TextStyle, onCommand: (Command) -> Unit) {
+  val type = LocalInterfaceText.current
+  Row(
+    Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.xs),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    BasicText("Workspaces", style = heading, modifier = Modifier.weight(1f))
+    Box(
+      Modifier.size(HEADER_BUTTON_SIZE).macTap { onCommand(Command.CreateWorkspace()) },
+      contentAlignment = Alignment.Center,
+    ) {
+      BasicText("+", style = text.copy(color = text.color.copy(alpha = 0.8f), fontSize = type.type.symbol.sp))
     }
-    Column(Modifier.weight(1f).fillMaxWidth()) {
-      Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).height(1.dp).background(foreground.copy(alpha = 0.12f)))
-      BasicText("Agents", style = heading, modifier = Modifier.padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs))
-      LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = Spacing.s)) {
-        items(model.agents, key = { it.key }) { line -> AgentLineView(line, theme, text, groupName, spin, now, onCommand) }
+  }
+}
+
+@Composable
+private fun WorkspaceRowView(workspace: WorkspaceRow, text: TextStyle, foreground: Color, onCommand: (Command) -> Unit, filled: Boolean = true) {
+  ContextMenuArea(
+    items = {
+      listOf(
+        ContextMenuItem("Rename") { onCommand(Command.StartRenameWorkspace(workspace.id)) },
+        ContextMenuItem("Close") { onCommand(Command.CloseWorkspace(workspace.id)) },
+      )
+    },
+  ) {
+    Box(
+      Modifier
+        .fillMaxWidth()
+        .padding(horizontal = Spacing.xs)
+        .highlighted(filled && workspace.active, foreground)
+        .runs(Command.SelectWorkspace(workspace.id), onCommand)
+        .padding(horizontal = Spacing.m, vertical = Spacing.s),
+    ) {
+      if (workspace.renaming) {
+        WorkspaceNameField(workspace, text, onCommand)
+      } else {
+        BasicText(workspace.name, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }
@@ -183,7 +214,16 @@ private fun WorkspaceNameField(row: WorkspaceRow, style: TextStyle, onCommand: (
 }
 
 @Composable
-private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupName: TextStyle, spin: IntState, now: LongState, onCommand: (Command) -> Unit) {
+private fun AgentLineView(
+  line: AgentLine,
+  theme: Theme,
+  text: TextStyle,
+  groupName: TextStyle,
+  spin: IntState,
+  now: LongState,
+  onCommand: (Command) -> Unit,
+  indent: Dp = 0.dp,
+) {
   val row = Modifier.fillMaxWidth().padding(horizontal = Spacing.xs)
   when (line) {
     is AgentLine.Group -> BasicText(
@@ -195,10 +235,10 @@ private fun AgentLineView(line: AgentLine, theme: Theme, text: TextStyle, groupN
     )
 
     is AgentLine.Agent -> if (line.menu.isEmpty()) {
-      AgentRowView(line, row, theme, text, groupName, spin, now, onCommand)
+      AgentRowView(line, row, theme, text, groupName, spin, now, onCommand, indent)
     } else {
       ContextMenuArea(items = { line.menu.map { ContextMenuItem(it.label) { onCommand(it.command) } } }) {
-        AgentRowView(line, row, theme, text, groupName, spin, now, onCommand)
+        AgentRowView(line, row, theme, text, groupName, spin, now, onCommand, indent)
       }
     }
   }
@@ -214,9 +254,10 @@ private fun AgentRowView(
   spin: IntState,
   now: LongState,
   onCommand: (Command) -> Unit,
+  indent: Dp,
 ) {
   Row(
-    row.highlighted(line.shown, text.color, agentShape(line)).runs(line.select, onCommand).padding(start = Spacing.m + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
+    row.highlighted(line.shown, text.color, agentShape(line)).runs(line.select, onCommand).padding(start = Spacing.m + indent + AGENT_INDENT * line.depth, end = Spacing.m, top = Spacing.s, bottom = Spacing.s),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     AgentIconView(line.app, Modifier.padding(end = Spacing.s))

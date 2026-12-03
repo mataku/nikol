@@ -5,6 +5,7 @@ import io.github.mataku.nikol.delegation.AgentDefinition
 import io.github.mataku.nikol.sound.SoundRef
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -39,6 +40,7 @@ data class Settings(
   val workerPermissions: Map<String, String>? = null,
   val dockBadge: DockBadgeSettings = DockBadgeSettings(),
   val workers: WorkerSettings = WorkerSettings(),
+  val sidebar: SidebarSettings = SidebarSettings(),
 ) {
   /** Whether Quit keeps the programs running: only while workspaces are restored, since a kept program comes back only through its saved tab. */
   val keepsProgramsOnQuit: Boolean get() = keepProgramsOnQuit && restoreWorkspaces
@@ -50,6 +52,18 @@ data class Settings(
 data class WorkerSettings(val saveHistory: Boolean = false, val idleLimit: Int? = DEFAULT_IDLE_WORKERS)
 
 const val DEFAULT_IDLE_WORKERS = 5
+
+@Serializable
+data class SidebarSettings(val layout: SidebarLayout = SidebarLayout.SPLIT)
+
+@Serializable
+enum class SidebarLayout {
+  @SerialName("split")
+  SPLIT,
+
+  @SerialName("nested")
+  NESTED,
+}
 
 val IDLE_WORKER_LIMITS: List<Int?> = listOf(1, 2, 3, 5, 10, null)
 

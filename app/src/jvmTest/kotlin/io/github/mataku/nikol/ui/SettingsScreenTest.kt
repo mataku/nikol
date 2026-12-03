@@ -46,6 +46,7 @@ import io.github.mataku.nikol.settings.NoticeSettings
 import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.SettingsPage
@@ -94,6 +95,14 @@ class SettingsScreenTest {
     onNodeWithText("Show a notice in the window; no sound plays, since the agent you talk to reports the result").performScrollTo().assertExists()
     onNodeWithTag("notice-worker-done").performScrollTo().performClick()
     assertEquals(listOf<Command>(Command.SetWorkerDoneNotice(false)), commands)
+  }
+
+  @Test
+  fun choosingAgentsUnderWorkspacesSetsTheSidebarLayout() = runComposeUiTest {
+    setContent(screen(Settings(), pane = SettingsPage.APPEARANCE))
+    onNodeWithTag("sidebar-layout").performScrollTo().assertTextEquals("Workspaces and agents apart").performClick()
+    onNodeWithTag("sidebar-layout-item-Agents under workspaces").performClick()
+    assertEquals(listOf<Command>(Command.SetSidebarLayout(SidebarLayout.NESTED)), commands)
   }
 
   @Test
