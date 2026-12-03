@@ -1,0 +1,44 @@
+package io.github.mataku.nikol.files
+
+import java.io.IOException
+import java.nio.file.Files
+import kotlin.io.path.writeBytes
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+class BoundedFilesTest {
+  private val folder = Files.createTempDirectory("nikol-bounded")
+
+  @AfterTest
+  fun cleanUp() {
+    folder.toFile().deleteRecursively()
+  }
+
+  @Test
+  fun aFileUpToTheLimitIsReadWhole() {
+    val file = folder.resolve("a.txt").apply { writeText("abcd") }
+    assertEquals("abcd", readAtMost(file, 4))
+  }
+
+  @Test
+  fun aFileOverTheLimitIsNotRead() {
+    val file = folder.resolve("a.txt").apply { writeText("abcde") }
+    assertNull(readAtMost(file, 4))
+  }
+
+  @Test
+  fun aLinkToADeviceWithoutEndStopsAtTheLimit() {
+    val link = Files.createSymbolicLink(folder.resolve("zero"), java.nio.file.Path.of("/dev/zero"))
+    assertNull(readAtMost(link, 1024))
+  }
+
+  @Test
+  fun bytesThatAreNotUtf8Throw() {
+    val file = folder.resolve("a.bin").apply { writeBytes(byteArrayOf(0xC3.toByte(), 0x28)) }
+    assertFailsWith<IOException> { readAtMost(file, 16) }
+  }
+}

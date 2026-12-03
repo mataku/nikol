@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.files.readAtMost
 import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -378,11 +379,8 @@ class ModRuntime(
   }
 
   // Resolved after links, as the files a mod reads are, so that a link in the mod's folder cannot lead out of it; only a regular file, since opening a FIFO would stop this runtime's thread and every later load of its slot.
-  // Bounded by the bytes read rather than only by a size checked before, as ModSvgFiles is: the file can grow between the two.
   private fun script(folder: Path, file: Path): String? = try {
-    file.toRealPath().takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { real ->
-      Files.newInputStream(real).use { it.readNBytes(MAX_SCRIPT_BYTES.toInt() + 1) }.takeIf { it.size <= MAX_SCRIPT_BYTES }?.decodeToString()
-    }
+    file.toRealPath().takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { readAtMost(it, MAX_SCRIPT_BYTES) }
   } catch (_: IOException) {
     null
   }

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.settings
 
+import io.github.mataku.nikol.files.readAtMost
 import io.github.mataku.nikol.state.ThemeFiles
 import io.github.mataku.nikol.terminal.BUILTIN_THEMES
 import io.github.mataku.nikol.terminal.MAX_THEME_BYTES
@@ -9,14 +10,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
-import kotlin.io.path.readText
 
 class ThemeFolder(val folder: Path) : ThemeFiles {
   override fun read(name: String): String? {
     if (!isThemeFileName(name)) return null
     val file = folder.resolve(name)
     return try {
-      if (!file.isRegularFile() || Files.size(file) > MAX_THEME_BYTES) null else file.readText()
+      if (!file.isRegularFile()) null else readAtMost(file, MAX_THEME_BYTES.toLong())
     } catch (_: IOException) {
       null
     }

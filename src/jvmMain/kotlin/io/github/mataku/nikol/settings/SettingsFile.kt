@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.settings
 
+import io.github.mataku.nikol.files.readAtMost
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -13,7 +14,6 @@ import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isRegularFile
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 fun defaultConfigDirectory(): Path = Path(configDirectory(System.getenv("XDG_CONFIG_HOME"), System.getProperty("user.home")))
@@ -25,8 +25,7 @@ class SettingsFile(val path: Path) {
   fun read(): String? = try {
     // A named pipe would hold startup until something writes to it, and a link to /dev/zero would never end.
     if (path.exists() && !path.isRegularFile()) throw IOException("$path is not a regular file")
-    if (Files.size(path) > MAX_SETTINGS_BYTES) throw IOException("$path is larger than ${MAX_SETTINGS_BYTES / 1024} KiB")
-    path.readText()
+    readAtMost(path, MAX_SETTINGS_BYTES.toLong()) ?: throw IOException("$path is larger than ${MAX_SETTINGS_BYTES / 1024} KiB")
   } catch (_: NoSuchFileException) {
     null
   }

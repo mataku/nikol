@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
  * such as a helper process that runs mods outside nikol. Only `mod.app` may know the app's types.
  */
 class ModBoundaryTest {
-  private val allowed = listOf("import io.github.mataku.nikol.mod.", "import io.github.mataku.nikol.terminal.visibleText")
+  private val allowed = listOf("import io.github.mataku.nikol.mod.", "import io.github.mataku.nikol.terminal.visibleText", "import io.github.mataku.nikol.files.readAtMost")
 
   @Test
   fun theMachineryImportsNothingFromTheApp() {

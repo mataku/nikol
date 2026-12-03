@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.files.readAtMost
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,7 +30,7 @@ class ModFiles(home: Path, private val maxBytes: Long = 1024 * 1024) {
   fun read(path: String): String? {
     val file = resolve(path)?.takeIf { it.isRegularFile() } ?: return null
     return try {
-      if (Files.size(file) > maxBytes) null else Files.readString(file)
+      readAtMost(file, maxBytes)
     } catch (e: IOException) {
       null
     }

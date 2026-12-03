@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.files.readAtMost
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
@@ -15,7 +16,7 @@ class ModData(private val root: Path, private val maxBytes: Long = 1024 * 1024) 
   fun read(id: String, path: String): String? {
     val file = inside(id, path, create = false)?.takeIf { it.isRegularFile() } ?: return null
     return try {
-      if (Files.size(file) > maxBytes) null else Files.readString(file)
+      readAtMost(file, maxBytes)
     } catch (e: IOException) {
       null
     }
