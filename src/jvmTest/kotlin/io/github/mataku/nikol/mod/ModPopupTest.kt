@@ -269,4 +269,13 @@ class ModPopupTest {
       terminals.close()
     }
   }
+
+  @Test
+  fun anEditedManifestIsReadAgain() {
+    mod("containers", """{ "name": "Containers", "slot": "popup" }""", textMod("open"))
+    val popup = runtime(ModSlot.POPUP).apply { start() }
+    runBlocking { withTimeout(10_000) { popup.popupMods.first { mods -> mods.map { it.name } == listOf("Containers") } } }
+    write(mods.resolve("containers/manifest.json"), """{ "name": "Docker", "slot": "popup" }""")
+    runBlocking { withTimeout(10_000) { popup.popupMods.first { mods -> mods.map { it.name } == listOf("Docker") } } }
+  }
 }

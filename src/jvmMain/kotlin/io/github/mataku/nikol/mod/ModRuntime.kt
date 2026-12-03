@@ -28,12 +28,13 @@ import kotlinx.serialization.json.longOrNull
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
-import kotlin.io.path.readText
 
 /** [error] shows under the tree only while there is a tree: opening the panel for an error would resize the terminal under the user. */
 data class ModPanel(
@@ -106,6 +107,11 @@ class ModRuntime(
   private val svgs = ModSvgFiles()
   private val unreadButtonIcons = mutableSetOf<Pair<Path, String>>()
   private val oversizedManifests = mutableSetOf<Path>()
+
+  private class ReadManifest(val modified: FileTime, val size: Long, val manifest: ModManifest?)
+
+  // check() lists the mods on every change of any watched folder, a mod's own included, so a manifest is parsed again only when its file changed.
+  private val manifests = HashMap<Path, ReadManifest>()
 
   // The folder and file times of a mod that failed to load, so that it is tried again only once its files change.
   private var failed: Pair<Path, Long>? = null
@@ -296,20 +302,31 @@ class ModRuntime(
 
   private class Listed(val id: String, val folder: Path, val manifest: ModManifest)
 
-  private fun listMods(): List<Listed> = modFolders().mapNotNull { (id, folder) ->
+  private fun listMods(): List<Listed> {
+    val folders = modFolders()
+    manifests.keys.retainAll(folders.mapTo(HashSet()) { it.second })
+    return folders.mapNotNull { (id, folder) ->
+      val manifest = manifestOf(folder)
+      manifest?.takeIf { it.enabled }?.let { Listed(id, folder, it.copy(button = it.button?.withSvg { name -> buttonSvg(folder, name) })) }
+    }
+  }
+
+  private fun manifestOf(folder: Path): ModManifest? {
     val manifestFile = folder.resolve("manifest.json")
-    if (!manifestFile.isRegularFile()) return@mapNotNull null
-    val manifest = try {
-      if (Files.size(manifestFile) > MAX_MANIFEST_BYTES) {
+    return try {
+      val attributes = Files.readAttributes(manifestFile, BasicFileAttributes::class.java)
+      if (!attributes.isRegularFile) return null
+      manifests[folder]?.takeIf { it.modified == attributes.lastModifiedTime() && it.size == attributes.size() }?.let { return it.manifest }
+      val text = readAtMost(manifestFile, MAX_MANIFEST_BYTES)
+      if (text == null) {
         if (oversizedManifests.add(folder)) log("${folder.name}: manifest.json is larger than ${MAX_MANIFEST_BYTES / 1024} KiB, so the mod is not loaded")
-        return@mapNotNull null
+      } else {
+        oversizedManifests.remove(folder)
       }
-      oversizedManifests.remove(folder)
-      modManifest(manifestFile.readText(), folder.name)
+      text?.let { modManifest(it, folder.name) }.also { manifests[folder] = ReadManifest(attributes.lastModifiedTime(), attributes.size(), it) }
     } catch (e: IOException) {
       null
     }
-    manifest?.takeIf { it.enabled }?.let { Listed(id, folder, it.copy(button = it.button?.withSvg { name -> buttonSvg(folder, name) })) }
   }
 
   // check() lists the mods again on every change, so a missing icon is logged once rather than on each listing.
