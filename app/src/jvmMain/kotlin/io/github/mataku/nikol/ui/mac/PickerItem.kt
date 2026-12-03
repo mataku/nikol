@@ -16,12 +16,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.ui.Spacing
 
-/** One choice in a picker's popup, filled with the accent color while [isSelected]. */
+/** One choice in a picker's popup, filled with the row fill color while [isSelected]. */
 @Composable
 internal fun PickerItem(label: String, isSelected: Boolean, tag: String, text: TextStyle, colors: MacColors, onClick: () -> Unit) {
   BasicText(
     label,
-    style = if (isSelected) text.copy(color = colors.onAccent) else text,
+    style = if (isSelected) text.copy(color = colors.onRowFill) else text,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     modifier = Modifier
@@ -29,7 +29,7 @@ internal fun PickerItem(label: String, isSelected: Boolean, tag: String, text: T
       .fillMaxWidth()
       .padding(horizontal = Spacing.xs)
       .clip(ControlShape)
-      .background(if (isSelected) colors.accent else Color.Transparent)
+      .background(if (isSelected) colors.rowFill else Color.Transparent)
       .macClickable(onClick = onClick)
       .padding(horizontal = Spacing.s, vertical = Spacing.xs),
   )

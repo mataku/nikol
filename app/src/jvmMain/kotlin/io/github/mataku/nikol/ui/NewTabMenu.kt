@@ -129,7 +129,7 @@ private fun MenuRow(item: NewTabItem, orchestrator: String, lit: Boolean, look: 
           orchestrator,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
-          style = look.note.copy(color = if (lit) look.colors.onAccent.copy(alpha = 0.85f) else look.colors.mutedText),
+          style = look.note.copy(color = if (lit) look.colors.onRowFill.copy(alpha = 0.85f) else look.colors.mutedText),
           modifier = Modifier.testTag("new-tab-orchestrator"),
         )
       }

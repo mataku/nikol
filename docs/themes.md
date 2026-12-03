@@ -37,7 +37,8 @@ nikol-agent-working = #e3b341
 | `palette = N=#rrggbb` | color N, from 0 to 255 |
 | `cursor-color`, `cursor-text` | the cursor, and the text under it; when left out, the cursor takes the text color and the text under it the background |
 | `nikol-chrome` | the sidebar and tab bar; when left out, the background moved a little toward the text color |
-| `nikol-accent` | the fill of a selected row, a lit menu item and a switch that is on; the text on it turns black when the fill is light; when left out, macOS's blue |
+| `nikol-accent` | the fill of a switch that is on, a slider and a link, and of a selected row and a lit menu item when `nikol-accent-dim` is left out; when left out, macOS's blue |
+| `nikol-accent-dim` | the fill of a selected row and a lit menu item; the text on it turns black when the fill is light; when left out, `nikol-accent`, darkened when it is bright enough to glare over a whole row |
 | `nikol-outline` | the borders of text fields, the find bar (⌘F) and a shortcut being recorded; when left out, text fields and the find bar take a faint line of the text color and a shortcut being recorded macOS's blue |
 | `nikol-agent-blocked`, `nikol-agent-error`, `nikol-agent-unread`, `nikol-agent-working`, `nikol-agent-idle` | the marks beside agents; when left out, palette colors 1 (red), 5 (magenta), 4 (blue) and 3 (yellow), and for idle a color halfway between the text and the background |
 

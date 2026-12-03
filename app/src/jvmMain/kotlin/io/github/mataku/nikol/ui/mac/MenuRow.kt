@@ -19,7 +19,7 @@ import io.github.mataku.nikol.ui.Spacing
 
 val MENU_ROW_MIN_HEIGHT = Spacing.grid(7)
 
-fun MacColors.menuText(lit: Boolean): Color = if (lit) onAccent else text
+fun MacColors.menuText(lit: Boolean): Color = if (lit) onRowFill else text
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -37,7 +37,7 @@ fun MacMenuRow(
       .padding(horizontal = Spacing.xs)
       .heightIn(min = MENU_ROW_MIN_HEIGHT)
       .clip(ControlShape)
-      .background(if (lit) colors.accent else Color.Transparent)
+      .background(if (lit) colors.rowFill else Color.Transparent)
       .onPointerEvent(PointerEventType.Enter) { onHover(true) }
       .onPointerEvent(PointerEventType.Exit) { onHover(false) }
       .macClickable(onClick = onClick)

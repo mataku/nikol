@@ -136,13 +136,13 @@ private fun PaneList(selected: SettingsPage, onSelect: (SettingsPage) -> Unit) {
           .fillMaxWidth()
           .height(PANE_ROW_HEIGHT)
           .clip(Corners.controlShape)
-          .background(if (isSelected) colors.accent else Color.Transparent)
+          .background(if (isSelected) colors.rowFill else Color.Transparent)
           .macClickable { onSelect(pane) }
           .padding(horizontal = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
       ) {
-        val foreground = if (isSelected) colors.onAccent else colors.text
+        val foreground = if (isSelected) colors.onRowFill else colors.text
         SettingsPageIcon(pane, foreground)
         BasicText(
           pane.title,

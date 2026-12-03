@@ -61,6 +61,7 @@ class GhosttyThemeTest {
       nikol-chrome = #eff2f5
       nikol-outline = #3dfff0
       nikol-accent = #ff2bd6
+      nikol-accent-dim = #a3238a
       nikol-agent-blocked = #d1242f
       nikol-agent-error = #8250df
       nikol-agent-unread = #0969da
@@ -71,6 +72,7 @@ class GhosttyThemeTest {
     assertEquals(0xEFF2F5, theme.chrome)
     assertEquals(0x3DFFF0, theme.outline)
     assertEquals(0xFF2BD6, theme.accent)
+    assertEquals(0xA3238A, theme.accentDim)
     assertEquals(AgentMarkColors(blocked = 0xD1242F, error = 0x8250DF, unread = 0x0969DA, working = 0x9A6700, idle = 0x656D76), theme.agentMarks)
   }
 
@@ -78,6 +80,7 @@ class GhosttyThemeTest {
   fun aThemeWithoutAnOutlineKeepsTheDerivedBorders() {
     assertEquals(null, parseGhosttyTheme("background = #ffffff").theme.outline)
     assertEquals(null, parseGhosttyTheme("background = #ffffff").theme.accent)
+    assertEquals(null, parseGhosttyTheme("background = #ffffff").theme.accentDim)
   }
 
   @Test

@@ -15,6 +15,7 @@ class Theme(
   val extended: Map<Int, Int> = emptyMap(),
   val outline: Int? = null,
   val accent: Int? = null,
+  val accentDim: Int? = null,
 ) {
   init {
     require(ansi.size == 16) { "a theme needs 16 ANSI colors" }
