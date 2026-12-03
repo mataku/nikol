@@ -49,6 +49,8 @@ private fun themeOf(colors: Map<String, Int>, palette: Map<Int, Int>): Theme {
       idle = colors["nikol-agent-idle"] ?: mix(foreground, background, 0.5f),
     ),
     extended = palette.filterKeys { it >= 16 },
+    outline = colors["nikol-outline"],
+    accent = colors["nikol-accent"],
   )
 }
 
@@ -58,6 +60,8 @@ private val COLOR_KEYS = setOf(
   "cursor-color",
   "cursor-text",
   "nikol-chrome",
+  "nikol-outline",
+  "nikol-accent",
   "nikol-agent-blocked",
   "nikol-agent-error",
   "nikol-agent-unread",

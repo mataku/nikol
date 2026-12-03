@@ -18,25 +18,40 @@ class MacColors(
   val border: Color,
   val accent: Color,
   val warning: Color,
+  val outline: Color = border,
+  val focusOutline: Color = accent,
 ) {
   val isDark: Boolean get() = background.luminance() < 0.5f
 
+  /** The text drawn over an [accent] fill. */
+  // White on any accent would leave a light fill such as a neon cyan or pink unreadable, so the shade follows the fill.
+  val onAccent: Color = if (accent.luminance() > ON_ACCENT_DARK_ABOVE) Color.Black else Color.White
+
   companion object {
     fun from(theme: Theme): MacColors {
-      val background = Color(0xFF000000.toInt() or theme.background)
-      val text = Color(0xFF000000.toInt() or theme.foreground)
+      val background = opaque(theme.background)
+      val text = opaque(theme.foreground)
       val dark = background.luminance() < 0.5f
+      val border = text.copy(alpha = 0.2f)
+      val accent = theme.accent?.let(::opaque) ?: if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
       return MacColors(
         background = background,
         text = text,
         mutedText = text.copy(alpha = 0.6f),
-        border = text.copy(alpha = 0.2f),
-        accent = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF),
-        warning = Color(0xFF000000.toInt() or theme.agentMarks.blocked),
+        border = border,
+        accent = accent,
+        warning = opaque(theme.agentMarks.blocked),
+        outline = theme.outline?.let(::opaque) ?: border,
+        focusOutline = theme.outline?.let(::opaque) ?: accent,
       )
     }
+
+    private fun opaque(rgb: Int) = Color(0xFF000000.toInt() or rgb)
   }
 }
+
+// Not the shade with the higher contrast ratio, which would turn the text on macOS's blue (luminance 0.24) black, unlike macOS.
+private const val ON_ACCENT_DARK_ABOVE = 0.26f
 
 val LocalMacColors = staticCompositionLocalOf { MacColors.from(Theme.DEFAULT) }
 

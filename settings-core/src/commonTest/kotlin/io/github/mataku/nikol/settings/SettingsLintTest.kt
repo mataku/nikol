@@ -124,7 +124,7 @@ class SettingsLintTest {
     assertEquals(listOf(SettingsProblem("themes/Nord", "cannot be read or is larger than 256 KiB, so nikol uses the default theme")), lint("""{"theme":"Nord"}"""))
     files.texts["/config/themes/Nord"] = "background = #2e3440\nforeground = nope\npalette = 0=#3b4252\n"
     assertEquals(listOf(SettingsProblem("themes/Nord", "nikol cannot read line 2")), lint("""{"theme":"Nord"}"""))
-    assertEquals(listOf("\"theme\" must be Light, Dark, System or the name of a file in themes/"), messages("""{"theme":"../settings.json"}"""))
+    assertEquals(listOf("\"theme\" must be Light, Dark, System, Neon or the name of a file in themes/"), messages("""{"theme":"../settings.json"}"""))
   }
 
   @Test

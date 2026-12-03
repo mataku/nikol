@@ -142,7 +142,7 @@ private fun PaneList(selected: SettingsPage, onSelect: (SettingsPage) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
       ) {
-        val foreground = if (isSelected) Color.White else colors.text
+        val foreground = if (isSelected) colors.onAccent else colors.text
         SettingsPageIcon(pane, foreground)
         BasicText(
           pane.title,

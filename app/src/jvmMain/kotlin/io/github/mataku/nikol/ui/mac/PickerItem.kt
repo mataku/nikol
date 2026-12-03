@@ -21,7 +21,7 @@ import io.github.mataku.nikol.ui.Spacing
 internal fun PickerItem(label: String, isSelected: Boolean, tag: String, text: TextStyle, colors: MacColors, onClick: () -> Unit) {
   BasicText(
     label,
-    style = if (isSelected) text.copy(color = Color.White) else text,
+    style = if (isSelected) text.copy(color = colors.onAccent) else text,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     modifier = Modifier

@@ -13,6 +13,8 @@ class Theme(
   val ansi: List<Int>,
   val agentMarks: AgentMarkColors,
   val extended: Map<Int, Int> = emptyMap(),
+  val outline: Int? = null,
+  val accent: Int? = null,
 ) {
   init {
     require(ansi.size == 16) { "a theme needs 16 ANSI colors" }
@@ -42,6 +44,23 @@ class Theme(
         0xB2BDC4, 0xEF9084, 0xC5F4CD, 0xFAE58D, 0x94D5FA, 0xEE86AA, 0xBAFAEB, 0xFEFEFE,
       ),
       agentMarks = AgentMarkColors(blocked = 0xEB5F59, error = 0xA98BF5, unread = 0x68C1F9, working = 0xF8D85E, idle = 0x8A979F),
+    )
+
+    val NEON = Theme(
+      foreground = 0xECEEF0,
+      background = 0x283137,
+      chrome = 0x1E272C,
+      cursor = 0xFF2BD6,
+      cursorText = 0x000000,
+      composing = 0xECEEF0,
+      ansi = listOf(
+        0x596D78, 0xFF4F6E, 0x3DFFA2, 0xFFE53D, 0x3DC8FF, 0xFF2BD6, 0x00E5FF, 0xFEFEFE,
+        0xB2BDC4, 0xFF85A0, 0x8CFFC8, 0xFFF08A, 0x8ADCFF, 0xFF7AE6, 0x7AF2FF, 0xFFFFFF,
+      ),
+      agentMarks = AgentMarkColors(blocked = 0xFF4F6E, error = 0xB57BFF, unread = 0x00E5FF, working = 0xFFE53D, idle = 0x8A979F),
+      outline = 0x00E5FF,
+      // The icon's pink, darkened: at full brightness it filled whole rows too loudly and needed black text.
+      accent = 0xA3238A,
     )
 
     // The cursor is the text color rather than GitHub Default's own cursor-color and cursor-text, which draw light blue on blue.

@@ -68,7 +68,7 @@ fun FindBar(model: FindBarModel, theme: Theme, keys: KeyMap, onCommand: (Command
       .width(FIND_BAR_WIDTH)
       .shadow(12.dp, Corners.surfaceShape, clip = false)
       .background(Color(opaque(theme.chrome)), Corners.surfaceShape)
-      .border(0.5.dp, foreground.copy(alpha = 0.18f), Corners.surfaceShape)
+      .border(0.5.dp, theme.outline?.let { Color(opaque(it)) } ?: foreground.copy(alpha = 0.18f), Corners.surfaceShape)
       .padding(start = Spacing.m, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
