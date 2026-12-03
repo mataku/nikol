@@ -762,4 +762,18 @@ class AgentRunServiceTest {
     const val OTHER_PID = 80
     const val OTHER_SHELL_PID = 70
   }
+
+  @Test
+  fun sendRefusesAnEmptyTextAndOneTooLongWithoutTouchingTheRun() {
+    val run = started().run
+    val terminal = worker(run)
+    agentInForeground(terminal)
+    report(terminal, State.DONE)
+    val result = folder(run).resolve("result.md").apply { writeText("First.") }
+    assertFalse(call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "  \n"))).ok)
+    assertFalse(call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "x".repeat(1024 * 1024)))).ok)
+    assertEquals(1, store.state.value.runs.getValue(RunId(run)).instructions)
+    assertTrue(result.exists())
+    assertEquals(emptyList(), host.submitted)
+  }
 }

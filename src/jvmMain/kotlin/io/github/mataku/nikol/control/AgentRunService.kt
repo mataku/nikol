@@ -322,6 +322,8 @@ class AgentRunService(
     val id = RunId(params.run)
     val state = state()
     val run = state.ownRun(caller, id) ?: return unknownRun(id)
+    if (params.text.isBlank()) return Codec.failure(ErrorCodes.BAD_REQUEST, "the text is empty")
+    if (params.text.encodeToByteArray().size > MAX_PROMPT_BYTES) return Codec.failure(ErrorCodes.FAILED, "a text is at most $MAX_PROMPT_KIB KiB")
     if (!state.runAgentInFront(run) || probe(run.terminal)?.foreground?.isShell != false) {
       return Codec.failure(ErrorCodes.NOT_RUNNING, "the agent of run ${params.run} is not running in its tab")
     }
