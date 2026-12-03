@@ -17,7 +17,7 @@ class ModStabilityTest {
     is ParameterizedType -> type.rawType == List::class.java && type.actualTypeArguments.all(::immutable)
     is WildcardType -> type.upperBounds.all(::immutable)
     is Class<*> -> type.isPrimitive || type.isEnum || type in declared ||
-      type in setOf(String::class.java, Integer::class.java, java.lang.Double::class.java, java.lang.Boolean::class.java, ModPopup::class.java, ModButton::class.java)
+      type in setOf(String::class.java, Int::class.javaObjectType, Double::class.javaObjectType, Boolean::class.javaObjectType, ModPopup::class.java, ModButton::class.java)
     else -> false
   }
 

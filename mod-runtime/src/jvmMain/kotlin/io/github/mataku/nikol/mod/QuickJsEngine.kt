@@ -85,7 +85,7 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
   // A call stuck in native code keeps the close queued, and only then is the runtime left.
   private fun release() {
     if (!released.compareAndSet(false, true)) return
-    runCatching { thread.submit { quickJs.close() } }
+    val _ = runCatching { thread.submit { quickJs.close() } }
     thread.shutdown()
   }
 

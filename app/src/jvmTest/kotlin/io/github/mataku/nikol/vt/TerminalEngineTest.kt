@@ -694,7 +694,7 @@ class TerminalEngineTest {
   fun closingWhileTheSearchAdvancesIsSafe() {
     feedLines(2000)
     engine.find("line")
-    val advancing = Thread { while (engine.advanceFind() != null) Unit }
+    val advancing = Thread { while (engine.advanceFind() != null) continue }
     advancing.start()
     engine.close()
     advancing.join(5000)

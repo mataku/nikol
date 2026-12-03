@@ -29,7 +29,7 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
         synchronized(runtimes) {
           val ids = mods.map { it.id }.toSet()
           (runtimes.keys - ids).forEach { id -> runtimes.remove(id)?.close() }
-          mods.forEach { mod -> runtimes.getOrPut(mod.id) { newRuntime(mod.id).apply { start() } } }
+          mods.forEach { mod -> if (mod.id !in runtimes) runtimes[mod.id] = newRuntime(mod.id).apply { start() } }
           running.value = mods.map { it to runtimes.getValue(it.id) }
         }
       }

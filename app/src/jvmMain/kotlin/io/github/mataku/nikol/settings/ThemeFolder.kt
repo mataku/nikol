@@ -16,7 +16,7 @@ class ThemeFolder(val folder: Path) : ThemeFiles {
     if (!isThemeFileName(name)) return null
     val file = folder.resolve(name)
     return try {
-      if (!file.isRegularFile()) null else readAtMost(file, MAX_THEME_BYTES.toLong())
+      if (!file.isRegularFile()) null else readAtMost(file, MAX_THEME_BYTES)
     } catch (_: IOException) {
       null
     }

@@ -382,7 +382,7 @@ fun main() {
                             }
                             if (focusedPane) {
                               val workerSession = worker?.terminal?.let(host::session)
-                              if (workerTitle != null && worker != null && workerSession != null) {
+                              if (workerTitle != null && workerSession != null) {
                                 WorkerPopup(workerTitle, theme, run) { popup ->
                                   key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys) }
                                 }

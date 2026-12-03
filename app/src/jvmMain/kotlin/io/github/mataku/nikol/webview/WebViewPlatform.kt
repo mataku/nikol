@@ -101,7 +101,7 @@ private class MacWebViews : WebViewPlatform {
     } catch (_: Throwable) {
       null
     }
-    runCatching { done(snapshot) }
+    val _ = runCatching { done(snapshot) }
   }
 
   override fun create(window: Window): WebViewHandle? {
@@ -162,7 +162,7 @@ private class MacWebViews : WebViewPlatform {
     override fun close() {
       if (closed) return
       closed = true
-      ownTokens.toList().forEach { token -> pending.remove(token)?.let { runCatching { it(null) } } }
+      ownTokens.toList().forEach { token -> pending.remove(token)?.let { val _ = runCatching { it(null) } } }
       close.invokeExact(handle) as Unit
     }
   }

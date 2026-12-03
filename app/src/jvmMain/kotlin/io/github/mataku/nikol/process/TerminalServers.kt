@@ -91,7 +91,7 @@ object TerminalServers : KeptServer {
     val lines = try {
       readUntrusted(file, MAX_ENDED_BYTES)?.takeUnless { it.cut }?.text?.lines().orEmpty()
     } finally {
-      runCatching { Files.deleteIfExists(file) }
+      val _ = runCatching { Files.deleteIfExists(file) }
     }
     return lines.mapNotNull { line ->
       val (live, code) = line.split(' ').takeIf { it.size == 2 } ?: return@mapNotNull null

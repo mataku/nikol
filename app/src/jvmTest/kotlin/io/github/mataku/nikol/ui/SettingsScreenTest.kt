@@ -277,7 +277,7 @@ class SettingsScreenTest {
   @Test
   fun theSliderSetsTheFontSize() = runComposeUiTest {
     setContent(screen(Settings(fontSize = 14)))
-    onNodeWithTag("font-size-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(20f) }
+    onNodeWithTag("font-size-slider").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(20f)) }
     assertEquals(listOf<Command>(Command.SetFontSize(20)), commands)
   }
 
@@ -285,7 +285,7 @@ class SettingsScreenTest {
   fun theInterfaceSliderSetsTheInterfaceFontSize() = runComposeUiTest {
     setContent(screen(Settings(interfaceFontSize = 13), pane = SettingsPage.APPEARANCE))
     onNodeWithTag("interface-font-size-value").assertTextEquals("13")
-    onNodeWithTag("interface-font-size-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(16f) }
+    onNodeWithTag("interface-font-size-slider").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(16f)) }
     assertEquals(listOf<Command>(Command.SetInterfaceFontSize(16)), commands)
   }
 
@@ -293,7 +293,7 @@ class SettingsScreenTest {
   fun theLetterSpacingSliderSetsTheInterfaceLetterSpacing() = runComposeUiTest {
     setContent(screen(Settings(interfaceLetterSpacing = 0), pane = SettingsPage.APPEARANCE))
     onNodeWithTag("interface-letter-spacing-value").assertTextEquals("0%")
-    onNodeWithTag("interface-letter-spacing-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(-3f) }
+    onNodeWithTag("interface-letter-spacing-slider").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(-3f)) }
     assertEquals(listOf<Command>(Command.SetInterfaceLetterSpacing(-3)), commands)
   }
 

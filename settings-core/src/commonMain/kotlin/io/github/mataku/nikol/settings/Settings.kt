@@ -132,7 +132,7 @@ object SettingsCodec {
 
   /** Why nikol cannot read [element] as settings, or null when it can; the problem a partial load drops the key for. */
   internal fun problemOf(element: JsonElement): String? = try {
-    json.decodeFromJsonElement<Settings>(element)
+    val _ = json.decodeFromJsonElement<Settings>(element)
     null
   } catch (e: SerializationException) {
     e.message ?: e.toString()

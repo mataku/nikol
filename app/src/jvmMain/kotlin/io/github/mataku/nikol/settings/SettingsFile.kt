@@ -25,7 +25,7 @@ class SettingsFile(val path: Path) {
   fun read(): String? = try {
     // A named pipe would hold startup until something writes to it, and a link to /dev/zero would never end.
     if (path.exists() && !path.isRegularFile()) throw IOException("$path is not a regular file")
-    readAtMost(path, MAX_SETTINGS_BYTES.toLong()) ?: throw IOException("$path is larger than ${MAX_SETTINGS_BYTES / 1024} KiB")
+    readAtMost(path, MAX_SETTINGS_BYTES) ?: throw IOException("$path is larger than ${MAX_SETTINGS_BYTES / 1024} KiB")
   } catch (_: NoSuchFileException) {
     null
   }
