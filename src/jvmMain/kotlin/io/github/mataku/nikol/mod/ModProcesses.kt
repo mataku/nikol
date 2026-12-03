@@ -10,6 +10,7 @@ import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -115,6 +116,9 @@ class ModProcesses(
     chosen.forEach { it.write(text.toByteArray()) }
   }
 
+  /** The bytes written to [id]'s programs that they have not taken yet. */
+  internal fun queuedBytes(id: String): Long = synchronized(running) { running.filter { names[it] == id }.mapNotNull { inputs[it] } }.sumOf { it.queuedBytes }
+
   fun stop(id: String) {
     val name = id.take(MAX_ID_CHARS)
     val chosen = synchronized(running) {
@@ -170,6 +174,7 @@ class ModProcesses(
   // Written on a thread of its own: the caller is the mod's call, which a program that reads its input slowly would hold past its time limit.
   private class Input(process: Process) {
     private val pending = LinkedBlockingQueue<ByteArray>(MAX_PENDING_WRITES)
+    private val pendingBytes = AtomicLong()
     private val end = ByteArray(0)
 
     init {
@@ -179,6 +184,7 @@ class ModProcesses(
             while (true) {
               val bytes = pending.take()
               if (bytes === end) break
+              pendingBytes.addAndGet(-bytes.size.toLong())
               stream.write(bytes)
               stream.flush()
             }
@@ -191,10 +197,12 @@ class ModProcesses(
       }
     }
 
-    // A program that reads nothing loses what it was sent beyond the queue, rather than holding it all in memory.
+    // A program that reads nothing loses what it was sent beyond the queue, rather than holding it all in memory; bounded by bytes as well as writes, since one write can be as large as the mod's memory.
     fun write(bytes: ByteArray) {
-      pending.offer(bytes)
+      if (pendingBytes.addAndGet(bytes.size.toLong()) > MAX_PENDING_BYTES || !pending.offer(bytes)) pendingBytes.addAndGet(-bytes.size.toLong())
     }
+
+    val queuedBytes: Long get() = pendingBytes.get()
 
     fun close() {
       pending.clear()
@@ -237,6 +245,7 @@ class ModProcesses(
   companion object {
     const val MAX_RUNNING = 4
     const val MAX_PENDING_WRITES = 256
+    const val MAX_PENDING_BYTES = 1024 * 1024L
     const val MAX_OUTPUT_BYTES = 1024 * 1024
     const val MAX_ID_CHARS = 200
     const val DEFAULT_TIMEOUT_MILLIS = 15_000L

@@ -66,6 +66,14 @@ class ModProcessesTest {
   }
 
   @Test
+  fun aProgramThatReadsNothingIsQueuedAtMostAMegabyteHoweverLargeEachWrite() {
+    run("a", "sleep", "5", input = true)
+    Thread.sleep(200)
+    repeat(8) { processes.write("a", "x".repeat(1024 * 1024)) }
+    assertTrue(processes.queuedBytes("a") <= ModProcesses.MAX_PENDING_BYTES + 1024 * 1024, "queued ${processes.queuedBytes("a")}")
+  }
+
+  @Test
   fun passesArgumentsWithoutAShell() {
     run("a", "echo", "one; echo two", "\$HOME")
     assertEquals("one; echo two \$HOME\n", next().text("stdout"))
