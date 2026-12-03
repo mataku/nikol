@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.SpinnerRing
+import io.github.mataku.nikol.ui.mac.rememberSpinSteps
 import io.github.mataku.nikol.ui.mac.MacTooltip
 import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.Canvas
@@ -18,14 +20,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -266,8 +265,6 @@ val LocalModTerminal = compositionLocalOf<@Composable (id: String, modifier: Mod
 
 /** Draws a mod's web view; only the right panel and side mods provide it, so a popup or the footer leaves the place empty. */
 val LocalModWebView = compositionLocalOf<@Composable (node: ModNode.WebView, modifier: Modifier) -> Unit> { { _, _ -> } }
-private const val SPIN_STEP_MS = 125L
-private const val SPIN_STEP_DEGREES = 45f
 
 @Composable
 private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
@@ -347,23 +344,7 @@ private fun SvgIconView(svg: String, size: Int, color: Color, modifier: Modifier
 
 @Composable
 private fun SpinnerView(node: ModNode.Spinner, colors: ModColors, modifier: Modifier) {
-  val color = colors.of(node.color ?: "status.inProgress")
-  val track = colors.of("dim").copy(alpha = 0.4f)
-  val spin = remember { mutableIntStateOf(0) }
-  LaunchedEffect(Unit) {
-    while (true) {
-      delay(SPIN_STEP_MS)
-      spin.intValue++
-    }
-  }
-  // Turned by the layer, which reads spin only while drawing, so that the arc is not redrawn and the tree is not recomposed on each step.
-  Canvas(modifier.size(node.size.dp).graphicsLayer { rotationZ = spin.intValue * SPIN_STEP_DEGREES }) {
-    val stroke = size.minDimension * 0.16f
-    val topLeft = Offset(stroke / 2, stroke / 2)
-    val ring = Size(size.width - stroke, size.height - stroke)
-    drawArc(track, 0f, 360f, false, topLeft, ring, style = Stroke(stroke))
-    drawArc(color, -90f, 90f, false, topLeft, ring, style = Stroke(stroke, cap = StrokeCap.Round))
-  }
+  SpinnerRing(rememberSpinSteps(), colors.of(node.color ?: "status.inProgress"), colors.of("dim").copy(alpha = 0.4f), strokeRatio = 0.16f, modifier.size(node.size.dp))
 }
 
 // Lines run the full height of a row, and rows sit with no gap between them, so the lines of a tree meet from row to row.

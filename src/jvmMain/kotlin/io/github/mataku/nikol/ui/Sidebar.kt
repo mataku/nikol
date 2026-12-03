@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.SpinnerRing
+import io.github.mataku.nikol.ui.mac.rememberSpinSteps
 import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
@@ -25,7 +27,6 @@ import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,15 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,10 +65,8 @@ private val HEADER_BUTTON_SIZE = Spacing.xl
 private val AGENT_INDENT = AGENT_ICON_SIZE + Spacing.s
 private val MARK_SLOT_SIZE = Spacing.grid(3)
 private val MARK_DOT_SIZE = Spacing.s
-private const val SPIN_STEP_MS = 125L
-private const val SPIN_STEP_DEGREES = 45f
 
-// Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
+// Taps go through macTap rather than macClickable: a clickable is focusable and could keep the focus away from the terminal.
 @Composable
 fun Sidebar(
   model: SidebarModel,
@@ -130,15 +123,7 @@ fun Sidebar(
         }
       }
     }
-    val spin = remember { mutableIntStateOf(0) }
-    if (model.anyWorking) {
-      LaunchedEffect(Unit) {
-        while (true) {
-          delay(SPIN_STEP_MS)
-          spin.intValue++
-        }
-      }
-    }
+    val spin = rememberSpinSteps(running = model.anyWorking)
     val now = remember { mutableLongStateOf(wallClock()) }
     val sinces = remember(model.agents) { model.agents.mapNotNull { (it as? AgentLine.Agent)?.idleSince } }
     LaunchedEffect(sinces) {
@@ -255,15 +240,7 @@ private fun AgentRowView(
 
         AgentMark.WORKING -> {
           val track = Color(opaque(theme.agentMarks.idle)).copy(alpha = 0.5f)
-          // Turned by the layer, which reads spin only while drawing: the ring is not redrawn and the row is not recomposed on each step.
-          Canvas(Modifier.fillMaxSize().testTag("agent-mark-ring").graphicsLayer { rotationZ = spin.intValue * SPIN_STEP_DEGREES }) {
-            val stroke = size.minDimension * 0.22f
-            val ring = Stroke(stroke, cap = StrokeCap.Round)
-            val topLeft = Offset(stroke / 2, stroke / 2)
-            val ringSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(track, 0f, 360f, false, topLeft, ringSize, style = Stroke(stroke))
-            drawArc(mark, -90f, 90f, false, topLeft, ringSize, style = ring)
-          }
+          SpinnerRing(spin, mark, track, strokeRatio = 0.22f, Modifier.fillMaxSize().testTag("agent-mark-ring"))
         }
 
         // A circle rather than the ● glyph: the glyph sits on the text baseline and is off center.
