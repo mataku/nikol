@@ -241,7 +241,7 @@ class ModRuntimeTest {
   private val bundled: Path = root.resolve("bundled").createDirectories()
 
   private fun footerRuntime(): ModRuntime =
-    ModRuntime(mods, ModFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = "footer", bundledDir = bundled)
+    ModRuntime(mods, ModFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = ModSlot.FOOTER, bundledDir = bundled)
 
   private fun footerMod(folder: Path, text: String, enabled: Boolean = true) {
     write(folder.resolve("manifest.json"), """{ "name": "Footer", "slot": "footer", "enabled": $enabled }""")

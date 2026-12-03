@@ -14,10 +14,24 @@ data class ModSide(val width: Int = 360, val background: Boolean = false)
 
 const val MAX_BUTTON_LABEL = 12
 
-val MOD_SLOTS: List<String> = listOf("right", "side", "footer", "popup")
+/** Where a mod shows, by the value of "slot" in its manifest. */
+enum class ModSlot(val id: String) {
+  RIGHT("right"),
+  SIDE("side"),
+  FOOTER("footer"),
+  POPUP("popup"),
+  ;
 
-/** The slots whose mods may have a button in the tab bar. */
-val BUTTON_SLOTS: Set<String> = setOf("popup", "right", "side")
+  /** Loads only the first enabled mod in name order, rather than the one the user picks. */
+  val single: Boolean get() = this == RIGHT || this == FOOTER
+
+  /** Its mods may have a button in the tab bar. */
+  val hasButton: Boolean get() = this != FOOTER
+
+  companion object {
+    fun of(id: String): ModSlot? = entries.firstOrNull { it.id == id }
+  }
+}
 
 val POPUP_WIDTHS = 320..1200
 
@@ -46,7 +60,7 @@ fun isSvgIcon(name: String): Boolean = name.endsWith(".svg") && isModFilePath(na
 
 data class ModManifest(
   val name: String,
-  val slot: String,
+  val slot: ModSlot,
   val main: String,
   val enabled: Boolean,
   val popup: ModPopup? = null,
@@ -54,7 +68,7 @@ data class ModManifest(
   val side: ModSide? = null,
 )
 
-/** Null when the text is not a manifest; a [main] that leaves the mod's folder is refused here. */
+/** Null when the text is not a manifest or names no slot nikol has; a [main] that leaves the mod's folder is refused here. */
 fun modManifest(text: String, folderName: String): ModManifest? {
   val fields = try {
     Json.parseToJsonElement(text) as? JsonObject
@@ -64,15 +78,15 @@ fun modManifest(text: String, folderName: String): ModManifest? {
   fun string(key: String): String? = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
   val main = string("main") ?: "main.js"
   if (!isModFilePath(main)) return null
-  val slot = string("slot") ?: "right"
+  val slot = string("slot")?.let { ModSlot.of(it) ?: return null } ?: ModSlot.RIGHT
   return ModManifest(
     name = string("name") ?: folderName,
     slot = slot,
     main = main,
     enabled = (fields["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
-    popup = if (slot == "popup") modPopup(fields["popup"] as? JsonObject) else null,
-    button = if (slot in BUTTON_SLOTS) modButton(fields["button"] as? JsonObject) else null,
-    side = if (slot == "side") modSide(fields["side"] as? JsonObject) else null,
+    popup = if (slot == ModSlot.POPUP) modPopup(fields["popup"] as? JsonObject) else null,
+    button = if (slot.hasButton) modButton(fields["button"] as? JsonObject) else null,
+    side = if (slot == ModSlot.SIDE) modSide(fields["side"] as? JsonObject) else null,
   )
 }
 

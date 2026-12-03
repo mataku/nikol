@@ -56,7 +56,7 @@ class ModRuntime(
   private val runCommand: (name: String, argsJson: String) -> Unit,
   private val limits: ModLimits = ModLimits(),
   private val log: (String) -> Unit = System.err::println,
-  private val slot: String = "right",
+  private val slot: ModSlot = ModSlot.RIGHT,
   private val selected: Flow<String?>? = null,
   private val execEnvironment: () -> Map<String, String> = { System.getenv() },
   /** Mods shipped with nikol, each used only when the mods folder has no folder of the same name, enabled or not. */
@@ -212,13 +212,13 @@ class ModRuntime(
 
   private fun check() {
     val listed = listMods()
-    mutablePopupMods.value = listed.filter { it.manifest.slot == "popup" }.map { ListedMod(it.id, it.manifest.name, it.manifest.button) }
-    mutableSideMods.value = listed.filter { it.manifest.slot == "side" }.map { ListedMod(it.id, it.manifest.name, it.manifest.button, it.manifest.side) }
+    mutablePopupMods.value = listed.filter { it.manifest.slot == ModSlot.POPUP }.map { ListedMod(it.id, it.manifest.name, it.manifest.button) }
+    mutableSideMods.value = listed.filter { it.manifest.slot == ModSlot.SIDE }.map { ListedMod(it.id, it.manifest.name, it.manifest.button, it.manifest.side) }
     val found = when (slot) {
-      "popup" -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "popup" } }
-      "side" -> only?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == "side" } }
+      ModSlot.POPUP -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == ModSlot.POPUP } }
+      ModSlot.SIDE -> only?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == ModSlot.SIDE } }
         ?.takeIf { it.manifest.side?.background == true || isShown || leaving != null }
-      else -> listed.firstOrNull { it.manifest.slot == slot }
+      ModSlot.RIGHT, ModSlot.FOOTER -> listed.firstOrNull { it.manifest.slot == slot }
     }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }
     val current = loaded
     if (found == null) {
@@ -318,7 +318,7 @@ class ModRuntime(
       shownId = found.id
       shownPopup = manifest.popup
       shownButton = manifest.button
-      mutablePanel.value = if (slot == "popup" || slot == "footer") panel(manifest.name, null, null) else mutablePanel.value?.takeIf { it.id == found.id }
+      mutablePanel.value = if (slot == ModSlot.POPUP || slot == ModSlot.FOOTER) panel(manifest.name, null, null) else mutablePanel.value?.takeIf { it.id == found.id }
     }
     loadAttempts++
     val source = try {
@@ -500,7 +500,7 @@ class ModRuntime(
 
     override fun run(name: String, argsJson: String) {
       // A mod in another slot closing the popup would take it from under the user.
-      if (name == CLOSE_POPUP && slot != "popup") return
+      if (name == CLOSE_POPUP && slot != ModSlot.POPUP) return
       if (name == BUTTON_BADGE) {
         mutableBadge.value = (Json.parseToJsonElement(argsJson) as? JsonObject)?.get("on")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
         return

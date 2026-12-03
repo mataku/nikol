@@ -29,14 +29,14 @@ class ModPopupTest {
   private val runtimes = mutableListOf<ModRuntime>()
   private var tick = 1_000_000L
 
-  private fun runtime(slot: String): ModRuntime = ModRuntime(
+  private fun runtime(slot: ModSlot): ModRuntime = ModRuntime(
     mods,
     ModFiles(home),
     states,
     { name, _ -> synchronized(commands) { commands += name } },
     log = { synchronized(logged) { logged += it } },
     slot = slot,
-    selected = if (slot == "popup") selected else null,
+    selected = if (slot == ModSlot.POPUP) selected else null,
   ).also { runtimes += it }
 
   @AfterTest
@@ -71,7 +71,7 @@ class ModPopupTest {
   @Test
   fun aPopupModRunsOnlyWhileItIsOpen() {
     mod("containers", """{ "name": "Containers", "slot": "popup", "popup": { "width": 860 } }""", textMod("open"))
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     Thread.sleep(300)
     assertNull(popup.panel.value)
 
@@ -97,7 +97,7 @@ class ModPopupTest {
       });
       """,
     )
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     selected.value = "ticker"
     waitFor { synchronized(logged) { logged.any { it.endsWith("tick") } } }
     selected.value = null
@@ -112,8 +112,8 @@ class ModPopupTest {
   fun eachSlotRunsOnlyItsOwnMods() {
     mod("a-popup", """{ "slot": "popup" }""", textMod("popup"))
     mod("b-right", """{ "slot": "right" }""", textMod("right"))
-    val right = runtime("right").apply { start() }
-    val popup = runtime("popup").apply { start() }
+    val right = runtime(ModSlot.RIGHT).apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     right.await { it.text() == "right" }
 
     selected.value = "b-right"
@@ -130,7 +130,7 @@ class ModPopupTest {
   fun anotherPopupStartsWithoutTheLastOnesTree() {
     mod("first", """{ "slot": "popup" }""", textMod("first"))
     mod("second", """{ "slot": "popup" }""", """nikol.register({ start() { nikol.timer.after(300, "x"); }, event() {}, render() { return nikol.ui.text("second"); } });""")
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     selected.value = "first"
     popup.await { it.text() == "first" }
     selected.value = "second"
@@ -151,7 +151,7 @@ class ModPopupTest {
       });
       """,
     )
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     selected.value = "keys"
     popup.await { it.text() == "" }
     for (key in listOf("down", "down", "up")) popup.key(JsonObject(mapOf("key" to JsonPrimitive(key))))
@@ -164,12 +164,12 @@ class ModPopupTest {
     val closing = """nikol.register({ start() { nikol.popup.close(); }, render() { return nikol.ui.text("x"); } });"""
     mod("a-right", """{ "slot": "right" }""", closing)
     mod("b-popup", """{ "slot": "popup" }""", closing)
-    val right = runtime("right").apply { start() }
+    val right = runtime(ModSlot.RIGHT).apply { start() }
     right.await { it.text() == "x" }
     Thread.sleep(200)
     assertEquals(emptyList(), synchronized(commands) { commands.toList() })
 
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     selected.value = "b-popup"
     waitFor { synchronized(commands) { commands.isNotEmpty() } }
     assertEquals(listOf("mod.popup.close"), synchronized(commands) { commands.toList() })
@@ -189,7 +189,7 @@ class ModPopupTest {
       });
       """,
     )
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     selected.value = "runner"
     popup.await { it.text() == "hello:0:hi there" }
   }
@@ -202,7 +202,7 @@ class ModPopupTest {
       """{ "slot": "popup" }""",
       """nikol.register({ start() { nikol.exec("s", "sh", ["-c", "echo $$ > '$marker'; exec sleep 30"], { timeout: 60000 }); }, render() { return nikol.ui.text("x"); } });""",
     )
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     selected.value = "sleeper"
     waitFor { Files.exists(marker) && Files.readString(marker).isNotBlank() }
     val pid = Files.readString(marker).trim().toLong()
@@ -216,7 +216,7 @@ class ModPopupTest {
     mod("containers", """{ "name": "Containers", "slot": "popup" }""", textMod("x"))
     mod("timeline", """{ "slot": "right" }""", textMod("x"))
     mod("off", """{ "slot": "popup", "enabled": false }""", textMod("x"))
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     runBlocking { withTimeout(10_000) { popup.popupMods.first { it.isNotEmpty() } } }
     assertEquals(listOf(ListedMod("containers", "Containers")), popup.popupMods.value)
   }
@@ -225,7 +225,7 @@ class ModPopupTest {
   fun aManifestLargerThanTheLimitIsSkipped() {
     mod("big", """{ "slot": "popup", "name": "Big" """ + " ".repeat(MAX_MANIFEST_BYTES.toInt()) + "}", textMod("x"))
     mod("containers", """{ "name": "Containers", "slot": "popup" }""", textMod("x"))
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     runBlocking { withTimeout(10_000) { popup.popupMods.first { it.isNotEmpty() } } }
     assertEquals(listOf(ListedMod("containers", "Containers")), popup.popupMods.value)
   }
@@ -234,7 +234,7 @@ class ModPopupTest {
   fun aButtonsSvgIconIsReadFromTheModsFolderAndFollowsItsChanges() {
     mod("inbox", """{ "slot": "popup", "button": { "icon": "inbox.svg", "label": "Inbox" } }""", textMod("x"))
     write(mods.resolve("inbox/inbox.svg"), "<svg/>")
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     runBlocking { withTimeout(10_000) { popup.popupMods.first { it.firstOrNull()?.button?.svg == "<svg/>" } } }
     write(mods.resolve("inbox/inbox.svg"), "<svg></svg>")
     runBlocking { withTimeout(10_000) { popup.popupMods.first { it.firstOrNull()?.button?.svg == "<svg></svg>" } } }
@@ -244,7 +244,7 @@ class ModPopupTest {
   fun aTreesSvgIconIsReadFromTheModsFolder() {
     mod("inbox", """{ "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.icon("check.svg"); } });""")
     write(mods.resolve("inbox/check.svg"), "<svg/>")
-    val popup = runtime("popup").apply { start() }
+    val popup = runtime(ModSlot.POPUP).apply { start() }
     selected.value = "inbox"
     assertEquals("<svg/>", (popup.await { it?.tree != null }?.tree as? ModNode.Icon)?.svg)
   }

@@ -30,7 +30,7 @@ class ModSideTest {
 
   private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) kotlinx.coroutines.delay(10) } }
 
-  private fun runtime(slot: String, only: String? = null): ModRuntime = ModRuntime(
+  private fun runtime(slot: ModSlot, only: String? = null): ModRuntime = ModRuntime(
     mods,
     ModFiles(home),
     states,
@@ -79,8 +79,8 @@ class ModSideTest {
   }
 
   private fun sideMods(): SideMods {
-    val lister = runtime("right").apply { start() }
-    return SideMods(lister.sideMods) { id -> runtime("side", only = id) }.also { closing += it }
+    val lister = runtime(ModSlot.RIGHT).apply { start() }
+    return SideMods(lister.sideMods) { id -> runtime(ModSlot.SIDE, only = id) }.also { closing += it }
   }
 
   @Test

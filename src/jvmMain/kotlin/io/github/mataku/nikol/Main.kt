@@ -52,6 +52,7 @@ import io.github.mataku.nikol.mod.defaultModLogPath
 import io.github.mataku.nikol.mod.defaultBundledModsPath
 import io.github.mataku.nikol.mod.installBundledMods
 import io.github.mataku.nikol.mod.ModRuntime
+import io.github.mataku.nikol.mod.ModSlot
 import io.github.mataku.nikol.ui.LocalModTerminal
 import io.github.mataku.nikol.ui.LocalModWebView
 import io.github.mataku.nikol.ui.mac.MacWebView
@@ -281,7 +282,7 @@ fun main() {
   val bundledMods = defaultBundledModsPath().also { installBundledMods(it, modLog::write) }
   val modData = ModData(defaultModDataPath())
   val modTerminals = ModTerminals { store.state.value.theme }
-  fun modRuntime(slot: String, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null) = ModRuntime(
+  fun modRuntime(slot: ModSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null) = ModRuntime(
     modsDir = defaultConfigDirectory().resolve("mods"),
     files = ModFiles(home),
     states = modStates,
@@ -296,10 +297,10 @@ fun main() {
     shown = shown,
     terminals = modTerminals,
   )
-  val mods = modRuntime("right").apply { start() }
-  val popups = modRuntime("popup", store.state.map { it.overlays.popupMod }).apply { start() }
-  val footer = modRuntime("footer").apply { start() }
-  val sides = SideMods(mods.sideMods) { id -> modRuntime("side", only = id, shown = store.state.map { it.sideMod == id }) }
+  val mods = modRuntime(ModSlot.RIGHT).apply { start() }
+  val popups = modRuntime(ModSlot.POPUP, store.state.map { it.overlays.popupMod }).apply { start() }
+  val footer = modRuntime(ModSlot.FOOTER).apply { start() }
+  val sides = SideMods(mods.sideMods) { id -> modRuntime(ModSlot.SIDE, only = id, shown = store.state.map { it.sideMod == id }) }
   val dockBadges = DockBadges(
     combine(mods.dockBadge, popups.dockBadge, footer.dockBadge, sides.dockBadges, store.state.map { it.waitingDockCount }.distinctUntilChanged()) { right, popup, foot, side, waiting ->
       listOf(right, popup, foot, waiting) + side
