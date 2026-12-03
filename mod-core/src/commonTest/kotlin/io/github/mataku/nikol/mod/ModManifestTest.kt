@@ -109,6 +109,15 @@ class ModManifestTest {
   }
 
   @Test
+  fun aSideModHasAPopupOnlyWhenItsManifestAsks() {
+    assertEquals(null, modManifest("""{"slot":"side"}""", "s")?.popup)
+    assertEquals(ModPopup(), modManifest("""{"slot":"side","popup":{}}""", "s")?.popup)
+    assertEquals(ModPopup(width = 800, maxHeight = 0.6), modManifest("""{"slot":"side","popup":{"width":800,"maxHeight":0.6}}""", "s")?.popup)
+    assertEquals(null, modManifest("""{"slot":"right","popup":{}}""", "s")?.popup)
+    assertEquals(ModPopup(), modManifest("""{"slot":"popup"}""", "s")?.popup)
+  }
+
+  @Test
   fun aNameLosesItsInvisibleCharactersAndFallsBackToTheFolderWhenNothingIsLeft() {
     assertEquals("Timeline", modManifest("""{"name":"Time\u202Eline"}""", "timeline")?.name)
     assertEquals("timeline", modManifest("""{"name":"\u200B"}""", "timeline")?.name)

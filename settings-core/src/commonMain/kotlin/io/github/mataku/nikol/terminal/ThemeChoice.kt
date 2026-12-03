@@ -3,8 +3,9 @@ package io.github.mataku.nikol.terminal
 const val THEME_LIGHT = "Light"
 const val THEME_DARK = "Dark"
 const val THEME_SYSTEM = "System"
+const val THEME_NEON = "Neon"
 
-val BUILTIN_THEMES = listOf(THEME_LIGHT, THEME_DARK, THEME_SYSTEM)
+val BUILTIN_THEMES = listOf(THEME_LIGHT, THEME_DARK, THEME_SYSTEM, THEME_NEON)
 
 /** The largest theme file nikol reads. */
 const val MAX_THEME_BYTES = 256 * 1024L
@@ -27,6 +28,7 @@ fun resolveTheme(choice: String?, systemDark: Boolean, readFile: (String) -> Str
   THEME_LIGHT -> ResolvedTheme(Theme.LIGHT)
   THEME_DARK -> ResolvedTheme(Theme.DARK)
   THEME_SYSTEM -> ResolvedTheme(if (systemDark) Theme.DARK else Theme.LIGHT)
+  THEME_NEON -> ResolvedTheme(Theme.NEON)
   else -> {
     val text = readFile(choice)
     if (text == null) {

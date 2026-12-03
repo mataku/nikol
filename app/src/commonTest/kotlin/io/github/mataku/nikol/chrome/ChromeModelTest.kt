@@ -2,6 +2,8 @@ package io.github.mataku.nikol.chrome
 
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SidebarLayout
+import io.github.mataku.nikol.settings.SidebarSettings
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Tab
 import io.github.mataku.nikol.state.TabId
@@ -83,6 +85,28 @@ class ChromeModelTest {
     val model = state.sidebarModel()
     assertEquals(listOf(true, false), model.workspaces.map { it.active })
     assertTrue(model.anyWorking)
+  }
+
+  @Test
+  fun theNestedSidebarPutsTheAgentsUnderTheirWorkspace() {
+    val model = state.copy(settings = Settings(sidebar = SidebarSettings(SidebarLayout.NESTED))).sidebarModel()
+    assertEquals(SidebarLayout.NESTED, model.layout)
+    val lines = model.lines.map {
+      when (it) {
+        is SidebarLine.Workspace -> "workspace ${it.row.id.value}"
+        is SidebarLine.Agent -> "tab ${it.line.tab.value}"
+      }
+    }
+    assertEquals(listOf("workspace 1", "tab 1", "workspace 2"), lines)
+    assertEquals(emptyList(), model.agents)
+    assertTrue(model.anyWorking)
+  }
+
+  @Test
+  fun theSplitSidebarHasNoNestedLines() {
+    val model = state.sidebarModel()
+    assertEquals(SidebarLayout.SPLIT, model.layout)
+    assertEquals(emptyList(), model.lines)
   }
 
   @Test

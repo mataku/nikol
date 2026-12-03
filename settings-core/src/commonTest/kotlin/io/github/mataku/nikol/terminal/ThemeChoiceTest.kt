@@ -20,6 +20,12 @@ class ThemeChoiceTest {
   }
 
   @Test
+  fun neonIsBuiltInAndDark() {
+    assertSame(Theme.NEON, resolveTheme("Neon", systemDark = false, noFiles).theme)
+    assertEquals(true, Theme.NEON.isDark)
+  }
+
+  @Test
   fun systemFollowsTheAppearanceBetweenLightAndDark() {
     assertSame(Theme.DARK, resolveTheme("System", systemDark = true, noFiles).theme)
     assertSame(Theme.LIGHT, resolveTheme("System", systemDark = false, noFiles).theme)

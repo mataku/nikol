@@ -135,7 +135,7 @@ fun manifestProblems(text: String): List<String> {
   } ?: return listOf("not a JSON object")
   val problems = ArrayList<String>()
   val effectiveSlot = topFieldProblems(fields, problems)
-  section(fields, "popup", effectiveSlot == ModSlot.POPUP, "is read only when \"slot\" is \"popup\"", problems)?.let { popupProblems(it, problems) }
+  section(fields, "popup", effectiveSlot?.hasPopup == true, "is read only when \"slot\" is \"popup\" or \"side\"", problems)?.let { popupProblems(it, problems) }
   section(fields, "side", effectiveSlot == ModSlot.SIDE, "is read only when \"slot\" is \"side\"", problems)?.let { sideProblems(it, problems) }
   section(fields, "button", effectiveSlot?.hasButton == true, "is read only when \"slot\" is ${ModSlot.entries.filter { it.hasButton }.map { it.id }.sorted().joinToString(" or ") { "\"$it\"" }}", problems)
     ?.let { buttonProblems(it, problems) }

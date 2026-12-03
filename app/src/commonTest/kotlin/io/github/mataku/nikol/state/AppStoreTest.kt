@@ -5,6 +5,8 @@ import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.settings.DockBadgeSettings
+import io.github.mataku.nikol.settings.SidebarLayout
+import io.github.mataku.nikol.settings.SidebarSettings
 import io.github.mataku.nikol.settings.KeyBinding
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -361,6 +363,15 @@ class AppStoreTest {
     assertEquals("simulators", state.sideMod)
     store.run(Command.ToggleSide("simulators"))
     assertNull(state.sideMod)
+  }
+
+  @Test
+  fun showingASideModLeavesItShown() {
+    create()
+    store.run(Command.ShowSide("markdown"))
+    assertEquals("markdown", state.sideMod)
+    store.run(Command.ShowSide("markdown"))
+    assertEquals("markdown", state.sideMod)
   }
 
   @Test
@@ -1106,6 +1117,14 @@ class AppStoreTest {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
     store.run(Command.SetDockBadgeWaitingAgents(false))
     assertEquals(Settings(dockBadge = DockBadgeSettings(waitingAgents = false)), store.state.value.settings)
+    assertEquals(store.state.value.settings, saved.last())
+  }
+
+  @Test
+  fun theSidebarLayoutIsSaved() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetSidebarLayout(SidebarLayout.NESTED))
+    assertEquals(Settings(sidebar = SidebarSettings(SidebarLayout.NESTED)), store.state.value.settings)
     assertEquals(store.state.value.settings, saved.last())
   }
 

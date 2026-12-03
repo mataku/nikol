@@ -3,6 +3,7 @@ package io.github.mataku.nikol.chrome
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.agent.AgentRow
 import io.github.mataku.nikol.delegation.RunId
+import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.state.AgentGroup
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
@@ -13,7 +14,14 @@ import io.github.mataku.nikol.state.idleWorkersOf
 import io.github.mataku.nikol.state.shownTabs
 import io.github.mataku.nikol.state.workspaceName
 
-data class SidebarModel(val workspaces: List<WorkspaceRow>, val agents: List<AgentLine>, val anyWorking: Boolean)
+// Only the lines of the layout in use are built: the model is rebuilt on every change of the state.
+data class SidebarModel(
+  val workspaces: List<WorkspaceRow>,
+  val agents: List<AgentLine>,
+  val anyWorking: Boolean,
+  val layout: SidebarLayout = SidebarLayout.SPLIT,
+  val lines: List<SidebarLine> = emptyList(),
+)
 
 data class WorkspaceRow(val id: WorkspaceId, val name: String, val active: Boolean, val renaming: Boolean = false)
 
@@ -47,16 +55,48 @@ sealed interface AgentLine {
   }
 }
 
+sealed interface SidebarLine {
+  val key: String
+
+  data class Workspace(val row: WorkspaceRow) : SidebarLine {
+    override val key: String get() = "workspace:${row.id.value}"
+  }
+
+  data class Agent(val line: AgentLine.Agent) : SidebarLine {
+    override val key: String get() = line.key
+  }
+}
+
 data class MenuAction(val label: String, val command: Command)
 
 fun AppState.sidebarModel(): SidebarModel {
   val groups = agentGroups
   val shown = shownTabs()
-  return SidebarModel(
-    workspaces = workspaces.map { WorkspaceRow(it.id, workspaceName(it), it.id == activeWorkspace, it.id == overlays.renamingWorkspace) },
-    agents = agentLines(groups, { it in shown }, ::idleWorkersOf),
-    anyWorking = groups.any { group -> group.agents.any { it.isWorking } },
-  )
+  val rows = workspaces.map { WorkspaceRow(it.id, workspaceName(it), it.id == activeWorkspace, it.id == overlays.renamingWorkspace) }
+  val agents = agentLines(groups, { it in shown }, ::idleWorkersOf)
+  val anyWorking = groups.any { group -> group.agents.any { it.isWorking } }
+  return when (val layout = settings.sidebar.layout) {
+    SidebarLayout.SPLIT -> SidebarModel(rows, agents, anyWorking, layout)
+    SidebarLayout.NESTED -> SidebarModel(emptyList(), emptyList(), anyWorking, layout, nestedLines(rows, agents))
+  }
+}
+
+// Takes the lines agentLines built for all groups rather than building them per workspace: keys made unique per group could repeat across groups.
+fun nestedLines(workspaces: List<WorkspaceRow>, agents: List<AgentLine>): List<SidebarLine> {
+  val byWorkspace = HashMap<WorkspaceId, MutableList<AgentLine.Agent>>()
+  var group: MutableList<AgentLine.Agent>? = null
+  for (line in agents) {
+    when (line) {
+      is AgentLine.Group -> group = byWorkspace.getOrPut(line.workspace) { ArrayList() }
+      is AgentLine.Agent -> group?.add(line)
+    }
+  }
+  return buildList {
+    for (workspace in workspaces) {
+      add(SidebarLine.Workspace(workspace))
+      byWorkspace[workspace.id]?.forEach { add(SidebarLine.Agent(it)) }
+    }
+  }
 }
 
 fun agentLines(

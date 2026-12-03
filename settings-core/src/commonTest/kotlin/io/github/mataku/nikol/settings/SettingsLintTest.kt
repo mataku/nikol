@@ -42,6 +42,7 @@ class SettingsLintTest {
       dockBadge = DockBadgeSettings(waitingAgents = false),
       notices = NoticeSettings(workerDone = false),
       workers = WorkerSettings(saveHistory = true, idleLimit = null),
+      sidebar = SidebarSettings(SidebarLayout.NESTED),
     )
     assertEquals(emptyList(), lint(SettingsCodec.encode(changed)))
   }
@@ -66,6 +67,13 @@ class SettingsLintTest {
     assertEquals(2, problems.size, problems.toString())
     assertTrue(problems[0].startsWith("\"fontSize\" cannot be read, so nikol leaves it out"), problems[0])
     assertTrue(problems[1].startsWith("\"copyOnSelect\" cannot be read"), problems[1])
+  }
+
+  @Test
+  fun anUnknownSidebarLayoutIsReportedAsLeftOut() {
+    val problems = messages("""{"sidebar":{"layout":"tree"}}""")
+    assertEquals(1, problems.size, problems.toString())
+    assertTrue(problems[0].startsWith("\"sidebar\" cannot be read, so nikol leaves it out"), problems[0])
   }
 
   @Test
@@ -124,7 +132,7 @@ class SettingsLintTest {
     assertEquals(listOf(SettingsProblem("themes/Nord", "cannot be read or is larger than 256 KiB, so nikol uses the default theme")), lint("""{"theme":"Nord"}"""))
     files.texts["/config/themes/Nord"] = "background = #2e3440\nforeground = nope\npalette = 0=#3b4252\n"
     assertEquals(listOf(SettingsProblem("themes/Nord", "nikol cannot read line 2")), lint("""{"theme":"Nord"}"""))
-    assertEquals(listOf("\"theme\" must be Light, Dark, System or the name of a file in themes/"), messages("""{"theme":"../settings.json"}"""))
+    assertEquals(listOf("\"theme\" must be Light, Dark, System, Neon or the name of a file in themes/"), messages("""{"theme":"../settings.json"}"""))
   }
 
   @Test

@@ -41,7 +41,7 @@ fun MacTextField(value: String, onValueChange: (String) -> Unit, tag: String, mo
   LaunchedEffect(field) {
     snapshotFlow { field.text.toString() }.drop(1).collect { change(it) }
   }
-  Box(modifier.border(0.5.dp, colors.border, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs)) {
+  Box(modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs)) {
     if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
     BasicTextField(
       field,

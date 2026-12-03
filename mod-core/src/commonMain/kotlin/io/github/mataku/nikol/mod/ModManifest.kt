@@ -25,6 +25,9 @@ enum class ModSlot(val id: String) {
   /** Loads only the first enabled mod in name order, rather than the one the user picks. */
   val single: Boolean get() = this == RIGHT || this == FOOTER
 
+  /** Its mods may open as a popup: a popup mod always, a side mod when its manifest has a "popup" section. */
+  val hasPopup: Boolean get() = this == POPUP || this == SIDE
+
   /** Its mods may have a button in the tab bar. */
   val hasButton: Boolean get() = this != FOOTER
 
@@ -84,7 +87,11 @@ fun modManifest(text: String, folderName: String): ModManifest? {
     slot = slot,
     main = main,
     enabled = (fields["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
-    popup = if (slot == ModSlot.POPUP) modPopup(fields["popup"] as? JsonObject) else null,
+    popup = when (slot) {
+      ModSlot.POPUP -> modPopup(fields["popup"] as? JsonObject)
+      ModSlot.SIDE -> (fields["popup"] as? JsonObject)?.let(::modPopup)
+      else -> null
+    },
     button = if (slot.hasButton) modButton(fields["button"] as? JsonObject) else null,
     side = if (slot == ModSlot.SIDE) modSide(fields["side"] as? JsonObject) else null,
   )

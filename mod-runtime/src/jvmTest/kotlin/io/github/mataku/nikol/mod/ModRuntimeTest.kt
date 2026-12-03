@@ -103,6 +103,16 @@ class ModRuntimeTest {
   }
 
   @Test
+  fun aMarkdownTextIsCutBeforeTheReplyLimit() {
+    mod("""nikol.register({ render() { return nikol.ui.markdown("doc", "# a\n".repeat(400000)); } });""")
+    runtime.start()
+
+    val tree = awaitPanel { it?.tree is ModNode.Markdown }?.tree as ModNode.Markdown
+    assertEquals(MAX_MARKDOWN_CHARS, tree.text.length)
+    assertTrue(tree.cut)
+  }
+
+  @Test
   fun aBrokenSaveKeepsTheLastTreeAndShowsTheError() {
     write(notes.resolve("today.txt"), "kept")
     mod(noteMod)

@@ -33,6 +33,7 @@ kotlin {
       implementation(project(":mod-runtime"))
       implementation(project(":settings-core"))
       implementation(project(":terminal-protocol"))
+      implementation(libs.markdown)
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {
@@ -224,6 +225,18 @@ afterEvaluate {
     javaLauncher.set(runBundleLauncher)
     setExecutable(runBundle.get().file("Contents/MacOS/nikol").asFile.absolutePath)
   }
+}
+
+// The scenes and their scripted terminals sit with the tests, so that none of them ships in the app; scripts/doc-shots.sh runs one scene at a time.
+tasks.register<JavaExec>("runDocShots") {
+  val test = kotlin.jvm().compilations.getByName("test")
+  dependsOn(prepareRunBundle)
+  classpath(test.output.allOutputs, test.runtimeDependencyFiles)
+  mainClass.set("io.github.mataku.nikol.docshots.DocShotsKt")
+  jvmArgs(nativeArgs(nativeDir))
+  javaLauncher.set(runBundleLauncher)
+  // The example mods sit in the repository's root.
+  workingDir = rootDir
 }
 
 class RunBundleJavaLauncher(private val toolchain: JavaLauncher, private val executable: RegularFile) : JavaLauncher {

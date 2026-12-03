@@ -171,6 +171,7 @@ class AppStore(
       is Command.TogglePanel -> mutableState.update { it.copy(panelHidden = !it.panelHidden) }
       is Command.WriteClipboard -> clipboard.write(command.text)
       is Command.ToggleSide -> mutableState.update { it.copy(sideMod = togglePopup(it.sideMod, command.id)) }
+      is Command.ShowSide -> mutableState.update { it.copy(sideMod = command.id) }
       is Command.SetFontFamily -> changeSettings { it.copy(fontFamily = command.family) }
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
       is Command.SetInterfaceFontFamily -> changeSettings { it.copy(interfaceFontFamily = command.family) }
@@ -186,6 +187,7 @@ class AppStore(
       }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
       is Command.SetDockBadgeWaitingAgents -> changeSettings { it.copy(dockBadge = it.dockBadge.copy(waitingAgents = command.on)) }
+      is Command.SetSidebarLayout -> changeSettings { it.copy(sidebar = it.sidebar.copy(layout = command.layout)) }
       is Command.SetWorkerPermission -> changeSettings { it.copy(workerPermissions = it.workerPermissions.orEmpty() + (command.agent to command.permission)) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKeepProgramsOnQuit -> changeSettings { it.copy(keepProgramsOnQuit = command.on) }

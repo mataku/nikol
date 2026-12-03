@@ -14,6 +14,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -39,6 +41,32 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class PaneHeaderTest {
   private val model = PaneHeaderModel(place = "nikol/.claude/worktrees/pane-header", branch = "feature/pane-header")
+
+  private fun bottomEnds(prism: Boolean): Pair<Color, Color> {
+    val scene = ImageComposeScene(400, 32, Density(1f)) {
+      PaneHeader(model, Theme.DEFAULT, dimmed = false, onFocus = {}, onClose = {}, Modifier.fillMaxSize(), prism = prism)
+    }
+    try {
+      val pixels = scene.render().toComposeImageBitmap().toPixelMap()
+      return pixels[1, pixels.height - 1] to pixels[pixels.width - 2, pixels.height - 1]
+    } finally {
+      scene.close()
+    }
+  }
+
+  @Test
+  fun theFocusedPanesHeaderEndsInAPrismLineFromPinkToCyan() {
+    val (start, end) = bottomEnds(prism = true)
+    assertTrue(start.red > 0.8f && start.blue > 0.6f && start.green < 0.4f, "start $start")
+    assertTrue(end.green > 0.7f && end.blue > 0.8f && end.red < 0.3f, "end $end")
+  }
+
+  @Test
+  fun anotherPanesHeaderEndsInItsDivider() {
+    val (start, end) = bottomEnds(prism = false)
+    assertEquals(start, end)
+    assertTrue(start.red < 0.5f, "start $start")
+  }
 
   @Test
   fun showsThePlaceAndTheBranch() = runComposeUiTest {
@@ -69,6 +97,18 @@ class PaneHeaderTest {
     val header = onNodeWithTag("pane-header").getBoundsInRoot()
     val close = onNodeWithTag("pane-header-close").getBoundsInRoot()
     assertTrue(close.right <= header.right, "the cross at ${close.right} lies past the header's end at ${header.right}")
+  }
+
+  @Test
+  fun theIconLinesUpWithTheFirstTabsIconAbove() = runComposeUiTest {
+    val tabs = TabBarModel(listOf(BarTab(TabId(1), TabLabel.Program("fish"), active = true, separated = false)), null)
+    setContent {
+      Column(Modifier.width(600.dp)) {
+        TabBar(tabs, Theme.DEFAULT, {}, Modifier.fillMaxWidth().height(TITLE_BAR_HEIGHT))
+        PaneHeader(PaneHeaderModel(place = "nikol"), Theme.DEFAULT, dimmed = false, onFocus = {}, onClose = {}, Modifier.fillMaxWidth())
+      }
+    }
+    assertEquals(onNodeWithTag("tab-1-icon").getBoundsInRoot().left, onNodeWithTag("pane-header-icon").getBoundsInRoot().left)
   }
 
   @Test

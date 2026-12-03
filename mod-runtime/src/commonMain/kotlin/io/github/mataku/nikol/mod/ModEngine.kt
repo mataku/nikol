@@ -28,6 +28,9 @@ interface ModHost {
   /** The user's home folder as an absolute path, which mods get as `nikol.home`. */
   fun home(): String? = null
 
+  /** Where this copy of the mod runs, which mods get as `nikol.place`: `"popup"` or `"side"` for a side mod that also opens as a popup. */
+  fun place(): String? = null
+
   fun readData(path: String): String? = null
 
   fun writeData(path: String, text: String): Boolean = false

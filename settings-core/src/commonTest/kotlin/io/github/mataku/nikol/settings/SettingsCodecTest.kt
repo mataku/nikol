@@ -36,6 +36,20 @@ class SettingsCodecTest {
   }
 
   @Test
+  fun theSidebarIsSplitUnlessSetToNested() {
+    assertEquals(SidebarLayout.SPLIT, SettingsCodec.load("{}").settings.sidebar.layout)
+    val nested = Settings(sidebar = SidebarSettings(SidebarLayout.NESTED))
+    assertTrue("\"layout\": \"nested\"" in SettingsCodec.encode(nested))
+    assertEquals(LoadedSettings(nested, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(nested)))
+  }
+
+  @Test
+  fun anUnknownSidebarLayoutOpensTheSplitSidebar() {
+    val loaded = SettingsCodec.load("""{"fontSize":16,"sidebar":{"layout":"tree"}}""")
+    assertEquals(LoadedSettings(Settings(fontSize = 16), SettingsLoad.PARTIAL), loaded)
+  }
+
+  @Test
   fun aWorkersDoneNoticeShowsUnlessTurnedOff() {
     assertTrue(SettingsCodec.load("{}").settings.notices.workerDone)
     val off = Settings(notices = NoticeSettings(workerDone = false))

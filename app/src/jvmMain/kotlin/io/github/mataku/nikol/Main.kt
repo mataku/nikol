@@ -1,55 +1,18 @@
 package io.github.mataku.nikol
 
-import androidx.compose.foundation.LocalContextMenuRepresentation
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.rememberUpdatedState
-import io.github.mataku.nikol.ui.widthDp
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import io.github.mataku.nikol.git.PanePlaceWatch
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.mod.ModLog
 import io.github.mataku.nikol.mod.app.AppMods
 import io.github.mataku.nikol.mod.defaultModLogPath
-import io.github.mataku.nikol.ui.LocalModTerminal
-import io.github.mataku.nikol.ui.LocalModWebView
-import io.github.mataku.nikol.ui.mac.MacWebView
-import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.webview.WebViewOverlay
-import io.github.mataku.nikol.webview.coverWebViews
-import io.github.mataku.nikol.mod.SideModView
 import io.github.mataku.nikol.persist.LayoutFile
 import io.github.mataku.nikol.persist.LayoutLoad
 import io.github.mataku.nikol.persist.defaultLayoutPath
@@ -73,25 +36,7 @@ import io.github.mataku.nikol.settings.AgentIconFolder
 import io.github.mataku.nikol.settings.ThemeFolder
 import io.github.mataku.nikol.settings.defaultConfigDirectory
 import io.github.mataku.nikol.settings.defaultSettingsPath
-import io.github.mataku.nikol.state.workerTitle
-import io.github.mataku.nikol.chrome.agentIconSvgs
-import io.github.mataku.nikol.chrome.findBarModel
 import io.github.mataku.nikol.chrome.quitTheOtherWayLabel
-import io.github.mataku.nikol.chrome.terminalTakesFocus
-import io.github.mataku.nikol.chrome.windowTitle
-import io.github.mataku.nikol.ui.mac.MacColors
-import io.github.mataku.nikol.ui.mac.MacContextMenuRepresentation
-import io.github.mataku.nikol.chrome.sidebarModel
-import io.github.mataku.nikol.chrome.tabBarModel
-import io.github.mataku.nikol.chrome.splitModel
-import io.github.mataku.nikol.state.MINIMUM_PANE
-import io.github.mataku.nikol.state.SplitNode
-import io.github.mataku.nikol.ui.PANE_HEADER_HEIGHT
-import io.github.mataku.nikol.ui.PaneHeader
-import io.github.mataku.nikol.ui.PaneMinimum
-import io.github.mataku.nikol.ui.SplitView
-import io.github.mataku.nikol.state.workersOf
-import io.github.mataku.nikol.state.waitingDockCount
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.Command
@@ -99,52 +44,11 @@ import io.github.mataku.nikol.state.LayoutSaver
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.ui.AboutWindow
-import io.github.mataku.nikol.ui.WindowAppearance
-import io.github.mataku.nikol.ui.FooterView
-import io.github.mataku.nikol.ui.HeaderButton
-import io.github.mataku.nikol.mod.ListedMod
-import io.github.mataku.nikol.mod.ModPanel
-import io.github.mataku.nikol.state.AppState
-import io.github.mataku.nikol.ui.crossfadeOnChange
-import io.github.mataku.nikol.ui.FindBar
-import io.github.mataku.nikol.ui.Spacing
-import io.github.mataku.nikol.ui.NoticeStack
-import io.github.mataku.nikol.ui.WorkerPopup
 import io.github.mataku.nikol.sound.platformSounds
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.padding
-import io.github.mataku.nikol.ui.ModPanelView
-import io.github.mataku.nikol.ui.ModPopupView
 import io.github.mataku.nikol.ui.AwtClipboard
-import io.github.mataku.nikol.ui.CloseConfirmation
-import io.github.mataku.nikol.ui.closeQuestion
-import io.github.mataku.nikol.ui.PaneHandles
-import io.github.mataku.nikol.ui.rememberPaneDrag
-import io.github.mataku.nikol.state.closeAsk
-import io.github.mataku.nikol.ui.LocalAgentIcons
-import io.github.mataku.nikol.ui.rememberAgentIcons
-import io.github.mataku.nikol.ui.LocalInterfaceText
-import io.github.mataku.nikol.ui.LocalTitleBarRegions
-import io.github.mataku.nikol.ui.rememberInterfaceText
-import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
-import io.github.mataku.nikol.ui.TabBar
 import io.github.mataku.nikol.ui.LatencyProbe
-import io.github.mataku.nikol.ui.PasteConfirmation
-import io.github.mataku.nikol.chrome.PaneWants
-import io.github.mataku.nikol.chrome.PANEL_MOD_DEFAULT_WIDTH
-import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.ui.AgentFolders
 import io.github.mataku.nikol.ui.SettingsWindow
-import io.github.mataku.nikol.ui.ShortcutList
-import io.github.mataku.nikol.ui.Sidebar
-import io.github.mataku.nikol.ui.TerminalView
-import io.github.mataku.nikol.ui.cells
-import io.github.mataku.nikol.ui.opaque
-import io.github.mataku.nikol.ui.rememberGlyphs
-import io.github.mataku.nikol.ui.AppName
-import io.github.mataku.nikol.ui.installTitleBar
-import io.github.mataku.nikol.ui.terminalInset
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
 import io.github.mataku.nikol.control.defaultResumeScriptFolder
@@ -159,21 +63,12 @@ import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.delegation.MonotonicClock
 import java.awt.Desktop
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
 import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.map
 import kotlin.concurrent.thread
 import java.nio.file.Path
 import javax.swing.SwingUtilities
 
 private const val FOREGROUND_WATCH_MILLIS = 1000L
-private const val SPLIT_BORDER_ALPHA = 0.12f
-private val FIND_INSET = PaddingValues(Spacing.s)
-
-private val FIND_OVER_WORKER = PaddingValues(top = Spacing.xl + Spacing.grid(10), end = Spacing.xl + Spacing.s)
 
 fun main() {
   val webViewOverlay = WebViewOverlay.of(System.getenv("NIKOL_WEBVIEW_OVERLAY"))
@@ -230,21 +125,12 @@ fun main() {
   val modLog = ModLog(defaultModLogPath())
   keyMap(settings.settings.keys).problems.forEach { modLog.write("settings.json keys: $it") }
   val appMods = AppMods(store.state, { host.probe(it)?.foreground }, agentSessions, home, modLog, run)
-  val mods = appMods.right
   val popups = appMods.popups
-  val footer = appMods.footer
-  val sides = appMods.sides
-  val modTerminals = appMods.terminals
   val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, answersAgents, run) else null
 
   application {
     val state by store.state.collectAsState()
-    val theme = state.theme
-    val modPanel by mods.panel.collectAsState()
-    val footerPanel by footer.panel.collectAsState()
-    val popupPanel by popups.panel.collectAsState()
     val popupMods by popups.popupMods.collectAsState()
-    val sideMods by sides.views.collectAsState()
     val keys = remember(state.settings.keys, popupMods) { keyMap(state.settings.keys, popupMods.map { PopupMod(it.id, it.name) }) }
     if (state.quitting) {
       LaunchedEffect(Unit) {
@@ -257,195 +143,20 @@ fun main() {
     }
     val otherQuit = quitTheOtherWayLabel(state.settings)
     LaunchedEffect(otherQuit) { QuitMenu.show(otherQuit) }
-    val sidebar = remember(state) { state.sidebarModel() }
-    val tabBar = remember(state) { state.tabBarModel() }
-    val findBar = remember(state) { findBarModel(state) }
-    val title = windowTitle(state)
-    Window(
-      onCloseRequest = { run(Command.Quit) },
-      title = title,
-      state = rememberWindowState(size = DpSize(1050.dp + SIDEBAR_DEFAULT_WIDTH.dp, 720.dp)),
-      alwaysOnTop = probe != null || command != null,
-    ) {
-      val installed = remember { installTitleBar(window) }
-      val webViewsCovered = state.overlays.coverWebViews()
-      // Kept while the cover does not change, so that a new lambda does not recompose the panels on every change of the state.
-      val webView: @Composable (ModNode.WebView, Modifier) -> Unit = remember(window, webViewsCovered) {
-        { node, modifier -> MacWebView(window, node.url, node.colorScheme, webViewsCovered, webViewOverlay, modifier) }
-      }
-      WindowAppearance(window, theme)
-      // Read inside the window: Compose provides the system theme to each window's content and not to the application scope.
-      val systemDark = isSystemInDarkTheme()
-      LaunchedEffect(systemDark) { run(Command.SystemAppearance(systemDark)) }
-      val titleBar = installed.height
-      var trafficLightsWidth by remember { mutableStateOf(0.dp) }
-      LaunchedEffect(installed) {
-        withFrameNanos {}
-        trafficLightsWidth = installed.trafficLightsWidth()
-      }
-      var popupBounds by remember { mutableStateOf<Rect?>(null) }
-      var popupButtons by remember { mutableStateOf(emptyMap<String, Rect>()) }
-      val glyphs = rememberGlyphs(state.settings)
-      val inset = terminalInset()
-      var started by remember { mutableStateOf(false) }
-      var agentIconFiles by remember { mutableStateOf(emptyMap<String, String>()) }
-      LaunchedEffect(state.overlays.showingSettings) { agentIconFiles = withContext(Dispatchers.IO) { agentIconFolder.read() } }
-      val agentIconSvgs = remember(agentIconFiles, theme.isDark) { agentIconSvgs(agentIconFiles, theme.isDark) }
-      if (probe != null) LaunchedEffect(Unit) { probe.run(window) { run(Command.Quit) } }
-      DisposableEffect(window) {
-        val focus = object : WindowAdapter() {
-          override fun windowGainedFocus(e: WindowEvent) = run(Command.WindowFocus(true))
-
-          override fun windowLostFocus(e: WindowEvent) = run(Command.WindowFocus(false))
-        }
-        window.addWindowFocusListener(focus)
-        onDispose { window.removeWindowFocusListener(focus) }
-      }
-      val contextMenu = remember(theme) { MacContextMenuRepresentation(MacColors.from(theme)) }
-      val density = LocalDensity.current
-      val shownSide = sideMods.firstOrNull { it.id == state.sideMod }?.takeIf { it.panel?.isShown == true }
-      val shownPanel = modPanel?.takeIf { it.isShown && !state.panelHidden }
-      val paneDrag = rememberPaneDrag(
-        PaneWants(state.sidebarWidth, shownSide?.let { state.sideModWidths[it.id] ?: it.width }, shownPanel?.let { state.panelModWidth ?: PANEL_MOD_DEFAULT_WIDTH }),
-        shownSide?.id,
-        shownPanel != null,
+    val windowHost = remember {
+      AppWindowHost(
+        terminals = host::session,
+        agentIconFiles = agentIconFolder::read,
+        onFirstSize = { size -> run(if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size)) },
+        probe = probe,
+        alwaysOnTop = probe != null || command != null,
+        webViewOverlay = webViewOverlay,
       )
-      val shownSideId by rememberUpdatedState(shownSide?.id)
-      val sidebarWidthNow = paneDrag.sidebarWidth
-      val sideWidthNow = paneDrag.sideWidth
-      val panelWidthNow = paneDrag.panelWidth
-      CompositionLocalProvider(
-        LocalTitleBarRegions provides installed.regions,
-        LocalInterfaceText provides rememberInterfaceText(state.settings),
-        LocalAgentIcons provides rememberAgentIcons(agentIconSvgs),
-        LocalContextMenuRepresentation provides contextMenu,
-      ) {
-        Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
-          Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-            Sidebar(sidebar, theme, run, Modifier.widthDp(sidebarWidthNow).fillMaxHeight(), topInset = titleBar)
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-              TabBar(
-                tabBar,
-                theme,
-                run,
-                Modifier.fillMaxWidth().height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
-                buttons = headerButtons(popupMods, modPanel, sideMods, state),
-                onButtonBounds = { id, rect -> popupButtons = if (rect == null) popupButtons - id else popupButtons + (id to rect) },
-              )
-              Row(Modifier.fillMaxWidth().weight(1f)) {
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                  Box(
-                    Modifier
-                      .fillMaxWidth()
-                      .weight(1f)
-                      .onSizeChanged {
-                        if (!started) {
-                          started = true
-                          val size = glyphs.cells(inset).gridFor(it.width, it.height - with(density) { PANE_HEADER_HEIGHT.roundToPx() })
-                          run(if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size))
-                        }
-                      },
-                  ) {
-                    val workspace = state.currentWorkspace
-                    val worker = state.shownWorkerTab
-                    val takesFocus = terminalTakesFocus(state)
-                    val splitModel = state.splitModel()
-                    // The pane lambda below captures only these values, not state: a lambda that captured state would be new on every change of it, and
-                    // SplitView would then recompose and lay out every pane each time an agent's title turns.
-                    val workerTitle = worker?.let { shown -> workspace?.let { state.workerTitle(it, shown) } }
-                    val findTerminal = state.overlays.find?.terminal
-                    if (splitModel != null) {
-                      val split = splitModel.root is SplitNode.Branch
-                      val cells = glyphs.cells(inset)
-                      val minimum = PaneMinimum(MINIMUM_PANE.cols * cells.width + 2 * cells.inset, MINIMUM_PANE.rows * cells.height + 2 * cells.inset)
-                      SplitView(
-                        splitModel,
-                        Color(opaque(theme.foreground)).copy(alpha = SPLIT_BORDER_ALPHA),
-                        minimum,
-                        onResize = { path, ratio -> run(Command.ResizeSplit(splitModel.focused, path, ratio)) },
-                        Modifier.fillMaxSize(),
-                      ) { tab, terminal, header, focusedPane, modifier ->
-                        Column(modifier) {
-                          PaneHeader(header, theme, dimmed = split && !focusedPane, onFocus = { run(Command.SelectTab(tab)) }, onClose = { run(Command.CloseTab(tab)) })
-                          Box(Modifier.fillMaxWidth().weight(1f)) {
-                            host.session(terminal)?.let { session ->
-                              key(terminal) {
-                                TerminalView(
-                                  session, glyphs, theme, if (focusedPane) probe else null, run, Modifier.fillMaxSize(),
-                                  takesFocus = takesFocus && worker == null && focusedPane,
-                                  keyMap = keys,
-                                  focusedPane = focusedPane,
-                                  dimmed = split && !focusedPane,
-                                  onFocusPane = { run(Command.SelectTab(tab)) },
-                                )
-                              }
-                            }
-                            if (focusedPane) {
-                              val workerSession = worker?.terminal?.let(host::session)
-                              if (workerTitle != null && workerSession != null) {
-                                WorkerPopup(workerTitle, theme, run) { popup ->
-                                  key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys) }
-                                }
-                              }
-                              findBar?.let { model ->
-                                key(findTerminal) {
-                                  FindBar(model, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (model.overWorker) FIND_OVER_WORKER else FIND_INSET))
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                    NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
-                  }
-                  footerPanel?.let { panel -> FooterView(panel, theme, footer::click) }
-                }
-                sideMods.firstOrNull { it.id == state.sideMod }?.let { side ->
-                  side.panel?.takeIf { it.isShown }?.let { panel ->
-                    val terminal: @Composable (String, Modifier) -> Unit = { id, modifier ->
-                    modTerminals.session(side.id, id)?.let { session ->
-                      key(session) { TerminalView(session, glyphs, theme, null, run, modifier, takesFocus = false, keyMap = keys) }
-                    }
-                  }
-                  // Keyed by the mod, so that the next side mod shown never takes over the page of the one before.
-                  key(side.id) {
-                    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView) {
-                      ModPanelView(panel, theme, { id -> sides.click(side.id, id) }, Modifier.widthDp(sideWidthNow).fillMaxHeight())
-                    }
-                  }
-                  }
-                }
-              }
-            }
-            modPanel?.takeIf { it.isShown && !state.panelHidden }?.let { panel ->
-              CompositionLocalProvider(LocalModWebView provides webView) {
-                ModPanelView(panel, theme, mods::click, Modifier.widthDp(panelWidthNow).fillMaxHeight(), topInset = titleBar)
-              }
-            }
-          }
-          PaneHandles(
-            paneDrag,
-            titleBar,
-            sideShown = shownSide != null,
-            panelShown = shownPanel != null,
-            onSidebarWidth = { run(Command.SetSidebarWidth(it)) },
-            onSideWidth = { width -> shownSideId?.let { run(Command.SetSideModWidth(it, width)) } },
-            onPanelWidth = { run(Command.SetPanelModWidth(it)) },
-          )
-          AppName(titleBar, trafficLightsWidth, theme)
-          state.overlays.popupMod?.let { id ->
-            ModPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, popups::click, popups::key, { popupBounds = it }, titleBar)
-          }
-          if (state.overlays.showingShortcuts) ShortcutList(keys, theme, run)
-        }
-      }
-      state.overlays.pendingPaste?.let { PasteConfirmation(it, run) }
-      state.overlays.pendingClose?.let(state::closeAsk)?.let { CloseConfirmation(it.tab, closeQuestion(it), run) }
     }
-    if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
+    AppWindow(state, keys, popupMods, appMods, windowHost, run)
+    if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
     if (state.overlays.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage)
+      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage)
     }
   }
 }
@@ -520,23 +231,3 @@ private fun newShell(command: String?, directory: String?): TerminalProcess {
   val server = TerminalServers.current() ?: return PtyProcess(argv, environment, directory ?: home, fallbackDirectory = home)
   return RemoteProcess(server, argv, environment, directory ?: home, fallbackDirectory = home)
 }
-
-// Watched before anything under it sees the press, and left unconsumed, so that a click outside the popup also does what it would have done.
-// A popup's header button is left out too: closing on its press and then toggling on its click would open the popup again.
-private fun Modifier.closesPopupOnClickOutside(open: Boolean, bounds: () -> List<Rect>, close: () -> Unit): Modifier =
-  if (!open) this else pointerInput(Unit) {
-    awaitPointerEventScope {
-      while (true) {
-        val event = awaitPointerEvent(PointerEventPass.Initial)
-        val position = event.changes.firstOrNull()?.position ?: continue
-        if (event.type == PointerEventType.Press && bounds().none { it.contains(position) }) close()
-      }
-    }
-  }
-
-// Ordered by the mods' folder names, as the mods folder lists them.
-private fun headerButtons(popups: List<ListedMod>, panel: ModPanel?, sides: List<SideModView>, state: AppState): List<HeaderButton> = buildList {
-  popups.forEach { mod -> mod.button?.let { add(HeaderButton(mod.id, it, state.overlays.popupMod == mod.id, Command.TogglePopup(mod.id), isPopup = true)) } }
-  panel?.takeIf { it.id.isNotEmpty() }?.button?.let { add(HeaderButton(panel.id, it, !state.panelHidden && panel.isShown, Command.TogglePanel, isPopup = false)) }
-  sides.forEach { side -> side.button?.let { add(HeaderButton(side.id, it, state.sideMod == side.id, Command.ToggleSide(side.id), isPopup = false, badge = side.badge)) } }
-}.sortedBy { it.id }

@@ -8,6 +8,10 @@ A key nikol cannot read is left out and its default used, so that one typo does 
 
 The Interface section sets the font of nikol's own text outside the terminal (the sidebar, the tabs, mod panels and popups, and notices), its size, and its letter spacing. Letter spacing is a percentage of the font size, as design tools such as Figma give it, from -5 to 10, and is saved as `"interfaceLetterSpacing"`; 0, the default, keeps the font's own spacing. The Settings window itself keeps the system's look and does not follow these settings.
 
+## Sidebar
+
+The Sidebar setting in the Interface section chooses how the sidebar lists agents. Workspaces and agents apart, the default, shows the workspaces at the top and every agent in a list of its own below, under the name of its workspace. Agents under workspaces shows one list of workspaces, each followed by the agents running in it, with workers one step further in under the agent that started them; the workspace on screen is in bold there, so that only the agent on screen is filled. It is saved as `"sidebar": { "layout": "split" }` or `"nested"`; another value is left out, as any key nikol cannot read, and the sidebar shows workspaces and agents apart.
+
 ## Agent icons
 
 The sidebar, the tabs and the new tab menu mark Claude Code with "Cc" and Codex with "Cx". To show an icon of your own instead, put an SVG named after the agent in `icons/`: `claude-code.svg` or `codex.svg`. A file named `claude-code-dark.svg` or `codex-light.svg` is used with dark or light themes only, and comes before the file for both. nikol draws the file at 16 points with the colors the file sets, without tinting it to the theme, reads it at launch and again when Settings opens or closes, and leaves out a file larger than 64 KB, one that links outside `icons/`, or one it cannot read, showing the letters instead.

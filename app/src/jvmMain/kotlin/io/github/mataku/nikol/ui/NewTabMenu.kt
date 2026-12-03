@@ -61,7 +61,7 @@ private class MenuLook(val colors: MacColors, val text: TextStyle, val note: Tex
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun NewTabMenu(theme: Theme, orchestrator: String, offset: IntOffset, onCommand: (Command) -> Unit) {
-  val colors = MacColors.from(theme)
+  val colors = remember(theme) { MacColors.from(theme) }
   val type = LocalInterfaceText.current
   val look = MenuLook(colors, type.style(type.type.body, colors.text), type.style(type.type.note, colors.mutedText))
   var highlighted by remember { mutableStateOf<Int?>(null) }
@@ -129,7 +129,7 @@ private fun MenuRow(item: NewTabItem, orchestrator: String, lit: Boolean, look: 
           orchestrator,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
-          style = look.note.copy(color = if (lit) Color.White.copy(alpha = 0.85f) else look.colors.mutedText),
+          style = look.note.copy(color = if (lit) look.colors.onRowFill.copy(alpha = 0.85f) else look.colors.mutedText),
           modifier = Modifier.testTag("new-tab-orchestrator"),
         )
       }

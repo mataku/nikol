@@ -45,7 +45,7 @@ fun MacShortcutRecorder(
     Box(
       modifier = modifier
         .widthIn(min = 96.dp)
-        .border(2.dp, colors.accent, Corners.controlShape)
+        .border(2.dp, colors.focusOutline, Corners.controlShape)
         .focusRequester(focusRequester)
         .onFocusChanged {
           if (it.isFocused) {

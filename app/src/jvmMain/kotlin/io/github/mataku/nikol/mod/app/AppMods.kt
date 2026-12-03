@@ -36,6 +36,13 @@ import java.util.concurrent.Executors
 import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
 
+/** Where the app's mods come from and keep their data. */
+data class ModFolders(val mods: Path, val bundled: Path, val data: Path) {
+  companion object {
+    fun default() = ModFolders(defaultConfigDirectory().resolve("mods"), defaultBundledModsPath(), defaultModDataPath())
+  }
+}
+
 /** The app's mods: the right panel, popups, the footer and side mods, the terminals they open and their dock badges, started together and closed together. */
 class AppMods(
   state: StateFlow<AppState>,
@@ -44,6 +51,8 @@ class AppMods(
   private val home: Path,
   private val log: ModLog,
   private val run: (Command) -> Unit,
+  private val folders: ModFolders = ModFolders.default(),
+  private val execPath: (onFallback: (String) -> Unit) -> String = { onFallback -> loginPath(loginShell(), System.getenv("PATH").orEmpty(), onFallback = onFallback) },
 ) : AutoCloseable {
   // One copy of the state for every mod, since finding agents' sessions keeps a cache that is not shared across threads.
   private val stateThread = Executors.newSingleThreadExecutor { Thread(it, "nikol-mod-state").apply { isDaemon = true } }
@@ -61,7 +70,7 @@ class AppMods(
     }
   }.shareIn(stateScope, SharingStarted.Eagerly, replay = 1)
   private val execEnvironment by lazy {
-    System.getenv() + ("PATH" to loginPath(loginShell(), System.getenv("PATH").orEmpty(), onFallback = { log.write("exec: $it") }))
+    System.getenv() + ("PATH" to execPath { log.write("exec: $it") })
   }
 
   init {
@@ -69,12 +78,12 @@ class AppMods(
     thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
   }
 
-  private val bundledMods = defaultBundledModsPath().also { installBundledMods(it, log::write) }
-  private val data = ModData(defaultModDataPath())
+  private val bundledMods = folders.bundled.also { installBundledMods(it, log::write) }
+  private val data = ModData(folders.data)
   val terminals = ModTerminals { state.value.theme }
 
-  private fun runtime(slot: ModSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null) = ModRuntime(
-    modsDir = defaultConfigDirectory().resolve("mods"),
+  private fun runtime(slot: ModSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null): ModRuntime = ModRuntime(
+    modsDir = folders.mods,
     files = ModFiles(home),
     states = modStates,
     runCommand = { name, args -> modCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
@@ -87,12 +96,16 @@ class AppMods(
     data = data,
     shown = shown,
     terminals = terminals,
+    showSide = { id, props ->
+      sides.open(id, props)
+      SwingUtilities.invokeLater { run(Command.ShowSide(id)) }
+    },
   )
 
   val right = runtime(ModSlot.RIGHT).apply { start() }
   val popups = runtime(ModSlot.POPUP, state.map { it.overlays.popupMod }).apply { start() }
   val footer = runtime(ModSlot.FOOTER).apply { start() }
-  val sides = SideMods(right.sideMods) { id -> runtime(ModSlot.SIDE, only = id, shown = state.map { it.sideMod == id }) }
+  val sides: SideMods = SideMods(right.sideMods) { id -> runtime(ModSlot.SIDE, only = id, shown = state.map { it.sideMod == id }) }
   private val dockBadges = DockBadges(
     combine(right.dockBadge, popups.dockBadge, footer.dockBadge, sides.dockBadges, state.map { it.waitingDockCount }.distinctUntilChanged()) { right, popup, foot, side, waiting ->
       listOf(right, popup, foot, waiting) + side
