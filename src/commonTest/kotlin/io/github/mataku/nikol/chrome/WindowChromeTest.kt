@@ -29,6 +29,7 @@ class WindowChromeTest {
   @Test
   fun theWindowTakesTheShownTerminalsTitleWithoutInvisibleCharacters() {
     assertEquals("vim a.txt", windowTitle(state("vim​ a.txt")))
+    assertEquals("claude", windowTitle(state("⠋ claude")))
   }
 
   @Test
