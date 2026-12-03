@@ -1,6 +1,9 @@
 package io.github.mataku.nikol.docshots
 
 import io.github.mataku.nikol.session.TerminalSession
+import io.github.mataku.nikol.settings.SidebarLayout
+import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.leaves
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.vt.RowData
@@ -13,6 +16,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
+
+// The columns of half the doc-shots window's terminal area, a little under what it shows.
+private const val HALF_WIDTH = 58
 
 class DocShotsTest {
   private val sessions = ArrayList<TerminalSession>()
@@ -94,6 +100,40 @@ class DocShotsTest {
   fun theFirstPictureIsOnTheDefaultThemeAndTheOthersOnNeon() {
     for ((name, build) in SCENES) assertSame(if (name == "hero") Theme.DEFAULT else Theme.NEON, build().state.theme, "scene $name")
   }
+
+  @Test
+  fun everySceneNestsTheAgentsUnderTheirWorkspaces() {
+    for ((name, build) in SCENES) assertEquals(SidebarLayout.NESTED, build().state.settings.sidebar.layout, "scene $name")
+  }
+
+  @Test
+  fun theFirstPictureSplitsItsTabSoThatTheFocusedPaneShowsThePrismLine() {
+    assertTrue(SCENES.getValue("hero")().state.workspaces.first().splits.isNotEmpty())
+  }
+
+  @Test
+  fun theMarkdownModFindsTheNotesAsTheFileItOpenedLast() {
+    val work = Files.createTempDirectory("doc-shots-test")
+    try {
+      val notes = openedMarkdown(work.resolve("home"), work.resolve("mod-data"))
+      assertTrue(notes.readText().startsWith("# Find bar"))
+      assertEquals(notes.toString(), work.resolve("mod-data/markdown/last.txt").readText())
+    } finally {
+      work.toFile().deleteRecursively()
+    }
+  }
+
+  @Test
+  fun theSplitPanesOfTheFirstPictureFitTheirLinesInHalfTheWidth() {
+    val hero = SCENES.getValue("hero")()
+    val panes = hero.state.workspaces.first().splits.single().root.leaves.map { TerminalId(it.value) }
+    for (pane in panes) {
+      val longest = hero.screens.getValue(pane).draw(GridSize(HALF_WIDTH, 30)).split("\r\n").maxOf { visible(it).length }
+      assertTrue(longest <= HALF_WIDTH, "pane ${pane.value} has a line of $longest columns")
+    }
+  }
+
+  private fun visible(line: String) = line.replace(Regex("\u001b\\[[0-9;?]*[A-Za-z]"), "")
 
   @Test
   fun aScriptedProgramDrawsItsScreenAgainForANewSize() {

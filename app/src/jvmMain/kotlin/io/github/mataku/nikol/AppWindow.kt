@@ -126,6 +126,9 @@ private val FIND_INSET = PaddingValues(Spacing.s)
 
 private val FIND_OVER_WORKER = PaddingValues(top = Spacing.xl + Spacing.grid(10), end = Spacing.xl + Spacing.s)
 
+/** The size the main window opens at. */
+val DEFAULT_WINDOW_SIZE = DpSize(1050.dp + SIDEBAR_DEFAULT_WIDTH.dp, 720.dp)
+
 /** Where the main window's terminals and agent icons come from, and what it tells its owner. */
 class AppWindowHost(
   val terminals: (TerminalId) -> TerminalSession?,
@@ -135,6 +138,7 @@ class AppWindowHost(
   val alwaysOnTop: Boolean = false,
   val webViewOverlay: WebViewOverlay = WebViewOverlay.of(null),
   val onShown: (ComposeWindow) -> Unit = {},
+  val windowSize: DpSize = DEFAULT_WINDOW_SIZE,
 )
 
 /** The main window: the parts that need the AWT window, around [AppContent]. */
@@ -144,7 +148,7 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<Li
   Window(
     onCloseRequest = { run(Command.Quit) },
     title = windowTitle(state),
-    state = rememberWindowState(size = DpSize(1050.dp + SIDEBAR_DEFAULT_WIDTH.dp, 720.dp)),
+    state = rememberWindowState(size = host.windowSize),
     alwaysOnTop = host.alwaysOnTop,
   ) {
     val installed = remember { installTitleBar(window) }
