@@ -1,8 +1,11 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
 
 package io.github.mataku.nikol.server
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.free
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.ref.createCleaner
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.memScoped
@@ -12,11 +15,13 @@ import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.value
 import kotlinx.cinterop.StableRef
 import platform.posix.pthread_cond_broadcast
+import platform.posix.pthread_cond_destroy
 import platform.posix.pthread_cond_init
 import platform.posix.pthread_cond_t
 import platform.posix.pthread_cond_wait
 import platform.posix.pthread_create
 import platform.posix.pthread_detach
+import platform.posix.pthread_mutex_destroy
 import platform.posix.pthread_mutex_init
 import platform.posix.pthread_mutex_lock
 import platform.posix.pthread_mutex_t
@@ -48,6 +53,15 @@ fun startThread(body: () -> Unit) {
 class Monitor {
   private val mutex = nativeHeap.alloc<pthread_mutex_t>().also { pthread_mutex_init(it.ptr, null) }
   private val condition = nativeHeap.alloc<pthread_cond_t>().also { pthread_cond_init(it.ptr, null) }
+
+  // Freed once the monitor is collected rather than when its owner closes: the threads of a terminal are detached and may still be inside lock or await after close, and a monitor is collected only once no thread holds it.
+  @Suppress("unused")
+  private val cleaner = createCleaner(mutex to condition) { (mutex, condition) ->
+    pthread_cond_destroy(condition.ptr)
+    pthread_mutex_destroy(mutex.ptr)
+    nativeHeap.free(condition)
+    nativeHeap.free(mutex)
+  }
 
   inline fun <T> locked(action: () -> T): T {
     lock()
