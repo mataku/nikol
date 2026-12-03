@@ -284,4 +284,22 @@ class ModRuntimeTest {
       assertEquals(0, footer.loadAttempts)
     }
   }
+
+  @Test
+  fun aMainThatLeadsOutOfTheModsFolderIsNotRead() {
+    val outside = root.resolve("elsewhere.js").also { it.writeText("""nikol.register({ render() { return nikol.ui.text("outside"); } });""") }
+    write(mods.resolve("note/manifest.json"), """{ "name": "Note", "slot": "right" }""")
+    Files.createSymbolicLink(mods.resolve("note/main.js"), outside)
+    runtime.start()
+    val panel = awaitPanel { it?.error != null }
+    assertTrue(panel?.error.orEmpty().startsWith("could not read main.js"), panel?.error)
+  }
+
+  @Test
+  fun aMainThatIsAFifoIsNotOpened() {
+    write(mods.resolve("note/manifest.json"), """{ "name": "Note", "slot": "right" }""")
+    assertEquals(0, ProcessBuilder("mkfifo", mods.resolve("note/main.js").toString()).start().waitFor())
+    runtime.start()
+    assertTrue(awaitPanel { it?.error != null }?.error.orEmpty().startsWith("could not read main.js"))
+  }
 }

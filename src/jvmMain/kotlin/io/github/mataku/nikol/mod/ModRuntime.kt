@@ -330,11 +330,9 @@ class ModRuntime(
       mutablePanel.value = if (slot == ModSlot.POPUP || slot == ModSlot.FOOTER) panel(manifest.name, null, null) else mutablePanel.value?.takeIf { it.id == found.id }
     }
     loadAttempts++
-    val source = try {
-      folder.resolve(manifest.main).readText()
-    } catch (e: IOException) {
+    val source = script(folder, folder.resolve(manifest.main)) ?: run {
       failed = folder to stamp
-      mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, "could not read ${manifest.main}: ${e.message}")
+      mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, "could not read ${manifest.main}: it must be a file in the mod's folder of at most ${MAX_SCRIPT_BYTES / 1024 / 1024} MiB")
       return
     }
     val previous = loaded
@@ -348,10 +346,7 @@ class ModRuntime(
     }
     next = Loaded(found.id, folder, manifest, source, stamp, engine)
     val base = folder.resolve(manifest.main).parent.normalize()
-    val imported = { name: String ->
-      // Resolved after links, as the files a mod reads are, so that a link in the mod's folder cannot lead out of it.
-      runCatching { base.resolve(name).toRealPath() }.getOrNull()?.takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { runCatching { it.readText() }.getOrNull() }
-    }
+    val imported = { name: String -> script(folder, base.resolve(name)) }
     when (val result = engine.load(source, imported)) {
       is ModResult.Failed -> {
         next.processes.close()
@@ -380,6 +375,16 @@ class ModRuntime(
         if (isShown) send(next, event("shown"))
       }
     }
+  }
+
+  // Resolved after links, as the files a mod reads are, so that a link in the mod's folder cannot lead out of it; only a regular file, since opening a FIFO would stop this runtime's thread and every later load of its slot.
+  // Bounded by the bytes read rather than only by a size checked before, as ModSvgFiles is: the file can grow between the two.
+  private fun script(folder: Path, file: Path): String? = try {
+    file.toRealPath().takeIf { it.startsWith(folder) && it.isRegularFile() }?.let { real ->
+      Files.newInputStream(real).use { it.readNBytes(MAX_SCRIPT_BYTES.toInt() + 1) }.takeIf { it.size <= MAX_SCRIPT_BYTES }?.decodeToString()
+    }
+  } catch (_: IOException) {
+    null
   }
 
   private fun leaveWhenIdle() {

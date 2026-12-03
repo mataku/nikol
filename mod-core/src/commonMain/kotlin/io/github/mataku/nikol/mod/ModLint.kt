@@ -34,7 +34,7 @@ fun interface ModLoader {
   fun problem(source: String, imported: (String) -> String?): String?
 }
 
-/** The most a mod's main file and its modules may hold together for the lint to load them; nikol itself loads any size. */
+/** The most a mod's main file and its modules may hold together for the lint to load them; nikol loads each of them up to this size. */
 const val MAX_SCRIPT_BYTES = 8 * 1024 * 1024L
 
 private const val MAX_LOAD_MESSAGE = 400
