@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -28,8 +29,9 @@ import java.util.concurrent.TimeoutException
  * with the limit above the real stack, deep recursion in a mod would overflow the thread and end the JVM instead of throwing.
  */
 class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = ModLimits()) : ModEngine {
+  @Volatile private var worker: Thread? = null
   private val thread = Executors.newSingleThreadExecutor { runnable ->
-    Thread(null, runnable, "nikol-mod", THREAD_STACK_BYTES).apply { isDaemon = true }
+    Thread(null, runnable, "nikol-mod", THREAD_STACK_BYTES).apply { isDaemon = true }.also { worker = it }
   }
   private val dispatcher = thread.asCoroutineDispatcher()
 
@@ -39,10 +41,14 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
   private var dispatchCode: ByteArray? = null
 
   @Volatile private var stopped = false
+  private val released = AtomicBoolean(false)
 
   private val quickJs: QuickJs = onThread(limits.loadMillis) { createQuickJs() }.getOrThrow()
 
   val isStopped: Boolean get() = stopped
+
+  /** Whether the engine's thread has ended, which it does only after QuickJS was closed on it. */
+  internal fun awaitReleased(millis: Long): Boolean = thread.awaitTermination(millis, TimeUnit.MILLISECONDS)
 
   fun memoryBytes(): Long = onThread(limits.callMillis) { quickJs.memoryUsage.memoryUsedSize }.getOrDefault(0)
 
@@ -72,9 +78,16 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
   }
 
   override fun close() {
-    if (!stopped) runCatching { thread.submit { quickJs.close() }.get(limits.callMillis, TimeUnit.MILLISECONDS) }
     stopped = true
-    thread.shutdownNow()
+    release()
+  }
+
+  // QuickJS is closed on its own thread, queued behind what runs there, and the thread then ends: QuickJS may be used only from that thread, and quickjs-kt frees nothing on its own, so a mod stopped without this would keep its runtime and the memory it allocated.
+  // A call stuck in native code keeps the close queued, and only then is the runtime left.
+  private fun release() {
+    if (!released.compareAndSet(false, true)) return
+    runCatching { thread.submit { quickJs.close() } }
+    thread.shutdown()
   }
 
   private fun createQuickJs(): QuickJs {
@@ -159,15 +172,20 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
         is QuickJsInterruptedException, is TimeoutException -> {
           stopped = true
           quickJs.interruptEvaluation()
-          thread.shutdownNow()
+          if (error is TimeoutException) worker?.interrupt()
+          release()
           ModResult.Failed("the mod ran longer than $millis ms and was stopped", stopped = true)
         }
         is QuickJsException -> {
-          if (failureStops) stopped = true
+          if (failureStops) {
+            stopped = true
+            release()
+          }
           ModResult.Failed(error.message?.take(limits.outputChars) ?: error.toString(), stopped = failureStops)
         }
         else -> {
           stopped = true
+          release()
           ModResult.Failed("nikol could not run the mod: $error".take(limits.outputChars), stopped = true)
         }
       }

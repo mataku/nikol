@@ -2,6 +2,7 @@ package io.github.mataku.nikol.mod
 
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -315,4 +316,27 @@ class QuickJsEngineTest {
     }
   }
 
+
+  @Test
+  fun aModThatFailsToLoadHasItsRuntimeClosed() {
+    val engine = engine()
+    assertIs<ModResult.Failed>(engine.load("this is not javascript ("))
+    assertTrue(engine.awaitReleased(5_000))
+  }
+
+  @Test
+  fun aModStoppedForRunningTooLongHasItsRuntimeClosed() {
+    val engine = engine(ModLimits(loadMillis = 10_000, callMillis = 300))
+    engine.load("""nikol.register({ render() { while (true) {} } });""").reply()
+    assertIs<ModResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertTrue(engine.awaitReleased(5_000))
+  }
+
+  @Test
+  fun aModThatKeepsRunningKeepsItsRuntime() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.text("x"); } });""").reply()
+    engine.dispatch("""{"state":{}}""").reply()
+    assertFalse(engine.awaitReleased(50))
+  }
 }
