@@ -272,7 +272,7 @@ fun main() {
       val webView: @Composable (ModNode.WebView, Modifier) -> Unit = remember(window, webViewsCovered) {
         { node, modifier -> MacWebView(window, node.url, node.colorScheme, webViewsCovered, webViewOverlay, modifier) }
       }
-      WindowAppearance(window, theme.isDark)
+      WindowAppearance(window, theme)
       // Read inside the window: Compose provides the system theme to each window's content and not to the application scope.
       val systemDark = isSystemInDarkTheme()
       LaunchedEffect(systemDark) { run(Command.SystemAppearance(systemDark)) }

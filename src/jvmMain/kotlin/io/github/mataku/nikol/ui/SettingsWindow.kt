@@ -69,7 +69,7 @@ fun SettingsWindow(
     state = rememberWindowState(size = DpSize(820.dp, 520.dp)),
   ) {
     val inset = remember { installTitleBar(window).height }
-    WindowAppearance(window, theme.isDark)
+    WindowAppearance(window, theme)
     LaunchedEffect(frontRequests) { window.toFront() }
     val families by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { monospaceFamilies() } }
     val interfaceFamilies by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { listOf(SYSTEM_INTERFACE_FONT) + installedFamilies().filter { it != SYSTEM_INTERFACE_FONT } } }
