@@ -159,7 +159,6 @@ internal class KittyImages(arena: Arena) {
   }
 }
 
-/** An image's pixels copied out of the terminal as they were sent, to be widened to RGBA once the terminal's lock is released. */
 class CopiedPixels(val image: Int, val generation: Long, val width: Int, val height: Int, private val channels: Int, private val source: ByteArray) {
   fun toPixels(): ImagePixels = ImagePixels(image, generation, width, height, KittyImages.rgbaOf(source, channels, width * height))
 }

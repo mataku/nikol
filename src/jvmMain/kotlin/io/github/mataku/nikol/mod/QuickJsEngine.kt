@@ -47,7 +47,6 @@ class QuickJsEngine(private val host: ModHost, private val limits: ModLimits = M
 
   val isStopped: Boolean get() = stopped
 
-  /** Whether the engine's thread has ended, which it does only after QuickJS was closed on it. */
   internal fun awaitReleased(millis: Long): Boolean = thread.awaitTermination(millis, TimeUnit.MILLISECONDS)
 
   fun memoryBytes(): Long = onThread(limits.callMillis) { quickJs.memoryUsage.memoryUsedSize }.getOrDefault(0)

@@ -82,7 +82,6 @@ internal object ServerLibc {
     fd
   }
 
-  /** Makes a read on [fd] fail after [millis] without data; 0 makes it wait again without end. */
   fun receiveTimeout(fd: Int, millis: Long) = Arena.ofConfined().use { arena ->
     // struct timeval: a 64-bit tv_sec, then a 32-bit tv_usec padded to 16 bytes.
     val timeout = arena.allocate(TIMEVAL_SIZE.toLong())
