@@ -303,7 +303,8 @@ class ModSideTest {
   fun aSideModsPopupShowsItsSideWithProps() {
     mod(
       "markdown",
-      markdownManifest,
+      // Without a button, as the example has: the side is listed all the same, so the popup can show it.
+      """{ "name": "Markdown", "slot": "side", "popup": { "width": 640 } }""",
       """
         var opened = "none";
         nikol.register({
@@ -325,6 +326,7 @@ class ModSideTest {
     popup.key(kotlinx.serialization.json.JsonObject(mapOf("key" to kotlinx.serialization.json.JsonPrimitive("enter"))))
     awaitValue(side.views) { views -> (views.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "side:/a.md" }
     assertEquals(listOf("markdown" to """{"file":"/a.md"}"""), synchronized(shownSides) { shownSides.toList() })
+    assertEquals(null, side.views.value.single().button)
   }
 
   @Test

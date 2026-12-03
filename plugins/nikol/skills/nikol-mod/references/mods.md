@@ -212,10 +212,10 @@ The parts sit at the right end of the row unless a `ui.fill()` among them takes 
 
 ### A side mod with a popup
 
-A side mod can also open as a popup: add a `popup` section to its manifest, as a popup mod has, and give the popup a key in Settings like any popup. The side keeps the `button`; the popup has none of its own.
+A side mod can also open as a popup: add a `popup` section to its manifest, as a popup mod has, and give the popup a key in Settings like any popup. A `button`, if the mod has one, shows and hides the side; the popup has none of its own. Without a button, the side is shown only from the popup and hidden with the × in its title row:
 
 ```json
-{ "name": "Markdown", "slot": "side", "side": { "width": 560 }, "popup": { "width": 640, "maxHeight": 0.6 }, "button": { "icon": "markdown.svg", "label": "Markdown" } }
+{ "name": "Markdown", "slot": "side", "side": { "width": 560 }, "popup": { "width": 640, "maxHeight": 0.6 } }
 ```
 
 The popup and the side run as two copies of the same code, each loaded and stopped as a popup or a side mod is, and they share no variables. `nikol.place` tells a copy where it runs, `"popup"` or `"side"`, so one file can draw both. The popup hands what the user picked to the side with `side.show(props)`, which shows the mod's own side, or leaves it shown, and sends the side copy an `"open"` event with `{ props }`:

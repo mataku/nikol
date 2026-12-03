@@ -1,6 +1,6 @@
 // A Markdown file beside the terminal. Opened as a popup, it lists the Markdown files of the repository the shown tab is in;
 // type to filter, and Enter shows the chosen file in the mod's side, which follows the file as it is saved.
-// The popup's key is set in Settings > Keyboard; the side's button in the tab bar shows and hides the side.
+// The popup's key is set in Settings > Keyboard, and the × in the side's title row hides the side.
 
 const MARKDOWN = /\.(md|markdown)$/i;
 const MAX_ROWS = 200;
