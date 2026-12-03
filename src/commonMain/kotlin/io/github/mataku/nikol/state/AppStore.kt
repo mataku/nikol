@@ -17,15 +17,14 @@ import io.github.mataku.nikol.input.setKey
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
-import io.github.mataku.nikol.persist.KeptTabs
-import io.github.mataku.nikol.persist.TabReturn
 import io.github.mataku.nikol.persist.keptTabs
 import io.github.mataku.nikol.persist.SavedRun
 import io.github.mataku.nikol.persist.activeOrCaller
-import io.github.mataku.nikol.persist.callerResumes
-import io.github.mataku.nikol.persist.keepingTabs
 import io.github.mataku.nikol.persist.SavedTab
 import io.github.mataku.nikol.persist.normalized
+import io.github.mataku.nikol.persist.RestoredTab
+import io.github.mataku.nikol.persist.TabStart
+import io.github.mataku.nikol.persist.restorePlan
 import io.github.mataku.nikol.persist.resumeInput
 import io.github.mataku.nikol.persist.savedLayout
 import io.github.mataku.nikol.persist.savedTab
@@ -282,41 +281,25 @@ class AppStore(
     normalized.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
     val agents = state.value.settings.workerAgents()
     val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
-    val kept = normalized.keptTabs(host.kept())
-    val (workerInputs, resuming) = resumingWorkers(normalized, kept, agents, claimed)
-    // A worker whose run does not come back is left out rather than opened as a shell: nothing would list it under its caller, and resumed by hand it
-    // would run with the user's own defaults, which may give it more than it was started with.
-    val layout = normalized.keepingTabs { w, index ->
-      val tab = normalized.workspaces[w].tabs[index]
-      kept.outcome(w, index) != TabReturn.ENDED && (!tab.worker || (w to index) in resuming)
-    }
-    val shells = kept.shell.mapNotNullTo(HashSet()) { (w, index) -> normalized.workspaces[w].tabs[index].live }
-    val named = kept.reattach.mapNotNullTo(HashSet()) { (w, index) -> normalized.workspaces[w].tabs[index].live }
-    // A kept worker left out after all, whose run another tab claimed, is ended with the terminals no tab names.
-    val reattached = layout.workspaces.flatMap { it.tabs }.mapNotNullTo(HashSet()) { it.live?.takeIf(named::contains) }
-    host.discard(kept.discard + (named - reattached))
-    host.prepare(reattached, size)
-    if (layout.workspaces.isEmpty()) return createWorkspace(size)
+    val plan = restorePlan(normalized, normalized.keptTabs(host.kept()), claimed, resumeScripts::isRunFolder) { workerResumeInput(it, agents, resumeScripts) }
+    host.discard(plan.discard)
+    host.prepare(plan.reattach, size)
+    if (plan.layout.workspaces.isEmpty()) return createWorkspace(size)
     val runs = ArrayList<AgentRun>()
-    val workspaces = layout.workspaces.map { workspace ->
-      val resumed = ArrayList<Triple<Tab, SavedRun, Boolean>>()
-      val tabs = workspace.tabs.map { saved ->
-        val run = saved.run?.takeIf { saved.worker }
-        val live = saved.live?.takeIf { it in reattached }
-        val tab = Tab(TabId(nextTab++), restoredTerminal(saved, size, live, saved.live != null && saved.live in shells, workerInputs))
-        if (run != null && (live != null || workerInputs[run.id] != null)) resumed += Triple(tab, run, live != null)
-        tab
-      }
+    val workspaces = plan.layout.workspaces.zip(plan.tabs) { workspace, planned ->
+      val tabs = planned.map { Tab(TabId(nextTab++), restoredTerminal(it, size)) }
       val ids = tabs.map { it.id }
       val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeOrCaller()].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }).let { it.focusing(it.activeTab) }
-      resumed.mapTo(runs) { (tab, run, running) -> restoredRun(run, tab, restored, tabs[run.callerTab], agents, running) }
+      planned.forEachIndexed { index, tab ->
+        tab.run?.let { run -> runs += restoredRun(run, tabs[index], restored, tabs[run.callerTab], agents, running = tab.start is TabStart.Reattach) }
+      }
       restored
     }
-    val nextRun = maxOf(layout.nextRun ?: 1, (runs.maxOfOrNull { it.id.value } ?: 0) + 1)
+    val nextRun = maxOf(plan.layout.nextRun ?: 1, (runs.maxOfOrNull { it.id.value } ?: 0) + 1)
     mutableState.update { state ->
       state.copy(
         workspaces = state.workspaces + workspaces,
-        activeWorkspace = workspaces[layout.activeWorkspace].id,
+        activeWorkspace = workspaces[plan.layout.activeWorkspace].id,
         runs = state.runs + runs.associateBy { it.id },
         nextRun = maxOf(state.nextRun, nextRun),
       )
@@ -326,39 +309,12 @@ class AppStore(
     runs.mapNotNull { it.caller }.distinct().forEach(::closeIdleOverLimit)
   }
 
-  // Decided before any tab starts: a worker resumed with its rights must have a run, or nothing would stop it from starting runs of its own.
-  private fun resumingWorkers(
-    layout: SavedLayout,
-    kept: KeptTabs,
-    agents: Map<String, AgentDefinition>,
-    claimed: MutableSet<Int>,
-  ): Pair<Map<Int, String>, Set<Pair<Int, Int>>> {
-    val workerInputs = HashMap<Int, String>()
-    val resuming = HashSet<Pair<Int, Int>>()
-    layout.workspaces.forEachIndexed { w, workspace ->
-      workspace.tabs.forEachIndexed { index, tab ->
-        when (kept.outcome(w, index)) {
-          TabReturn.REATTACH -> if (tab.run == null || (resumeScripts.isRunFolder(tab.run.folder) && claimed.add(tab.run.id))) resuming += w to index
-          TabReturn.ENDED, TabReturn.SHELL -> Unit
-          TabReturn.RESTORE -> {
-            val run = tab.run?.takeIf { workspace.callerResumes(it, index) && claimed.add(it.id) }
-            run?.let { workerResumeInput(tab, agents, resumeScripts) }?.let { input ->
-              workerInputs[run.id] = input
-              resuming += w to index
-            }
-          }
-        }
-      }
-    }
-    return workerInputs to resuming
-  }
-
-  private fun restoredTerminal(saved: SavedTab, size: GridSize?, live: String?, shellOnly: Boolean, workerInputs: Map<Int, String>): TerminalId = when {
-    live != null -> startTerminal(size, saved.directory, input = null, worker = saved.worker, live = live)
-    shellOnly -> startTerminal(size, saved.directory, input = null, worker = saved.worker, unreachable = saved)
-    else -> {
-      val input = saved.run?.takeIf { saved.worker }?.let { workerInputs[it.id] }
-      startTerminal(size, saved.directory, saved.agent, input = input ?: saved.agent?.takeUnless { saved.worker }?.resumeInput(), worker = saved.worker)
+  private fun restoredTerminal(tab: RestoredTab, size: GridSize?): TerminalId {
+    val saved = tab.saved
+    return when (val start = tab.start) {
+      is TabStart.Reattach -> startTerminal(size, saved.directory, input = null, worker = saved.worker, live = start.live)
+      TabStart.Unreachable -> startTerminal(size, saved.directory, input = null, worker = saved.worker, unreachable = saved)
+      is TabStart.Fresh -> startTerminal(size, saved.directory, saved.agent, input = start.input, worker = saved.worker)
     }
   }
 
