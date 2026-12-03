@@ -6,7 +6,7 @@ How nikol's code is split into Gradle modules, what each one may depend on, and 
 
 | Module | Holds | Depends on |
 |---|---|---|
-| app (the root project) | The window, the UI, `AppState` and its commands, terminals, agents, and what ties the modules below to them | `protocol`, `mod-core`, `settings-core`, `terminal-protocol`, `os-bridge` and `mod-runtime`; it builds `cli` and `terminal-server` and ships them in the app |
+| `app` | The window, the UI, `AppState` and its commands, terminals, agents, and what ties the modules below to them | `protocol`, `mod-core`, `settings-core`, `terminal-protocol`, `os-bridge` and `mod-runtime`; it builds `cli` and `terminal-server` and ships them in the app |
 | `protocol` | The shapes of the `nikol agent` socket, shared with the `nikol` command | — |
 | `mod-core` | The mod manifest, the bootstrap script and import rules a mod is loaded with, and `nikol mod lint`'s checks, shared with the command | — |
 | `settings-core` | The settings, themes, sounds and shortcut rules with `nikol settings lint`'s checks, shared with the command | — |
@@ -52,7 +52,7 @@ A feature that uses the app's state or its UI components, such as the settings w
 
 - **Targets.** A module applies `nikol.multiplatform` and declares its targets. Logic that does not need the JVM goes to `commonMain`, with a `macosArm64` target so that a JVM API there fails to build, as in the app.
 - **Visibility.** Kotlin's `internal` ends at the module. What the app uses becomes public; test hooks, such as `ModRuntime.checks`, stay internal and their tests move with the module. A test that needs both a module and the app stays in the app.
-- **Compose stability.** The Compose compiler does not see a module it is not applied to, so a type from there passed to a composable is unstable unless `compose-stability.conf` names it. Name the types, check them with a test such as `ModStabilityTest`, and compare `./gradlew compileKotlinJvm -PcomposeReports --rerun` before and after the move.
+- **Compose stability.** The Compose compiler does not see a module it is not applied to, so a type from there passed to a composable is unstable unless `app/compose-stability.conf` names it. Name the types, check them with a test such as `ModStabilityTest`, and compare `./gradlew compileKotlinJvm -PcomposeReports --rerun` before and after the move.
 - **Tests.** A module's tests run in the module's folder, and the app's test settings do not reach them. Give the tests what they need in the module's build, such as `--enable-native-access=ALL-UNNAMED` for FFM or the repository's root as the working directory for tests that read `docs/` or `examples/`.
 - **Lint.** A module has its own detekt baseline at `config/detekt-baseline-main.xml`; move the entries of the moved files there.
-- **Packaging.** After `./gradlew createDistributable`, check that the module's jar and its resources are in the app, and that `build/reports/licensee/jvm/artifacts.json` still lists the libraries the module brought, since the About window shows them.
+- **Packaging.** After `./gradlew createDistributable`, check that the module's jar and its resources are in the app, and that `app/build/reports/licensee/jvm/artifacts.json` still lists the libraries the module brought, since the About window shows them.

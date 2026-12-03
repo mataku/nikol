@@ -25,6 +25,7 @@ dependencyResolutionManagement {
   }
 }
 
+include(":app")
 include(":protocol")
 include(":mod-core")
 include(":os-bridge")

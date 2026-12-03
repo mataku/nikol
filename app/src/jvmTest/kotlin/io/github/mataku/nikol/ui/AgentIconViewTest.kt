@@ -66,7 +66,7 @@ class AgentIconViewTest {
 
   @Test
   fun anSvgOfTheUsersOwnLoadsNoOtherFile() {
-    val picture = java.io.File("src/jvmMain/resources/icon/nikol.png").absoluteFile
+    val picture = java.io.File("app/src/jvmMain/resources/icon/nikol.png").absoluteFile
     assertTrue(picture.isFile)
     val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 16 16"><image href="${picture.toURI()}" xlink:href="${picture.toURI()}" width="16" height="16"/></svg>"""
     val pixels = draw("codex") { CompositionLocalProvider(LocalAgentIcons provides rememberAgentIcons(mapOf("codex" to svg))) { it() } }

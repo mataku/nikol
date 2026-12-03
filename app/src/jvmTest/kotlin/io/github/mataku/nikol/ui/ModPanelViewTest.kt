@@ -146,7 +146,7 @@ class ModPanelViewTest {
 
   @Test
   fun anSvgIconLoadsNoOtherFile() {
-    val picture = File("src/jvmMain/resources/icon/nikol.png").absoluteFile
+    val picture = File("app/src/jvmMain/resources/icon/nikol.png").absoluteFile
     assertTrue(picture.isFile)
     val svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><image href="${picture.toURI()}" xlink:href="${picture.toURI()}" width="24" height="24"/></svg>"""
     assertEquals(emptyList(), changedPixels(ModNode.Icon("x.svg", size = 24, svg = svg)))
