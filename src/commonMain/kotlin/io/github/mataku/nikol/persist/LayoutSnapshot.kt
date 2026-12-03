@@ -66,7 +66,6 @@ private fun savedRun(run: AgentRun, workspace: Workspace): SavedRun? {
 /** The parts of [AppState] that a saved layout is made from; when they are unchanged after a command, the layout needs no new save. */
 data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val sidebarWidth: Int, val terminals: Map<TerminalId, List<String>>)
 
-// A title is left out though a tab keeps one: agents turn a spinner in it several times a second, and each change would write the file again.
 fun layoutInputs(state: AppState) = LayoutInputs(
   state.workspaces,
   state.activeWorkspace,
