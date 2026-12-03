@@ -24,7 +24,7 @@ class BadModTest {
   }
   private val engines = mutableListOf<QuickJsEngine>()
 
-  private fun engine(limits: ModLimits = ModLimits(loadMillis = 10_000, callMillis = 1_000, memoryBytes = 32L * 1024 * 1024)) =
+  private fun engine(limits: ModLimits = ModLimits(loadMillis = 1_000, callMillis = 500, memoryBytes = 32L * 1024 * 1024)) =
     QuickJsEngine(host, limits).also { engines += it }
 
   @AfterTest
