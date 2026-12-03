@@ -487,7 +487,9 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
       onRow(y, readRow())
     }
     val placed = images.placements(state)
-    val pixels = if (placed.isEmpty()) images.pixels(terminal, placed, readAll) else lock.withLock { if (closed) emptyList() else images.pixels(terminal, placed, readAll) }
+    val copied = if (placed.isEmpty()) images.pixels(terminal, placed, readAll) else lock.withLock { if (closed) emptyList() else images.pixels(terminal, placed, readAll) }
+    // Widened after the lock is released: an image of millions of pixels would otherwise hold the output reader for the whole loop.
+    val pixels = copied.map { it.toPixels() }
     checkOk(Vt.stateClean.invoke(state) as Int, "clean")
     readFrameInfo().copy(images = placed, pixels = pixels, found = found, scrollbar = scrollbar)
   }

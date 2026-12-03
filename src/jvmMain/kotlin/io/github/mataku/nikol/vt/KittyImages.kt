@@ -73,7 +73,7 @@ internal class KittyImages(arena: Arena) {
    * Call it under the terminal's lock: the pixels are valid only until the terminal is next written to.
    * More output may have come since the render state was taken, so an image is read at its own generation, and one that is gone is skipped.
    */
-  fun pixels(terminal: MemorySegment, placed: List<ImagePlacement>, all: Boolean): List<ImagePixels> {
+  fun pixels(terminal: MemorySegment, placed: List<ImagePlacement>, all: Boolean): List<CopiedPixels> {
     if (all) sent.clear()
     val ids = placed.mapTo(HashSet()) { it.image }
     sent.keys.retainAll(ids)
@@ -90,9 +90,9 @@ internal class KittyImages(arena: Arena) {
       val format = imageInt(image, Vt.KITTY_IMAGE_FORMAT) ?: return@mapNotNull null
       if (Vt.kittyImageGet.invoke(image, Vt.KITTY_IMAGE_PIXELS, out) as Int != Vt.RESULT_SUCCESS) return@mapNotNull null
       val data = out.get(ADDRESS, 0).reinterpret(out.get(JAVA_LONG, 8))
-      val rgba = rgbaOf(data, width, height, format) ?: return@mapNotNull null
+      val copied = copyOf(id, generation, data, width, height, format) ?: return@mapNotNull null
       sent[id] = generation
-      ImagePixels(id, generation, width, height, rgba)
+      copied
     }
   }
 
@@ -108,13 +108,13 @@ internal class KittyImages(arena: Arena) {
   private fun imageLong(image: MemorySegment, key: Int): Long? =
     if (Vt.kittyImageGet.invoke(image, key, out) as Int == Vt.RESULT_SUCCESS) out.get(JAVA_LONG, 0) else null
 
-  private companion object {
+  internal companion object {
     const val SLOT = 8L
 
     // In the order the placement fields are read above; each value gets an 8-byte slot, wide enough for the u64 generation.
     val PLACEMENT_KEYS = intArrayOf(1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17)
 
-    fun rgbaOf(data: MemorySegment, width: Int, height: Int, format: Int): ByteArray? {
+    fun copyOf(image: Int, generation: Long, data: MemorySegment, width: Int, height: Int, format: Int): CopiedPixels? {
       val count = width.toLong() * height
       val channels = when (format) {
         Vt.KITTY_FORMAT_RGBA -> 4
@@ -124,10 +124,13 @@ internal class KittyImages(arena: Arena) {
         else -> return null
       }
       if (data.byteSize() < count * channels || count * 4 > Int.MAX_VALUE) return null
-      val source = data.asSlice(0, count * channels).toArray(JAVA_BYTE)
+      return CopiedPixels(image, generation, width, height, channels, data.asSlice(0, count * channels).toArray(JAVA_BYTE))
+    }
+
+    fun rgbaOf(source: ByteArray, channels: Int, count: Int): ByteArray {
       if (channels == 4) return source
-      val rgba = ByteArray((count * 4).toInt())
-      for (pixel in 0 until count.toInt()) {
+      val rgba = ByteArray(count * 4)
+      for (pixel in 0 until count) {
         val from = pixel * channels
         val to = pixel * 4
         when (channels) {
@@ -154,4 +157,9 @@ internal class KittyImages(arena: Arena) {
       return rgba
     }
   }
+}
+
+/** An image's pixels copied out of the terminal as they were sent, to be widened to RGBA once the terminal's lock is released. */
+class CopiedPixels(val image: Int, val generation: Long, val width: Int, val height: Int, private val channels: Int, private val source: ByteArray) {
+  fun toPixels(): ImagePixels = ImagePixels(image, generation, width, height, KittyImages.rgbaOf(source, channels, width * height))
 }
