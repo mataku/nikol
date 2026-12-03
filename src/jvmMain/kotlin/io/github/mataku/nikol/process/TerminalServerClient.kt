@@ -205,18 +205,20 @@ class TerminalServerClient private constructor(private val control: Int, val ser
     /** Starts a server that keeps its socket in [folder], with the app's end of a socket pair as its first connection. */
     fun start(server: String, helper: String, folder: String): TerminalServerClient {
       val (appSide, serverSide) = ServerLibc.pair()
-      try {
-        val pid = spawn(server, helper, folder, serverSide)
-        thread(name = "terminal-server-reap", isDaemon = true) {
-          Arena.ofConfined().use { arena -> Libc.waitpid.invoke(pid, arena.allocate(JAVA_INT), 0) as Int }
-        }
-        return TerminalServerClient(appSide, pid).greet()
+      // The server's end is closed as soon as the server holds its own copy, so that a server that exits at once, such as one that finds another holding the folder's lock, ends the connection rather than leaving greet to wait out its timeout.
+      val pid = try {
+        spawn(server, helper, folder, serverSide)
       } catch (e: Throwable) {
         Libc.close.invoke(appSide) as Int
         throw e
       } finally {
         Libc.close.invoke(serverSide) as Int
       }
+      thread(name = "terminal-server-reap", isDaemon = true) {
+        Arena.ofConfined().use { arena -> Libc.waitpid.invoke(pid, arena.allocate(JAVA_INT), 0) as Int }
+      }
+      // Not closed here when greet fails: the client's reader closes it once the connection ends, and closing it twice could close a descriptor another thread opened in between.
+      return TerminalServerClient(appSide, pid).greet()
     }
 
     /** Looks for a server an earlier launch left running in [folder]. */

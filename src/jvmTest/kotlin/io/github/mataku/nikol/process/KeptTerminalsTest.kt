@@ -257,13 +257,15 @@ class KeptTerminalsTest {
 
   // A second server would take the socket's name, and the first, with its programs, could never be reached again.
   @Test
-  fun aSecondServerInTheSameFolderLeavesTheFirstReachable() {
+  fun aSecondServerInTheSameFolderLeavesTheFirstReachableWithoutTheAppWaitingForIt() {
     val first = client()
     val (process, recorder) = open(first, "echo up; sleep 30")
     recorder.awaitText("up")
     leave(first)
+    val started = System.nanoTime()
     val second = runCatching { startServer(folder) }.getOrNull()
     second?.let { clients += it }
+    assertTrue(System.nanoTime() - started < 2_000_000_000L)
     val again = reconnect()
     assertEquals(listOf(checkNotNull(process.liveId())), again.welcome.running.map { it.live })
   }
