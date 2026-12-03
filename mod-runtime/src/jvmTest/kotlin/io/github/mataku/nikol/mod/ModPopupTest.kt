@@ -251,23 +251,23 @@ class ModPopupTest {
 
   @Test
   fun thePopupLeftForAnotherLetsItsTerminalsGo() {
-    val terminals = io.github.mataku.nikol.mod.app.ModTerminals()
-    try {
-      mod("first", """{ "name": "First", "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.column([nikol.ui.text("first"), nikol.ui.terminal("screen")]); } });""")
-      mod("second", """{ "name": "Second", "slot": "popup" }""", textMod("second"))
-      val popup = ModRuntime(mods, ModFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = ModSlot.POPUP, selected = selected, terminals = terminals)
-        .also { runtimes += it }
-        .apply { start() }
-      selected.value = "first"
-      popup.await { it.text() == null && it?.id == "first" && it.tree != null }
-      waitFor { terminals.session("first", "screen") != null }
-      val session = terminals.session("first", "screen")!!
-      selected.value = "second"
-      popup.await { it.text() == "second" }
-      waitFor { terminals.session("first", "screen") == null && session.isReleased }
-    } finally {
-      terminals.close()
+    val retained = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    val terminals = object : TerminalHost {
+      override fun retain(mod: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
+        retained[mod] = ids
+      }
     }
+    mod("first", """{ "name": "First", "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.column([nikol.ui.text("first"), nikol.ui.terminal("screen")]); } });""")
+    mod("second", """{ "name": "Second", "slot": "popup" }""", textMod("second"))
+    val popup = ModRuntime(mods, ModFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = ModSlot.POPUP, selected = selected, terminals = terminals)
+      .also { runtimes += it }
+      .apply { start() }
+    selected.value = "first"
+    popup.await { it.text() == null && it?.id == "first" && it.tree != null }
+    waitFor { retained["first"] == setOf("screen") }
+    selected.value = "second"
+    popup.await { it.text() == "second" }
+    waitFor { retained["first"] == emptySet<String>() }
   }
 
   @Test

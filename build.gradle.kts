@@ -31,6 +31,7 @@ kotlin {
       implementation(libs.kotlinx.serialization.json)
       implementation(project(":protocol"))
       implementation(project(":mod-core"))
+      implementation(project(":mod-runtime"))
       implementation(project(":settings-core"))
       implementation(project(":terminal-protocol"))
     }
@@ -43,7 +44,6 @@ kotlin {
       implementation(compose.desktop.currentOs)
       implementation(libs.kotlinx.coroutines.swing)
       implementation(libs.jbr.api)
-      implementation(libs.quickjs.kt)
       implementation(project(":os-bridge"))
     }
     jvmTest.dependencies {
@@ -131,9 +131,6 @@ tasks.named<Test>("jvmTest") {
   dependsOn(":cli:linkDebugExecutableMacosArm64", ":terminal-server:linkDebugExecutableMacosArm64")
   systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
   systemProperty("nikol.terminalServer", terminalServerForTests.get().asFile.absolutePath)
-  for (folder in listOf("docs/mods", "examples/mods", "plugins/nikol")) {
-    inputs.dir(folder).withPropertyName(folder).withPathSensitivity(PathSensitivity.RELATIVE)
-  }
   maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
 }
 

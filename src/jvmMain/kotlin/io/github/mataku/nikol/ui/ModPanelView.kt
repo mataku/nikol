@@ -292,8 +292,9 @@ private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle,
 @Composable
 private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) {
   val color = colors.of(node.color)
-  if (node.svg != null) {
-    SvgIconView(node.svg, node.size, color, modifier)
+  val svg = node.svg
+  if (svg != null) {
+    SvgIconView(svg, node.size, color, modifier)
     return
   }
   Canvas(modifier.size(node.size.dp)) {

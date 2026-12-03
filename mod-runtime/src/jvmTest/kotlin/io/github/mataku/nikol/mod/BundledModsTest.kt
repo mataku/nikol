@@ -23,7 +23,7 @@ class BundledModsTest {
   @Test
   fun theFooterExampleIsTheBundledFooter() {
     for (name in BUNDLED_MODS.getValue("footer")) {
-      assertEquals(File("src/jvmMain/resources/mods/footer/$name").readText(), File("examples/mods/footer/$name").readText(), name)
+      assertEquals(File("mod-runtime/src/jvmMain/resources/mods/footer/$name").readText(), File("examples/mods/footer/$name").readText(), name)
     }
   }
 
@@ -31,13 +31,13 @@ class BundledModsTest {
   fun installingWritesEachFileAndLeavesAnUnchangedOneAlone() {
     installBundledMods(root)
     val main = root.resolve("footer/main.js")
-    assertEquals(File("src/jvmMain/resources/mods/footer/main.js").readText(), main.readText())
+    assertEquals(File("mod-runtime/src/jvmMain/resources/mods/footer/main.js").readText(), main.readText())
     main.setLastModifiedTime(FileTime.fromMillis(1_000))
     installBundledMods(root)
     assertEquals(1_000, main.getLastModifiedTime().toMillis())
     main.writeText("old")
     installBundledMods(root)
-    assertEquals(File("src/jvmMain/resources/mods/footer/main.js").readText(), main.readText())
+    assertEquals(File("mod-runtime/src/jvmMain/resources/mods/footer/main.js").readText(), main.readText())
   }
 
   @Test
@@ -62,7 +62,7 @@ class BundledModsTest {
       "keys":[{"command":"app.shortcuts.toggle","description":"Show shortcuts","key":"⌘/"},{"command":"tab.create","description":"New tab","key":"⌘T"},
       {"command":"app.settings.open","description":"Settings","key":"⌘,"}]}"""
     QuickJsEngine(host).use { engine ->
-      assertIs<ModResult.Reply>(engine.load(File("src/jvmMain/resources/mods/footer/main.js").readText()))
+      assertIs<ModResult.Reply>(engine.load(File("mod-runtime/src/jvmMain/resources/mods/footer/main.js").readText()))
       val row = assertIs<ModNode.Row>(assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json)).node)
       val branch = assertIs<ModNode.Row>(row.children[0])
       assertEquals(ModNode.Icon("branch", size = 12, color = "dim"), branch.children[0])

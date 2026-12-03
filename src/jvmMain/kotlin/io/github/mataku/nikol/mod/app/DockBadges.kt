@@ -1,5 +1,6 @@
-package io.github.mataku.nikol.mod
+package io.github.mataku.nikol.mod.app
 
+import io.github.mataku.nikol.mod.dockBadgeLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.mod.app
 
 import io.github.mataku.nikol.input.PopupMod
-import io.github.mataku.nikol.mod.DockBadges
 import io.github.mataku.nikol.mod.ModData
 import io.github.mataku.nikol.mod.ModFiles
 import io.github.mataku.nikol.mod.ModLog
@@ -11,7 +10,6 @@ import io.github.mataku.nikol.mod.SideMods
 import io.github.mataku.nikol.mod.defaultBundledModsPath
 import io.github.mataku.nikol.mod.defaultModDataPath
 import io.github.mataku.nikol.mod.installBundledMods
-import io.github.mataku.nikol.mod.taskbarDockBadge
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.process.loginPath

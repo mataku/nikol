@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.mod
+package io.github.mataku.nikol.mod.app
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher

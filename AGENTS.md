@@ -17,6 +17,8 @@ State and logic live in `commonMain`; code that needs the JVM, such as FFM and A
 
 The app's calls into the OS sit in `os-bridge`, the layer that connects nikol to the OS: the libc functions bound through FFM, the interfaces that differ by OS, and thin helpers built straight on them, such as the bounded file reads in `files/` and `files.FolderWatcher`. Code there depends on neither the UI toolkit nor nikol's own rules, so that the app and other modules reach the OS through one set of definitions; code that decides what nikol does with a call, such as `process.PtyProcess` or `control.UnixSocketServer`, stays in the app. Bindings of the libraries nikol ships itself, such as libghostty-vt and the web view, stay in the app too, since they are not the OS.
 
+The mod machinery, which loads mods into QuickJS, runs their calls and builds the trees they draw, sits in `mod-runtime` with the bundled mods, and depends only on `mod-core` and `os-bridge`, so that it cannot reach the app. What ties it to the app, such as the terminals a mod shows and the Dock badge, is in the app's `mod/app`, which hands the machinery its parts through interfaces such as `mod.TerminalHost`.
+
 libghostty-vt provides parsing, screen state, scrollback, selection, search, key and mouse encoding, and render data. Drawing, fonts, IME, the PTY, and windows are ours to build.
 
 ## Commands
@@ -24,7 +26,7 @@ libghostty-vt provides parsing, screen state, scrollback, selection, search, key
 Run `scripts/build-native.sh` once after cloning. It downloads the pinned libghostty-vt release, checks its SHA-256, and builds the files in `native/` that the app and the tests load. It needs the Xcode command line tools. A git worktree without its own `native/` uses the main checkout's when those were built from the libghostty-vt version and the `native/ctty.c` the worktree has (`native/stamp`), so a worktree needs no run of its own; the tests, `./gradlew run` and the packaged app all use them.
 
 - `./gradlew run` starts the app.
-- `./gradlew jvmTest` runs all JVM tests, including the `protocol`, `mod-core`, `settings-core` and `os-bridge` modules; it builds the `nikol` command first, since one test runs it inside a terminal.
+- `./gradlew jvmTest` runs all JVM tests, including the `protocol`, `mod-core`, `settings-core`, `os-bridge` and `mod-runtime` modules; it builds the `nikol` command first, since one test runs it inside a terminal.
 - `./gradlew lintMain` runs detekt on the main code of every module, including nikol's own rules in `lint/`, with type resolution in modules that have a JVM target (`cli` has none, so it gets detekt's per source set tasks); `./gradlew check` runs it too.
 - Modules apply the convention plugins in `build-logic/`: `nikol.multiplatform` (Kotlin Multiplatform with the JBR toolchain and `kotlin-test`, plus `nikol.lint`) and `nikol.lint` (detekt with `config/detekt.yml`, a baseline at the module's `config/detekt-baseline.xml`, and the rules in `lint/`). A new module applies `nikol.multiplatform` and declares only its targets and dependencies.
 - `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code. It also runs the tests of the `nikol` command in `cli/`.
