@@ -44,6 +44,7 @@ kotlin {
       implementation(libs.kotlinx.coroutines.swing)
       implementation(libs.jbr.api)
       implementation(libs.quickjs.kt)
+      implementation(project(":os-bridge"))
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)

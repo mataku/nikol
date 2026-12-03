@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.files
 
 import io.github.mataku.nikol.process.Libc
-import io.github.mataku.nikol.process.ProcessPlatform
 import java.lang.foreign.Arena
 import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.nio.file.Files
@@ -18,7 +17,7 @@ class BoundedRead(val bytes: ByteArray, val cut: Boolean) {
  */
 // Opened without following a link and checked through the open descriptor, not checked by path and then opened: the writer could swap the file for a link to /dev/zero, or for a FIFO, between the check and the read.
 // Opened without waiting, since opening a FIFO waits for a writer that may never come, and the thread waiting would hold what it holds for good, such as a connection of the control socket.
-fun readUntrusted(path: Path, maxBytes: Int): BoundedRead? = readOpened(path, maxBytes, ProcessPlatform.current.untrustedReadFlags)
+fun readUntrusted(path: Path, maxBytes: Int): BoundedRead? = readOpened(path, maxBytes, FilePlatform.current.untrustedReadFlags)
 
 internal fun readOpened(path: Path, maxBytes: Int, flags: Int): BoundedRead? = Arena.ofConfined().use { arena ->
   val fd = Libc.open.invoke(arena.allocateFrom(path.toString()), flags) as Int

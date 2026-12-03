@@ -7,7 +7,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 
 /** The socket calls and values that are the same on every POSIX system; the rest is [SocketPlatform]'s. */
-internal object SocketLibc {
+object SocketLibc {
   private val libc = linker.defaultLookup()
 
   @JvmField val socket = libc.function("socket", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT)

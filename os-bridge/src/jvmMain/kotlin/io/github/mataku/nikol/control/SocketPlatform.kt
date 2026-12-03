@@ -9,7 +9,7 @@ import java.nio.file.Path
  * how a peer's process id is read, how a write to a peer that has gone is kept from raising SIGPIPE, and where the socket lives.
  * The calls that are the same on every POSIX system stay in [SocketLibc].
  */
-internal interface SocketPlatform {
+interface SocketPlatform {
   /** The size of `struct sockaddr_un`. */
   val addressSize: Int
 

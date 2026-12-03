@@ -8,7 +8,7 @@ import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 
-internal object ServerLibc {
+object ServerLibc {
   private val libc = linker.defaultLookup()
 
   private val socketpair = libc.function("socketpair", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS)

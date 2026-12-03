@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.mod
+package io.github.mataku.nikol.files
 
 import java.nio.file.Files
 import java.util.concurrent.Semaphore

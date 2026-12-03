@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.files.FolderWatcher
 import io.github.mataku.nikol.files.readAtMost
 import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.coroutines.CoroutineScope

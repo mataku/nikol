@@ -4,7 +4,7 @@ package io.github.mataku.nikol.process
  * What the system answers differently on each OS: the values and calls that `Libc` leaves out because they are not plain POSIX.
  * Everything in this package that is the same on every POSIX system stays in `Libc` and the classes that call it.
  */
-internal interface ProcessPlatform {
+interface ProcessPlatform {
   /** The `ioctl` request that sets a terminal's window size (`TIOCSWINSZ`). */
   val setWindowSize: Long
 
@@ -13,12 +13,6 @@ internal interface ProcessPlatform {
    * and with none of the app's descriptors left open in it.
    */
   val spawnFlags: Int
-
-  /** The `open` flags that open a file only for reading, without following a link, without waiting on a FIFO, and closed in programs nikol starts. */
-  val untrustedReadFlags: Int
-
-  /** The same as [untrustedReadFlags], but following a link. */
-  val linkedReadFlags: Int
 
   /** Where `pw_shell` sits in `struct passwd`, and the size of the struct. */
   val passwdShellOffset: Long

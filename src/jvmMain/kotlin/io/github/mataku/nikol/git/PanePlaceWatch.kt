@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.git
 
-import io.github.mataku.nikol.mod.FolderWatcher
+import io.github.mataku.nikol.files.FolderWatcher
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.TerminalId
 import kotlinx.coroutines.CoroutineScope

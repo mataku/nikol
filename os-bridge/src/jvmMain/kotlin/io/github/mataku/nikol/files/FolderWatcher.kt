@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.mod
+package io.github.mataku.nikol.files
 
 import java.io.IOException
 import java.nio.file.ClosedWatchServiceException
@@ -59,7 +59,7 @@ class FolderWatcher(name: String = "nikol-mod-watch", private val accepts: (Path
   }
 
   @get:Synchronized
-  internal val folders: Set<Path> get() = keys.keys.toSet()
+  val folders: Set<Path> get() = keys.keys.toSet()
 
   override fun close() {
     service.close()

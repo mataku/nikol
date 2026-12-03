@@ -8,7 +8,7 @@ import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.foreign.ValueLayout.JAVA_SHORT
 
 /** The calls and values that are the same on every POSIX system; the rest is [ProcessPlatform]'s. */
-internal object Libc {
+object Libc {
   private val libc = linker.defaultLookup()
 
   @JvmField val openpty = libc.function("openpty", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
