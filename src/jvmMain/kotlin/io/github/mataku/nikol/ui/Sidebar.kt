@@ -136,7 +136,7 @@ fun Sidebar(
       Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.m).height(1.dp).background(foreground.copy(alpha = 0.12f)))
       BasicText("Agents", style = heading, modifier = Modifier.padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs))
       LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(bottom = Spacing.s)) {
-        items(model.agents) { line -> AgentLineView(line, theme, text, groupName, spin, now, onCommand) }
+        items(model.agents, key = { it.key }) { line -> AgentLineView(line, theme, text, groupName, spin, now, onCommand) }
       }
     }
   }

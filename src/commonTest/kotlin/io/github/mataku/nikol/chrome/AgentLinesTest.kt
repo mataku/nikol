@@ -71,4 +71,14 @@ class AgentLinesTest {
       .filterIsInstance<AgentLine.Agent>()
     assertEquals(emptyList(), lines.first().menu)
   }
+
+  @Test
+  fun everyLineHasItsOwnKeyThatFollowsItsRow() {
+    val entry = TabAgent(TabId(1), row("entry", row("helper")), listOf(TabAgent(TabId(2), row("worker"))))
+    val twice = TabAgent(TabId(1), row("entry"))
+    val lines = agentLines(listOf(AgentGroup(WorkspaceId(1), "app", listOf(entry, twice))), isShown = { false })
+    assertEquals(lines.size, lines.map { it.key }.toSet().size)
+    val again = agentLines(listOf(AgentGroup(WorkspaceId(2), "other", emptyList()), AgentGroup(WorkspaceId(1), "app", listOf(entry))), isShown = { false })
+    assertEquals(lines.take(4).map { it.key }, again.drop(1).map { it.key })
+  }
 }
