@@ -15,6 +15,7 @@ import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.Theme
 
 /** One picture: the state the window shows, the screen of each terminal in it, and the example mods turned on. */
 class Scene(val state: AppState, val screens: Map<TerminalId, Screen>, val mods: Set<String> = setOf(FOOTER))
@@ -68,12 +69,12 @@ private fun workspaces(extraNikolTabs: List<Tab> = emptyList()) = listOf(
   Workspace(WorkspaceId(3), listOf(tab(6)), TabId(6)),
 )
 
-private fun scene(state: AppState, panes: Map<Int, Pane>, mods: Set<String> = setOf(FOOTER)): Scene {
+private fun scene(state: AppState, panes: Map<Int, Pane>, mods: Set<String> = setOf(FOOTER), theme: Theme = Theme.NEON): Scene {
   val terminals = panes.mapKeys { TerminalId(it.key) }
-  return Scene(state.copy(terminals = terminals.mapValues { it.value.info }), terminals.mapValues { it.value.screen }, mods)
+  return Scene(state.copy(terminals = terminals.mapValues { it.value.info }, theme = theme), terminals.mapValues { it.value.screen }, mods)
 }
 
-private fun hero() = scene(AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1)), panes)
+private fun hero() = scene(AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1)), panes, theme = Theme.DEFAULT)
 
 private fun orchestration(): Scene {
   val entry = agent(CLAUDE_CODE, "✳ Orchestrate the find bar", ProgramStatus.State.WORKING, 9, NIKOL, "develop", claudeCodeScreen("Plan the find bar, then hand the change and its review to workers", working = true))

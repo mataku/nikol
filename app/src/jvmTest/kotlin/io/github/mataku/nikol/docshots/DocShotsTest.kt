@@ -10,6 +10,7 @@ import kotlin.io.path.readText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -68,6 +69,30 @@ class DocShotsTest {
     } finally {
       work.toFile().deleteRecursively()
     }
+  }
+
+  @Test
+  fun anAgentScreenLeavesTheCursorInItsInputLine() {
+    for ((draw, input) in listOf(claudeCodeScreen("task", working = true) to "> ", codexScreen("task") to "› ")) {
+      val session = TerminalSession(ScriptedProcess("agent", "/", draw), GridSize(80, 30), Theme.DEFAULT) {}.also { sessions += it }
+      session.start()
+      val deadline = System.nanoTime() + 5_000_000_000L
+      while (cursorRowText(session) != input.trimEnd()) {
+        if (System.nanoTime() > deadline) fail("the cursor is on '${cursorRowText(session)}', not the input line '$input'")
+        Thread.sleep(10)
+      }
+    }
+  }
+
+  private fun cursorRowText(session: TerminalSession): String {
+    val rows = HashMap<Int, String>()
+    val frame = session.readFrame(true) { index, data -> rows[index] = text(data) }
+    return rows[frame.cursorY].orEmpty()
+  }
+
+  @Test
+  fun theFirstPictureIsOnTheDefaultThemeAndTheOthersOnNeon() {
+    for ((name, build) in SCENES) assertSame(if (name == "hero") Theme.DEFAULT else Theme.NEON, build().state.theme, "scene $name")
   }
 
   @Test

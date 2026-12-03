@@ -20,6 +20,14 @@ private const val BRIGHT_BLACK = 8
 /** Lines joined for a terminal, which needs a carriage return to start each line at the left edge. */
 private fun lines(vararg lines: String) = lines.joinToString("\r\n")
 
+/**
+ * Moves the cursor [linesUp] lines up to [column] (from 1), as an agent's TUI leaves it in its input line rather than after the last thing it drew.
+ * Counted from the bottom rather than as a row from the top, since lines longer than the terminal wrap and push the rows down.
+ */
+private fun cursorUp(linesUp: Int, column: Int) = "$ESC${linesUp}A\r$ESC${column - 1}C"
+
+private const val HIDE_CURSOR = "${ESC}?25l"
+
 private fun prompt(folder: String, branch: String) = "${fg(CYAN)}$folder$RESET on ${fg(MAGENTA)}$branch$RESET ${fg(GREEN)}❯$RESET "
 
 private fun rule(size: GridSize) = "$DIM${"─".repeat(size.cols)}$RESET"
@@ -62,7 +70,7 @@ fun claudeCodeScreen(task: String, working: Boolean): (GridSize) -> String = { s
     "$BOLD>$RESET ",
     rule(size),
     "  $DIM? for shortcuts$RESET",
-  )
+  ) + cursorUp(2, 3)
 }
 
 /** A Claude Code conversation that waits for permission to run a command. */
@@ -83,7 +91,7 @@ fun claudeCodeAskingScreen(): (GridSize) -> String = { size ->
     " ${fg(BLUE)}❯$RESET ${fg(BLUE)}1. Yes$RESET",
     "   2. Yes, and don't ask again for npm run build commands",
     "   3. No, and tell Claude what to do differently",
-  )
+  ) + HIDE_CURSOR
 }
 
 /** A Codex conversation that finished a review. */
@@ -104,5 +112,5 @@ fun codexScreen(task: String): (GridSize) -> String = { _ ->
     "${fg(BRIGHT_BLACK)}›$RESET ",
     "",
     "  ${DIM}⏎ send   ⇧⏎ newline   ⌃C quit$RESET",
-  )
+  ) + cursorUp(2, 3)
 }
