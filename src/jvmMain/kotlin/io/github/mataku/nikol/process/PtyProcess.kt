@@ -29,6 +29,7 @@ class PtyProcess(
   private val environment: Map<String, String>,
   private val directory: String? = null,
   private val fallbackDirectory: String? = null,
+  private val killAfterMillis: Long = KILL_AFTER_MILLIS,
 ) : TerminalProcess {
   private val platform = ProcessPlatform.current
   private val lock = Any()
@@ -88,7 +89,7 @@ class PtyProcess(
       signal(Libc.SIGHUP)
     }
     thread(name = "pty-kill", isDaemon = true) {
-      Thread.sleep(KILL_AFTER_MILLIS)
+      Thread.sleep(killAfterMillis)
       synchronized(lock) { signal(Libc.SIGKILL) }
     }
   }

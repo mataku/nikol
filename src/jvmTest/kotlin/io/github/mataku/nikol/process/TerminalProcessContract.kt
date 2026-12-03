@@ -227,7 +227,7 @@ abstract class TerminalProcessContract {
 
 class PtyProcessTest : TerminalProcessContract() {
   override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess =
-    PtyProcess(argv, environment, directory, fallbackDirectory)
+    PtyProcess(argv, environment, directory, fallbackDirectory, killAfterMillis = 200)
 
   @Test
   fun aReplyReachesTheProgram() {

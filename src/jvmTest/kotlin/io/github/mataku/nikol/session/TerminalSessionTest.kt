@@ -38,7 +38,7 @@ class TerminalSessionTest {
     }
 
   private fun shell(script: String) =
-    session(PtyProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh")))
+    session(PtyProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"), killAfterMillis = 200))
 
   private fun await(what: String, seconds: Int = 10, condition: () -> Boolean) {
     val deadline = System.nanoTime() + seconds * 1_000_000_000L
