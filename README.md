@@ -6,7 +6,7 @@
 
 nikol groups your terminals into workspaces, shows at a glance which coding agent is working, done or waiting for you, and lets an agent hand work to other agents in tabs next to it. It is written in Kotlin with Compose Desktop on top of [libghostty-vt](https://github.com/ghostty-org/ghostty). The name comes from the Nicol prism, which splits one beam of light into two, spelled with the k of Kotlin.
 
-![The nikol window: workspaces and agents in the sidebar, a Claude Code tab with its pane header, and the footer](docs/images/hero.png)
+![The nikol window: agents under their workspaces in the sidebar, a Claude Code pane beside a shell in one tab, and the footer](docs/images/hero.png)
 
 ## Features
 
@@ -28,7 +28,7 @@ Orchestrate with Agents, in the tab bar's `+` menu, starts a coding agent that h
 
 ### Mods
 
-![A panel mod on the right, a header button and a popup mod listing Docker containers, from the examples in examples/mods](docs/images/mods.png)
+![A side mod showing a Markdown file, a header button and a popup mod listing Docker containers, from the examples in examples/mods](docs/images/mods.png)
 
 Mods add features in parts that look like the rest of nikol: a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. A mod is a small JavaScript program that reads what nikol knows, such as workspaces, tabs and agents, and builds its view from nikol's own components, with colors named rather than given, so it follows the theme as nikol's own parts do; a panel mod can also show a web page, such as a dev server's. A mod runs with your rights, so put in only mods whose code you have read or whose author you trust. See [Mods](docs/mods/README.md) and the examples in [`examples/mods/`](examples/mods/).
 
