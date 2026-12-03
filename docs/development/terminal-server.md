@@ -58,5 +58,7 @@ The app does not check who listens at `terminals.sock`: only the user can create
 
 ## Not done
 
+- Finding the server runs on the thread that opens a tab, the UI's for a new tab. It waits up to about two seconds, ten tries 200 ms apart (`BUSY_RETRIES` in `TerminalServers`), only right after a quit that kept the programs, and then starts a new server once when none answers. Opening tabs from a background thread would change how every tab starts, so it is left until a tab can show itself before its terminal exists.
+- The queue of what the app types into a terminal has no limit. Only the user's keys and pastes and `nikol agent send`, which is limited to the prompt's size, reach it; replies to a program's queries go through `WriteQueue.reply` in the server and `MAX_PENDING_REPLY_BYTES` in `PtyProcess`, which drop them past their limit.
 - A slow app is not caught up by a fresh snapshot: the server writes output to the app's socket as it comes, as before keeping existed.
 - A server of another version, or one busy with another app, is left running, and the app runs its terminals inside itself. Tabs that were kept start a shell and resume nothing, since their agents may still run there, and are saved as they were, so that a later launch that can use the server connects to them. There is no way yet to replace a server of another version from the app (`Shutdown` keeps its shape for that); its programs stay until it is ended by hand.
