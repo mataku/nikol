@@ -14,6 +14,9 @@ class Glyphs(private val fontSize: Float, requestedFamily: String? = null) {
   private val bold = font(manager.matchFamilyStyle(family, FontStyle.BOLD) ?: regular.typeface!!)
   private val resolved = HashMap<Long, Pair<Font, Short>>()
 
+  // One Font per fallback typeface rather than per character: the system returns a new Typeface for each lookup, and a Font for each kanji in a log would be thousands, which also split a row into a run per character.
+  private val fallbacks = HashMap<Long, Font>()
+
   val cellWidth: Float = regular.measureTextWidth("M")
   val ascent: Float = -regular.metrics.ascent
   val cellHeight: Float = ceil(-regular.metrics.ascent + regular.metrics.descent + regular.metrics.leading)
@@ -25,7 +28,8 @@ class Glyphs(private val fontSize: Float, requestedFamily: String? = null) {
       if (glyph.toInt() != 0) return@getOrPut base to glyph
       val style = if (isBold) FontStyle.BOLD else FontStyle.NORMAL
       val fallback = manager.matchFamilyStyleCharacter(family, style, arrayOf("ja"), codepoint) ?: return@getOrPut base to glyph
-      font(fallback).let { it to it.getUTF32Glyph(codepoint) }
+      val font = fallbacks.getOrPut((fallback.uniqueId.toLong() shl 1) or (if (isBold) 1 else 0)) { font(fallback) }
+      font to font.getUTF32Glyph(codepoint)
     }
 
   private fun font(typeface: Typeface) = Font(typeface, fontSize).apply {
