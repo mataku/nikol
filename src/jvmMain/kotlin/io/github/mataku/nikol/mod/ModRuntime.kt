@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -117,6 +118,14 @@ class ModRuntime(
     val processes = ModProcesses(files.home, execEnvironment)
     val timers = AtomicInteger()
 
+    // The timers of this version, cancelled with its engine: a timer holds the version it was set by, and a long one left running would keep its source, icons and processes long after it was replaced.
+    val timerJobs = SupervisorJob(scope.coroutineContext[Job])
+
+    fun stopEngine() {
+      timerJobs.cancel()
+      engine.close()
+    }
+
     // Kept per version rather than in the flow, since a version that fails to load must not show its count while the one before keeps running.
     @Volatile var dockBadge = 0
 
@@ -202,7 +211,7 @@ class ModRuntime(
     changes.close()
     scope.launch {
       loaded?.processes?.close()
-      loaded?.engine?.close()
+      loaded?.stopEngine()
       loaded = null
     }.invokeOnCompletion { scope.cancel() }
     thread.shutdown()
@@ -346,7 +355,7 @@ class ModRuntime(
     when (val result = engine.load(source, imported)) {
       is ModResult.Failed -> {
         next.processes.close()
-        engine.close()
+        next.stopEngine()
         // A failed reload keeps the old version running, so a save in the middle of an edit does not take the panel away.
         if (previous != null && previous.folder == folder) {
           previous.stamp = stamp
@@ -359,9 +368,11 @@ class ModRuntime(
       }
       is ModResult.Reply -> {
         previous?.processes?.close()
-        previous?.engine?.close()
+        previous?.stopEngine()
         // A mod loaded again starts over, so it is given new terminals and hears their ttys rather than finding old ones it knows nothing of.
         terminals?.retain(next.id, emptySet())
+        // Another mod taking the slot, such as the next popup, leaves the previous one's terminals with nothing to show them.
+        if (previous != null && previous.id != next.id) terminals?.retain(previous.id, emptySet())
         loaded = next
         failed = null
         mutableDockBadge.value = next.dockBadge
@@ -396,7 +407,7 @@ class ModRuntime(
   private fun unload(current: Loaded) {
     terminals?.retain(current.id, emptySet())
     current.processes.close()
-    current.engine.close()
+    current.stopEngine()
     loaded = null
     failed = null
     mutablePanel.value = null
@@ -419,7 +430,7 @@ class ModRuntime(
         // A stopped engine stays loaded, so the mod is tried again only when its files change.
         if (result.stopped) {
           target.processes.close()
-          target.engine.close()
+          target.stopEngine()
           mutableDockBadge.value = 0
         }
       }
@@ -464,7 +475,7 @@ class ModRuntime(
         owner.timers.decrementAndGet()
         return
       }
-      scope.launch {
+      scope.launch(owner.timerJobs) {
         delay(millis.coerceAtLeast(MIN_TIMER_MILLIS))
         owner.timers.decrementAndGet()
         if (loaded === owner) send(owner, event("timer", "id" to JsonPrimitive(id)))

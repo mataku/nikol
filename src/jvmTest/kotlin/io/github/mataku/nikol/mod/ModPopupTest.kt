@@ -248,4 +248,25 @@ class ModPopupTest {
     selected.value = "inbox"
     assertEquals("<svg/>", (popup.await { it?.tree != null }?.tree as? ModNode.Icon)?.svg)
   }
+
+  @Test
+  fun thePopupLeftForAnotherLetsItsTerminalsGo() {
+    val terminals = io.github.mataku.nikol.mod.app.ModTerminals()
+    try {
+      mod("first", """{ "name": "First", "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.column([nikol.ui.text("first"), nikol.ui.terminal("screen")]); } });""")
+      mod("second", """{ "name": "Second", "slot": "popup" }""", textMod("second"))
+      val popup = ModRuntime(mods, ModFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = ModSlot.POPUP, selected = selected, terminals = terminals)
+        .also { runtimes += it }
+        .apply { start() }
+      selected.value = "first"
+      popup.await { it.text() == null && it?.id == "first" && it.tree != null }
+      waitFor { terminals.session("first", "screen") != null }
+      val session = terminals.session("first", "screen")!!
+      selected.value = "second"
+      popup.await { it.text() == "second" }
+      waitFor { terminals.session("first", "screen") == null && session.isReleased }
+    } finally {
+      terminals.close()
+    }
+  }
 }
