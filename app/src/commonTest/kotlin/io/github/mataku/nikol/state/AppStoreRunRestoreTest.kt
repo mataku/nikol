@@ -58,7 +58,7 @@ class AppStoreRunRestoreTest {
 
   @Test
   fun restoredIdleWorkersOverTheLimitCloseTheEarliestStartedFirst() {
-    val limited = AppStore(host, FakeClipboard(), LoadedSettings(Settings(workers = WorkerSettings(idleLimit = 2)), SettingsLoad.OK), resumeScripts = scripts) { it() }
+    val limited = AppStore(host, FakeClipboard(), LoadedSettings(Settings(workers = WorkerSettings(idleLimit = 2)), SettingsLoad.OK), resumeScripts = scripts, clock = { 1_000L }) { it() }
     runFolders = setOf("/runs/4-1", "/runs/5-1", "/runs/6-1")
     val workers = listOf(6, 4, 5).map { id -> worker.copy(run = run.copy(id = id, folder = "/runs/$id-1")) }
     limited.run(Command.RestoreWorkspaces(SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(layout(worker).workspaces.single().tabs[0]) + workers))), null))
