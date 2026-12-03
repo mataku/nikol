@@ -1,0 +1,309 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
+package io.github.mataku.nikol.server
+
+import io.github.mataku.nikol.server.system.nikol_exit_code
+import io.github.mataku.nikol.server.system.nikol_openpty
+import io.github.mataku.nikol.server.system.nikol_set_window_size
+import io.github.mataku.nikol.server.system.nikol_socketpair
+import io.github.mataku.nikol.server.system.nikol_spawn
+import io.github.mataku.nikol.terminalserver.EventLogCodec
+import io.github.mataku.nikol.terminalserver.TerminalColors
+import io.github.mataku.nikol.terminalserver.WindowSize
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.allocArrayOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import platform.posix.EINTR
+import platform.posix.SIGHUP
+import platform.posix.SIGKILL
+import platform.posix.close
+import platform.posix.errno
+import platform.posix.kill
+import platform.posix.read
+import platform.posix.tcgetpgrp
+import platform.posix.usleep
+import platform.posix.waitpid
+import platform.posix.write
+
+private const val READ_BUFFER = 65536
+private const val STATE_CLEAR = 5
+private const val KILL_AFTER_MICROS = 2_000_000u
+private const val SPAWN_FAILED = 127
+private const val TTY_NAME_BUFFER = 128
+private const val WRITER_WAIT_MICROS = 1_000_000u
+private const val WRITER_POLL_MICROS = 10_000u
+
+// Far more than any program asks at once, and small enough that a flood of queries in a file being printed never fills the memory.
+private const val MAX_PENDING_REPLY_BYTES = 1L shl 20
+
+interface TerminalEvents {
+  fun exited(code: Int)
+}
+
+// The app's end of a terminal: one socket, used by the output thread to write and by an input thread of its own to read.
+private class AppLink(val socket: Int) {
+  var users = 2
+}
+
+// Input to the program has a thread of its own: a program that does not read fills the PTY, and the output thread must never block on that.
+class PtyTerminal(private val helper: String, private val events: TerminalEvents) {
+  private val monitor = Monitor()
+  private val queue = WriteQueue(MAX_PENDING_REPLY_BYTES)
+  private var master = -1
+  private var pid = -1
+  private var slave = -1
+  private var engine: VtEngine? = null
+  private var closing = false
+  private var writerEnded = false
+
+  // Held while a chunk of output is parsed and passed on, and while an app attaches: a snapshot then sits exactly between two chunks.
+  private val output = Monitor()
+  private var link: AppLink? = null
+  private var finished = false
+  private val recorder = EventRecorder()
+
+  val processId: Int get() = monitor.locked { pid }
+
+  /**
+   * Starts the program and returns its pid, or null when it could not start; [exited] comes either way.
+   * [announce] gets the app's socket and the pid, and the app is attached before any output is read, so that it misses none.
+   */
+  fun start(
+    argv: List<String>,
+    environment: List<String>,
+    directory: String?,
+    fallbackDirectory: String?,
+    size: WindowSize,
+    colors: TerminalColors,
+    announce: (appSocket: Int, pid: Int) -> Unit,
+  ): Int? {
+    engine = VtEngine(size, colors, queue::reply, ::recordStatus, recorder::prompt)
+    val tty = openPty(size)
+    if (tty == null) {
+      engine?.close()
+      events.exited(SPAWN_FAILED)
+      return null
+    }
+    // The directory was checked by the app, but it can be removed before the shell starts, and a failed chdir fails the whole spawn.
+    var started = spawn(argv, environment, tty, directory)
+    if (started == null && fallbackDirectory != null && directory != fallbackDirectory) started = spawn(argv, environment, tty, fallbackDirectory)
+    // Held open until the program has the terminal: once the last slave descriptor closes, macOS resets its window size.
+    close(slave)
+    if (started == null) {
+      close(master)
+      master = -1
+      engine?.close()
+      events.exited(SPAWN_FAILED)
+      return null
+    }
+    if (!attach(withSnapshot = false) { socket, _, _ -> announce(socket, started) }) monitor.locked { signal(SIGKILL) }
+    startThread { writeLoop() }
+    startThread {
+      outputLoop()
+      finish()
+    }
+    return started
+  }
+
+  /**
+   * Connects an app: [announce] gets the app's socket and the snapshot's size, and must hand both to the app before it returns,
+   * since the snapshot is written to the socket after it and output follows the snapshot.
+   * Returns false when the terminal has ended or a socket cannot be made.
+   */
+  fun attach(withSnapshot: Boolean, announce: (appSocket: Int, snapshotBytes: Int, eventBytes: Int) -> Unit): Boolean = output.locked {
+    if (finished) return@locked false
+    dropLink()
+    val snapshot = if (withSnapshot) engine?.snapshot() ?: return@locked false else ByteArray(0)
+    val events = if (withSnapshot) EventLogCodec.encode(recorder.log()) else ByteArray(0)
+    val pair = IntArray(2)
+    if (pair.usePinned { nikol_socketpair(it.addressOf(0)) } != 0) return@locked false
+    announce(pair[0], snapshot.size, events.size)
+    close(pair[0])
+    val attached = AppLink(pair[1])
+    if (!writeAll(attached.socket, snapshot, snapshot.size) || !writeAll(attached.socket, events, events.size)) {
+      close(attached.socket)
+      return@locked false
+    }
+    link = attached
+    startThread {
+      inputLoop(attached.socket)
+      release(attached)
+    }
+    true
+  }
+
+  fun detach() = output.locked { dropLink() }
+
+  /** Records the program in the foreground when it changed; the server calls it about once a second, as the app looks when it is open. */
+  fun watchForeground() {
+    val (group, isShell) = foreground() ?: return
+    val name = processName(group) ?: return
+    recorder.foreground(name, isShell)
+  }
+
+  // Taken as the app takes them: a report while the shell is in front could be any file shown with cat, so only a clear passes then.
+  // The program in front is recorded first when the last look still saw the shell, so that the report counts as the agent's.
+  private fun recordStatus(status: RecordedStatus) {
+    if (status.state != STATE_CLEAR) {
+      val (group, isShell) = foreground() ?: return
+      if (isShell) return
+      if (recorder.foregroundIsShell) processName(group)?.let { recorder.foreground(it, false) }
+    }
+    recorder.status(status)
+  }
+
+  fun resize(size: WindowSize) {
+    engine?.resize(size)
+    monitor.locked { if (master >= 0) nikol_set_window_size(master, size.cols.convert(), size.rows.convert()) }
+  }
+
+  fun setColors(colors: TerminalColors) {
+    engine?.setColors(colors)
+  }
+
+  // The master must stay open here: on macOS close() blocks while another thread is reading it.
+  // Ending the program makes the read return, and the reader then closes it.
+  fun close() {
+    monitor.locked {
+      if (closing || pid < 0) return
+      closing = true
+      signal(SIGHUP)
+    }
+    startThread {
+      usleep(KILL_AFTER_MICROS)
+      monitor.locked { signal(SIGKILL) }
+    }
+  }
+
+  fun foreground(): Pair<Int, Boolean>? = monitor.locked {
+    if (master < 0 || pid < 0) return@locked null
+    val group = tcgetpgrp(master)
+    if (group <= 0) null else group to (group == pid)
+  }
+
+  private fun openPty(size: WindowSize): String? = memScoped {
+    val masterOut = alloc<IntVar>()
+    val slaveOut = alloc<IntVar>()
+    val name = allocArray<ByteVar>(TTY_NAME_BUFFER)
+    if (nikol_openpty(masterOut.ptr, slaveOut.ptr, name, size.cols.convert(), size.rows.convert()) != 0) return null
+    slave = slaveOut.value
+    master = masterOut.value
+    platform.posix.fcntl(master, platform.posix.F_SETFD, platform.posix.FD_CLOEXEC)
+    name.toKString()
+  }
+
+  private fun spawn(argv: List<String>, environment: List<String>, tty: String, directory: String?): Int? = memScoped {
+    val arguments = allocArrayOf(*(listOf(helper) + argv).map { it.cstr.ptr }.toTypedArray(), null)
+    val variables = allocArrayOf(*environment.map { it.cstr.ptr }.toTypedArray(), null)
+    val pidOut = alloc<IntVar>()
+    val result = nikol_spawn(helper, arguments, variables, tty, directory, pidOut.ptr)
+    if (result != 0) return null
+    monitor.locked { pid = pidOut.value }
+    pidOut.value
+  }
+
+  // Read on while no app is attached, so that the program never blocks on a full PTY and the server's copy stays current.
+  private fun outputLoop() {
+    val buffer = ByteArray(READ_BUFFER)
+    while (true) {
+      val count = buffer.usePinned { read(master, it.addressOf(0), READ_BUFFER.convert()) }
+      if (count < 0 && errno == EINTR) continue
+      if (count <= 0) break
+      output.locked {
+        val app = link
+        if (app != null && !writeAll(app.socket, buffer, count.toInt())) dropLink()
+        engine?.feed(buffer, count.toInt())
+      }
+    }
+  }
+
+  // Call with output held. Shutting the socket down ends its input thread, which then lets it close.
+  private fun dropLink() {
+    val app = link ?: return
+    link = null
+    recorder.detached()
+    platform.posix.shutdown(app.socket, platform.posix.SHUT_RDWR)
+    release(app)
+  }
+
+  private fun inputLoop(app: Int) {
+    val buffer = ByteArray(READ_BUFFER)
+    while (true) {
+      val count = buffer.usePinned { read(app, it.addressOf(0), READ_BUFFER.convert()) }
+      if (count < 0 && errno == EINTR) continue
+      if (count <= 0) return
+      queue.put(buffer.copyOf(count.toInt()))
+    }
+  }
+
+  private fun writeLoop() {
+    while (true) {
+      val bytes = queue.take() ?: break
+      val written = writeAll(master, bytes, bytes.size)
+      queue.written(bytes.size)
+      if (!written) break
+    }
+    monitor.locked { writerEnded = true }
+  }
+
+  private fun finish() {
+    val code = memScoped {
+      val status = alloc<IntVar>()
+      var reaped: Int
+      do {
+        reaped = waitpid(pid, status.ptr, 0)
+      } while (reaped < 0 && errno == EINTR)
+      nikol_exit_code(status.value)
+    }
+    monitor.locked { pid = -1 }
+    queue.stop()
+    engine?.close()
+    var waited = 0u
+    while (!monitor.locked { writerEnded } && waited < WRITER_WAIT_MICROS) {
+      usleep(WRITER_POLL_MICROS)
+      waited += WRITER_POLL_MICROS
+    }
+    // Closing under a blocked writer would block too, and could hit a descriptor number that was already reused, so a stuck writer keeps it.
+    monitor.locked {
+      if (writerEnded && master >= 0) close(master)
+      master = -1
+    }
+    output.locked {
+      finished = true
+      dropLink()
+    }
+    events.exited(code)
+  }
+
+  // Closed by whichever of the two threads on the socket ends last: closed under the other, its number could go to the next terminal, whose bytes that thread would then read.
+  private fun release(app: AppLink) {
+    val last = monitor.locked { --app.users == 0 }
+    if (last) close(app.socket)
+  }
+
+  private fun signal(number: Int) {
+    if (pid > 0) kill(-pid, number)
+  }
+}
+
+internal fun writeAll(fd: Int, bytes: ByteArray, length: Int): Boolean {
+  var offset = 0
+  while (offset < length) {
+    val count = bytes.usePinned { write(fd, it.addressOf(offset), (length - offset).convert()) }
+    if (count < 0 && errno == EINTR) continue
+    if (count <= 0) return false
+    offset += count.toInt()
+  }
+  return true
+}

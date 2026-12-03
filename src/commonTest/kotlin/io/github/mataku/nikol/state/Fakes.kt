@@ -20,11 +20,33 @@ internal class FakeHost : TerminalHost {
   /** Runs when a terminal is closed, before the store goes on. */
   var onClose: (TerminalId) -> Unit = {}
 
-  override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, events: (TerminalEvent) -> Unit) {
+  val lives = HashMap<TerminalId, String?>()
+  var kept = KeptTerminals.NONE
+  val discarded = HashSet<String>()
+  var keptOnQuit = false
+
+  override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, live: String?, events: (TerminalEvent) -> Unit) {
     created[id] = size
     directories[id] = directory
     inputs[id] = input
+    lives[id] = live
     listeners[id] = events
+  }
+
+  override fun kept(): KeptTerminals = kept
+
+  override fun keepOnQuit() {
+    keptOnQuit = true
+  }
+
+  val prepared = HashSet<String>()
+
+  override fun prepare(lives: Set<String>, size: GridSize?) {
+    prepared += lives
+  }
+
+  override fun discard(lives: Set<String>) {
+    discarded += lives
   }
 
   override fun close(id: TerminalId) {

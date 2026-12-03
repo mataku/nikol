@@ -27,6 +27,13 @@ interface TerminalProcess {
 
   fun resize(size: GridSize)
 
+  fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) = resize(size)
+
+  fun setTheme(theme: Theme) = Unit
+
+  /** The id the terminal server knows the terminal by, to connect to it again after the app restarts; null when nothing outlives the app. */
+  fun liveId(): String? = null
+
   fun close()
 
   /** May be called from any thread. */

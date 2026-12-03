@@ -79,6 +79,9 @@ sealed class Command(val name: String) {
 
   data object Quit : Command("app.quit")
 
+  /** Quit the other way from Keep programs running after Quit: Quit with Option. */
+  data object QuitTheOtherWay : Command("app.quitTheOtherWay")
+
   data object ToggleShortcuts : Command("app.shortcuts.toggle")
 
   data object HideShortcuts : Command("app.shortcuts.hide")
@@ -144,6 +147,8 @@ sealed class Command(val name: String) {
 
   data class SetRestoreWorkspaces(val on: Boolean) : Command("settings.restoreWorkspaces.set")
 
+  data class SetKeepProgramsOnQuit(val on: Boolean) : Command("settings.keepProgramsOnQuit.set")
+
   data class SetDockBadgeWaitingAgents(val on: Boolean) : Command("settings.dockBadge.waitingAgents.set")
 
   data class SetKey(val action: KeyAction, val chord: KeyChord?) : Command("settings.keys.set")
@@ -198,6 +203,8 @@ sealed class Command(val name: String) {
   internal data class TerminalPlaces(val places: Map<TerminalId, PanePlace?>) : Command("terminal.places")
 
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
+
+  internal data class TerminalReplay(val id: TerminalId, val events: List<PastEvent>) : Command("terminal.replay")
 
   internal data class TerminalForeground(val id: TerminalId, val process: String, val isShell: Boolean) : Command("terminal.foreground")
 

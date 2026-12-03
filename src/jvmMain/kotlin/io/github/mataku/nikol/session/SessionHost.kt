@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.session
 
+import io.github.mataku.nikol.state.KeptTerminals
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalHost
 import io.github.mataku.nikol.state.TerminalId
@@ -9,6 +10,7 @@ import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -16,6 +18,7 @@ import kotlin.concurrent.thread
 
 class SessionHost(
   @Volatile private var theme: Theme,
+  private val keptServer: KeptServer = KeptServer.None,
   private val newProcess: (directory: String?) -> TerminalProcess,
 ) : TerminalHost {
   private val sessions = ConcurrentHashMap<TerminalId, TerminalSession>()
@@ -24,12 +27,59 @@ class SessionHost(
   @Volatile
   private var lastSize: GridSize? = null
 
-  override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, events: (TerminalEvent) -> Unit) {
+  // Attaches started together, since each waits for the server to encode a snapshot and for its bytes; the tabs are then created one by one.
+  private val prepared = ConcurrentHashMap<String, CompletableFuture<KeptServer.Reattached?>>()
+
+  override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, live: String?, events: (TerminalEvent) -> Unit) {
+    val gridSize = size ?: lastSize ?: GridSize.DEFAULT
+    if (live != null && reattach(id, gridSize, live, events)) return
     val process = newProcess(directory?.takeIf(::isDirectory))
-    val session = TerminalSession(process, size ?: lastSize ?: GridSize.DEFAULT, theme, onResized = { lastSize = it }, events = events)
+    val session = TerminalSession(process, gridSize, theme, onResized = { lastSize = it }, events = events)
     sessions[id] = session
     session.start()
     if (input != null) session.input(input.encodeToByteArray())
+  }
+
+  // False when the server cannot be reached, and the tab then starts a new shell; a terminal the server no longer has ends the tab, as its exit would have.
+  private fun reattach(id: TerminalId, size: GridSize, live: String, events: (TerminalEvent) -> Unit): Boolean {
+    val found = prepared.remove(live)?.join() ?: keptServer.attach(live, size, theme)
+    when (found) {
+      null -> return false
+      is KeptServer.Reattached.Ended -> events(TerminalEvent.Exited(found.code))
+      is KeptServer.Reattached.Running -> {
+        // A snapshot libghostty-vt cannot read leaves the program running for a later launch, and the tab starts a new shell.
+        val session = try {
+          TerminalSession(found.process, size, theme, onResized = { lastSize = it }, events = events, snapshot = found.snapshot)
+        } catch (e: IllegalStateException) {
+          System.err.println("nikol: cannot show a kept terminal: ${e.message}")
+          found.leave()
+          return false
+        }
+        sessions[id] = session
+        events(TerminalEvent.Replayed(found.events))
+        val (title, reported) = session.titleAndDirectory()
+        if (title.isNotEmpty()) events(TerminalEvent.TitleChanged(title))
+        if (reported.isNotEmpty()) events(TerminalEvent.DirectoryChanged(reported))
+        session.start()
+      }
+    }
+    return true
+  }
+
+  override fun kept(): KeptTerminals = keptServer.kept()
+
+  override fun prepare(lives: Set<String>, size: GridSize?) {
+    val gridSize = size ?: lastSize ?: GridSize.DEFAULT
+    val theme = theme
+    lives.forEach { live ->
+      prepared[live] = CompletableFuture.supplyAsync({ keptServer.attach(live, gridSize, theme) }, attaching)
+    }
+  }
+
+  override fun keepOnQuit() = keptServer.keepOnQuit()
+
+  override fun discard(lives: Set<String>) {
+    if (lives.isNotEmpty()) keptServer.discard(lives)
   }
 
   override fun close(id: TerminalId) {
@@ -88,6 +138,9 @@ class SessionHost(
 
   private companion object {
     const val SUBMIT_DELAY_MILLIS = 300L
+    const val ATTACH_THREADS = 4
+
+    val attaching = Executors.newFixedThreadPool(ATTACH_THREADS) { Thread(it, "terminal-attach").apply { isDaemon = true } }
   }
 
   private fun isDirectory(path: String): Boolean {

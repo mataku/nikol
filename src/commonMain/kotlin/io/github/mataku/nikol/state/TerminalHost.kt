@@ -10,7 +10,22 @@ import io.github.mataku.nikol.vt.FindCount
 
 interface TerminalHost {
   /** [events] may be called from any thread. */
-  fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, events: (TerminalEvent) -> Unit)
+  fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, events: (TerminalEvent) -> Unit) = create(id, size, directory, input, null, events)
+
+  /** With [live], the tab connects to the terminal that kept running under that id; when it has gone, [events] gets its exit. */
+  fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, live: String?, events: (TerminalEvent) -> Unit)
+
+  /** The terminals that kept running while nikol was closed, and those that ended meanwhile. */
+  fun kept(): KeptTerminals = KeptTerminals.NONE
+
+  /** Leaves the programs running when nikol quits, for the next launch to connect to. */
+  fun keepOnQuit() = Unit
+
+  /** Starts connecting to the kept terminals [lives] all at once, for the tabs about to be created with them. */
+  fun prepare(lives: Set<String>, size: GridSize?) = Unit
+
+  /** Ends kept terminals that no tab comes back to. */
+  fun discard(lives: Set<String>) = Unit
 
   fun close(id: TerminalId)
 
@@ -33,7 +48,29 @@ interface TerminalHost {
   fun setTheme(theme: Theme)
 }
 
-data class TerminalProbe(val directory: String?, val foreground: Foreground?, val processId: Int? = null)
+data class TerminalProbe(val directory: String?, val foreground: Foreground?, val processId: Int? = null, val live: String? = null)
+
+/** [reachable] is false when a server runs that nikol cannot use, one busy with another app or of another version, which may hold the saved tabs' programs. */
+data class KeptTerminals(val running: Set<String>, val ended: Map<String, Int>, val reachable: Boolean = true) {
+  companion object {
+    val NONE = KeptTerminals(emptySet(), emptyMap())
+    val UNREACHABLE = KeptTerminals(emptySet(), emptyMap(), reachable = false)
+  }
+}
+
+/** What happened in a kept terminal while nikol was closed, [ageMillis] before it connected again. */
+sealed interface PastEvent {
+  val ageMillis: Long
+
+  data class Status(override val ageMillis: Long, val status: ProgramStatus) : PastEvent
+
+  data class Prompt(override val ageMillis: Long) : PastEvent
+
+  data class Foreground(override val ageMillis: Long, val process: String, val isShell: Boolean) : PastEvent
+
+  /** nikol stopped showing the terminal here: what came before, the user had seen. */
+  data class Detached(override val ageMillis: Long) : PastEvent
+}
 
 interface LayoutSaver {
   fun changed()
@@ -81,4 +118,7 @@ sealed interface TerminalEvent {
   data class ForegroundChanged(val process: String, val isShell: Boolean) : TerminalEvent
 
   data class FindCounted(val count: FindCount) : TerminalEvent
+
+  /** Comes before any other event of a terminal connected to again. */
+  data class Replayed(val events: List<PastEvent>) : TerminalEvent
 }

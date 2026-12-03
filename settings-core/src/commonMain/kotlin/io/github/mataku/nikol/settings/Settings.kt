@@ -24,6 +24,8 @@ data class Settings(
   val fontSize: Int = 14,
   val copyOnSelect: Boolean = false,
   val restoreWorkspaces: Boolean = true,
+  /** Quit leaves the programs in the tabs running, for the next launch to connect to; Option turns Quit to the other way. */
+  val keepProgramsOnQuit: Boolean = false,
   /** Only the shortcuts changed from their defaults, so that a later change of a default reaches everyone who never touched it. */
   val keys: List<KeyBinding> = emptyList(),
   val notices: NoticeSettings = NoticeSettings(),

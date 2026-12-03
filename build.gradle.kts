@@ -35,6 +35,7 @@ kotlin {
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {
+      implementation(project(":terminal-protocol"))
       implementation(libs.compose.runtime)
       implementation(libs.compose.foundation)
       implementation(libs.compose.ui)
@@ -97,6 +98,8 @@ val nativeDir: File = run {
   main?.takeIf { it != ownNative && it.hasNativeFiles() && it.nativeStamp() == expectedNativeStamp() } ?: ownNative
 }
 
+extra["nikolNativeDir"] = nativeDir
+
 // A web view is laid over the NSView of AWT's window, whose pointer only AWT's internal classes know.
 fun nativeArgs(directory: File) = listOf(
   "--enable-native-access=ALL-UNNAMED",
@@ -121,10 +124,12 @@ tasks.matching { it.name in setOf("createDistributable", "createReleaseDistribut
 }
 
 val cliForTests = project(":cli").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol.kexe")
+val terminalServerForTests = project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-terminal-server.kexe")
 
 tasks.named<Test>("jvmTest") {
-  dependsOn(":cli:linkDebugExecutableMacosArm64")
+  dependsOn(":cli:linkDebugExecutableMacosArm64", ":terminal-server:linkDebugExecutableMacosArm64")
   systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
+  systemProperty("nikol.terminalServer", terminalServerForTests.get().asFile.absolutePath)
   for (folder in listOf("docs/mods", "examples/mods", "plugins/nikol")) {
     inputs.dir(folder).withPropertyName(folder).withPathSensitivity(PathSensitivity.RELATIVE)
   }
@@ -146,9 +151,12 @@ tasks.withType<Test>().configureEach {
 }
 
 val prepareCliResources = tasks.register<Sync>("prepareCliResources") {
-  dependsOn(":cli:linkReleaseExecutableMacosArm64")
+  dependsOn(":cli:linkReleaseExecutableMacosArm64", ":terminal-server:linkReleaseExecutableMacosArm64")
   from(project(":cli").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol.kexe")) {
     rename { "nikol" }
+  }
+  from(project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe")) {
+    rename { "nikol-terminal-server" }
   }
   into(layout.buildDirectory.dir("cli-resources/macos-arm64"))
   filePermissions { unix("rwxr-xr-x") }
@@ -160,8 +168,8 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
 
 // Compose copies app resources without their mode bits.
 tasks.matching { it.name in setOf("createDistributable", "createReleaseDistributable") }.configureEach {
-  val bundled = layout.buildDirectory.file("compose/binaries/main${if (name.startsWith("createRelease")) "-release" else ""}/app/nikol.app/Contents/app/resources/nikol")
-  doLast { bundled.get().asFile.setExecutable(true, false) }
+  val resources = layout.buildDirectory.dir("compose/binaries/main${if (name.startsWith("createRelease")) "-release" else ""}/app/nikol.app/Contents/app/resources")
+  doLast { listOf("nikol", "nikol-terminal-server").forEach { resources.get().file(it).asFile.setExecutable(true, false) } }
 }
 
 compose.desktop {
@@ -238,7 +246,10 @@ val runBundleLauncher = javaToolchains.launcherFor { useJbr() }.zip(runBundle.ma
 // Set after evaluation, because the Compose plugin points run at the JBR java while it configures the application.
 afterEvaluate {
   tasks.named<JavaExec>("run") {
-    dependsOn(prepareRunBundle)
+    dependsOn(prepareRunBundle, ":terminal-server:linkReleaseExecutableMacosArm64")
+    if (!providers.gradleProperty("noTerminalServer").isPresent) {
+      systemProperty("nikol.terminalServer", project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe").get().asFile.absolutePath)
+    }
     javaLauncher.set(runBundleLauncher)
     setExecutable(runBundle.get().file("Contents/MacOS/nikol").asFile.absolutePath)
   }

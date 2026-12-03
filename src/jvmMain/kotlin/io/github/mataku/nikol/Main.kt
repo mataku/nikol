@@ -71,10 +71,14 @@ import io.github.mataku.nikol.persist.LayoutLoad
 import io.github.mataku.nikol.persist.defaultLayoutPath
 import io.github.mataku.nikol.persist.loadLayout
 import io.github.mataku.nikol.process.PtyProcess
+import io.github.mataku.nikol.process.RemoteProcess
+import io.github.mataku.nikol.process.TerminalServers
+import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.process.localHostName
 import io.github.mataku.nikol.session.FileAgentSessions
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
+import io.github.mataku.nikol.ui.mac.QuitMenu
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SettingsCodec
@@ -207,7 +211,7 @@ fun main() {
   // Set before the first window: Compose reads it once, when it makes its first popup layer.
   if (webViewOverlay == WebViewOverlay.WINDOW) System.setProperty("compose.layers.type", "WINDOW")
   val command = System.getenv("NIKOL_COMMAND")
-  val host = SessionHost(Theme.DEFAULT) { directory -> newShell(command, directory) }
+  val host = SessionHost(Theme.DEFAULT, TerminalServers) { directory -> newShell(command, directory) }
   host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
   val settingsFile = SettingsFile(defaultSettingsPath())
   val settings = loadSettings(settingsFile)
@@ -216,6 +220,8 @@ fun main() {
   // A benchmark or a test command runs in a throwaway window, which must neither open the saved workspaces nor replace them.
   val layoutFile = if (command == null && probe == null) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
   val savedLayout = layoutFile?.let { (it.load as? LayoutLoad.Loaded)?.layout }?.takeIf { settings.settings.restoreWorkspaces }
+  // Without a layout to restore no tab comes back to kept programs, which would otherwise run unseen until the next quit.
+  if (layoutFile != null && savedLayout == null) thread(name = "nikol-discard-kept", isDaemon = true) { host.discard(host.kept().running) }
   val agentSessions = FileAgentSessions()
   val soundFolder = defaultConfigDirectory().resolve("sounds")
   val sounds = platformSounds(soundFolder)
@@ -325,6 +331,17 @@ fun main() {
         layoutFile?.close()
         exitApplication()
       }
+    }
+    val keepsOnQuit = state.settings.keepProgramsOnQuit
+    val restores = state.settings.restoreWorkspaces
+    LaunchedEffect(keepsOnQuit, restores) {
+      QuitMenu.show(
+        when {
+          !restores -> null
+          keepsOnQuit -> "Quit Nikol and End All Programs"
+          else -> "Quit Nikol and Keep Programs Running"
+        },
+      )
     }
     val sidebar = remember(state) { state.sidebarModel() }
     val tabBar = remember(state) { state.tabBarModel() }
@@ -588,7 +605,8 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
   if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
     desktop.setQuitHandler { _, response ->
       response.cancelQuit()
-      SwingUtilities.invokeLater { run(Command.Quit) }
+      val otherWay = QuitMenu.optionHeld()
+      SwingUtilities.invokeLater { run(if (otherWay) Command.QuitTheOtherWay else Command.Quit) }
     }
   }
   if (desktop.isSupported(Desktop.Action.APP_ABOUT)) {
@@ -613,6 +631,8 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   val socket = SocketPlatform.current.socketPath(Path.of(System.getProperty("user.home")))
   val server = UnixSocketServer(socket, admits = service::admits, handle = service::handle)
   thread(name = "nikol-control-start", isDaemon = true) {
+    // Opened once the tabs are back: a call that came before would find no tab for its caller and fail, while one that cannot connect waits and is sent again.
+    while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) Thread.sleep(CONTROL_START_POLL_MILLIS)
     try {
       // Only the nikol that answers nikol agent: another one's runs are not in this state, and one open for over a week may still wait for a report.
       if (server.start()) {
@@ -630,11 +650,15 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   return server
 }
 
-private fun newShell(command: String?, directory: String?): PtyProcess {
+private const val CONTROL_START_POLL_MILLIS = 50L
+
+private fun newShell(command: String?, directory: String?): TerminalProcess {
   val shell = loginShell()
   val argv = if (command != null) listOf("/bin/zsh", "-f", "-c", command) else listOf(shell, "-l")
   val home = System.getProperty("user.home")
-  return PtyProcess(argv, shellEnvironment(System.getenv(), shell), directory ?: home, fallbackDirectory = home)
+  val environment = shellEnvironment(System.getenv(), shell)
+  val server = TerminalServers.current() ?: return PtyProcess(argv, environment, directory ?: home, fallbackDirectory = home)
+  return RemoteProcess(server, argv, environment, directory ?: home, fallbackDirectory = home)
 }
 
 // Watched before anything under it sees the press, and left unconsumed, so that a click outside the popup also does what it would have done.

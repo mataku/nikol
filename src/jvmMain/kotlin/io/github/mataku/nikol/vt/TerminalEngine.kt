@@ -6,6 +6,7 @@ import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminalserver.EngineSettings
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.MemoryLayout
@@ -24,15 +25,16 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 private const val FEED_BUFFER = 65536
-private const val SCROLLBACK_BYTES = 10_000_000L
 private const val KEY_BUFFER = 256L
 private const val GRAPHEME_BUFFER = 1024L
 private const val FIND_TICK_NANOS = 250_000L
 
-class TerminalEngine(private var size: GridSize, theme: Theme, private val events: Events) : AutoCloseable {
+class TerminalEngine(private var size: GridSize, theme: Theme, private val events: Events, snapshot: ByteArray? = null) : AutoCloseable {
   /** Called on the thread that called [feed], after the terminal lock is released. */
   interface Events {
     fun onReply(bytes: ByteArray)
+
+    fun onPasted(bytes: ByteArray) = onReply(bytes)
 
     fun onStatus(status: ProgramStatus)
 
@@ -135,15 +137,9 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   init {
     CellLayout.verify()
     Layouts.verify()
-    checkOk(Vt.terminalNew.invoke(MemorySegment.NULL, out, size.cols.toShort(), size.rows.toShort()) as Int, "terminal_new")
-    terminal = out.get(ADDRESS, 0)
-    set(Vt.OPT_SCROLLBACK_MAX_BYTES, arena.allocateFrom(JAVA_LONG, SCROLLBACK_BYTES))
-    // Not the 10 MB default: a program that streams frames, such as a device screen, keeps the shown frame while the next arrives, and two window-sized frames pass 10 MB, so the shown one would be dropped and the screen would blink.
-    set(Vt.OPT_KITTY_IMAGE_STORAGE_LIMIT, arena.allocateFrom(JAVA_LONG, IMAGE_STORAGE_BYTES))
-    val mode = arena.allocate(4, 2)
-    mode.set(JAVA_SHORT, 0, Vt.MODE_GRAPHEME_CLUSTER.toShort())
-    mode.set(JAVA_BOOLEAN, 2, true)
-    set(Vt.OPT_MODE_DEFAULT, mode)
+    terminal = if (snapshot == null) newTerminal() else restore(snapshot)
+    set(Vt.OPT_SCROLLBACK_MAX_BYTES, arena.allocateFrom(JAVA_LONG, EngineSettings.SCROLLBACK_BYTES))
+    set(Vt.OPT_KITTY_IMAGE_STORAGE_LIMIT, arena.allocateFrom(JAVA_LONG, EngineSettings.IMAGE_STORAGE_BYTES))
     setThemeColors(theme)
     set(Vt.OPT_WRITE_PTY, upcall("onWritePty", ADDRESS, ADDRESS, ADDRESS, JAVA_LONG))
     set(Vt.OPT_TITLE_CHANGED, upcall("onTitleChanged", ADDRESS, ADDRESS))
@@ -179,6 +175,57 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     autoscrollEvent = gestureEvent(Vt.GESTURE_AUTOSCROLL_TICK)
     iteratorRef.set(ADDRESS, 0, rowIterator)
     cellsRef.set(ADDRESS, 0, cells)
+  }
+
+  private fun newTerminal(): MemorySegment {
+    checkOk(Vt.terminalNew.invoke(MemorySegment.NULL, out, size.cols.toShort(), size.rows.toShort()) as Int, "terminal_new")
+    val created = out.get(ADDRESS, 0)
+    val mode = arena.allocate(4, 2)
+    mode.set(JAVA_SHORT, 0, EngineSettings.GRAPHEME_CLUSTER_MODE.toShort())
+    mode.set(JAVA_BOOLEAN, 2, true)
+    checkOk(Vt.terminalSet.invoke(created, Vt.OPT_MODE_DEFAULT, mode) as Int, "mode_default")
+    return created
+  }
+
+  // Modes are not set again here: the snapshot carries the program's own, and a default set now would undo one it changed.
+  private fun restore(snapshot: ByteArray): MemorySegment = Arena.ofConfined().use { scratch ->
+    val bytes = scratch.allocate(snapshot.size.toLong().coerceAtLeast(1))
+    MemorySegment.copy(snapshot, 0, bytes, JAVA_BYTE, 0, snapshot.size)
+    checkOk(Vt.snapshotDecoderNewBuf.invoke(MemorySegment.NULL, out, bytes, snapshot.size.toLong()) as Int, "snapshot_decoder_new")
+    val decoder = out.get(ADDRESS, 0)
+    try {
+      checkOk(Vt.snapshotDecoderSet.invoke(decoder, Vt.SNAPSHOT_DECODER_OPT_COMPRESS_HISTORY, scratch.allocate(JAVA_BOOLEAN).also { it.set(JAVA_BOOLEAN, 0, true) }) as Int, "compress_history")
+      val images = scratch.allocateFrom(JAVA_LONG, EngineSettings.IMAGE_STORAGE_BYTES)
+      checkOk(Vt.snapshotDecoderSet.invoke(decoder, Vt.SNAPSHOT_DECODER_OPT_KITTY_IMAGE_STORAGE_LIMIT, images) as Int, "image_limit")
+      checkOk(Vt.snapshotDecoderDecode.invoke(decoder, out) as Int, "snapshot_decode")
+      out.get(ADDRESS, 0)
+    } finally {
+      Vt.snapshotDecoderFree.invoke(decoder)
+    }
+  }
+
+  /** The title and the reported directory (OSC 7) the terminal holds, which a terminal built from a snapshot has from the start without a change to report. */
+  fun titleAndDirectory(): Pair<String, String> = lock.withLock {
+    if (closed) return@withLock "" to ""
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_TITLE, titleOut) as Int, "title")
+    val title = string(titleOut, 0)
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_PWD, titleOut) as Int, "pwd")
+    title to string(titleOut, 0)
+  }
+
+  internal fun trackContinuation(maxBytes: Long) = locked { set(Vt.OPT_CONTINUATION_MAX_BYTES, arena.allocateFrom(JAVA_LONG, maxBytes)) }
+
+  internal fun snapshot(): ByteArray = lock.withLock {
+    val pointer = arena.allocate(ADDRESS)
+    val length = arena.allocate(JAVA_LONG)
+    checkOk(Vt.snapshotEncodeAlloc.invoke(terminal, MemorySegment.NULL, pointer, length) as Int, "snapshot_encode")
+    val size = length.get(JAVA_LONG, 0)
+    val data = pointer.get(ADDRESS, 0).reinterpret(size)
+    try {
+      data.toArray(JAVA_BYTE)
+    } finally {
+      Vt.free.invoke(MemorySegment.NULL, data, size)
+    }
   }
 
   fun feed(buffer: ByteArray, length: Int) = locked {
@@ -481,7 +528,8 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   @Suppress("unused", "UNUSED_PARAMETER")
   fun onWritePty(terminal: MemorySegment, userdata: MemorySegment, data: MemorySegment, length: Long) {
     val bytes = data.reinterpret(length).toArray(JAVA_BYTE)
-    queued += { events.onReply(bytes) }
+    val pasted = pasteText != null
+    queued.add { if (pasted) events.onPasted(bytes) else events.onReply(bytes) }
   }
 
   @Suppress("unused", "UNUSED_PARAMETER")
@@ -761,7 +809,6 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     const val MIME_TEXT = "text/plain;charset=utf-8"
     const val REPEAT_INTERVAL_NANOS = 500_000_000L
     const val SELECTION_SIZE = 40L
-    const val IMAGE_STORAGE_BYTES = 64L * 1024 * 1024
     const val SIZE_REPORT_SIZE = 12L
   }
 }

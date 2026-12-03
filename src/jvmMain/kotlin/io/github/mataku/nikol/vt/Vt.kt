@@ -26,6 +26,14 @@ internal object Vt {
 
   @JvmField val terminalNew = library.function("ghostty_terminal_new", JAVA_INT, ADDRESS, ADDRESS, JAVA_SHORT, JAVA_SHORT)
   @JvmField val terminalFree = library.function("ghostty_terminal_free", null, ADDRESS)
+  @JvmField val snapshotEncodeAlloc = library.function("ghostty_snapshot_encode_alloc", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
+  @JvmField val snapshotDecoderNewBuf = library.function("ghostty_snapshot_decoder_new_buf", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG)
+  @JvmField val snapshotDecoderSet = library.function("ghostty_snapshot_decoder_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
+  @JvmField val snapshotDecoderDecode = library.function("ghostty_snapshot_decoder_decode", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val snapshotDecoderFree = library.function("ghostty_snapshot_decoder_free", null, ADDRESS)
+  @JvmField val free = library.function("ghostty_free", null, ADDRESS, ADDRESS, JAVA_LONG)
+  private val versionFunction = library.function("ghostty_version", ADDRESS)
+  val version: String by lazy { (versionFunction.invoke() as MemorySegment).reinterpret(Long.MAX_VALUE).getString(0) }
   @JvmField val terminalSet = library.function("ghostty_terminal_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val terminalGet = library.function("ghostty_terminal_get", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val terminalResize = library.function("ghostty_terminal_resize", JAVA_INT, ADDRESS, JAVA_SHORT, JAVA_SHORT, JAVA_INT, JAVA_INT)
@@ -52,7 +60,6 @@ internal object Vt {
   @JvmField val formatterSet = library.function("ghostty_formatter_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val formatterFormatAlloc = library.function("ghostty_formatter_format_alloc", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
   @JvmField val formatterFree = library.function("ghostty_formatter_free", null, ADDRESS)
-  @JvmField val free = library.function("ghostty_free", null, ADDRESS, ADDRESS, JAVA_LONG)
   @JvmField val mousePosition: MemoryLayout = MemoryLayout.structLayout(JAVA_FLOAT, JAVA_FLOAT)
   @JvmField val mouseEncoderNew = library.function("ghostty_mouse_encoder_new", JAVA_INT, ADDRESS, ADDRESS)
   @JvmField val mouseEncoderFree = library.function("ghostty_mouse_encoder_free", null, ADDRESS)
@@ -117,6 +124,9 @@ internal object Vt {
   const val OPT_SCROLLBACK_MAX_BYTES = 28
   const val OPT_KITTY_IMAGE_STORAGE_LIMIT = 16
   const val OPT_MODE_DEFAULT = 34
+  const val OPT_CONTINUATION_MAX_BYTES = 32
+  const val SNAPSHOT_DECODER_OPT_COMPRESS_HISTORY = 3
+  const val SNAPSHOT_DECODER_OPT_KITTY_IMAGE_STORAGE_LIMIT = 4
   const val OPT_PROGRAM_STATUS = 47
   const val OPT_PWD_CHANGED = 26
   const val OPT_SEMANTIC_PROMPT = 43
@@ -163,7 +173,6 @@ internal object Vt {
   const val ROW_CELLS_RAW = 5
   const val CELL_STYLE = 2
   const val CELL_GRAPHEMES_UTF8 = 9
-  const val MODE_GRAPHEME_CLUSTER = 2027
   const val POINT_VIEWPORT = 1
   const val GESTURE_PRESS = 0
   const val GESTURE_RELEASE = 1

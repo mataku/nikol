@@ -81,9 +81,27 @@ class RunTest {
 
     override fun readStdin(): String? = stdin
 
+    var now = 0L
+    val slept = ArrayList<Long>()
+
+    /** Runs at each sleep, so that a test can bring nikol back. */
+    var onSleep: () -> Unit = {}
+
+    /** Set to drop the connection after the request was sent, as when nikol quits while it handles it. */
+    var dropAfterSend = false
+
+    override fun nowMillis(): Long = now
+
+    override fun sleep(millis: Long) {
+      slept += millis
+      now += millis
+      onSleep()
+    }
+
     override fun request(line: String): String {
-      if (!reachable) throw TransportException("connect: Connection refused")
+      if (!reachable) throw TransportException("connect: Connection refused", sent = false)
       requests += line
+      if (dropAfterSend) throw TransportException("nikol closed the connection", sent = true)
       return reply(line)
     }
   }
@@ -346,6 +364,60 @@ class RunTest {
     platform.reachable = false
     assertEquals(1, run("agent", "list"))
     assertTrue(err.single().contains("is nikol running?"), err.single())
+  }
+
+  @Test
+  fun inANikolTabACommandWaitsForNikolToOpenAgain() {
+    platform.env["TERM_PROGRAM"] = "nikol"
+    platform.reachable = false
+    platform.onSleep = { if (platform.now >= 3_000) platform.reachable = true }
+    platform.reply = { Codec.success(StartResult.serializer(), StartResult(3, 4)) }
+    platform.stdin = "x"
+    assertEquals(0, run("agent", "start", "--dir", "/src", "-"))
+    assertEquals(1, platform.requests.size)
+    assertTrue(err.single().contains("waiting"), err.toString())
+  }
+
+  @Test
+  fun outsideANikolTabAClosedNikolIsAnErrorAtOnce() {
+    platform.reachable = false
+    assertEquals(1, run("agent", "list"))
+    assertTrue(platform.slept.isEmpty())
+  }
+
+  @Test
+  fun aWaitCutOffByAQuitIsSentAgainWithTheTimeLeft() {
+    platform.env["TERM_PROGRAM"] = "nikol"
+    platform.dropAfterSend = true
+    platform.onSleep = {
+      if (platform.now >= 10_000) {
+        platform.dropAfterSend = false
+        platform.reachable = true
+      } else {
+        platform.reachable = false
+      }
+    }
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "done", 3)) }
+    assertEquals(0, run("agent", "wait", "3", "--timeout", "60"))
+    val timeouts = platform.requests.map { Codec.params(Codec.decodeRequest(it), WaitParams.serializer()).timeoutSeconds }
+    assertEquals(60, timeouts.first())
+    assertEquals(50, timeouts.last())
+  }
+
+  @Test
+  fun aSendCutOffByAQuitIsNotSentAgain() {
+    platform.env["TERM_PROGRAM"] = "nikol"
+    platform.dropAfterSend = true
+    assertEquals(1, run("agent", "send", "3", "go on"))
+    assertEquals(1, platform.requests.size)
+  }
+
+  @Test
+  fun aWaitWhoseTimeRunsOutWhileNikolIsClosedEndsAsATimeout() {
+    platform.env["TERM_PROGRAM"] = "nikol"
+    platform.reachable = false
+    assertEquals(WaitOutcome.TIMEOUT.exitCode, run("agent", "wait", "3", "--timeout", "5"))
+    assertTrue(err.last().contains("again"), err.toString())
   }
 
   @Test

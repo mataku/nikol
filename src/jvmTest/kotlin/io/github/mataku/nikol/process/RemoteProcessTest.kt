@@ -1,0 +1,180 @@
+package io.github.mataku.nikol.process
+
+import io.github.mataku.nikol.ffi.nativeFile
+import io.github.mataku.nikol.terminal.GridSize
+import io.github.mataku.nikol.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.shellEnvironment
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+internal fun serverFolder(): File = Files.createTempDirectory("nk").toFile()
+
+internal fun startServer(folder: File = serverFolder()): TerminalServerClient =
+  TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), nativeFile("ctty").absolutePath, folder.path)
+
+class RemoteProcessTest : TerminalProcessContract() {
+  private val server = startServer()
+
+  override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess =
+    RemoteProcess(server, argv, environment, directory, fallbackDirectory)
+
+  @AfterTest
+  fun stopServer() = server.hangUp()
+}
+
+class TerminalServerTest {
+  private val server = startServer()
+
+  @AfterTest
+  fun stopServer() = server.hangUp()
+
+  private class Recorder : TerminalProcess.Listener {
+    private val output = ByteArrayOutputStream()
+    private val exited = CountDownLatch(1)
+
+    @Volatile var code: Int? = null
+
+    val text: String get() = synchronized(output) { output.toString(Charsets.UTF_8) }
+
+    override fun onOutput(buffer: ByteArray, length: Int) {
+      synchronized(output) { output.write(buffer, 0, length) }
+    }
+
+    override fun onExit(code: Int) {
+      this.code = code
+      exited.countDown()
+    }
+
+    fun awaitExit(seconds: Long = 5) = exited.await(seconds, TimeUnit.SECONDS)
+
+    fun awaitText(expected: String) {
+      val deadline = System.nanoTime() + 5_000_000_000
+      while (expected !in text && System.nanoTime() < deadline) Thread.sleep(5)
+      assertContains(text, expected)
+    }
+  }
+
+  private fun run(script: String): Pair<RemoteProcess, Recorder> {
+    val process = RemoteProcess(server, listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"))
+    val recorder = Recorder()
+    process.start(GridSize(80, 24), recorder)
+    return process to recorder
+  }
+
+  // A descriptor left open in a program would let it write to the server, or to another tab's terminal.
+  @Test
+  fun aProgramGetsOnlyItsTerminal() {
+    val (_, recorder) = run("for n in \$(seq 3 64); do [ -e /dev/fd/\$n ] && echo open:\$n; done; echo checked")
+    assertTrue(recorder.awaitExit())
+    assertContains(recorder.text, "checked")
+    assertFalse("open:" in recorder.text, recorder.text)
+  }
+
+  @Test
+  fun programsEndWhenTheAppHangsUp() {
+    val (_, recorder) = run("echo ready; while :; do sleep 0.1; done")
+    recorder.awaitText("ready")
+    server.hangUp()
+    assertTrue(recorder.awaitExit(6))
+    assertFalse(server.isAlive)
+  }
+
+  @Test
+  fun programsThatIgnoreHangupEndWhenTheAppHangsUp() {
+    val (process, recorder) = run("trap '' HUP; echo ready; while :; do sleep 0.1; done")
+    recorder.awaitText("ready")
+    val pid = checkNotNull(process.processId())
+    server.hangUp()
+    assertTrue(recorder.awaitExit(6))
+    val deadline = System.nanoTime() + 6_000_000_000
+    while (ProcessHandle.of(pid.toLong()).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
+    assertFalse(ProcessHandle.of(pid.toLong()).isPresent)
+  }
+
+  @Test
+  fun theServerExitsWhenTheAppHangsUp() {
+    val pid = checkNotNull(server.serverPid).toLong()
+    server.hangUp()
+    val deadline = System.nanoTime() + 6_000_000_000
+    while (ProcessHandle.of(pid).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
+    assertFalse(ProcessHandle.of(pid).isPresent)
+  }
+
+  @Test
+  fun aTerminalOpenedAfterTheServerWentEndsAtOnce() {
+    server.hangUp()
+    val (_, recorder) = run("echo never")
+    assertTrue(recorder.awaitExit(2))
+    assertEquals(TerminalServerClient.SERVER_GONE, recorder.code)
+  }
+
+  // A file full of queries, printed while the shell reads nothing, would otherwise queue an answer for each without end.
+  @Test
+  fun theServerDropsAnAnswerWhileMuchInputWaits() {
+    val waiting = 1_100_000
+    val script = "stty raw -echo; echo ready; sleep 1; printf '\\033[c'; head -c ${waiting + 1} | tr -d x; " +
+      "s=''; while IFS= read -r -s -t 1 -k 1 c; do s+=\$c; done; print -n 'REST:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
+    val process = RemoteProcess(server, listOf("/bin/zsh", "-f", "-c", script), shellEnvironment(System.getenv(), "/bin/zsh"))
+    val recorder = Recorder()
+    process.start(GridSize(80, 24), recorder)
+    recorder.awaitText("ready")
+    process.write(ByteArray(waiting) { 'x'.code.toByte() })
+    process.write("Z".toByteArray())
+    recorder.awaitText(":END")
+    assertContains(recorder.text, "ZREST::END")
+  }
+
+  @Test
+  fun anAnswerReachesTheProgramWhenLittleInputWaits() {
+    val script = "stty raw -echo; printf '\\033[c'; s=''; while IFS= read -r -s -t 1 -k 1 c; do s+=\$c; done; print -n 'REST:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
+    val process = RemoteProcess(server, listOf("/bin/zsh", "-f", "-c", script), shellEnvironment(System.getenv(), "/bin/zsh"))
+    val recorder = Recorder()
+    process.start(GridSize(80, 24), recorder)
+    recorder.awaitText(":END")
+    assertContains(recorder.text, "REST:1b5b3f")
+  }
+
+  // Opened with descriptor 3 alone, its first PTY or socket would take 0 to 2, and what it prints would go into a tab.
+  @Test
+  fun theServerPrintsNowhere() {
+    val lsof = ProcessBuilder("/usr/sbin/lsof", "-a", "-p", checkNotNull(server.serverPid).toString(), "-d", "0,1,2", "-Fn").start()
+    val names = lsof.inputStream.bufferedReader().readLines().filter { it.startsWith("n") }
+    assertEquals(listOf("n/dev/null", "n/dev/null", "n/dev/null"), names)
+  }
+
+  @Test
+  fun manyForegroundQueriesAllGetAnswers() {
+    val (process, recorder) = run("echo ready; sleep 30")
+    recorder.awaitText("ready")
+    repeat(5_000) { assertTrue(process.foreground() != null) }
+  }
+
+  @Test
+  fun theControlSocketTakesMoreThanTheDefaultEightKilobytes() {
+    val (first, second) = ServerLibc.pair()
+    try {
+      assertTrue(ServerLibc.sendBufferBytes(first) >= ServerLibc.SOCKET_BUFFER_BYTES)
+    } finally {
+      Libc.close.invoke(first) as Int
+      Libc.close.invoke(second) as Int
+    }
+  }
+
+  @Test
+  fun manyTerminalsRunSideBySide() {
+    val runs = (1..20).map { n -> run("echo start-$n; sleep 0.2; echo end-$n") }
+    runs.forEachIndexed { i, (_, recorder) ->
+      assertTrue(recorder.awaitExit())
+      assertContains(recorder.text, "end-${i + 1}")
+    }
+  }
+}
