@@ -1,19 +1,12 @@
 package io.github.mataku.nikol.ui
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -21,24 +14,11 @@ import kotlinx.coroutines.flow.update
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.control.Presence
@@ -51,12 +31,12 @@ import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.mac.Alert
 import io.github.mataku.nikol.ui.mac.AlertQuestion
 import io.github.mataku.nikol.ui.mac.ChoicePicker
-import io.github.mataku.nikol.ui.mac.ControlShape
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacPushButton
 import io.github.mataku.nikol.ui.mac.GroupDivider
 import io.github.mataku.nikol.ui.mac.SettingsGroup
 import io.github.mataku.nikol.ui.mac.Sheet
+import io.github.mataku.nikol.ui.mac.MacTextField
 import io.github.mataku.nikol.delegation.RoleDraft
 import io.github.mataku.nikol.control.RoleList
 
@@ -171,7 +151,7 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
   Sheet(title, onCancel = roles::cancel, tag = "role-sheet") {
     if (current.isNew) {
       SheetRow("Name") {
-        CommitField(current.name, "sheet-name", null, placeholder = "review", onChange = { roles.update { d -> d.copy(name = it.trim()) } }) {}
+        MacTextField(current.name, onValueChange = { roles.update { d -> d.copy(name = it.trim()) } }, tag = "sheet-name", modifier = Modifier.fillMaxWidth(), placeholder = "review")
       }
     }
     SheetRow("Agent") {
@@ -192,14 +172,14 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
       )
     }
     SheetRow("Model") {
-      CommitField(current.fields.model.orEmpty(), "sheet-model", null, placeholder = "the agent's default", onChange = { roles.update { d -> d.copy(fields = d.fields.copy(model = it)) } }) {}
+      MacTextField(current.fields.model.orEmpty(), onValueChange = { roles.update { d -> d.copy(fields = d.fields.copy(model = it)) } }, tag = "sheet-model", modifier = Modifier.fillMaxWidth(), placeholder = "the agent's default")
     }
     SheetRow("Effort") {
-      CommitField(current.fields.effort.orEmpty(), "sheet-effort", null, placeholder = "the agent's default", onChange = { roles.update { d -> d.copy(fields = d.fields.copy(effort = it)) } }) {}
+      MacTextField(current.fields.effort.orEmpty(), onValueChange = { roles.update { d -> d.copy(fields = d.fields.copy(effort = it)) } }, tag = "sheet-effort", modifier = Modifier.fillMaxWidth(), placeholder = "the agent's default")
     }
     if (!isOrchestrator) {
       SheetRow("Description") {
-        CommitField(current.fields.description.orEmpty(), "sheet-description", null, placeholder = "What the role is for", onChange = { roles.update { d -> d.copy(fields = d.fields.copy(description = it)) } }) {}
+        MacTextField(current.fields.description.orEmpty(), onValueChange = { roles.update { d -> d.copy(fields = d.fields.copy(description = it)) } }, tag = "sheet-description", modifier = Modifier.fillMaxWidth(), placeholder = "What the role is for")
       }
     }
     BasicText(
@@ -272,59 +252,3 @@ private fun SheetRow(label: String, field: @Composable () -> Unit) {
 }
 
 private val SHEET_LABEL_WIDTH = 88.dp
-
-private val WithoutLineBreaks = InputTransformation {
-  val text = asCharSequence()
-  for (i in text.indices.reversed()) if (text[i] == '\n') replace(i, i + 1, "")
-}
-
-// Committed on Return or when the focus leaves, rather than on each key, so that a half-typed model is never written to the file.
-@Composable
-private fun CommitField(value: String, tag: String, width: Dp?, placeholder: String = "", onChange: (String) -> Unit = {}, onCommit: (String) -> Unit) {
-  val colors = LocalMacColors.current
-  val text = TextStyle(color = colors.text, fontSize = 13.sp)
-  val field = remember { TextFieldState(value) }
-  val empty by remember { derivedStateOf { field.text.isEmpty() } }
-  var focused by remember { mutableStateOf(false) }
-  val change by rememberUpdatedState(onChange)
-  LaunchedEffect(value) {
-    // Replaced only when it differs, since replacing the text moves the cursor to its end.
-    if (field.text.toString() != value) field.setTextAndPlaceCursorAtEnd(value)
-  }
-  LaunchedEffect(field) {
-    snapshotFlow { field.text.toString() }.drop(1).collect { change(it) }
-  }
-  fun commit() {
-    val typed = field.text.toString()
-    if (typed != value) onCommit(typed)
-  }
-  Box(
-    (if (width == null) Modifier.fillMaxWidth() else Modifier.width(width))
-      .border(0.5.dp, colors.border, ControlShape)
-      .padding(horizontal = Spacing.s, vertical = Spacing.xs),
-  ) {
-    if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
-    BasicTextField(
-      field,
-      inputTransformation = WithoutLineBreaks,
-      lineLimits = TextFieldLineLimits.SingleLine,
-      textStyle = text,
-      cursorBrush = SolidColor(colors.text),
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag(tag)
-        .onFocusChanged {
-          if (focused && !it.isFocused) commit()
-          focused = it.isFocused
-        }
-        .onPreviewKeyEvent {
-          if (it.type == KeyEventType.KeyDown && it.key == Key.Enter) {
-            commit()
-            true
-          } else {
-            false
-          }
-        },
-    )
-  }
-}
