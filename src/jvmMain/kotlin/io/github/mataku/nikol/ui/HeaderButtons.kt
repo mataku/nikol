@@ -1,10 +1,10 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -78,7 +77,7 @@ private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle
         .then(if (button.isPopup) Modifier.onGloballyPositioned { onBounds(button.id, it.boundsInRoot()) } else Modifier)
         .background(fill, Corners.controlShape)
         .hoverable(hover)
-        .pointerInput(button.command) { detectTapGestures { onCommand(button.command) } }
+        .macTap { onCommand(button.command) }
         .then(if (button.badge) Modifier.drawWithContent { drawContent(); drawBadge(colors.of("status.done")) } else Modifier)
         .padding(horizontal = Spacing.s)
         .testTag("header-button-${button.id}"),

@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,7 +64,7 @@ private fun NoticeCard(notice: Notice, theme: Theme, onCommand: (Command) -> Uni
       .shadow(12.dp, Corners.surfaceShape, clip = false)
       .background(Color(opaque(theme.chrome)), Corners.surfaceShape)
       .border(0.5.dp, foreground.copy(alpha = 0.18f), Corners.surfaceShape)
-      .pointerInput(notice.id) { detectTapGestures { onCommand(Command.OpenNotice(notice.id)) } }
+      .macTap { onCommand(Command.OpenNotice(notice.id)) }
       .padding(start = Spacing.m, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(Spacing.s),
@@ -89,7 +89,7 @@ private fun NoticeCard(notice: Notice, theme: Theme, onCommand: (Command) -> Uni
       style = type.style(type.type.close, muted),
       modifier = Modifier
         .testTag("notice-close-${notice.id.value}")
-        .pointerInput(notice.id) { detectTapGestures { onCommand(Command.DismissNotice(notice.id)) } }
+        .macTap { onCommand(Command.DismissNotice(notice.id)) }
         .padding(horizontal = Spacing.s, vertical = Spacing.xs),
     )
   }

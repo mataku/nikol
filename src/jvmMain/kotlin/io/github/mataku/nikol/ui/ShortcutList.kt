@@ -1,9 +1,10 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.blocksTaps
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +47,7 @@ fun ShortcutList(keys: KeyMap, theme: Theme, onCommand: (Command) -> Unit) {
     Modifier
       .fillMaxSize()
       .background(Color.Black.copy(alpha = 0.4f))
-      .pointerInput(Unit) { detectTapGestures { onCommand(Command.HideShortcuts) } }
+      .macTap { onCommand(Command.HideShortcuts) }
       .focusRequester(focusRequester)
       .focusable()
       .onKeyEvent { event ->
@@ -63,7 +63,7 @@ fun ShortcutList(keys: KeyMap, theme: Theme, onCommand: (Command) -> Unit) {
       Modifier
         .background(Color(opaque(theme.background)))
         .border(1.dp, foreground.copy(alpha = 0.3f))
-        .pointerInput(Unit) { detectTapGestures { } }
+        .blocksTaps()
         .padding(Spacing.grid(5)),
     ) {
       BasicText("Keyboard Shortcuts", style = text.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = Spacing.m))

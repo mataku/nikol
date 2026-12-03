@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -106,13 +106,12 @@ fun FindBar(model: FindBarModel, theme: Theme, keys: KeyMap, onCommand: (Command
 @Composable
 private fun FindButton(label: String, tag: String, color: Color, onTap: () -> Unit) {
   val type = LocalInterfaceText.current
-  val tap by rememberUpdatedState(onTap)
   BasicText(
     label,
     style = type.style(type.type.body, color),
     modifier = Modifier
       .testTag(tag)
-      .pointerInput(Unit) { detectTapGestures { tap() } }
+      .macTap(onTap)
       .padding(horizontal = Spacing.s, vertical = Spacing.xs),
   )
 }

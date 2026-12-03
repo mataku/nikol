@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import io.github.mataku.nikol.mod.fillsPanel
@@ -28,7 +29,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +51,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -288,7 +287,7 @@ private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle,
         .bringIntoViewRequester(reveal)
         .background(fill, Corners.controlShape)
         .hoverable(hover)
-        .pointerInput(node.id) { detectTapGestures { onClick(node.id) } },
+        .macTap { onClick(node.id) },
     ) {
       node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
     }

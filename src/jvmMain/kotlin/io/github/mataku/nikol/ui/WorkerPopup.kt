@@ -1,8 +1,9 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.blocksTaps
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.state.Command
@@ -30,7 +30,7 @@ fun WorkerPopup(title: String, theme: Theme, onCommand: (Command) -> Unit, termi
   val foreground = Color(opaque(theme.foreground))
   val type = LocalInterfaceText.current
   val text = type.style(type.type.small, foreground)
-  val hide = Modifier.pointerInput(Unit) { detectTapGestures { onCommand(Command.HideWorker) } }
+  val hide = Modifier.macTap { onCommand(Command.HideWorker) }
   Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)).then(hide)) {
     Column(
       Modifier
@@ -40,7 +40,7 @@ fun WorkerPopup(title: String, theme: Theme, onCommand: (Command) -> Unit, termi
         .border(1.dp, foreground.copy(alpha = 0.16f), Corners.surfaceShape)
         .background(Color(opaque(theme.background)))
         // Taken here so that a click inside the popup does not reach the backdrop and close it.
-        .pointerInput(Unit) { detectTapGestures { } },
+        .blocksTaps(),
     ) {
       Row(
         Modifier.fillMaxWidth().background(Color(opaque(theme.chrome))).padding(start = Spacing.m, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),

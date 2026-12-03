@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
@@ -18,7 +19,6 @@ import androidx.compose.ui.unit.IntOffset
 import org.jetbrains.skia.Font
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -103,7 +103,7 @@ fun TabBar(
             .width(NEW_TAB_WIDTH)
             .height(TAB_HEIGHT)
             .titleBarClientRegion("tab-new")
-            .pointerInput(Unit) { detectTapGestures { onCommand(Command.OpenNewTabMenu) } },
+            .macTap { onCommand(Command.OpenNewTabMenu) },
         ) {
           val center = Offset(size.width / 2, middle.toPx())
           val arm = PLUS_ARM.toPx()
@@ -153,7 +153,7 @@ private fun TabItem(
         }
         .background(if (active) background else Color.Transparent, TAB_SHAPE)
         .hoverable(hover)
-        .pointerInput(onSelect) { detectTapGestures { onSelect() } }
+        .macTap { onSelect() }
         .padding(horizontal = Spacing.m),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
@@ -173,7 +173,7 @@ private fun TabItem(
           .padding(start = Spacing.s)
           .width(CLOSE_SIZE)
           .height(TAB_HEIGHT)
-          .then(if (shown) Modifier.pointerInput(onClose) { detectTapGestures { onClose() } } else Modifier),
+          .then(if (shown) Modifier.macTap { onClose() } else Modifier),
       ) {
         if (!shown) return@Canvas
         val center = Offset(size.width / 2, middle.toPx())

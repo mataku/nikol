@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -53,7 +51,7 @@ private val PLACE_MINIMUM = Spacing.grid(20)
 private val CLOSE_SIZE = Spacing.l
 private val CLOSE_ARM = 3.5.dp
 
-// Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
+// Taps go through macTap rather than macClickable: a clickable is focusable and could keep the focus away from the terminal.
 /** The bar over a pane. A tap on it focuses the pane, and its cross closes the pane. */
 @Composable
 fun PaneHeader(model: PaneHeaderModel, theme: Theme, dimmed: Boolean, onFocus: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -62,14 +60,12 @@ fun PaneHeader(model: PaneHeaderModel, theme: Theme, dimmed: Boolean, onFocus: (
   val text = type.style(type.type.small, dimText)
   val dim = remember(theme) { Color(opaque(theme.background)).copy(alpha = UNFOCUSED_PANE_DIM) }
   val divider = Color(opaque(theme.foreground)).copy(alpha = DIVIDER_ALPHA)
-  val focus by rememberUpdatedState(onFocus)
-  val close by rememberUpdatedState(onClose)
   Row(
     modifier
       .fillMaxWidth()
       .height(PANE_HEADER_HEIGHT)
       .background(Color(opaque(theme.background)))
-      .pointerInput(Unit) { detectTapGestures { focus() } }
+      .macTap(onFocus)
       .drawWithContent {
         drawContent()
         val line = 1.dp.toPx()
@@ -93,7 +89,7 @@ fun PaneHeader(model: PaneHeaderModel, theme: Theme, dimmed: Boolean, onFocus: (
         .padding(start = Spacing.s)
         .size(CLOSE_SIZE)
         .testTag("pane-header-close")
-        .pointerInput(Unit) { detectTapGestures { close() } },
+        .macTap(onClose),
     ) {
       val center = Offset(size.width / 2, size.height / 2)
       val arm = CLOSE_ARM.toPx()

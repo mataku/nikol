@@ -1,10 +1,10 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,7 +96,7 @@ fun Sidebar(
       ) {
         BasicText("Workspaces", style = heading, modifier = Modifier.weight(1f))
         Box(
-          Modifier.size(HEADER_BUTTON_SIZE).pointerInput(Unit) { detectTapGestures { onCommand(Command.CreateWorkspace()) } },
+          Modifier.size(HEADER_BUTTON_SIZE).macTap { onCommand(Command.CreateWorkspace()) },
           contentAlignment = Alignment.Center,
         ) {
           BasicText("+", style = text.copy(color = foreground.copy(alpha = 0.8f), fontSize = type.type.symbol.sp))
@@ -289,7 +289,7 @@ private fun markColor(mark: AgentMark, theme: Theme): Int = when (mark) {
 }
 
 private fun Modifier.runs(command: Command, onCommand: (Command) -> Unit): Modifier =
-  pointerInput(command) { detectTapGestures { onCommand(command) } }
+  macTap { onCommand(command) }
 
 private fun Modifier.highlighted(on: Boolean, foreground: Color, shape: Shape = Corners.controlShape): Modifier =
   background(if (on) foreground.copy(alpha = 0.14f) else Color.Transparent, shape)

@@ -28,6 +28,8 @@ nikol:
         reason: 'Add a component to ui/mac that passes indication = null, as MacSwitch does.'
       - value: 'androidx.compose.foundation.selection.toggleable'
         reason: 'Add a component to ui/mac that passes indication = null, as MacSwitch does.'
+      - value: 'androidx.compose.foundation.gestures.detectTapGestures'
+        reason: 'Use macTap in ui/mac, which always runs the latest callback, or blocksTaps to stop taps reaching what lies under.'
       - value: 'javax.swing.J*'
         reason: 'Use Alert, Sheet and the pickers in ui/mac rather than Swing components such as JOptionPane.'
       - value: 'java.awt.FileDialog'
