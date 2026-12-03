@@ -1,0 +1,39 @@
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+
+plugins {
+  id("nikol.multiplatform")
+  alias(libs.plugins.composeMultiplatform)
+  alias(libs.plugins.composeCompiler)
+}
+
+kotlin {
+  jvm()
+  sourceSets {
+    jvmMain.dependencies {
+      api(project(":settings-core"))
+      api(libs.compose.runtime)
+      api(libs.compose.foundation)
+      api(libs.compose.ui)
+      implementation(project(":os-bridge"))
+    }
+    jvmTest.dependencies {
+      implementation(libs.compose.ui.test)
+      implementation(compose.desktop.currentOs)
+    }
+  }
+}
+
+composeCompiler {
+  targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm))
+  stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
+  if (providers.gradleProperty("composeReports").isPresent) {
+    reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
+    metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
+  }
+}
+
+tasks.withType<Test>().configureEach {
+  jvmArgs("--enable-native-access=ALL-UNNAMED")
+  // Keeps the test JVM out of the Dock and from taking focus, as in the app's tests.
+  systemProperty("apple.awt.UIElement", "true")
+}

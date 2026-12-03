@@ -39,7 +39,7 @@ private val WEIGHTS = listOf(FontWeight.Normal to "Regular", FontWeight.SemiBold
 
 // Each weight is its own font: a family built from one typeface would draw SemiBold headings as synthesized bold.
 @OptIn(ExperimentalTextApi::class)
-internal fun interfaceFontFamily(name: String?): FontFamily = when (name) {
+fun interfaceFontFamily(name: String?): FontFamily = when (name) {
   null -> BUNDLED_FAMILY
   SYSTEM_INTERFACE_FONT -> FontFamily.Default
   else -> FontFamily(WEIGHTS.map { (weight, _) -> SystemFont(name, weight) })

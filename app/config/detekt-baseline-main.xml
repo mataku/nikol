@@ -6,7 +6,6 @@
     <ID>CyclomaticComplexMethod:AppStore.kt:AppStore$private fun handle</ID>
     <ID>CyclomaticComplexMethod:Main.kt:fun main</ID>
     <ID>CyclomaticComplexMethod:ScreenRows.kt:ScreenRows$private fun build: DrawnRow</ID>
-    <ID>CyclomaticComplexMethod:Slider.kt:@Composable fun MacSlider</ID>
     <ID>CyclomaticComplexMethod:TerminalView.kt:@OptIn(ExperimentalComposeUiApi::class) @Composable fun TerminalView</ID>
   </CurrentIssues>
 </SmellBaseline>
