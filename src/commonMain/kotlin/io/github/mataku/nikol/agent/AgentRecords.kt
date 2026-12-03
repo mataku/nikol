@@ -151,11 +151,14 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
 
     private val appNames = mapOf("claude-code" to "Claude Code", "codex" to "Codex")
 
-    private fun nameOf(record: StatusRecord, app: String): String = when {
-      record.title.isNotEmpty() -> record.title
-      record.id.isNotEmpty() -> visibleText(record.id.substringAfterLast('/'))
-      app.isNotEmpty() -> appNames[app] ?: app
-      else -> "Program"
+    private fun nameOf(record: StatusRecord, app: String): String {
+      val fromId = visibleText(record.id.substringAfterLast('/'))
+      return when {
+        record.title.isNotEmpty() -> record.title
+        fromId.isNotEmpty() -> fromId
+        app.isNotEmpty() -> appNames[app] ?: app
+        else -> "Program"
+      }
     }
 
     private fun sessionTopic(terminalTitle: String, directoryName: String): String {

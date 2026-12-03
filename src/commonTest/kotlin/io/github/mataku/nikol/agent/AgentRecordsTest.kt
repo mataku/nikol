@@ -332,5 +332,6 @@ class AgentRecordsTest {
     )
     assertEquals(listOf("buildtxt.exe"), records.agents.single().children.map { it.name })
     assertEquals("evil", AgentRecords().report(status(State.WORKING, app = "ev\u200Bil")).agents.single().name)
+    assertEquals("Codex", AgentRecords().report(status(State.WORKING, id = "\u200B", app = "codex")).agents.single().name)
   }
 }
