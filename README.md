@@ -30,7 +30,7 @@ Orchestrate with Agents, in the tab bar's `+` menu, starts a coding agent that h
 
 ![A panel mod on the right, a header button and a popup mod listing Docker containers, from the examples in examples/mods](docs/images/mods.png)
 
-Mods are small JavaScript programs that add a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. They read what nikol knows, such as workspaces, tabs and agents, and draw with nikol's own components; a panel mod can also show a web page, such as a dev server's. A mod runs with your rights, so put in only mods whose code you have read or whose author you trust. See [Mods](docs/mods/README.md) and the examples in [`examples/mods/`](examples/mods/).
+Mods add features in parts that look like the rest of nikol: a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. A mod is a small JavaScript program that reads what nikol knows, such as workspaces, tabs and agents, and builds its view from nikol's own components, with colors named rather than given, so it follows the theme as nikol's own parts do; a panel mod can also show a web page, such as a dev server's. A mod runs with your rights, so put in only mods whose code you have read or whose author you trust. See [Mods](docs/mods/README.md) and the examples in [`examples/mods/`](examples/mods/).
 
 A plugin for Claude Code and Codex, `nikol-mod`, teaches a coding agent to write mods without this repository at hand. In Claude Code (for Codex, see the Mods docs):
 
