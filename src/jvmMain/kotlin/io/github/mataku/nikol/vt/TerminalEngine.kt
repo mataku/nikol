@@ -138,7 +138,13 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   init {
     CellLayout.verify()
     Layouts.verify()
-    terminal = if (snapshot == null) newTerminal() else restore(snapshot)
+    // A snapshot that does not decode ends the engine before it exists, so nothing would close the arena, its callbacks and its feed buffer.
+    terminal = try {
+      if (snapshot == null) newTerminal() else restore(snapshot)
+    } catch (e: RuntimeException) {
+      arena.close()
+      throw e
+    }
     set(Vt.OPT_SCROLLBACK_MAX_BYTES, arena.allocateFrom(JAVA_LONG, EngineSettings.SCROLLBACK_BYTES))
     set(Vt.OPT_KITTY_IMAGE_STORAGE_LIMIT, arena.allocateFrom(JAVA_LONG, EngineSettings.IMAGE_STORAGE_BYTES))
     setThemeColors(theme)

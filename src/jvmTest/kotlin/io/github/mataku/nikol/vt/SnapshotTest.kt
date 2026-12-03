@@ -5,6 +5,7 @@ import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class SnapshotTest {
   private class Replies : TerminalEngine.Events {
@@ -100,5 +101,11 @@ class SnapshotTest {
     restored.feed("\u001bc\u001b[?2027\$p")
     assertEquals("\u001b[?2027;1\$y", replies.text.toString())
     listOf(source, restored).forEach { it.close() }
+  }
+
+  @Test
+  fun aSnapshotThatDoesNotDecodeFailsTheEngineAndANewOneStillStarts() {
+    assertFailsWith<IllegalStateException> { TerminalEngine(size, Theme.DEFAULT, Replies(), byteArrayOf(1, 2, 3, 4)) }
+    TerminalEngine(size, Theme.DEFAULT, Replies(), null).close()
   }
 }
