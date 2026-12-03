@@ -41,7 +41,7 @@ import io.github.mataku.nikol.git.PanePlaceWatch
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.mod.ModLog
-import io.github.mataku.nikol.mod.AppMods
+import io.github.mataku.nikol.mod.app.AppMods
 import io.github.mataku.nikol.mod.defaultModLogPath
 import io.github.mataku.nikol.ui.LocalModTerminal
 import io.github.mataku.nikol.ui.LocalModWebView
