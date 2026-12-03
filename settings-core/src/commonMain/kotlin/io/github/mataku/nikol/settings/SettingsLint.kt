@@ -4,7 +4,7 @@ import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.actionOf
 import io.github.mataku.nikol.input.PopupMod
 import io.github.mataku.nikol.input.keyLayout
-import io.github.mataku.nikol.run.WorkerPermission
+import io.github.mataku.nikol.delegation.WorkerPermission
 import io.github.mataku.nikol.sound.BUILTIN_SOUNDS
 import io.github.mataku.nikol.sound.SoundRef
 import io.github.mataku.nikol.sound.isPlainFileName

@@ -1,0 +1,115 @@
+package io.github.mataku.nikol.mod.app
+
+import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.mod.ModData
+import io.github.mataku.nikol.mod.ModFiles
+import io.github.mataku.nikol.mod.ModLog
+import io.github.mataku.nikol.mod.ModRuntime
+import io.github.mataku.nikol.mod.ModSlot
+import io.github.mataku.nikol.mod.SideMods
+import io.github.mataku.nikol.mod.defaultBundledModsPath
+import io.github.mataku.nikol.mod.defaultModDataPath
+import io.github.mataku.nikol.mod.installBundledMods
+import io.github.mataku.nikol.input.keyMap
+import io.github.mataku.nikol.persist.AgentSessions
+import io.github.mataku.nikol.process.loginPath
+import io.github.mataku.nikol.process.loginShell
+import io.github.mataku.nikol.settings.defaultConfigDirectory
+import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.waitingDockCount
+import io.github.mataku.nikol.terminal.Foreground
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+import java.nio.file.Path
+import java.util.concurrent.Executors
+import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
+
+/** The app's mods: the right panel, popups, the footer and side mods, the terminals they open and their dock badges, started together and closed together. */
+class AppMods(
+  state: StateFlow<AppState>,
+  foregroundOf: (TerminalId) -> Foreground?,
+  agentSessions: AgentSessions,
+  private val home: Path,
+  private val log: ModLog,
+  private val run: (Command) -> Unit,
+) : AutoCloseable {
+  // One copy of the state for every mod, since finding agents' sessions keeps a cache that is not shared across threads.
+  private val stateThread = Executors.newSingleThreadExecutor { Thread(it, "nikol-mod-state").apply { isDaemon = true } }
+  private val stateScope = CoroutineScope(stateThread.asCoroutineDispatcher())
+
+  // Filled once the popup runtime exists, which itself reads these states.
+  private val popupList = MutableStateFlow<List<PopupMod>>(emptyList())
+
+  // Built apart from the state, which changes with every turn of a title spinner while the keys rarely do.
+  private val modKeys = combine(state.map { it.settings.keys }.distinctUntilChanged(), popupList) { keys, popupMods -> keyMap(keys, popupMods) }
+  private val modStates = ModSessions(foregroundOf, agentSessions).let { sessions ->
+    combine(state, modKeys) { state, keys ->
+      sessions.retain(state.terminals.keys)
+      modState(state, keys, sessions::sessionOf)
+    }
+  }.shareIn(stateScope, SharingStarted.Eagerly, replay = 1)
+  private val execEnvironment by lazy {
+    System.getenv() + ("PATH" to loginPath(loginShell(), System.getenv("PATH").orEmpty(), onFallback = { log.write("exec: $it") }))
+  }
+
+  init {
+    // Read ahead of the first popup, whose first program would otherwise wait on the login shell.
+    thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
+  }
+
+  private val bundledMods = defaultBundledModsPath().also { installBundledMods(it, log::write) }
+  private val data = ModData(defaultModDataPath())
+  val terminals = ModTerminals { state.value.theme }
+
+  private fun runtime(slot: ModSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null) = ModRuntime(
+    modsDir = defaultConfigDirectory().resolve("mods"),
+    files = ModFiles(home),
+    states = modStates,
+    runCommand = { name, args -> modCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
+    log = log::write,
+    slot = slot,
+    selected = selected,
+    execEnvironment = { execEnvironment },
+    bundledDir = bundledMods,
+    only = only,
+    data = data,
+    shown = shown,
+    terminals = terminals,
+  )
+
+  val right = runtime(ModSlot.RIGHT).apply { start() }
+  val popups = runtime(ModSlot.POPUP, state.map { it.overlays.popupMod }).apply { start() }
+  val footer = runtime(ModSlot.FOOTER).apply { start() }
+  val sides = SideMods(right.sideMods) { id -> runtime(ModSlot.SIDE, only = id, shown = state.map { it.sideMod == id }) }
+  private val dockBadges = DockBadges(
+    combine(right.dockBadge, popups.dockBadge, footer.dockBadge, sides.dockBadges, state.map { it.waitingDockCount }.distinctUntilChanged()) { right, popup, foot, side, waiting ->
+      listOf(right, popup, foot, waiting) + side
+    },
+    taskbarDockBadge(),
+  )
+
+  init {
+    stateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
+  }
+
+  override fun close() {
+    right.close()
+    popups.close()
+    footer.close()
+    sides.close()
+    dockBadges.close()
+    terminals.close()
+  }
+}

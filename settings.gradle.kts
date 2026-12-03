@@ -25,8 +25,11 @@ dependencyResolutionManagement {
   }
 }
 
+include(":app")
 include(":protocol")
 include(":mod-core")
+include(":os-bridge")
+include(":mod-runtime")
 include(":settings-core")
 include(":cli")
 include(":lint")

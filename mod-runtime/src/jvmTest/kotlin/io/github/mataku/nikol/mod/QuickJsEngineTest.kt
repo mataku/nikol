@@ -1,0 +1,342 @@
+package io.github.mataku.nikol.mod
+
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class QuickJsEngineTest {
+  private class RecordingHost : ModHost {
+    val files = mutableMapOf<String, String>()
+    val watched = mutableListOf<String>()
+    val timers = mutableListOf<Pair<Long, String>>()
+    val commands = mutableListOf<Pair<String, String>>()
+    val logged = mutableListOf<String>()
+
+    override fun readTextFile(path: String): String? = files[path]
+
+    override fun home(): String = "/Users/me"
+
+    override fun listFolder(path: String): String? = if (path == "/home") """[{"name":"plan.json","modified":5}]""" else null
+
+    override fun watchFolder(path: String) {
+      watched += path
+    }
+
+    override fun timerAfter(millis: Long, id: String) {
+      timers += millis to id
+    }
+
+    override fun run(name: String, argsJson: String) {
+      commands += name to argsJson
+    }
+
+    override fun log(line: String) {
+      logged += line
+    }
+
+    val data = mutableMapOf<String, String>()
+    val stoppedExecs = mutableListOf<String>()
+
+    override fun stopExec(id: String) {
+      stoppedExecs += id
+    }
+
+    val writtenExecs = mutableListOf<Pair<String, String>>()
+
+    override fun writeExec(id: String, text: String) {
+      writtenExecs += id to text
+    }
+
+    override fun readData(path: String): String? = data[path]
+
+    override fun writeData(path: String, text: String): Boolean {
+      data[path] = text
+      return true
+    }
+  }
+
+  private val host = RecordingHost()
+  private val engines = mutableListOf<QuickJsEngine>()
+
+  private fun engine(limits: ModLimits = ModLimits(loadMillis = 10_000, callMillis = 2_000)): QuickJsEngine =
+    QuickJsEngine(host, limits).also { engines += it }
+
+  @AfterTest
+  fun closeEngines() {
+    engines.forEach { it.close() }
+  }
+
+  private fun ModResult.reply(): String = assertIs<ModResult.Reply>(this, (this as? ModResult.Failed)?.message).json
+
+  @Test
+  fun aRegisteredModRendersTheStateItIsGiven() {
+    val engine = engine()
+    engine.load("""nikol.register({ render(state) { return nikol.ui.text("count " + state.count); } });""").reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"count 1"}}""", engine.dispatch("""{"state":{"count":1}}""").reply())
+  }
+
+  @Test
+  fun theRegistrationOutlivesLaterCalls() {
+    val engine = engine()
+    engine.load("""nikol.register({ render(state) { return nikol.ui.text(String(state.count)); } });""").reply()
+
+    repeat(3) { engine.dispatch("""{"state":{"count":$it}}""").reply() }
+    assertEquals("""{"tree":{"type":"text","text":"9"}}""", engine.dispatch("""{"state":{"count":9}}""").reply())
+  }
+
+  @Test
+  fun anEventIsHandledBeforeTheRenderThatFollowsIt() {
+    val engine = engine()
+    engine.load(
+      """
+      var clicks = 0;
+      nikol.register({
+        event(name, payload) { if (name === "click" && payload.id === "plus") clicks++; },
+        render() { return nikol.ui.text("clicks " + clicks); },
+      });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals(
+      """{"tree":{"type":"text","text":"clicks 1"}}""",
+      engine.dispatch("""{"event":{"name":"click","payload":{"id":"plus"}}}""").reply(),
+    )
+  }
+
+  @Test
+  fun theLastStateIsKeptForAnEventWithoutOne() {
+    val engine = engine()
+    engine.load("""nikol.register({ render(state) { return nikol.ui.text(state.name); } });""").reply()
+
+    engine.dispatch("""{"state":{"name":"kept"}}""").reply()
+    assertEquals("""{"tree":{"type":"text","text":"kept"}}""", engine.dispatch("""{"event":{"name":"timer","payload":{}}}""").reply())
+  }
+
+  @Test
+  fun aModThatRendersNothingReturnsANullTree() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return null; } });""").reply()
+
+    assertEquals("""{"tree":null}""", engine.dispatch("""{"state":{}}""").reply())
+  }
+
+  @Test
+  fun aModThatReturnsItsLastTreeAgainIsAnsweredWithoutTheTree() {
+    val engine = engine()
+    engine.load("""var tree = nikol.ui.text("kept"); nikol.register({ render() { return tree; } });""").reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"kept"}}""", engine.dispatch("""{"state":{}}""").reply())
+    assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"other":1}}""").reply())
+  }
+
+  @Test
+  fun aThrowingRenderIsReportedWithoutStoppingTheEngine() {
+    val engine = engine()
+    engine.load("""var fail = true; nikol.register({ render() { if (fail) { fail = false; throw new Error("broken"); } return null; } });""").reply()
+
+    val failed = assertIs<ModResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertTrue("broken" in failed.message, failed.message)
+    assertEquals(false, failed.stopped)
+    assertEquals("""{"tree":null}""", engine.dispatch("""{"state":{}}""").reply())
+  }
+
+  @Test
+  fun aSyntaxErrorFailsTheLoad() {
+    val failed = assertIs<ModResult.Failed>(engine().load("nikol.register({"))
+    assertTrue(failed.stopped)
+  }
+
+  @Test
+  fun aModMayExportFunctionsForItsTests() {
+    val engine = engine()
+    engine.load("""export function label(n) { return "n=" + n; } nikol.register({ render(s) { return nikol.ui.text(label(s.n)); } });""").reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"n=2"}}""", engine.dispatch("""{"state":{"n":2}}""").reply())
+  }
+
+  @Test
+  fun theHomeFolderIsAValueOfTheApiAndTheModule() {
+    val engine = engine()
+    engine.load(
+      """
+      import { home } from "nikol";
+      nikol.register({ render() { return nikol.ui.text(home + " " + nikol.home); } });
+      """,
+    ).reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"/Users/me /Users/me"}}""", engine.dispatch("""{"state":{}}""").reply())
+  }
+
+  @Test
+  fun hostFunctionsReachTheHost() {
+    host.files["/home/plan.json"] = """{"title":"Ship"}"""
+    val engine = engine()
+    engine.load(
+      """
+      nikol.register({
+        start() { nikol.watchFolder("/home"); nikol.timer.after(250, "tick"); nikol.run("tab.select", { id: 3 }); },
+        render() {
+          const text = nikol.readTextFile("/home/plan.json");
+          const missing = nikol.readTextFile("/home/none.json");
+          return nikol.ui.text(JSON.parse(text).title + " " + missing + " " + nikol.listFolder("/home")[0].name + " " + nikol.listFolder("/none"));
+        },
+      });
+      """,
+    ).reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"Ship null plan.json null"}}""", engine.dispatch("""{"start":true,"state":{}}""").reply())
+    assertEquals(listOf("/home"), host.watched)
+    assertEquals(listOf(250L to "tick"), host.timers)
+    assertEquals(listOf("tab.select" to """{"id":3}"""), host.commands)
+  }
+
+  @Test
+  fun aRunawayRenderIsStoppedAndTheEngineIsNotUsedAgain() {
+    val engine = engine(ModLimits(loadMillis = 10_000, callMillis = 300))
+    engine.load("""nikol.register({ render(s) { if (s.spin) { while (true) {} } return null; } });""").reply()
+    engine.dispatch("""{"state":{"spin":false}}""").reply()
+
+    val started = System.nanoTime()
+    val failed = assertIs<ModResult.Failed>(engine.dispatch("""{"state":{"spin":true}}"""))
+    val waited = (System.nanoTime() - started) / 1_000_000
+
+    assertTrue(failed.stopped)
+    assertTrue(waited < 2_000, "waited $waited ms")
+    assertIs<ModResult.Failed>(engine.dispatch("""{"state":{"spin":false}}"""))
+  }
+
+  @Test
+  fun aModThatAllocatesWithoutEndStopsAtTheMemoryLimit() {
+    val engine = engine(ModLimits(loadMillis = 10_000, callMillis = 20_000, memoryBytes = 32L * 1024 * 1024))
+    engine.load("""nikol.register({ render() { const all = []; while (true) { all.push(new Array(100000).fill(7)); } } });""").reply()
+
+    val failed = assertIs<ModResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertTrue("memory" in failed.message.lowercase(), failed.message)
+    assertTrue(engine.memoryBytes() <= 32L * 1024 * 1024, "${engine.memoryBytes()} bytes")
+  }
+
+
+  @Test
+  fun consoleLinesReachTheHostUpToALimitPerCall() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { console.log("rendering", 1, { a: 1 }); for (let i = 0; i < 2000; i++) console.warn("line " + i + "x".repeat(5000)); return null; } });""").reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals("rendering 1 [object Object]", host.logged.first())
+    assertEquals(101, host.logged.size)
+    assertEquals("(more lines of this call left out)", host.logged.last())
+    assertTrue(host.logged.all { it.length <= 1_000 })
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals(202, host.logged.size)
+  }
+
+  @Test
+  fun manyCallsDoNotGrowTheModsMemory() {
+    val engine = engine()
+    engine.load("""nikol.register({ render(s) { return nikol.ui.column(Array.from({ length: 50 }, (_, i) => nikol.ui.text(s.word + i))); } });""").reply()
+    repeat(500) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
+    val settled = engine.memoryBytes()
+
+    repeat(5_000) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
+    assertTrue(engine.memoryBytes() - settled < 64 * 1024, "${engine.memoryBytes() - settled} bytes over 5,000 calls")
+  }
+
+  @Test
+  fun aModWritesAndReadsItsDataAndCopiesText() {
+    val engine = engine()
+    engine.load(
+      """
+        import { register, ui, data, clipboard } from "nikol";
+        register({
+          start() { data.write("done.json", JSON.stringify({ a: 1 })); clipboard.write("https://example.com"); },
+          render() { return ui.text(String(data.write("x", "y")) + ":" + data.read("done.json") + ":" + data.read("none")); },
+        });
+      """,
+    ).reply()
+    assertEquals("""{"tree":{"type":"text","text":"true:{\"a\":1}:null"}}""", engine.dispatch("""{"start":true,"state":{}}""").reply())
+    assertEquals(listOf("clipboard.write" to """{"text":"https://example.com"}"""), host.commands)
+  }
+
+  @Test
+  fun aModStopsAProgramItStarted() {
+    engine().load("""import { register, exec } from "nikol"; exec.write("viewer", "h"); exec.stop("viewer"); register({});""").reply()
+    assertEquals(listOf("viewer" to "h"), host.writtenExecs)
+    assertEquals(listOf("viewer"), host.stoppedExecs)
+  }
+
+  @Test
+  fun aModImportsTheButtonBadge() {
+    engine().load("""import { register, button } from "nikol"; button.badge(true); register({});""").reply()
+    assertEquals(listOf("mod.button.badge" to """{"on":true}"""), host.commands)
+  }
+
+  @Test
+  fun aModSetsItsDockBadge() {
+    engine().load("""import { register, dock } from "nikol"; dock.badge(3); dock.badge(2.5); dock.badge("4"); dock.badge(-1); dock.badge(1e30); dock.badge(); register({});""").reply()
+    assertEquals(
+      listOf(3, 0, 0, 0, 99999, 0).map { "mod.dock.badge" to """{"count":$it}""" },
+      host.commands,
+    )
+  }
+
+  @Test
+  fun aModImportsNikolAndItsOwnFiles() {
+    val files = mapOf("lib/label.js" to """export const label = (n) => "n=" + n;""")
+    val engine = engine()
+    engine.load(
+        """
+        import { register, ui } from "nikol";
+        import { label } from "./lib/label.js";
+        register({ render(s) { return ui.text(label(s.n)); } });
+        """,
+        files::get,
+      ).reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"n=3"}}""", engine.dispatch("""{"state":{"n":3}}""").reply())
+  }
+
+  @Test
+  fun anImportOutsideTheModsFolderIsRefused() {
+    val failed = assertIs<ModResult.Failed>(engine().load("""import { x } from "../other/secret.js";""") { "export const x = 1;" })
+    assertTrue("../other/secret.js" in failed.message, failed.message)
+  }
+
+  @Test
+  fun anImportOfDataInsteadOfJavaScriptIsRefused() {
+    for (type in listOf("json", "text", "bytes")) {
+      val source = """import data from "./data.txt" with { type: "$type" }; import { register } from "nikol"; register({});"""
+      val failed = assertIs<ModResult.Failed>(engine().load(source) { "{}" }, type)
+      assertTrue("data.txt" in failed.message, failed.message)
+    }
+  }
+
+
+  @Test
+  fun aModThatFailsToLoadHasItsRuntimeClosed() {
+    val engine = engine()
+    assertIs<ModResult.Failed>(engine.load("this is not javascript ("))
+    assertTrue(engine.awaitReleased(5_000))
+  }
+
+  @Test
+  fun aModStoppedForRunningTooLongHasItsRuntimeClosed() {
+    val engine = engine(ModLimits(loadMillis = 10_000, callMillis = 300))
+    engine.load("""nikol.register({ render() { while (true) {} } });""").reply()
+    assertIs<ModResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertTrue(engine.awaitReleased(5_000))
+  }
+
+  @Test
+  fun aModThatKeepsRunningKeepsItsRuntime() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.text("x"); } });""").reply()
+    engine.dispatch("""{"state":{}}""").reply()
+    assertFalse(engine.awaitReleased(50))
+  }
+}

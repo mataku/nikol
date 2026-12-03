@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.settings
 
-import io.github.mataku.nikol.run.AgentDefinition
+import io.github.mataku.nikol.delegation.AgentDefinition
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.sound.SoundRef
@@ -13,6 +13,13 @@ class SettingsCodecTest {
   @Test
   fun aMissingFileGivesTheDefaults() {
     assertEquals(LoadedSettings(Settings(), SettingsLoad.OK), SettingsCodec.load(null))
+  }
+
+  @Test
+  fun quitKeepsProgramsOnlyWhileWorkspacesAreRestored() {
+    assertTrue(Settings(keepProgramsOnQuit = true).keepsProgramsOnQuit)
+    assertFalse(Settings(keepProgramsOnQuit = true, restoreWorkspaces = false).keepsProgramsOnQuit)
+    assertFalse("keepsProgramsOnQuit" in SettingsCodec.encode(Settings(keepProgramsOnQuit = true)))
   }
 
   @Test

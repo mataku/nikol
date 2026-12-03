@@ -260,7 +260,7 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 ### Imports
 
 - `import { ... } from "nikol"` gives the API below.
-- Relative imports load other files of the mod, such as `import { parse } from "./lib/parse.js"`. Imports that leave the mod's folder, and bare names other than `"nikol"`, fail to load.
+- Relative imports load other files of the mod, such as `import { parse } from "./lib/parse.js"`. Imports that leave the mod's folder, and bare names other than `"nikol"`, fail to load. So do imports with a `type` attribute, such as `import data from "./data.json" with { type: "json" }`: read data files with `readTextFile` instead.
 - There is no Node.js, no npm and no browser: no `fs`, `process`, `fetch`, `setTimeout` or DOM. Use the API below. A bundler is not needed; if you use npm packages, bundle them into a single ES module file and point `main` at it.
 - Mods run in QuickJS, which has standard JavaScript such as `Date`, `JSON`, `Map` and promises, but not `Intl`; format dates and numbers yourself.
 - nikol loads only `main` and the files it imports. Other files in the mod's folder, such as tests and a `package.json`, are left alone, though saving one loads the mod again.
@@ -316,7 +316,7 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `timer.after(millis, id)` | Sends a `"timer"` event with `id` once, after at least 125 ms. To repeat, call it again from the event |
 | `run(name, args)` | Runs a nikol command. Mods may run `workspace.select` and `tab.select`, both with `{ id }` from the state, `mod.popup.toggle` with the popup mod's folder name as `{ id }`, `clipboard.write` with `{ text }`, and `app.shortcuts.toggle`, `app.settings.open`, `tab.create`, `workspace.create`, `workspace.next` and `workspace.previous` with `{}`; others are ignored |
 | `exec(id, program, args, { timeout, input })` | Runs `program` with `args` (an array of strings) and sends an `"exec"` event when it ends: `{ id, code, stdout, stderr, truncated, error }`. `error` is null, or `"not-found"`, `"timeout"`, `"busy"` (four programs of the mod are already running), `"stopped"` (by `exec.stop`) or another reason, and `code` is null then. The event comes when the program ends, even if a child it left running in the background, such as a device it booted, still holds its output; what the child prints later is not in the event. `timeout` is in milliseconds, 15,000 when left out and at most 120,000; `0` lets the program run until the mod stops it or is unloaded, such as a viewer that keeps streaming. The program reads nothing from its input unless `input` is true, which lets `exec.write` send it text |
-| `exec.write(id, text)` | Writes `text` to the input of the programs started under `id` with `input: true`, such as a key a viewer reads. It returns at once; what a program that reads nothing has not taken in is dropped after 256 writes |
+| `exec.write(id, text)` | Writes `text` to the input of the programs started under `id` with `input: true`, such as a key a viewer reads. It returns at once; what a program that reads nothing has not taken in is dropped once 1 MB or 256 writes wait |
 | `exec.stop(id)` | Ends the programs started under `id`, with their children; each sends its `"exec"` event with the error `"stopped"` |
 | `data.read(path)`, `data.write(path, text)` | Read and write the mod's own files, in `~/Library/Application Support/nikol/mod-data/` under a folder named like the mod's folder, such as which items were marked done. `path` is relative to that folder; `write` replaces the file whole, makes the folders it needs, and returns whether it worked; `read` returns the text or `null`. Up to 1 MB per file |
 | `clipboard.write(text)` | Puts `text` on the clipboard; the same as `run("clipboard.write", { text })`. Calls a mod makes reach nikol in order, so a `popup.close()` right after it does not lose the text |
@@ -375,6 +375,7 @@ A mod that runs into a limit comes back as an error; it never stops nikol.
 | Limit | Value | When it is reached |
 |---|---|---|
 | `manifest.json` | 64 KB | the mod is not loaded, and the log says why |
+| `main` and each file it imports | 8 MB, inside the mod's folder | the mod is not loaded, or the import fails |
 | Loading a mod and its `start` | 2 s | the mod is stopped |
 | Each `render` and `event` | 500 ms | the mod is stopped |
 | Memory | 64 MB | the call fails with an out-of-memory error |

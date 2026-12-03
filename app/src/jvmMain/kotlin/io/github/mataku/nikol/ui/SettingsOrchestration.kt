@@ -1,0 +1,172 @@
+package io.github.mataku.nikol.ui
+
+import io.github.mataku.nikol.control.RoleEditor
+import io.github.mataku.nikol.control.RoleList
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import io.github.mataku.nikol.ui.mac.GroupDivider
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.mataku.nikol.sound.label
+import io.github.mataku.nikol.ui.mac.ChoicePicker
+import io.github.mataku.nikol.delegation.WorkerPermission
+import io.github.mataku.nikol.delegation.workerPermission
+import io.github.mataku.nikol.control.RunFolders
+import java.util.Locale
+import io.github.mataku.nikol.settings.IDLE_WORKER_LIMITS
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.state.Command
+import androidx.compose.ui.text.font.FontFamily
+import io.github.mataku.nikol.state.workerLines
+import io.github.mataku.nikol.state.workerPromptLines
+import io.github.mataku.nikol.state.orchestratorLines
+import io.github.mataku.nikol.ui.mac.LocalMacColors
+import io.github.mataku.nikol.ui.mac.MacPushButton
+import io.github.mataku.nikol.ui.mac.MacSwitch
+
+// What nikol runs is shown in full, since nikol starts the user's own agents on their login; it comes last, after the parts the user decides,
+// since the lines read only once the roles and workers above are known. How it all works is in the help and docs/orchestration.md, not here.
+@Composable
+internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: RoleList?, onCommand: (Command) -> Unit) {
+  val (rolesFolder, onRevealRoles) = inputs.rolesFolder
+  val (runsFolder, runUsage, onCleanRuns) = inputs.runs
+  val orchestratorFolder = inputs.orchestratorFolder
+  val linkCommand = inputs.linkCommand
+  val colors = LocalMacColors.current
+  val label = TextStyle(color = colors.text, fontSize = 13.sp)
+  val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
+  val code = note.copy(fontFamily = FontFamily.Monospace)
+  Section("Setup") {
+    BasicText("Agents reach nikol through the nikol command. Link it to the one inside the app, as make install does:", style = label)
+    if (linkCommand == null) {
+      BasicText("Open nikol from its app in Applications to see the command for it.", style = note)
+    } else {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        BasicText(linkCommand, style = code, modifier = Modifier.weight(1f))
+        MacPushButton("Copy", { copyText(linkCommand) }, Modifier.testTag("copy-link-command"))
+      }
+    }
+    BasicText("~/.local/bin must be on your PATH. nikol does not change your shell's settings, so add it there if it is not.", style = note)
+  }
+  if (roles != null) {
+    Section("Agent you talk to", grouped = false) { OrchestratorGroup(roles) }
+    Section("Worker roles", grouped = false) {
+      WorkerRoleGroup(roles, onRevealRoles)
+      BasicText("Roles are md files in $rolesFolder", style = note, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+    }
+  }
+  Section("Worker permissions") {
+    listOf("claude" to "Claude Code workers", "codex" to "Codex workers").forEachIndexed { index, (name, title) ->
+      if (index > 0) GroupDivider()
+      val permission = workerPermission(name, settings.agents, settings.workerPermissions)
+      SettingRow(title, permission?.note ?: "Your agents setting replaces $name, so its own arguments decide; nikol adds no permission flags") {
+        if (permission != null) {
+          ChoicePicker(permission, WorkerPermission.of(name), { it.label }, "permission-$name", { onCommand(Command.SetWorkerPermission(name, it.id)) }, width = 240.dp)
+        }
+      }
+    }
+  }
+  Section("Idle workers") {
+    SettingRow("Keep at most", IDLE_WORKERS_NOTE) {
+      ChoicePicker(
+        settings.workers.idleLimit,
+        IDLE_WORKER_LIMITS,
+        { it?.toString() ?: "No limit" },
+        "idle-worker-limit",
+        { onCommand(Command.SetIdleWorkerLimit(it)) },
+      )
+    }
+  }
+  Section("Worker history") {
+    SettingRow("Save workers' history", WORKER_HISTORY_NOTE) {
+      MacSwitch(settings.workers.saveHistory, { onCommand(Command.SetSaveWorkerHistory(it)) }, Modifier.testTag("worker-history"))
+    }
+  }
+  BasicText(SHELL_HISTORY_NOTE, style = note)
+  Section("Notices") {
+    SettingRow("When a worker finishes", "Show a notice in the window; no sound plays, since the agent you talk to reports the result") {
+      MacSwitch(settings.notices.workerDone, { onCommand(Command.SetWorkerDoneNotice(it)) }, Modifier.testTag("notice-worker-done"))
+    }
+  }
+  Section("Run folders") { RunFolderRow(runsFolder, runUsage, onCleanRuns) }
+  Section("What nikol runs") {
+    BasicText("Orchestrate with Agents", style = label)
+    orchestratorLines(settings, orchestratorFolder).forEach { BasicText(it, style = code) }
+    GroupDivider()
+    BasicText("Around the task in a worker's prompt", style = label)
+    workerPromptLines().forEach { BasicText(it, style = code) }
+    GroupDivider()
+    BasicText("What nikol adds to a worker's command", style = label)
+    workerLines(settings).forEach { BasicText(it, style = code) }
+  }
+}
+
+// Shown only with a usage, so that a window opened for a test or before the folder is measured offers no button.
+@Composable
+private fun RunFolderRow(folder: String, usage: RunFolders.Usage?, onClean: () -> Unit) {
+  val colors = LocalMacColors.current
+  if (usage == null) return
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+    BasicText(
+      "Run folders: ${runUsageText(usage)} in $folder; folders older than ${RunFolders.KEEP_DAYS} days go when nikol starts" +
+        if (usage.cleanable) "" else ". Another nikol answers nikol agent, so only that one cleans them",
+      style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
+      modifier = Modifier.weight(1f).testTag("run-usage"),
+    )
+    if (usage.cleanable) MacPushButton("Clean Now", onClean, Modifier.testTag("clean-runs"))
+  }
+}
+
+internal fun runUsageText(usage: RunFolders.Usage): String {
+  val size = when {
+    usage.bytes < 1024 -> "${usage.bytes} B"
+    usage.bytes < 1024 * 1024 -> "${usage.bytes / 1024} KB"
+    else -> "${String.format(Locale.ROOT, "%.1f", usage.bytes / (1024.0 * 1024.0))} MB"
+  }
+  return "${usage.folders} ${if (usage.folders == 1) "folder" else "folders"}, $size"
+}
+
+private fun copyText(text: String) {
+  java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+}
+
+const val WORKER_HISTORY_NOTE =
+  "When off, Claude Code workers keep no conversation or prompt history: they are not in /resume, and they do not come back after nikol restarts. " +
+    "Codex workers keep no prompt history, but Codex has no way to keep its sessions off disk, so they stay in codex resume and come back after a restart."
+
+const val SHELL_HISTORY_NOTE =
+  "The line that starts a worker begins with a space, so fish leaves it out of its history; zsh and bash do so only when set to " +
+    "(HIST_IGNORE_SPACE, HISTCONTROL=ignorespace). nikol does not change your shell's settings."
+
+const val IDLE_WORKERS_NOTE =
+  "A worker is idle when it has given its report, or its agent exited, and waits for more instructions. For each agent you talk to, " +
+    "when one more of its workers becomes idle, the idle one that worked longest ago closes; the agent can still read its report. " +
+    "The agent you talk to also closes workers it will not reuse."
+
+/** The run folders' path, how much they hold, and what cleans them. */
+@Stable
+data class RunsInputs(val folder: String = "", val usage: RunFolders.Usage? = null, val onClean: () -> Unit = {})
+
+/**
+ * What the Orchestration page shows besides the settings: the roles' folder, the orchestrator's folder, what edits roles, the run folders,
+ * and the command that links `nikol` onto PATH.
+ */
+@Stable
+data class OrchestrationInputs(
+  val rolesFolder: ShownFolder = ShownFolder(),
+  val orchestratorFolder: String = "",
+  val roleEditor: RoleEditor? = null,
+  val runs: RunsInputs = RunsInputs(),
+  val linkCommand: String? = null,
+)

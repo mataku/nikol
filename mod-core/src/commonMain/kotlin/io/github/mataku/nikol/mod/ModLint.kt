@@ -34,15 +34,12 @@ fun interface ModLoader {
   fun problem(source: String, imported: (String) -> String?): String?
 }
 
-/** The most a mod's main file and its modules may hold together for the lint to load them; nikol itself loads any size. */
+/** The most a mod's main file and its modules may hold together for the lint to load them; nikol loads each of them up to this size. */
 const val MAX_SCRIPT_BYTES = 8 * 1024 * 1024L
 
 private const val MAX_LOAD_MESSAGE = 400
 
 private const val MANIFEST = "manifest.json"
-
-/** The slots that load only the first enabled mod in name order. */
-private val SINGLE_SLOTS = setOf("right", "footer")
 
 private val TOP_FIELDS = setOf("name", "slot", "main", "enabled", "popup", "button", "side")
 private val POPUP_FIELDS = setOf("width", "maxHeight")
@@ -58,13 +55,13 @@ fun lintMods(folder: String, files: ModLintFiles, loader: ModLoader? = null): Li
   if (files.info("$root/$MANIFEST", root).state != FileState.MISSING) return lintMod(root, "", files, loader).problems
   val names = files.folders(root)?.sorted() ?: return null
   val problems = ArrayList<LintProblem>()
-  val firstInSlot = HashMap<String, String>()
+  val firstInSlot = HashMap<ModSlot, String>()
   for (name in names) {
     val linted = lintMod("$root/$name", "$name/", files, loader)
     problems += linted.problems
-    val manifest = linted.manifest?.takeIf { it.enabled && it.slot in SINGLE_SLOTS } ?: continue
+    val manifest = linted.manifest?.takeIf { it.enabled && it.slot.single } ?: continue
     val first = firstInSlot.getOrPut(manifest.slot) { name }
-    if (first != name) problems += LintProblem("$name/$MANIFEST", "never loaded: nikol loads only the first enabled mod with slot \"${manifest.slot}\" in name order, which is $first")
+    if (first != name) problems += LintProblem("$name/$MANIFEST", "never loaded: nikol loads only the first enabled mod with slot \"${manifest.slot.id}\" in name order, which is $first")
   }
   return problems
 }
@@ -137,19 +134,20 @@ fun manifestProblems(text: String): List<String> {
     return listOf("not valid JSON: ${e.message?.lineSequence()?.firstOrNull().orEmpty()}")
   } ?: return listOf("not a JSON object")
   val problems = ArrayList<String>()
-  val effectiveSlot = topFieldProblems(fields, problems) ?: "right"
-  section(fields, "popup", effectiveSlot == "popup", "is read only when \"slot\" is \"popup\"", problems)?.let { popupProblems(it, problems) }
-  section(fields, "side", effectiveSlot == "side", "is read only when \"slot\" is \"side\"", problems)?.let { sideProblems(it, problems) }
-  section(fields, "button", effectiveSlot in BUTTON_SLOTS, "is read only when \"slot\" is ${BUTTON_SLOTS.sorted().joinToString(" or ") { "\"$it\"" }}", problems)
+  val effectiveSlot = topFieldProblems(fields, problems)
+  section(fields, "popup", effectiveSlot == ModSlot.POPUP, "is read only when \"slot\" is \"popup\"", problems)?.let { popupProblems(it, problems) }
+  section(fields, "side", effectiveSlot == ModSlot.SIDE, "is read only when \"slot\" is \"side\"", problems)?.let { sideProblems(it, problems) }
+  section(fields, "button", effectiveSlot?.hasButton == true, "is read only when \"slot\" is ${ModSlot.entries.filter { it.hasButton }.map { it.id }.sorted().joinToString(" or ") { "\"$it\"" }}", problems)
     ?.let { buttonProblems(it, problems) }
   return problems
 }
 
-private fun topFieldProblems(fields: JsonObject, problems: MutableList<String>): String? {
+private fun topFieldProblems(fields: JsonObject, problems: MutableList<String>): ModSlot? {
   unknownFields(fields, TOP_FIELDS, "", problems)
   stringField(fields, "name", problems)?.let { if (it.isBlank()) problems += "\"name\" is empty" }
-  val slot = stringField(fields, "slot", problems)
-  if (slot != null && slot !in MOD_SLOTS) problems += "\"slot\" must be one of ${MOD_SLOTS.joinToString(", ")}"
+  val id = stringField(fields, "slot", problems)
+  val slot = if (id == null) ModSlot.RIGHT else ModSlot.of(id)
+  if (slot == null) problems += "\"slot\" must be one of ${ModSlot.entries.joinToString(", ") { it.id }}"
   stringField(fields, "main", problems)?.let { if (!isModFilePath(it)) problems += "\"main\" must be a path inside the mod's folder" }
   if (fields["enabled"] != null && (fields["enabled"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"enabled\" must be true or false"
   return slot

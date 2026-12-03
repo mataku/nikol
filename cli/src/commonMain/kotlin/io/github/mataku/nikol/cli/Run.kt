@@ -2,6 +2,7 @@ package io.github.mataku.nikol.cli
 
 import io.github.mataku.nikol.mod.ModLintFiles
 import io.github.mataku.nikol.mod.ModLoader
+import io.github.mataku.nikol.mod.ModSlot
 import io.github.mataku.nikol.mod.lintMods
 import io.github.mataku.nikol.mod.modManifests
 import io.github.mataku.nikol.input.PopupMod
@@ -152,7 +153,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val given = lintFolder(options)
     val folder = given?.let(::absolute) ?: configFolder()
     if (platform.realpath(folder) == null) throw CliException("no folder at ${given ?: folder}")
-    val popups = modManifests("$folder/mods", platform.modFiles).filter { (_, manifest) -> manifest.enabled && manifest.slot == "popup" }.map { (id, manifest) -> PopupMod(id, manifest.name) }
+    val popups = modManifests("$folder/mods", platform.modFiles).filter { (_, manifest) -> manifest.enabled && manifest.slot == ModSlot.POPUP }.map { (id, manifest) -> PopupMod(id, manifest.name) }
     return report(given, folder, lintSettings(folder, platform.settingsFiles, popups).map { it.path to it.message })
   }
 

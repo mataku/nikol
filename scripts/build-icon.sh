@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# Renders packaging/nikol.svg into packaging/nikol.icns and src/jvmMain/resources/icon/nikol.png, the image the About window shows. Needs Google Chrome and the Xcode command line tools.
+# Renders packaging/nikol.svg into packaging/nikol.icns and app/src/jvmMain/resources/icon/nikol.png, the image the About window shows. Needs Google Chrome and the Xcode command line tools.
 # Chrome draws the SVG because the other renderers on macOS fail it: NSImage drops the blur filters and gradients, and Quick Look fills the transparent corners with white.
 set -eu
 root=${0:A:h:h}
@@ -23,6 +23,6 @@ done
 iconutil -c icns -o $root/packaging/nikol.icns $work/nikol.iconset
 print "wrote $root/packaging/nikol.icns"
 # The About window shows the icon at 64 pt, so the 128 px image stays sharp on Retina displays.
-mkdir -p $root/src/jvmMain/resources/icon
-cp $work/nikol.iconset/icon_128x128.png $root/src/jvmMain/resources/icon/nikol.png
-print "wrote $root/src/jvmMain/resources/icon/nikol.png"
+mkdir -p $root/app/src/jvmMain/resources/icon
+cp $work/nikol.iconset/icon_128x128.png $root/app/src/jvmMain/resources/icon/nikol.png
+print "wrote $root/app/src/jvmMain/resources/icon/nikol.png"

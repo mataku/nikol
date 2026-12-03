@@ -1,0 +1,126 @@
+package io.github.mataku.nikol.mod
+
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * A badly written mod must come back as an error and never take nikol down with it.
+ * Each case is followed by a call to a healthy engine, which a crashed JVM could not answer.
+ */
+class BadModTest {
+  private val host = object : ModHost {
+    override fun readTextFile(path: String): String? = null
+
+    override fun listFolder(path: String): String? = null
+
+    override fun watchFolder(path: String) {}
+
+    override fun timerAfter(millis: Long, id: String) {}
+
+    override fun run(name: String, argsJson: String) {}
+  }
+  private val engines = mutableListOf<QuickJsEngine>()
+
+  private fun engine(limits: ModLimits = ModLimits(loadMillis = 1_000, callMillis = 500, memoryBytes = 32L * 1024 * 1024)) =
+    QuickJsEngine(host, limits).also { engines += it }
+
+  @AfterTest
+  fun closeEngines() {
+    engines.forEach { it.close() }
+  }
+
+  private fun rendering(body: String): ModResult {
+    val engine = engine()
+    assertIs<ModResult.Reply>(engine.load("nikol.register({ render() { $body } });"))
+    return engine.dispatch("""{"state":{}}""")
+  }
+
+  private fun assertNikolStillRuns() {
+    val engine = engine()
+    assertIs<ModResult.Reply>(engine.load("""nikol.register({ render() { return nikol.ui.text("ok"); } });"""))
+    assertEquals("""{"tree":{"type":"text","text":"ok"}}""", (engine.dispatch("""{"state":{}}""") as ModResult.Reply).json)
+  }
+
+  private fun assertFails(result: ModResult) {
+    assertIs<ModResult.Failed>(result, (result as? ModResult.Reply)?.json)
+    assertNikolStillRuns()
+  }
+
+  @Test
+  fun endlessLoop() = assertFails(rendering("while (true) {}"))
+
+  @Test
+  fun endlessAllocation() = assertFails(rendering("const all = []; while (true) all.push(new Array(100000).fill(7));"))
+
+  @Test
+  fun endlessRecursion() = assertFails(rendering("const deeper = (n) => deeper(n + 1) + 1; return deeper(0);"))
+
+  @Test
+  fun recursionThroughAccessors() = assertFails(rendering("const o = { get x() { return this.x; } }; return o.x;"))
+
+  @Test
+  fun deeplyNestedJson() = assertFails(rendering("""JSON.parse("[".repeat(1000000)); return null;"""))
+
+  @Test
+  fun deeplyNestedJsonOut() = assertFails(rendering("let a = []; for (let i = 0; i < 1000000; i++) a = [a]; return nikol.ui.text(JSON.stringify(a));"))
+
+  @Test
+  fun catastrophicRegex() = assertFails(rendering("""/(a+)+$/.test("a".repeat(40) + "b"); return null;"""))
+
+  @Test
+  fun hugeString() = assertFails(rendering("""const s = "x".repeat(2 ** 27); return nikol.ui.text(s);"""))
+
+  @Test
+  fun aTreeTooDeepForNikol() {
+    val result = rendering("let t = nikol.ui.text('x'); for (let i = 0; i < 100000; i++) t = nikol.ui.column([t]); return t;")
+    // The engine may answer; the reply must then be refused when nikol reads it, without a crash either way.
+    if (result is ModResult.Reply) assertIs<ModTree.Invalid>(modTree(result.json)) else assertIs<ModResult.Failed>(result)
+    assertNikolStillRuns()
+  }
+
+  @Test
+  fun hostFunctionsCalledWithOddValues() {
+    val result = rendering(
+      """
+      const host = globalThis.nikol_host;
+      const odd = [undefined, null, 1, {}, [], () => 1, Symbol("s"), 10n, "x".repeat(100000)];
+      for (const name of Object.keys(host)) {
+        for (const value of odd) {
+          try { host[name](value, value, value); } catch (e) {}
+          try { host[name](); } catch (e) {}
+        }
+      }
+      return nikol.ui.text("survived");
+      """,
+    )
+    assertEquals("""{"tree":{"type":"text","text":"survived"}}""", assertIs<ModResult.Reply>(result).json)
+  }
+
+  @Test
+  fun throwingValuesThatAreNotErrors() {
+    for (thrown in listOf("undefined", "null", "42", "{}", "Symbol('s')", "new Proxy({}, { get() { throw 1; } })")) {
+      val result = rendering("throw $thrown;")
+      assertIs<ModResult.Failed>(result, thrown)
+    }
+    assertNikolStillRuns()
+  }
+
+  // quickjs-kt reports a rejection nobody handled as an error of the call, which is what a mod author should see.
+  @Test
+  fun anUnhandledRejectionIsAnErrorOfTheCall() {
+    val failed = assertIs<ModResult.Failed>(rendering("Promise.reject(new Error('late')); return null;"))
+    assertTrue("late" in failed.message, failed.message)
+    assertTrue(!failed.stopped)
+    assertNikolStillRuns()
+  }
+
+  @Test
+  fun anEndlessLoopInTheModsOwnCodeAtLoad() {
+    val failed = assertIs<ModResult.Failed>(engine().load("while (true) {}"))
+    assertTrue(failed.stopped)
+    assertNikolStillRuns()
+  }
+}

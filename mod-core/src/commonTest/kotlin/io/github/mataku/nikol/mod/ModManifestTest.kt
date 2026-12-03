@@ -7,13 +7,13 @@ import kotlin.test.assertNull
 class ModManifestTest {
   @Test
   fun fillsWhatTheManifestLeavesOut() {
-    assertEquals(ModManifest("timeline", "right", "main.js", enabled = true), modManifest("{}", "timeline"))
+    assertEquals(ModManifest("timeline", ModSlot.RIGHT, "main.js", enabled = true), modManifest("{}", "timeline"))
   }
 
   @Test
   fun readsEveryField() {
     assertEquals(
-      ModManifest("Timeline", "right", "dist/main.js", enabled = false),
+      ModManifest("Timeline", ModSlot.RIGHT, "dist/main.js", enabled = false),
       modManifest("""{"name":"Timeline","slot":"right","main":"dist/main.js","enabled":false}""", "timeline"),
     )
   }
@@ -46,7 +46,17 @@ class ModManifestTest {
 
   @Test
   fun readsTheFooterSlot() {
-    assertEquals("footer", modManifest("""{"slot":"footer"}""", "footer")?.slot)
+    assertEquals(ModSlot.FOOTER, modManifest("""{"slot":"footer"}""", "footer")?.slot)
+  }
+
+  @Test
+  fun refusesASlotNikolDoesNotHave() {
+    assertNull(modManifest("""{"slot":"left"}""", "inbox"))
+  }
+
+  @Test
+  fun onlyTheRightPanelAndTheFooterLoadTheFirstModInNameOrder() {
+    assertEquals(setOf(ModSlot.RIGHT, ModSlot.FOOTER), ModSlot.entries.filter { it.single }.toSet())
   }
 
   @Test
@@ -96,5 +106,11 @@ class ModManifestTest {
     assertEquals(ModSide(width = 640), modManifest("""{"slot":"side","side":{"width":2000}}""", "s")?.side)
     assertEquals(ModSide(), modManifest("""{"slot":"side"}""", "s")?.side)
     assertEquals(null, modManifest("""{"slot":"right","side":{"width":420}}""", "s")?.side)
+  }
+
+  @Test
+  fun aNameLosesItsInvisibleCharactersAndFallsBackToTheFolderWhenNothingIsLeft() {
+    assertEquals("Timeline", modManifest("""{"name":"Time\u202Eline"}""", "timeline")?.name)
+    assertEquals("timeline", modManifest("""{"name":"\u200B"}""", "timeline")?.name)
   }
 }
