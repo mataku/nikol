@@ -61,8 +61,9 @@ fun HeaderButtons(
 
 @Composable
 private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle, onCommand: (Command) -> Unit, onBounds: (String, Rect?) -> Unit) {
-  val colors = ModColors(theme)
+  val colors = remember(theme) { ModColors(theme) }
   val hover = remember { MutableInteractionSource() }
+  val icon = remember(button.button) { button.button.icon?.let { ModNode.Icon(it, size = ICON_SIZE, color = "dim", svg = button.button.svg) } }
   val hovered by hover.collectIsHoveredAsState()
   val fill = colors.of("fg").copy(alpha = if (button.selected) 0.12f else if (hovered) 0.06f else 0f)
   DisposableEffect(button.id) { onDispose { onBounds(button.id, null) } }
@@ -81,7 +82,7 @@ private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle
       horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      button.button.icon?.let { NodeView(ModNode.Icon(it, size = ICON_SIZE, color = "dim", svg = button.button.svg), colors, text, {}) }
+      icon?.let { NodeView(it, colors, text, {}) }
       button.button.label?.let { BasicText(it, style = text.copy(color = text.color.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
   }
