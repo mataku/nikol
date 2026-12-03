@@ -323,7 +323,7 @@ private class PaneShown(val tab: TabId, val terminal: TerminalId, val header: Pa
 private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Theme, keys: KeyMap, run: (Command) -> Unit, modifier: Modifier, takesFocus: Boolean, over: @Composable BoxScope.() -> Unit) {
   val dimmed = pane.split && !pane.focused
   Column(modifier) {
-    PaneHeader(pane.header, theme, dimmed = dimmed, onFocus = { run(Command.SelectTab(pane.tab)) }, onClose = { run(Command.CloseTab(pane.tab)) })
+    PaneHeader(pane.header, theme, dimmed = dimmed, onFocus = { run(Command.SelectTab(pane.tab)) }, onClose = { run(Command.CloseTab(pane.tab)) }, prism = pane.split && pane.focused)
     Box(Modifier.fillMaxWidth().weight(1f)) {
       host.terminals(pane.terminal)?.let { session ->
         key(pane.terminal) {

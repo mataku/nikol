@@ -52,7 +52,7 @@ private val PLACE_MINIMUM = Spacing.grid(20)
 // Taps go through macTap rather than macClickable: a clickable is focusable and could keep the focus away from the terminal.
 /** The bar over a pane. A tap on it focuses the pane, and its cross closes the pane. */
 @Composable
-fun PaneHeader(model: PaneHeaderModel, theme: Theme, dimmed: Boolean, onFocus: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun PaneHeader(model: PaneHeaderModel, theme: Theme, dimmed: Boolean, onFocus: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, prism: Boolean = false) {
   val type = LocalInterfaceText.current
   val dimText = Color(opaque(theme.foreground)).copy(alpha = HEADER_TEXT_ALPHA)
   val text = type.style(type.type.small, dimText)
@@ -67,9 +67,10 @@ fun PaneHeader(model: PaneHeaderModel, theme: Theme, dimmed: Boolean, onFocus: (
       .drawWithContent {
         drawContent()
         val line = 1.dp.toPx()
-        drawLine(divider, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
+        if (!prism) drawLine(divider, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
         if (dimmed) drawRect(dim)
       }
+      .then(if (prism) Modifier.prismLineBelow() else Modifier)
       .padding(start = TAB_PADDING, end = Spacing.s)
       .testTag("pane-header"),
     verticalAlignment = Alignment.CenterVertically,
