@@ -81,6 +81,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   private val valueOut = arena.allocate(8, 8)
   private val bufferOut = arena.allocate(ADDRESS)
   private val pastedOut = arena.allocate(JAVA_BOOLEAN)
+  private val colorsIn = arena.allocate(256 * 3L)
   private val modeOut = arena.allocate(4, 2)
   private val mouseSizeOut = arena.allocate(MOUSE_SIZE, 8)
   private val mimeReader: MemorySegment = linker.upcallStub(
@@ -674,8 +675,9 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   private fun set(option: Int, value: MemorySegment) =
     checkOk(Vt.terminalSet.invoke(terminal, option, value) as Int, "terminal_set $option")
 
+  // One buffer for every call rather than one from the arena per call: the arena lives as long as the terminal, and each change of theme would keep another 780 bytes per tab. libghostty-vt copies the colors when they are set, and calls come under the lock.
   private fun setColors(option: Int, vararg colors: Int) {
-    val segment = arena.allocate(colors.size * 3L)
+    val segment = colorsIn.asSlice(0, colors.size * 3L)
     colors.forEachIndexed { i, rgb ->
       segment.set(JAVA_BYTE, i * 3L, (rgb shr 16).toByte())
       segment.set(JAVA_BYTE, i * 3L + 1, (rgb shr 8).toByte())
