@@ -75,3 +75,17 @@ fun layoutInputs(state: AppState) = LayoutInputs(
     listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
   },
 )
+
+/** Whether a saved layout made from [after] could differ from one made from [before]. */
+// The parts a layout is made from are compared by reference first: an agent's title spinner changes the state several times a second, and building and sorting every terminal's inputs twice for each change would follow the whole state rather than what changed.
+fun layoutChanged(before: AppState, after: AppState): Boolean {
+  if (before.workspaces !== after.workspaces || before.activeWorkspace != after.activeWorkspace || before.sidebarWidth != after.sidebarWidth) {
+    return layoutInputs(before) != layoutInputs(after)
+  }
+  if (before.terminals === after.terminals) return false
+  val touched = before.terminals.size != after.terminals.size || after.terminals.any { (id, info) ->
+    val old = before.terminals[id]
+    old == null || old.agent !== info.agent || old.directory != info.directory || old.directoryHost != info.directoryHost || old.process != info.process
+  }
+  return touched && layoutInputs(before) != layoutInputs(after)
+}

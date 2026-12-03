@@ -16,7 +16,7 @@ import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.persist.keptTabs
-import io.github.mataku.nikol.persist.layoutInputs
+import io.github.mataku.nikol.persist.layoutChanged
 import io.github.mataku.nikol.persist.SavedRun
 import io.github.mataku.nikol.persist.activeOrCaller
 import io.github.mataku.nikol.persist.SavedTab
@@ -95,13 +95,13 @@ class AppStore(
   }
 
   fun run(command: Command) {
-    val before = if (savesLayout()) layoutInputs(state.value) else null
+    val saved = savesLayout()
     val previous = state.value
     handle(command)
     popupAfter(previous, state.value).let { popup -> if (popup != state.value.overlays.popupMod) mutableState.update { it.withOverlays { it.copy(popupMod = popup) } } }
     if (findAfter(previous, state.value) == null) closeFind()
     markActiveSeen()
-    if (savesLayout() && layoutInputs(state.value) != before) layoutSaver.changed()
+    if (savesLayout() && (!saved || layoutChanged(previous, state.value))) layoutSaver.changed()
   }
 
   /** May be called from any thread. */
