@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
+import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -71,7 +72,7 @@ private fun SoundPopupContent(selected: SoundRef?, entries: List<SoundEntry>, on
       .width(200.dp)
       .heightIn(max = 320.dp)
       .popupSurface(colors)
-      .padding(vertical = 4.dp),
+      .padding(vertical = Spacing.xs),
   ) {
     items(entries, key = { if (it is SoundEntry.Choice) it.tag else (it as SoundEntry.Divider).key }) { entry ->
       when (entry) {

@@ -82,7 +82,7 @@ private fun FontPopupContent(selected: String?, families: List<String>?, default
       BasicText("Loading fonts…", style = text.copy(color = colors.mutedText), modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s))
       return@Column
     }
-    LazyColumn(Modifier.heightIn(max = 320.dp).padding(vertical = 4.dp)) {
+    LazyColumn(Modifier.heightIn(max = 320.dp).padding(vertical = Spacing.xs)) {
       item(key = "default") { PickerItem(defaultLabel, selected == null, "font-item-default", text, colors) { onSelect(null) } }
       items(choices, key = { it }) { family ->
         PickerItem(family, family.equals(selected, ignoreCase = true), "font-item-$family", text, colors) { onSelect(family) }

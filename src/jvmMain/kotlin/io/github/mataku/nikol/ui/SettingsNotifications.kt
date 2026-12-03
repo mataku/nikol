@@ -41,13 +41,13 @@ internal fun NoticeRows(
       if (missing != null) "${missing.label} is not available; no sound plays." else noticeDescription(kind),
       descriptionColor = if (missing != null) colors.warning else colors.mutedText,
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         SoundPicker(setting.sound, sounds, kind.name, setting.enabled, { onCommand(Command.SetNoticeSound(kind, it)) })
         MacSwitch(setting.enabled, { onCommand(Command.SetNotice(kind, it)) }, Modifier.testTag("notice-${kind.name}"))
       }
     }
   }
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
     val extensions = sounds?.extensions.orEmpty()
     BasicText(
       "Add your own sounds${if (extensions.isEmpty()) "" else " (${extensions.joinToString(", ")})"} to $soundFolder",

@@ -41,7 +41,7 @@ internal fun SettingRow(
   control: @Composable () -> Unit,
 ) {
   val colors = LocalMacColors.current
-  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
       BasicText(label, style = TextStyle(color = colors.text, fontSize = 13.sp))
       if (description != null) BasicText(description, style = TextStyle(color = descriptionColor, fontSize = 12.sp))
@@ -53,7 +53,7 @@ internal fun SettingRow(
 @Composable
 internal fun LetterSpacingSlider(percent: Int, onChange: (Int) -> Unit) {
   val colors = LocalMacColors.current
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
     BasicText("AB", style = TextStyle(color = colors.mutedText, fontSize = 11.sp, letterSpacing = (-0.05).em))
     MacSlider(percent, INTERFACE_LETTER_SPACINGS, onChange, Modifier.testTag("interface-letter-spacing-slider"))
     BasicText("AB", style = TextStyle(color = colors.mutedText, fontSize = 11.sp, letterSpacing = 0.2.em))
@@ -68,7 +68,7 @@ internal fun LetterSpacingSlider(percent: Int, onChange: (Int) -> Unit) {
 @Composable
 internal fun FontSizeSlider(size: Int, range: IntRange, tag: String, onChange: (Int) -> Unit) {
   val colors = LocalMacColors.current
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
     BasicText("A", style = TextStyle(color = colors.mutedText, fontSize = 11.sp))
     MacSlider(size, range, onChange, Modifier.testTag("$tag-slider"))
     BasicText("A", style = TextStyle(color = colors.mutedText, fontSize = 17.sp))

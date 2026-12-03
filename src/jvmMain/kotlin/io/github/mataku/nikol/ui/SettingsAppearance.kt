@@ -42,7 +42,7 @@ internal fun ThemeRows(
   ) {
     ThemePicker(selected, files, onSelect = { onCommand(Command.SetTheme(it)) })
   }
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
     BasicText(
       "Add Ghostty themes to $folder",
       style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
@@ -99,7 +99,7 @@ internal fun InterfaceRows(
 
 @Composable
 private fun AgentIconRow(iconFolder: String, onRevealIcons: () -> Unit) {
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
     BasicText(
       "Replace the agent icons with claude-code.svg or codex.svg (or -dark.svg, -light.svg for one theme) in $iconFolder; read at launch and when Settings opens or closes",
       style = TextStyle(color = LocalMacColors.current.mutedText, fontSize = 12.sp),

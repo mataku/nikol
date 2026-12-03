@@ -36,7 +36,7 @@ internal fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
     for (row in keys.rows) {
       val action = row.action
       val isRecording = recording == action
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
           BasicText(row.description, style = TextStyle(color = colors.text, fontSize = 13.sp))
           val note = if (isRecording) notice else row.problem

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
+import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -29,7 +30,7 @@ fun <T> ChoicePicker(selected: T, choices: List<T>, label: (T) -> String, tag: S
           Modifier
             .width(width)
             .popupSurface(colors)
-            .padding(vertical = 4.dp),
+            .padding(vertical = Spacing.xs),
         ) {
           for (choice in choices) {
             val isSelected = choice == selected

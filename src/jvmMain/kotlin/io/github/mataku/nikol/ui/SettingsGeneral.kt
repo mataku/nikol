@@ -52,7 +52,7 @@ internal fun GeneralPane(
       MacSwitch(settings.copyOnSelect, { onCommand(Command.SetCopyOnSelect(it)) }, Modifier.testTag("copy-on-select"))
     }
   }
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
     BasicText(
       "Settings are stored in $settingsPath",
       style = TextStyle(color = colors.mutedText, fontSize = 12.sp),

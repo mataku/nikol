@@ -87,7 +87,7 @@ fun SettingsScreen(
         .weight(1f)
         .fillMaxHeight()
         .verticalScroll(rememberScrollState())
-        .padding(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 28.dp),
+        .padding(start = Spacing.xxl, end = Spacing.xxl, top = Spacing.m, bottom = Spacing.grid(7)),
       verticalArrangement = Arrangement.spacedBy(Spacing.xxl),
     ) {
       loadWarning(load)?.let { LoadBanner(it, onReveal) }
@@ -212,7 +212,7 @@ private fun LoadBanner(message: String, onReveal: () -> Unit) {
   Row(
     Modifier.fillMaxWidth().background(colors.warning.copy(alpha = 0.15f), Corners.controlShape).padding(Spacing.m),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
   ) {
     BasicText(message, style = TextStyle(color = colors.text, fontSize = 13.sp), modifier = Modifier.weight(1f))
     MacPushButton("Show in Finder", onReveal)

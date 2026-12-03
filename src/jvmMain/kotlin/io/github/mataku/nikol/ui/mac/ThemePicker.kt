@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui.mac
 
+import io.github.mataku.nikol.ui.Spacing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -57,7 +58,7 @@ private fun ThemePopupContent(selected: String?, entries: List<ThemeEntry>, onSe
       .width(200.dp)
       .heightIn(max = 320.dp)
       .popupSurface(colors)
-      .padding(vertical = 4.dp),
+      .padding(vertical = Spacing.xs),
   ) {
     items(entries, key = { if (it is ThemeEntry.Choice) "choice-${it.name}" else (it as ThemeEntry.Divider).key }) { entry ->
       when (entry) {

@@ -396,7 +396,7 @@ fun main() {
                         }
                       }
                     }
-                    NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(12.dp))
+                    NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
                   }
                   footerPanel?.let { panel -> FooterView(panel, theme, footer::click) }
                 }

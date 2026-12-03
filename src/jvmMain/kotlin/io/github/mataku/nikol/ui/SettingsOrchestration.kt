@@ -52,7 +52,7 @@ internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: R
     if (linkCommand == null) {
       BasicText("Open nikol from its app in Applications to see the command for it.", style = note)
     } else {
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         BasicText(linkCommand, style = code, modifier = Modifier.weight(1f))
         MacPushButton("Copy", { copyText(linkCommand) }, Modifier.testTag("copy-link-command"))
       }
@@ -117,7 +117,7 @@ internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: R
 private fun RunFolderRow(folder: String, usage: RunFolders.Usage?, onClean: () -> Unit) {
   val colors = LocalMacColors.current
   if (usage == null) return
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
     BasicText(
       "Run folders: ${runUsageText(usage)} in $folder; folders older than ${RunFolders.KEEP_DAYS} days go when nikol starts" +
         if (usage.cleanable) "" else ". Another nikol answers nikol agent, so only that one cleans them",

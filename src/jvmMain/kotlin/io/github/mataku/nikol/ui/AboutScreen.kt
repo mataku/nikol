@@ -45,7 +45,7 @@ fun AboutScreen(entries: List<Acknowledgement>, text: (String) -> String?, theme
   val colors = remember(theme) { MacColors.from(theme) }
   val expanded = remember { mutableStateSetOf<String>() }
   CompositionLocalProvider(LocalMacColors provides colors) {
-    LazyColumn(modifier.background(colors.background), contentPadding = PaddingValues(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 28.dp)) {
+    LazyColumn(modifier.background(colors.background), contentPadding = PaddingValues(start = Spacing.xxl, end = Spacing.xxl, top = Spacing.m, bottom = Spacing.grid(7))) {
       item(key = "header") { Header(icon) }
       items(entries, key = { it.name }) { entry ->
         val open = entry.name in expanded
@@ -60,16 +60,16 @@ fun AboutScreen(entries: List<Acknowledgement>, text: (String) -> String?, theme
 @Composable
 private fun Header(icon: ImageBitmap?) {
   val colors = LocalMacColors.current
-  Column(Modifier.fillMaxWidth().padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  Column(Modifier.fillMaxWidth().padding(bottom = Spacing.grid(5)), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
     // The macOS icon grid leaves a transparent margin of 100 px in 1024 around the art, so without the shift the art would sit right of the text below.
-    Row(Modifier.offset(x = -ICON_MARGIN), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp - ICON_MARGIN)) {
+    Row(Modifier.offset(x = -ICON_MARGIN), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m - ICON_MARGIN)) {
       if (icon != null) Image(icon, contentDescription = null, Modifier.size(ICON_SIZE).testTag("about-icon"))
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         BasicText("Nikol", style = TextStyle(color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
         BasicText("Copyright (c) 2026 Takuma Homma. Released under the MIT License.", style = TextStyle(color = colors.mutedText, fontSize = 12.sp))
       }
     }
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(Spacing.l))
     BasicText("Acknowledgements", style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
     BasicText("Nikol is built with the following software.", style = TextStyle(color = colors.mutedText, fontSize = 12.sp))
   }
@@ -82,7 +82,7 @@ private const val TRADEMARKS =
 @Composable
 private fun Trademarks() {
   val colors = LocalMacColors.current
-  Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  Column(Modifier.fillMaxWidth().padding(top = Spacing.grid(5)), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
     BasicText("Trademarks", style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
     BasicText(TRADEMARKS, style = TextStyle(color = colors.mutedText, fontSize = 12.sp), modifier = Modifier.testTag("trademarks"))
   }
@@ -94,7 +94,7 @@ private fun EntryRow(entry: Acknowledgement, open: Boolean, onToggle: () -> Unit
   Row(
     Modifier.fillMaxWidth().macClickable(onClick = onToggle).padding(vertical = Spacing.s).testTag("acknowledgement-${entry.name}"),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
   ) {
     BasicText(if (open) "▾" else "▸", style = TextStyle(color = colors.mutedText, fontSize = 11.sp), modifier = Modifier.width(Spacing.m))
     BasicText(entry.name, style = TextStyle(color = colors.text, fontSize = 13.sp))
