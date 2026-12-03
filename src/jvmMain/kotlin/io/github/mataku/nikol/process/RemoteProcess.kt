@@ -24,6 +24,7 @@ private const val WRITER_JOIN_MILLIS = 1000L
 // Far above any real terminal's snapshot (10 MB of scrollback and 64 MiB of images), and small enough that a bad length is refused rather than allocated.
 private const val MAX_SNAPSHOT_BYTES = 256 * 1024 * 1024
 private const val ATTACH_TIMEOUT_MILLIS = 10_000L
+private const val SNAPSHOT_TIMEOUT_MILLIS = 10_000L
 private const val MAX_EVENT_BYTES = 4 * 1024 * 1024
 
 class RemoteProcess(
@@ -205,6 +206,8 @@ class RemoteProcess(
     }
     answer?.third?.let { return Attachment.Ended(it) }
     val socket = synchronized(lock) { socket }
+    // A server that stops in the middle of the snapshot would otherwise hold this thread, and with it the restore of every later tab, until it exits.
+    ServerLibc.receiveTimeout(socket, SNAPSHOT_TIMEOUT_MILLIS)
     val snapshot = answer?.first?.takeIf { it in 0..MAX_SNAPSHOT_BYTES }?.let { readFully(socket, it) }
     val events = answer?.second?.takeIf { it in 0..MAX_EVENT_BYTES }?.let { readFully(socket, it) }?.let { bytes ->
       try {
@@ -218,6 +221,7 @@ class RemoteProcess(
       leave()
       return Attachment.Ended(TerminalServerClient.SERVER_GONE)
     }
+    ServerLibc.receiveTimeout(socket, 0)
     synchronized(lock) { attachedEarly = true }
     return Attachment.Running(this, snapshot, events)
   }

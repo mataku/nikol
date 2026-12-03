@@ -31,6 +31,8 @@ internal object ServerLibc {
   private const val SHUT_RDWR = 2
   private const val SO_SNDBUF = 0x1001
   private const val SO_RCVBUF = 0x1002
+  private const val SO_RCVTIMEO = 0x1006
+  private const val TIMEVAL_SIZE = 16
 
   // Not the 8 KB default: a send on the app's side runs on the caller's thread, the UI's for a resize, and would wait whenever the server is a little behind.
   const val SOCKET_BUFFER_BYTES = 1 shl 20
@@ -78,6 +80,15 @@ internal object ServerLibc {
     setsockopt.invoke(fd, SOL_SOCKET, SO_SNDBUF, size, 4) as Int
     setsockopt.invoke(fd, SOL_SOCKET, SO_RCVBUF, size, 4) as Int
     fd
+  }
+
+  /** Makes a read on [fd] fail after [millis] without data; 0 makes it wait again without end. */
+  fun receiveTimeout(fd: Int, millis: Long) = Arena.ofConfined().use { arena ->
+    // struct timeval: a 64-bit tv_sec, then a 32-bit tv_usec padded to 16 bytes.
+    val timeout = arena.allocate(TIMEVAL_SIZE.toLong())
+    timeout.set(JAVA_LONG, 0, millis / 1000)
+    timeout.set(JAVA_INT, 8, ((millis % 1000) * 1000).toInt())
+    setsockopt.invoke(fd, SOL_SOCKET, SO_RCVTIMEO, timeout, TIMEVAL_SIZE) as Int
   }
 
   fun sendBufferBytes(fd: Int): Int = Arena.ofConfined().use { arena ->
