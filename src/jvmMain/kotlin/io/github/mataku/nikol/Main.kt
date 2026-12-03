@@ -93,10 +93,8 @@ import io.github.mataku.nikol.ui.PANE_HEADER_HEIGHT
 import io.github.mataku.nikol.ui.PaneHeader
 import io.github.mataku.nikol.ui.PaneMinimum
 import io.github.mataku.nikol.ui.SplitView
-import io.github.mataku.nikol.state.workspaceOf
 import io.github.mataku.nikol.state.workersOf
 import io.github.mataku.nikol.state.waitingDockCount
-import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.AppStore
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.LayoutSaver
@@ -123,8 +121,7 @@ import io.github.mataku.nikol.ui.ModPopupView
 import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.CloseConfirmation
 import io.github.mataku.nikol.ui.closeQuestion
-import io.github.mataku.nikol.state.panesOf
-import io.github.mataku.nikol.state.closingAgents
+import io.github.mataku.nikol.state.closeAsk
 import io.github.mataku.nikol.ui.LocalAgentIcons
 import io.github.mataku.nikol.ui.rememberAgentIcons
 import io.github.mataku.nikol.ui.LocalInterfaceText
@@ -489,22 +486,7 @@ fun main() {
         }
       }
       state.overlays.pendingPaste?.let { PasteConfirmation(it, run) }
-      state.overlays.pendingClose?.let { pending ->
-        val workspace = state.workspaceOf(pending.tab)
-        val tab = workspace?.tabs?.firstOrNull { it.id == pending.tab }
-        if (workspace != null && tab != null) {
-          val panes = workspace.panesOf(tab.id).size
-          val closing = state.closingAgents(tab.id, pending.wholeTab)
-          val question = closeQuestion(
-            state.tabName(workspace, tab),
-            closing.workers,
-            pane = panes > 1 && !pending.wholeTab,
-            otherPanes = if (pending.wholeTab) panes - 1 else 0,
-            agentPanes = closing.panes,
-          )
-          CloseConfirmation(tab.id, question, run)
-        }
-      }
+      state.overlays.pendingClose?.let(state::closeAsk)?.let { CloseConfirmation(it.tab, closeQuestion(it), run) }
     }
     if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, theme, run)
     if (state.overlays.showingSettings) {

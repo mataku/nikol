@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.ui
 
 import androidx.compose.runtime.Composable
+import io.github.mataku.nikol.state.CloseAsk
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.ui.mac.Alert
@@ -31,6 +32,8 @@ fun closeQuestion(tabName: String, workers: Int, pane: Boolean = false, otherPan
   }
   return AlertQuestion("Close this $what?", text, "Close", returnConfirms = false, destructive = true)
 }
+
+fun closeQuestion(ask: CloseAsk): AlertQuestion = closeQuestion(ask.tabName, ask.workers, ask.pane, ask.otherPanes, ask.agentPanes)
 
 @Composable
 fun CloseConfirmation(tab: TabId, question: AlertQuestion, onCommand: (Command) -> Unit) {

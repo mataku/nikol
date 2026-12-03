@@ -34,3 +34,25 @@ fun AppState.closingAgents(id: TabId, wholeTab: Boolean): ClosingAgents {
   val running = panes.count { pane -> (listOfNotNull(tabs[pane]) + workersOf(pane)).any { terminals[it.terminal]?.agent?.isRunning == true } }
   return ClosingAgents(running, panes.sumOf { workersOf(it).size })
 }
+
+/**
+ * What the confirmation for [PendingClose] asks about: [pane] when one pane of a split tab closes, [otherPanes] the panes that close with it,
+ * [agentPanes] how many of the closing panes run an agent, and [workers] the workers of all of them.
+ */
+data class CloseAsk(val tab: TabId, val tabName: String, val workers: Int, val pane: Boolean, val otherPanes: Int, val agentPanes: Int)
+
+/** Null when the tab is gone. */
+fun AppState.closeAsk(pending: PendingClose): CloseAsk? {
+  val workspace = workspaceOf(pending.tab) ?: return null
+  val tab = workspace.tabs.firstOrNull { it.id == pending.tab } ?: return null
+  val panes = workspace.panesOf(tab.id).size
+  val closing = closingAgents(tab.id, pending.wholeTab)
+  return CloseAsk(
+    tab.id,
+    tabName(workspace, tab),
+    closing.workers,
+    pane = panes > 1 && !pending.wholeTab,
+    otherPanes = if (pending.wholeTab) panes - 1 else 0,
+    agentPanes = closing.panes,
+  )
+}

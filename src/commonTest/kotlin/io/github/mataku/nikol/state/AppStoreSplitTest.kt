@@ -207,6 +207,17 @@ class AppStoreSplitTest {
   }
 
   @Test
+  fun theConfirmationNamesWhatClosesWithThePaneOrTheWholeTab() {
+    val left = create()
+    val right = splitRight()
+    send(left, working())
+    store.run(Command.CloseTabGroup())
+    val whole = state.closeAsk(state.overlays.pendingClose!!)!!
+    assertEquals(CloseAsk(tabOf(left), whole.tabName, workers = 0, pane = false, otherPanes = 1, agentPanes = 1), whole)
+    assertEquals(CloseAsk(tabOf(right), state.closeAsk(PendingClose(tabOf(right)))!!.tabName, workers = 0, pane = true, otherPanes = 0, agentPanes = 0), state.closeAsk(PendingClose(tabOf(right))))
+  }
+
+  @Test
   fun resizingAndEqualizingChangeTheRatios() {
     val left = create()
     splitRight()
