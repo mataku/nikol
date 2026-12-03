@@ -73,7 +73,7 @@ class DocShotsTest {
 
   @Test
   fun anAgentScreenLeavesTheCursorInItsInputLine() {
-    for ((draw, input) in listOf(claudeCodeScreen("task", working = true) to "> ", codexScreen("task") to "› ")) {
+    for ((draw, input) in listOf(claudeCodeScreen("task", working = true) to "> ", codexScreen("task") to "› ", orchestratorScreen("task") to "> ")) {
       val session = TerminalSession(ScriptedProcess("agent", "/", draw), GridSize(80, 30), Theme.DEFAULT) {}.also { sessions += it }
       session.start()
       val deadline = System.nanoTime() + 5_000_000_000L

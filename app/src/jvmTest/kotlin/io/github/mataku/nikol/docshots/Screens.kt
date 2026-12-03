@@ -73,6 +73,28 @@ fun claudeCodeScreen(task: String, working: Boolean): (GridSize) -> String = { s
   ) + cursorUp(2, 3)
 }
 
+/** An entry agent in Claude Code that has handed the change to an implement worker and its review to a Codex worker, and sent the finding back. */
+fun orchestratorScreen(task: String): (GridSize) -> String = { size ->
+  fun bash(command: String, vararg output: String) = listOf("${fg(GREEN)}⏺$RESET ${BOLD}Bash$RESET($command)") + output.mapIndexed { i, line -> "${if (i == 0) "  $DIM⎿  " else "     $DIM"}$line$RESET" } + ""
+  lines(
+    "$BOLD${fg(BRIGHT_BLACK)}>$RESET $task",
+    "",
+    "${fg(GREEN)}⏺$RESET I'll have an implement worker write the find bar, then a Codex worker review it.",
+    "",
+    *bash("nikol agent start --role implement --dir . --prompt-file find-bar.md", "run 1 (tab 8)").toTypedArray(),
+    *bash("nikol agent wait 1", "Added FindBar.kt and FindBarTest.kt; :app:jvmTest passes.").toTypedArray(),
+    *bash("nikol agent start --role review --dir . --prompt-file review.md", "run 2 (tab 9)").toTypedArray(),
+    *bash("nikol agent wait 2", "1 finding: an empty query selects the whole scrollback.").toTypedArray(),
+    *bash("nikol agent send 1 -", "(No content)").toTypedArray(),
+    "${fg(YELLOW)}✶$RESET ${fg(YELLOW)}Waiting for run 1 to fix the empty query…$RESET $DIM(esc to interrupt)$RESET",
+    "",
+    rule(size),
+    "$BOLD>$RESET ",
+    rule(size),
+    "  $DIM? for shortcuts$RESET",
+  ) + cursorUp(2, 3)
+}
+
 /** A Claude Code conversation that waits for permission to run a command. */
 fun claudeCodeAskingScreen(): (GridSize) -> String = { size ->
   lines(

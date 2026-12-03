@@ -63,8 +63,8 @@ private val panes = mapOf(
 
 private fun tab(id: Int) = Tab(TabId(id), TerminalId(id))
 
-private fun workspaces(extraNikolTabs: List<Tab> = emptyList()) = listOf(
-  Workspace(WorkspaceId(1), listOf(tab(1), tab(2), tab(3), tab(4)) + extraNikolTabs, TabId(1)),
+private fun workspaces(nikolTabs: List<Int> = listOf(1, 2, 3, 4)) = listOf(
+  Workspace(WorkspaceId(1), nikolTabs.map(::tab), TabId(1)),
   Workspace(WorkspaceId(2), listOf(tab(5)), TabId(5)),
   Workspace(WorkspaceId(3), listOf(tab(6)), TabId(6)),
 )
@@ -77,17 +77,17 @@ private fun scene(state: AppState, panes: Map<Int, Pane>, mods: Set<String> = se
 private fun hero() = scene(AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1)), panes, theme = Theme.DEFAULT)
 
 private fun orchestration(): Scene {
-  val entry = agent(CLAUDE_CODE, "✳ Orchestrate the find bar", ProgramStatus.State.WORKING, 9, NIKOL, "develop", claudeCodeScreen("Plan the find bar, then hand the change and its review to workers", working = true))
+  val entry = agent(CLAUDE_CODE, "✳ Orchestrate the find bar", ProgramStatus.State.WORKING, 9, NIKOL, "develop", orchestratorScreen("Add a find bar to the terminal view; hand the change and its review to workers"))
   val implement = agent(CLAUDE_CODE, "✳ Implement the find bar", ProgramStatus.State.WORKING, 4, NIKOL, "feature/find-bar", claudeCodeScreen(findBarTask, working = true), worker = true)
   val review = agent(CODEX, "Review the find bar | nikol", ProgramStatus.State.DONE, 1, NIKOL, "feature/find-bar", codexScreen("Review the change on feature/find-bar"), worker = true)
   val now = System.currentTimeMillis()
   fun run(id: Int, app: String, tab: Int) = AgentRun(RunId(id), app, TabId(tab), TerminalId(tab), "/tmp/run-$id", reportsStatus = true, phaseSince = now, phase = RunPhase.WORKING, workspace = WorkspaceId(1), caller = TabId(1))
   val state = AppState(
-    workspaces = workspaces(extraNikolTabs = listOf(tab(8), tab(9))),
+    workspaces = workspaces(nikolTabs = listOf(1, 2, 4, 8, 9)),
     activeWorkspace = WorkspaceId(1),
     runs = mapOf(RunId(1) to run(1, CLAUDE_CODE, 8), RunId(2) to run(2, CODEX, 9)),
   )
-  return scene(state, panes + mapOf(1 to entry, 8 to implement, 9 to review))
+  return scene(state, panes - 3 + mapOf(1 to entry, 8 to implement, 9 to review))
 }
 
 private fun mods() = scene(
