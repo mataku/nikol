@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.terminal
 
 /** [text] without the characters that draw nothing yet change how the rest reads, such as direction overrides, zero-width and filler characters, line separators and tags. */
+// Variation selectors (U+FE00-FE0F, U+E0100-E01EF) are kept although they show nothing on their own: emoji need U+FE0F to draw in color and Japanese names use the ideographic ones to pick a glyph, and they cannot reorder or disguise the text around them.
 // Walked by code point rather than by Char: tag characters lie outside the Basic Multilingual Plane, and a Char filter sees only their surrogate halves.
 fun visibleText(text: String): String {
   if (text.none { isInvisible(it) || it.isSurrogate() }) return text
