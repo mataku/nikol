@@ -78,7 +78,7 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
       state = status.state,
       kind = status.kind,
       progress = status.progress,
-      app = status.app,
+      app = visibleText(status.app),
       title = visibleText(status.title),
       message = visibleText(status.message),
       created = before?.created ?: order,
@@ -153,7 +153,7 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
 
     private fun nameOf(record: StatusRecord, app: String): String = when {
       record.title.isNotEmpty() -> record.title
-      record.id.isNotEmpty() -> record.id.substringAfterLast('/')
+      record.id.isNotEmpty() -> visibleText(record.id.substringAfterLast('/'))
       app.isNotEmpty() -> appNames[app] ?: app
       else -> "Program"
     }

@@ -80,7 +80,7 @@ fun modManifest(text: String, folderName: String): ModManifest? {
   if (!isModFilePath(main)) return null
   val slot = string("slot")?.let { ModSlot.of(it) ?: return null } ?: ModSlot.RIGHT
   return ModManifest(
-    name = string("name") ?: folderName,
+    name = string("name")?.let(::visibleText)?.ifEmpty { null } ?: folderName,
     slot = slot,
     main = main,
     enabled = (fields["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,

@@ -323,4 +323,14 @@ class AgentRecordsTest {
     assertEquals("abc", row.name)
     assertEquals("xy", row.message)
   }
+
+  @Test
+  fun aNameTakenFromTheIdOrTheAppLosesItsInvisibleCharacters() {
+    val records = AgentRecords().report(
+      status(State.WORKING, app = "claude-code"),
+      status(State.WORKING, id = "jobs/build\u202Etxt.exe"),
+    )
+    assertEquals(listOf("buildtxt.exe"), records.agents.single().children.map { it.name })
+    assertEquals("evil", AgentRecords().report(status(State.WORKING, app = "ev\u200Bil")).agents.single().name)
+  }
 }

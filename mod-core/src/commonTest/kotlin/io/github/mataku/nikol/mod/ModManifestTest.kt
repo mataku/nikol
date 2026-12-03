@@ -107,4 +107,10 @@ class ModManifestTest {
     assertEquals(ModSide(), modManifest("""{"slot":"side"}""", "s")?.side)
     assertEquals(null, modManifest("""{"slot":"right","side":{"width":420}}""", "s")?.side)
   }
+
+  @Test
+  fun aNameLosesItsInvisibleCharactersAndFallsBackToTheFolderWhenNothingIsLeft() {
+    assertEquals("Timeline", modManifest("""{"name":"Time\u202Eline"}""", "timeline")?.name)
+    assertEquals("timeline", modManifest("""{"name":"\u200B"}""", "timeline")?.name)
+  }
 }
