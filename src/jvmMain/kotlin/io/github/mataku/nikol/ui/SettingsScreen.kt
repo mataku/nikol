@@ -199,7 +199,7 @@ private fun GeneralPane(
         "Needs Restore workspaces on launch: without it no tab would come back to the programs"
       },
     ) {
-      MacSwitch(settings.keepProgramsOnQuit && settings.restoreWorkspaces, { if (settings.restoreWorkspaces) onCommand(Command.SetKeepProgramsOnQuit(it)) }, Modifier.testTag("keep-programs-on-quit"))
+      MacSwitch(settings.keepsProgramsOnQuit, { if (settings.restoreWorkspaces) onCommand(Command.SetKeepProgramsOnQuit(it)) }, Modifier.testTag("keep-programs-on-quit"))
     }
   }
   Section("Selection") {

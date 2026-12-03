@@ -93,6 +93,9 @@ import io.github.mataku.nikol.settings.defaultSettingsPath
 import io.github.mataku.nikol.state.workerTitle
 import io.github.mataku.nikol.chrome.agentIconSvgs
 import io.github.mataku.nikol.chrome.findBarModel
+import io.github.mataku.nikol.chrome.quitTheOtherWayLabel
+import io.github.mataku.nikol.chrome.terminalTakesFocus
+import io.github.mataku.nikol.chrome.windowTitle
 import io.github.mataku.nikol.ui.mac.MacColors
 import io.github.mataku.nikol.ui.mac.MacContextMenuRepresentation
 import io.github.mataku.nikol.chrome.sidebarModel
@@ -113,7 +116,6 @@ import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.LayoutSaver
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
-import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.AboutWindow
 import io.github.mataku.nikol.ui.WindowAppearance
 import io.github.mataku.nikol.ui.FooterView
@@ -333,21 +335,12 @@ fun main() {
         exitApplication()
       }
     }
-    val keepsOnQuit = state.settings.keepProgramsOnQuit
-    val restores = state.settings.restoreWorkspaces
-    LaunchedEffect(keepsOnQuit, restores) {
-      QuitMenu.show(
-        when {
-          !restores -> null
-          keepsOnQuit -> "Quit Nikol and End All Programs"
-          else -> "Quit Nikol and Keep Programs Running"
-        },
-      )
-    }
+    val otherQuit = quitTheOtherWayLabel(state.settings)
+    LaunchedEffect(otherQuit) { QuitMenu.show(otherQuit) }
     val sidebar = remember(state) { state.sidebarModel() }
     val tabBar = remember(state) { state.tabBarModel() }
     val findBar = remember(state) { findBarModel(state) }
-    val title = state.active?.let { state.terminals[it]?.title }?.let(::visibleText)?.ifBlank { null } ?: "Nikol"
+    val title = windowTitle(state)
     Window(
       onCloseRequest = { run(Command.Quit) },
       title = title,
@@ -445,8 +438,7 @@ fun main() {
                   ) {
                     val workspace = state.currentWorkspace
                     val worker = state.shownWorkerTab
-                    val takesFocus = !state.overlays.showingShortcuts && !state.overlays.showingNewTabMenu && state.overlays.popupMod == null && findBar == null &&
-                      state.overlays.renamingWorkspace == null
+                    val takesFocus = terminalTakesFocus(state)
                     val splitModel = state.splitModel()
                     // The pane lambda below captures only these values, not state: a lambda that captured state would be new on every change of it, and
                     // SplitView would then recompose and lay out every pane each time an agent's title turns.

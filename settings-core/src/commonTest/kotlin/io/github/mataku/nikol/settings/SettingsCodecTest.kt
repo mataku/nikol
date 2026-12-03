@@ -16,6 +16,13 @@ class SettingsCodecTest {
   }
 
   @Test
+  fun quitKeepsProgramsOnlyWhileWorkspacesAreRestored() {
+    assertTrue(Settings(keepProgramsOnQuit = true).keepsProgramsOnQuit)
+    assertFalse(Settings(keepProgramsOnQuit = true, restoreWorkspaces = false).keepsProgramsOnQuit)
+    assertFalse("keepsProgramsOnQuit" in SettingsCodec.encode(Settings(keepProgramsOnQuit = true)))
+  }
+
+  @Test
   fun readsEverySetting() {
     val text = """{"fontFamily": "Cica", "fontSize": 16, "copyOnSelect": true, "restoreWorkspaces": false}"""
     assertEquals(LoadedSettings(Settings("Cica", 16, true, restoreWorkspaces = false), SettingsLoad.OK), SettingsCodec.load(text))

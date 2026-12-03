@@ -39,7 +39,10 @@ data class Settings(
   val workerPermissions: Map<String, String>? = null,
   val dockBadge: DockBadgeSettings = DockBadgeSettings(),
   val workers: WorkerSettings = WorkerSettings(),
-)
+) {
+  /** Whether Quit keeps the programs running: only while workspaces are restored, since a kept program comes back only through its saved tab. */
+  val keepsProgramsOnQuit: Boolean get() = keepProgramsOnQuit && restoreWorkspaces
+}
 
 // Off by default: workers pile up in the agents' own session lists and prompt history, which the user found worse than workers not coming back after a restart.
 // idleLimit is null for no limit; at least 1, since a caller reuses the worker that just gave its report.
