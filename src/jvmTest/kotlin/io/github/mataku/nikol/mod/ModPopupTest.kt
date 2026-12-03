@@ -72,7 +72,7 @@ class ModPopupTest {
   fun aPopupModRunsOnlyWhileItIsOpen() {
     mod("containers", """{ "name": "Containers", "slot": "popup", "popup": { "width": 860 } }""", textMod("open"))
     val popup = runtime(ModSlot.POPUP).apply { start() }
-    Thread.sleep(300)
+    waitFor { popup.checks > 0 }
     assertNull(popup.panel.value)
 
     selected.value = "containers"

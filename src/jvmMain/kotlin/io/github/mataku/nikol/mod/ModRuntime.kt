@@ -70,6 +70,7 @@ class ModRuntime(
   private val terminals: TerminalHost? = null,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
+  @Volatile internal var checks = 0
     private set
 
   internal val watchedFolders: Set<Path> get() = watcher.folders
@@ -194,6 +195,7 @@ class ModRuntime(
     } catch (e: Exception) {
       mutablePanel.value = panel(loaded?.manifest?.name ?: "Mods", mutablePanel.value?.tree, "nikol could not run the mod: $e")
     }
+    checks++
   }
 
   fun click(id: String) {

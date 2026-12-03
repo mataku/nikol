@@ -125,7 +125,9 @@ class ModRuntimeTest {
     assertTrue(failed?.isShown == false, "a mod without a tree opened the panel")
     assertTrue(synchronized(logged) { logged.single().startsWith("Note: ") }, synchronized(logged) { logged.toString() })
     val attempts = runtime.loadAttempts
-    Thread.sleep(300)
+    val checks = runtime.checks
+    write(mods.resolve("unrelated.txt"), "x")
+    runBlocking { withTimeout(10_000) { while (runtime.checks == checks) kotlinx.coroutines.delay(10) } }
     assertEquals(attempts, runtime.loadAttempts)
 
     write(notes.resolve("today.txt"), "fixed")
@@ -279,7 +281,7 @@ class ModRuntimeTest {
     footerMod(mods.resolve("footer"), "off", enabled = false)
     footerRuntime().use { footer ->
       footer.start()
-      runBlocking { kotlinx.coroutines.delay(1_000) }
+      runBlocking { withTimeout(10_000) { while (footer.checks == 0) kotlinx.coroutines.delay(10) } }
       assertEquals(null, footer.panel.value)
       assertEquals(0, footer.loadAttempts)
     }
