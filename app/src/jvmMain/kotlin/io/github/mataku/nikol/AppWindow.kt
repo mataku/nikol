@@ -79,6 +79,7 @@ import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.LocalAgentIcons
 import io.github.mataku.nikol.ui.LocalInterfaceText
 import io.github.mataku.nikol.ui.LocalModTerminal
+import io.github.mataku.nikol.ui.LocalModShowsMarkdown
 import io.github.mataku.nikol.ui.LocalModWebView
 import io.github.mataku.nikol.ui.LocalTitleBarRegions
 import io.github.mataku.nikol.ui.ModPanelView
@@ -237,7 +238,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
           }
         }
         shownPanel?.let { panel ->
-          CompositionLocalProvider(LocalModWebView provides chrome.webView) {
+          CompositionLocalProvider(LocalModWebView provides chrome.webView, LocalModShowsMarkdown provides true) {
             ModPanelView(panel, theme, mods.right::click, Modifier.widthDp(paneDrag.panelWidth).fillMaxHeight(), topInset = titleBar)
           }
         }
@@ -361,8 +362,8 @@ private fun SideMod(side: SideModView, mods: AppMods, theme: Theme, glyphs: Glyp
   }
   // Keyed by the mod, so that the next side mod shown never takes over the page of the one before.
   key(side.id) {
-    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView) {
-      ModPanelView(panel, theme, { id -> mods.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight())
+    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView, LocalModShowsMarkdown provides true) {
+      ModPanelView(panel, theme, { id -> mods.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = { run(Command.ToggleSide(side.id)) })
     }
   }
 }

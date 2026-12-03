@@ -270,4 +270,25 @@ class ModTreeTest {
     assertIs<ModTree.Shown>(tree("a", "b", "a"))
     assertIs<ModTree.Invalid>(tree("a", "b", "c"))
   }
+
+  @Test
+  fun aMarkdownViewKeepsItsTextAndFillsThePanel() {
+    val node = assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"column","children":[{"type":"markdown","id":"doc","text":"# Hi"}]}}""")).node
+    assertEquals(ModNode.Column(listOf(ModNode.Markdown("doc", "# Hi"))), node)
+    assertTrue(fillsPanel(node))
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"markdown","text":"# Hi"}}"""))
+  }
+
+  @Test
+  fun aMarkdownViewCannotSitInAPanelsHeaderAndATreeHoldsOne() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"panel","header":[{"type":"markdown","id":"d"}]}}"""))
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"column","children":[{"type":"markdown","id":"a"},{"type":"markdown","id":"b"}]}}"""))
+  }
+
+  @Test
+  fun aMarkdownTextLongerThanTheLimitIsCut() {
+    val long = "a".repeat(MAX_MARKDOWN_CHARS + 1)
+    assertEquals(ModNode.Markdown("d", long.take(MAX_MARKDOWN_CHARS), cut = true), assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"markdown","id":"d","text":"$long"}}""")).node)
+    assertEquals(ModNode.Markdown("d", "a", cut = true), assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"markdown","id":"d","text":"a","cut":true}}""")).node)
+  }
 }

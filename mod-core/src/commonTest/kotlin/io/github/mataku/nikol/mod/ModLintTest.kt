@@ -106,10 +106,16 @@ class ModLintTest {
   @Test
   fun reportsSectionsTheSlotDoesNotRead() {
     assertEquals(
-      listOf("\"popup\" is read only when \"slot\" is \"popup\"", "\"side\" is read only when \"slot\" is \"side\"", "\"button\" is read only when \"slot\" is \"popup\" or \"right\" or \"side\""),
+      listOf("\"popup\" is read only when \"slot\" is \"popup\" or \"side\"", "\"side\" is read only when \"slot\" is \"side\"", "\"button\" is read only when \"slot\" is \"popup\" or \"right\" or \"side\""),
       manifestProblems("""{"slot":"footer","popup":{},"side":{},"button":{"label":"A"}}"""),
     )
   }
+  @Test
+  fun aSideModMayHaveAPopup() {
+    assertEquals(emptyList(), manifestProblems("""{"slot":"side","popup":{"width":640},"side":{"width":560}}"""))
+    assertEquals(listOf("\"popup.width\" must be a whole number from 320 to 1200"), manifestProblems("""{"slot":"side","popup":{"width":5000}}"""))
+  }
+
 
   @Test
   fun reportsButtonsNikolWouldNotShowAsWritten() {

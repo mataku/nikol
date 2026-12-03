@@ -38,6 +38,10 @@ class ModSideTest {
 
   private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) kotlinx.coroutines.delay(10) } }
 
+  private val selected = MutableStateFlow<String?>(null)
+  private val shownSides = mutableListOf<Pair<String, String>>()
+  private var sides: SideMods? = null
+
   private fun runtime(slot: ModSlot, only: String? = null): ModRuntime = ModRuntime(
     mods,
     ModFiles(home),
@@ -49,6 +53,12 @@ class ModSideTest {
     data = ModData(root.resolve("mod-data")),
     shown = only?.let { id -> shown.map { it == id } },
     terminals = terminals,
+    selected = if (slot == ModSlot.POPUP) selected else null,
+    showSide = { id, props ->
+      synchronized(shownSides) { shownSides += id to props }
+      sides?.open(id, props)
+      shown.value = id
+    },
   ).also { closing += it }
 
   @AfterTest
@@ -83,12 +93,12 @@ class ModSideTest {
   private fun <T> awaitValue(flow: kotlinx.coroutines.flow.Flow<T>, predicate: (T) -> Boolean): T = try {
     runBlocking { withTimeout(10_000) { flow.first(predicate) } }
   } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-    throw AssertionError("logged ${synchronized(logged) { logged.toList() }}", e)
+    throw AssertionError("logged ${synchronized(logged) { logged.toList() }}; shown sides ${synchronized(shownSides) { shownSides.toList() }}; views ${sides?.views?.value}", e)
   }
 
   private fun sideMods(): SideMods {
     val lister = runtime(ModSlot.RIGHT).apply { start() }
-    return SideMods(lister.sideMods) { id -> runtime(ModSlot.SIDE, only = id) }.also { closing += it }
+    return SideMods(lister.sideMods) { id -> runtime(ModSlot.SIDE, only = id) }.also { closing += it; sides = it }
   }
 
   @Test
@@ -285,5 +295,81 @@ class ModSideTest {
     shown.value = null
     awaitValue(side.views) { it.single().panel == null }
     assertEquals("0", Files.readString(root.resolve("mod-data/simulators/shut.txt")))
+  }
+
+  private val markdownManifest = """{ "name": "Markdown", "slot": "side", "popup": { "width": 640 }, "button": { "label": "Markdown" } }"""
+
+  @Test
+  fun aSideModsPopupShowsItsSideWithProps() {
+    mod(
+      "markdown",
+      markdownManifest,
+      """
+        var opened = "none";
+        nikol.register({
+          event(name, payload) {
+            if (name === "key" && payload.key === "enter") nikol.side.show({ file: "/a.md" });
+            if (name === "open") opened = payload.props.file;
+          },
+          render() { return nikol.ui.text(nikol.place + ":" + opened); },
+        });
+      """,
+    )
+    val side = sideMods()
+    val popup = runtime(ModSlot.POPUP).apply { start() }
+    awaitValue(popup.popupMods) { it.singleOrNull()?.id == "markdown" }
+    assertEquals(null, popup.popupMods.value.single().button)
+    selected.value = "markdown"
+    awaitValue(popup.panel) { (it?.tree as? ModNode.Text)?.text == "popup:none" }
+
+    popup.key(kotlinx.serialization.json.JsonObject(mapOf("key" to kotlinx.serialization.json.JsonPrimitive("enter"))))
+    awaitValue(side.views) { views -> (views.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "side:/a.md" }
+    assertEquals(listOf("markdown" to """{"file":"/a.md"}"""), synchronized(shownSides) { shownSides.toList() })
+  }
+
+  @Test
+  fun aSideIsShownOnlyAsTheAnswerToAClickOrAKey() {
+    mod(
+      "markdown",
+      markdownManifest,
+      """nikol.register({ start() { nikol.side.show({ file: "/a.md" }); }, render() { return nikol.ui.text(nikol.place); } });""",
+    )
+    val popup = runtime(ModSlot.POPUP).apply { start() }
+    selected.value = "markdown"
+    awaitValue(popup.panel) { (it?.tree as? ModNode.Text)?.text == "popup" }
+    waitFor { synchronized(logged) { logged.any { "runs only while the mod handles a click or a key" in it } } }
+    assertEquals(emptyList(), synchronized(shownSides) { shownSides.toList() })
+  }
+
+  @Test
+  fun aPopupModHasNoSideToShow() {
+    mod("plain", """{ "slot": "popup" }""", """nikol.register({ event() { nikol.side.show({}); }, render() { return nikol.ui.text("x"); } });""")
+    val popup = runtime(ModSlot.POPUP).apply { start() }
+    selected.value = "plain"
+    awaitValue(popup.panel) { (it?.tree as? ModNode.Text)?.text == "x" }
+    popup.click("any")
+    waitFor { synchronized(logged) { logged.any { "only a side mod has a side to show" in it } } }
+    assertEquals(emptyList(), synchronized(shownSides) { shownSides.toList() })
+  }
+
+  @Test
+  fun aSideModsPopupLeavesTheBadgesToTheSide() {
+    mod("markdown", markdownManifest, """nikol.register({ start() { nikol.dock.badge(3); nikol.button.badge(true); }, render() { return nikol.ui.text(nikol.place); } });""")
+    val popup = runtime(ModSlot.POPUP).apply { start() }
+    selected.value = "markdown"
+    awaitValue(popup.panel) { (it?.tree as? ModNode.Text)?.text == "popup" }
+    assertEquals(0, popup.dockBadge.value)
+    assertEquals(false, popup.badge.value)
+  }
+
+  @Test
+  fun propsForASideNotYetStartedWaitForIt() {
+    val lister = MutableStateFlow<List<io.github.mataku.nikol.mod.ListedMod>>(emptyList())
+    mod("markdown", markdownManifest, """var f = "none"; nikol.register({ event(n, p) { if (n === "open") f = p.props.file; }, render() { return nikol.ui.text(f); } });""")
+    val side = SideMods(lister) { id -> runtime(ModSlot.SIDE, only = id) }.also { closing += it }
+    side.open("markdown", """{"file":"/a.md"}""")
+    shown.value = "markdown"
+    lister.value = listOf(io.github.mataku.nikol.mod.ListedMod("markdown", "Markdown"))
+    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "/a.md" }
   }
 }

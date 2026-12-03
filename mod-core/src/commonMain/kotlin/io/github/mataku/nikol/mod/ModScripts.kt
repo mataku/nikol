@@ -5,9 +5,12 @@ const val MOD_HOST_GLOBAL = "nikol_host"
 
 /** The host functions [MOD_BOOTSTRAP] calls, each taking at most one string. */
 val MOD_HOST_FUNCTIONS: List<String> =
-  listOf("message", "log", "home", "readTextFile", "listFolder", "watchFolder", "timerAfter", "exec", "writeExec", "stopExec", "readData", "writeData", "run")
+  listOf("message", "log", "home", "place", "readTextFile", "listFolder", "watchFolder", "timerAfter", "exec", "writeExec", "stopExec", "readData", "writeData", "run")
 
 const val NIKOL_MODULE = "nikol"
+
+/** The longest text a `ui.markdown` keeps; the bootstrap cuts it before the reply, whose limit counts the text again with its JSON escapes. */
+const val MAX_MARKDOWN_CHARS = 512 * 1024
 
 /** The most stack a mod's JavaScript may use, below the stack of the thread that runs it. */
 const val MOD_JS_STACK_BYTES = 4L * 1024 * 1024
@@ -18,7 +21,7 @@ const val MOD_MAIN_NAME = "main.js"
 /** The source of the `nikol` module, which hands out the global the bootstrap made. */
 const val NIKOL_EXPORTS = """
   const nikol = globalThis.nikol;
-  export const { ui, register, home, readTextFile, listFolder, watchFolder, timer, run, popup, button, dock, exec, data, clipboard } = nikol;
+  export const { ui, register, home, place, readTextFile, listFolder, watchFolder, timer, run, popup, side, button, dock, exec, data, clipboard } = nikol;
   export default nikol;
 """
 
@@ -77,6 +80,12 @@ const val MOD_BOOTSTRAP = """
       switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
       terminal: (id) => ({ type: "terminal", id: String(id) }),
       webview: (id, options) => withOptions({ type: "webview", id: String(id) }, options),
+      markdown: (id, text) => {
+        const whole = String(text);
+        return whole.length > $MAX_MARKDOWN_CHARS
+          ? { type: "markdown", id: String(id), text: whole.slice(0, $MAX_MARKDOWN_CHARS), cut: true }
+          : { type: "markdown", id: String(id), text: whole };
+      },
     };
 
     return {
@@ -85,6 +94,7 @@ const val MOD_BOOTSTRAP = """
         mod = definition;
       },
       home: host("home"),
+      place: host("place"),
       readTextFile: (path) => host("readTextFile", String(path)),
       listFolder: (path) => {
         const listed = host("listFolder", String(path));
@@ -110,6 +120,7 @@ const val MOD_BOOTSTRAP = """
         },
       ),
       popup: { close: () => host("run", JSON.stringify({ name: "mod.popup.close", args: {} })) },
+      side: { show: (props) => host("run", JSON.stringify({ name: "mod.side.show", args: { props: props === undefined ? {} : props } })) },
       data: {
         read: (path) => host("readData", String(path)),
         write: (path, text) => host("writeData", JSON.stringify({ path: String(path), text: String(text) })),

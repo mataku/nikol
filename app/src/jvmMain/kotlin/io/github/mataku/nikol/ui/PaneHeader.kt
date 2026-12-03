@@ -48,8 +48,6 @@ import io.github.mataku.nikol.terminal.Theme
 internal val PANE_HEADER_HEIGHT = Spacing.grid(6)
 private val BRANCH_ICON_SIZE = 12.dp
 private val PLACE_MINIMUM = Spacing.grid(20)
-private val CLOSE_SIZE = Spacing.l
-private val CLOSE_ARM = 3.5.dp
 
 // Taps go through macTap rather than macClickable: a clickable is focusable and could keep the focus away from the terminal.
 /** The bar over a pane. A tap on it focuses the pane, and its cross closes the pane. */
@@ -84,19 +82,7 @@ fun PaneHeader(model: PaneHeaderModel, theme: Theme, dimmed: Boolean, onFocus: (
       }
     }
     PlaceAndBranch(model, text, dimText, Modifier.weight(1f))
-    Canvas(
-      Modifier
-        .padding(start = Spacing.s)
-        .size(CLOSE_SIZE)
-        .testTag("pane-header-close")
-        .macTap(onClose),
-    ) {
-      val center = Offset(size.width / 2, size.height / 2)
-      val arm = CLOSE_ARM.toPx()
-      val stroke = 1.3.dp.toPx()
-      drawLine(dimText, center - Offset(arm, arm), center + Offset(arm, arm), stroke, StrokeCap.Round)
-      drawLine(dimText, center + Offset(-arm, arm), center + Offset(arm, -arm), stroke, StrokeCap.Round)
-    }
+    CloseCross(dimText, onClose, Modifier.padding(start = Spacing.s).testTag("pane-header-close"))
   }
 }
 

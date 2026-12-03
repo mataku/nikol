@@ -69,6 +69,8 @@ class ModRuntime(
   private val data: ModData? = null,
   private val shown: Flow<Boolean>? = null,
   private val terminals: TerminalHost? = null,
+  /** Gets a side mod's own id and the props it showed its side with, already checked; the app shows the side and hands the props back through [open]. */
+  private val showSide: (id: String, propsJson: String) -> Unit = { _, _ -> },
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -99,6 +101,12 @@ class ModRuntime(
   private var wanted: String? = null
   private var isShown = false
 
+  // Set only while a click or a key is dispatched, so that a mod can show its side only as the answer to something the user did.
+  private var handlingInput = false
+
+  // The props a side was last shown with, kept until the side is loaded and shown, and then sent once as an "open" event.
+  private var pendingOpen: JsonObject? = null
+
   // A side mod without background that was hidden, kept loaded until the programs it started on hiding end, such as shutting down a device.
   private var leaving: Loaded? = null
   private val pendingKeys = AtomicInteger()
@@ -124,6 +132,13 @@ class ModRuntime(
 
   private inner class Loaded(val id: String, val folder: Path, val manifest: ModManifest, val source: String, var stamp: Long, val engine: QuickJsEngine) {
     val watched = linkedMapOf<Path, Long>()
+
+    // A side mod's popup runs beside its side as another copy of the same code; under the same name, each tree it drew would end the other's terminals.
+    // The `/` cannot be in a folder name, so no other mod's folder can take the popup's name.
+    val terminalOwner = if (slot == ModSlot.POPUP && manifest.slot != ModSlot.POPUP) "$id/popup" else id
+
+    // Badges belong to the side: a side mod's popup is dropped when it closes, which would take its badge away with it.
+    val ownsBadges = slot != ModSlot.POPUP || manifest.slot == ModSlot.POPUP
     val number = ++generation
     val processes = ModProcesses(files.home, execEnvironment)
     val timers = AtomicInteger()
@@ -158,6 +173,7 @@ class ModRuntime(
           isShown = now
           val current = loaded
           current?.let { send(it, event(if (now) "shown" else "hidden")) }
+          if (now) deliverOpen()
           if (now) {
             leaving = null
             checkGuarded()
@@ -201,7 +217,32 @@ class ModRuntime(
   }
 
   fun click(id: String) {
-    scope.launch { loaded?.let { send(it, event("click", "id" to JsonPrimitive(id))) } }
+    scope.launch { loaded?.let { sendInput(it, event("click", "id" to JsonPrimitive(id))) } }
+  }
+
+  /** Hands a side mod the props it was shown with; they reach it as an "open" event once it is loaded and shown. */
+  fun open(propsJson: String) {
+    val props = Json.parseToJsonElement(propsJson) as? JsonObject ?: return
+    scope.launch {
+      pendingOpen = props
+      deliverOpen()
+    }
+  }
+
+  private fun deliverOpen() {
+    val current = loaded ?: return
+    val props = pendingOpen?.takeIf { isShown } ?: return
+    pendingOpen = null
+    send(current, event("open", "props" to props))
+  }
+
+  private fun sendInput(target: Loaded, message: String) {
+    handlingInput = true
+    try {
+      send(target, message)
+    } finally {
+      handlingInput = false
+    }
   }
 
   // Keys are never merged as states are, since three presses of a key mean three moves.
@@ -213,7 +254,7 @@ class ModRuntime(
     }
     scope.launch {
       pendingKeys.decrementAndGet()
-      loaded?.let { send(it, eventJson("key", key)) }
+      loaded?.let { sendInput(it, eventJson("key", key)) }
     }
   }
 
@@ -232,10 +273,12 @@ class ModRuntime(
 
   private fun check() {
     val listed = listMods()
-    mutablePopupMods.value = listed.filter { it.manifest.slot == ModSlot.POPUP }.map { ListedMod(it.id, it.manifest.name, it.manifest.button) }
+    // A side mod's popup has no button of its own: its button shows the side.
+    mutablePopupMods.value = listed.filter { it.manifest.popup != null }
+      .map { ListedMod(it.id, it.manifest.name, it.manifest.button.takeIf { _ -> it.manifest.slot == ModSlot.POPUP }) }
     mutableSideMods.value = listed.filter { it.manifest.slot == ModSlot.SIDE }.map { ListedMod(it.id, it.manifest.name, it.manifest.button, it.manifest.side) }
     val found = when (slot) {
-      ModSlot.POPUP -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == ModSlot.POPUP } }
+      ModSlot.POPUP -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.popup != null } }
       ModSlot.SIDE -> only?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == ModSlot.SIDE } }
         ?.takeIf { it.manifest.side?.background == true || isShown || leaving != null }
       ModSlot.RIGHT, ModSlot.FOOTER -> listed.firstOrNull { it.manifest.slot == slot }
@@ -387,14 +430,15 @@ class ModRuntime(
         previous?.processes?.close()
         previous?.stopEngine()
         // A mod loaded again starts over, so it is given new terminals and hears their ttys rather than finding old ones it knows nothing of.
-        terminals?.retain(next.id, emptySet())
+        terminals?.retain(next.terminalOwner, emptySet())
         // Another mod taking the slot, such as the next popup, leaves the previous one's terminals with nothing to show them.
-        if (previous != null && previous.id != next.id) terminals?.retain(previous.id, emptySet())
+        if (previous != null && previous.terminalOwner != next.terminalOwner) terminals?.retain(previous.terminalOwner, emptySet())
         loaded = next
         failed = null
         mutableDockBadge.value = next.dockBadge
         send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
         if (isShown) send(next, event("shown"))
+        deliverOpen()
       }
     }
   }
@@ -423,13 +467,13 @@ class ModRuntime(
       ModTree.Hidden -> emptySet()
       else -> return
     }
-    terminals?.retain(target.id, ids) { id, tty ->
+    terminals?.retain(target.terminalOwner, ids) { id, tty ->
       scope.launch { if (loaded === target) send(target, event("terminal", "id" to JsonPrimitive(id), "tty" to JsonPrimitive(tty))) }
     }
   }
 
   private fun unload(current: Loaded) {
-    terminals?.retain(current.id, emptySet())
+    terminals?.retain(current.terminalOwner, emptySet())
     current.processes.close()
     current.stopEngine()
     loaded = null
@@ -478,6 +522,8 @@ class ModRuntime(
     override fun listFolder(path: String): String? = files.list(path)
 
     override fun home(): String = files.home.toString()
+
+    override fun place(): String = slot.id
 
     override fun readData(path: String): String? = data?.read(target().id, path)
 
@@ -536,6 +582,11 @@ class ModRuntime(
     override fun run(name: String, argsJson: String) {
       // A mod in another slot closing the popup would take it from under the user.
       if (name == CLOSE_POPUP && slot != ModSlot.POPUP) return
+      if (name == SHOW_SIDE) {
+        showSideOf(target(), argsJson)
+        return
+      }
+      if ((name == BUTTON_BADGE || name == DOCK_BADGE) && !target().ownsBadges) return
       if (name == BUTTON_BADGE) {
         mutableBadge.value = (Json.parseToJsonElement(argsJson) as? JsonObject)?.get("on")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
         return
@@ -550,6 +601,17 @@ class ModRuntime(
     }
   }
 
+  private fun showSideOf(owner: Loaded, argsJson: String) {
+    val name = owner.manifest.name
+    if (owner.manifest.slot != ModSlot.SIDE) return log("$name: $SHOW_SIDE: only a side mod has a side to show")
+    if (!handlingInput) return log("$name: $SHOW_SIDE runs only while the mod handles a click or a key")
+    val props = (Json.parseToJsonElement(argsJson) as? JsonObject)?.get("props") ?: JsonObject(emptyMap())
+    if (props !is JsonObject) return log("$name: $SHOW_SIDE: props must be an object")
+    val text = props.toString()
+    if (text.length > MAX_SIDE_PROPS_CHARS) return log("$name: $SHOW_SIDE: props are longer than $MAX_SIDE_PROPS_CHARS characters")
+    showSide(owner.id, text)
+  }
+
   private companion object {
     const val SETTLE_MILLIS = 100L
     const val MAX_MOD_DEPTH = 4
@@ -562,6 +624,8 @@ class ModRuntime(
     const val CLOSE_POPUP = "mod.popup.close"
     const val BUTTON_BADGE = "mod.button.badge"
     const val DOCK_BADGE = "mod.dock.badge"
+    const val SHOW_SIDE = "mod.side.show"
+    const val MAX_SIDE_PROPS_CHARS = 16 * 1024
 
     fun dockBadgeCount(argsJson: String): Int =
       ((Json.parseToJsonElement(argsJson) as? JsonObject)?.get("count") as? JsonPrimitive)?.longOrNull?.coerceIn(0, MAX_DOCK_BADGE_COUNT.toLong())?.toInt() ?: 0

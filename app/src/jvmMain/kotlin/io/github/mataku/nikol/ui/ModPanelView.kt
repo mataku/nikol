@@ -44,6 +44,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -75,7 +76,7 @@ private val RAIL_STEP = 20.dp
 private val RAIL_CENTER = 5.dp
 
 @Composable
-fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp) {
+fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp, onClose: (() -> Unit)? = null) {
   val colors = ModColors(theme)
   val type = LocalInterfaceText.current
   val body = type.style(type.type.body, colors.of("fg"))
@@ -90,6 +91,7 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
       onClick,
       Modifier.fillMaxWidth().height(if (topInset > 0.dp) topInset else Spacing.grid(7)).padding(horizontal = Spacing.l),
       inTitleBar = topInset > 0.dp,
+      close = onClose?.let { close -> { CloseCross(colors.of("dim"), close, clientRegion(topInset > 0.dp, "mod-header-close").testTag("mod-close")) } },
     ) { BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
       // A terminal takes the height left, which it can only do when the tree above it is as tall as the panel.
@@ -143,6 +145,10 @@ internal fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick
     is ModNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
     is ModNode.Terminal -> LocalModTerminal.current(node.id, modifier)
     is ModNode.WebView -> LocalModWebView.current(node, modifier)
+    is ModNode.Markdown -> if (LocalModShowsMarkdown.current) {
+      val look = remember(body, colors) { MarkdownLook(body, colors.of("fg"), colors.of("dim"), colors.mac.accent) }
+      MarkdownView(node, look, modifier)
+    }
     is ModNode.Switch -> SwitchView(node, colors, onClick, modifier)
     // Only a popup or the footer draws a panel here, since they have no title row: its header goes on a row above its body.
     is ModNode.Panel -> Column(modifier) {
@@ -167,6 +173,7 @@ private fun HeaderRow(
   onClick: (String) -> Unit,
   modifier: Modifier,
   inTitleBar: Boolean = false,
+  close: (@Composable () -> Unit)? = null,
   title: (@Composable (Modifier) -> Unit)? = null,
 ) {
   val fill = parts.indexOfFirst { it is ModNode.Fill }
@@ -178,6 +185,7 @@ private fun HeaderRow(
       start.forEachIndexed { i, part -> NodeView(part, colors, body, onClick, clientRegion(inTitleBar, "mod-header-start-$i")) }
     }
     end.forEachIndexed { i, part -> NodeView(part, colors, body, onClick, clientRegion(inTitleBar, "mod-header-end-$i")) }
+    close?.invoke()
   }
 }
 
@@ -196,7 +204,7 @@ private fun ColumnView(node: ModNode.Column, colors: ModColors, body: TextStyle,
     node.children.forEachIndexed { index, it ->
       val child = when (it) {
         is ModNode.Scroll -> Modifier.weight(1f, fill = false)
-        is ModNode.Terminal, is ModNode.WebView -> Modifier.weight(1f).fillMaxWidth()
+        is ModNode.Terminal, is ModNode.WebView, is ModNode.Markdown -> Modifier.weight(1f).fillMaxWidth()
         else -> stacked(it)
       }
       // A web view follows its id, so that a line shown or dropped above it does not close the page and load it again.
@@ -262,6 +270,9 @@ private val LocalReveal = compositionLocalOf<String?> { null }
 
 /** Draws a mod's terminal by its id; the place that shows the mod provides it, since only it knows which mod's terminals to look up. */
 val LocalModTerminal = compositionLocalOf<@Composable (id: String, modifier: Modifier) -> Unit> { { _, _ -> } }
+
+/** Whether a mod's Markdown view is drawn; only the right panel and side mods set it, since a popup or the footer has no height left for it to take. */
+val LocalModShowsMarkdown = compositionLocalOf { false }
 
 /** Draws a mod's web view; only the right panel and side mods provide it, so a popup or the footer leaves the place empty. */
 val LocalModWebView = compositionLocalOf<@Composable (node: ModNode.WebView, modifier: Modifier) -> Unit> { { _, _ -> } }

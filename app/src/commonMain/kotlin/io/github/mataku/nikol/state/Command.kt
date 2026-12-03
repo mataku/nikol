@@ -127,6 +127,9 @@ sealed class Command(val name: String) {
 
   data class ToggleSide(val id: String) : Command("mod.side.toggle")
 
+  /** Shows the side mod [id], leaving it shown when it already is; a side mod runs it for its own side, from its popup. */
+  data class ShowSide(val id: String) : Command("mod.side.show")
+
   data class WriteClipboard(val text: String) : Command("clipboard.write")
 
   /** A null [family] goes back to the default font. */

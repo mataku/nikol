@@ -95,14 +95,19 @@ sealed interface ModNode {
    * [colorScheme] is what the page's `prefers-color-scheme` answers; without it the page follows the window.
    */
   data class WebView(val id: String, val url: String, val colorScheme: ColorScheme? = null) : ModNode
+
+  /** A Markdown document that scrolls by itself; [cut] says the mod's text was longer than nikol keeps. The view keeps its scroll while [id] stays. */
+  data class Markdown(val id: String, val text: String, val cut: Boolean = false) : ModNode
 }
 
 fun terminalIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.Terminal)?.id }
 
 fun webViewIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.WebView)?.id }
 
+fun markdownIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.Markdown)?.id }
+
 /** Whether [node] holds a part that takes the height left, which makes it fill its panel. */
-fun fillsPanel(node: ModNode): Boolean = terminalIds(node).isNotEmpty() || webViewIds(node).isNotEmpty()
+fun fillsPanel(node: ModNode): Boolean = terminalIds(node).isNotEmpty() || webViewIds(node).isNotEmpty() || markdownIds(node).isNotEmpty()
 
 private fun idsOf(node: ModNode, idOf: (ModNode) -> String?): Set<String> = buildSet {
   fun visit(node: ModNode) {
@@ -138,6 +143,9 @@ const val MAX_MOD_TERMINALS = 4
 
 // Each web view starts a WebKit content process of its own.
 const val MAX_MOD_WEB_VIEWS = 2
+
+// One document per tree keeps the parse and the drawing of a tree within what one long file costs.
+const val MAX_MOD_MARKDOWNS = 1
 private const val MAX_URL = 2_048
 private const val MAX_TERMINAL_ID = 100
 
@@ -163,6 +171,7 @@ private class Reader(private val svg: (String) -> String?) {
   private var nodes = 0
   private val terminals = HashSet<String>()
   private val webViews = HashSet<String>()
+  private var markdowns = 0
 
   fun node(element: JsonElement, depth: Int): ModNode {
     if (depth > MAX_MOD_DEPTH) throw InvalidTree("the tree is deeper than $MAX_MOD_DEPTH")
@@ -187,6 +196,7 @@ private class Reader(private val svg: (String) -> String?) {
       "switch" -> ModNode.Switch(fields.string("id")?.ifBlank { null } ?: throw InvalidTree("a switch needs an id"), fields.boolean("on") ?: false)
       "terminal" -> terminal(fields)
       "webview" -> webView(fields)
+      "markdown" -> markdown(fields)
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
   }
@@ -242,6 +252,7 @@ private class Reader(private val svg: (String) -> String?) {
     val header = (fields["header"] as? JsonArray).orEmpty().map { node(it, depth + 1) }
     if (terminalIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a terminal")
     if (webViewIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a web view")
+    if (markdownIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a markdown view")
     val body = fields["body"]?.takeIf { it !is JsonNull }?.let { node(it, depth + 1) }
     return ModNode.Panel(header, body)
   }
@@ -271,6 +282,13 @@ private class Reader(private val svg: (String) -> String?) {
       else -> null
     }
     return ModNode.WebView(id, fields.string("url").orEmpty().take(MAX_URL), colorScheme)
+  }
+
+  private fun markdown(fields: JsonObject): ModNode.Markdown {
+    val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a markdown view needs an id")
+    if (++markdowns > MAX_MOD_MARKDOWNS) throw InvalidTree("the tree has more than $MAX_MOD_MARKDOWNS markdown view")
+    val text = fields.string("text").orEmpty()
+    return ModNode.Markdown(id, text.take(MAX_MARKDOWN_CHARS), cut = fields.boolean("cut") == true || text.length > MAX_MARKDOWN_CHARS)
   }
 
   private fun rails(fields: JsonObject): List<Boolean> =

@@ -33,6 +33,7 @@ kotlin {
       implementation(project(":mod-runtime"))
       implementation(project(":settings-core"))
       implementation(project(":terminal-protocol"))
+      implementation(libs.markdown)
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {

@@ -364,6 +364,15 @@ class AppStoreTest {
   }
 
   @Test
+  fun showingASideModLeavesItShown() {
+    create()
+    store.run(Command.ShowSide("markdown"))
+    assertEquals("markdown", state.sideMod)
+    store.run(Command.ShowSide("markdown"))
+    assertEquals("markdown", state.sideMod)
+  }
+
+  @Test
   fun aPopupClosesWhenTheTabOnScreenChanges() {
     val first = create()
     store.run(Command.TogglePopup("containers"))

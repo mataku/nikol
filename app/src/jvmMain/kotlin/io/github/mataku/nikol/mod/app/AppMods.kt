@@ -82,7 +82,7 @@ class AppMods(
   private val data = ModData(folders.data)
   val terminals = ModTerminals { state.value.theme }
 
-  private fun runtime(slot: ModSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null) = ModRuntime(
+  private fun runtime(slot: ModSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null): ModRuntime = ModRuntime(
     modsDir = folders.mods,
     files = ModFiles(home),
     states = modStates,
@@ -96,12 +96,16 @@ class AppMods(
     data = data,
     shown = shown,
     terminals = terminals,
+    showSide = { id, props ->
+      sides.open(id, props)
+      SwingUtilities.invokeLater { run(Command.ShowSide(id)) }
+    },
   )
 
   val right = runtime(ModSlot.RIGHT).apply { start() }
   val popups = runtime(ModSlot.POPUP, state.map { it.overlays.popupMod }).apply { start() }
   val footer = runtime(ModSlot.FOOTER).apply { start() }
-  val sides = SideMods(right.sideMods) { id -> runtime(ModSlot.SIDE, only = id, shown = state.map { it.sideMod == id }) }
+  val sides: SideMods = SideMods(right.sideMods) { id -> runtime(ModSlot.SIDE, only = id, shown = state.map { it.sideMod == id }) }
   private val dockBadges = DockBadges(
     combine(right.dockBadge, popups.dockBadge, footer.dockBadge, sides.dockBadges, state.map { it.waitingDockCount }.distinctUntilChanged()) { right, popup, foot, side, waiting ->
       listOf(right, popup, foot, waiting) + side
