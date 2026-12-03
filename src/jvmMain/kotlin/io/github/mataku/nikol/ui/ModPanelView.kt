@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.MacTooltip
 import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,9 +8,6 @@ import io.github.mataku.nikol.mod.fillsPanel
 import org.jetbrains.compose.resources.decodeToSvgPainter
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.TooltipArea
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -271,7 +269,6 @@ val LocalModWebView = compositionLocalOf<@Composable (node: ModNode.WebView, mod
 private const val SPIN_STEP_MS = 125L
 private const val SPIN_STEP_DEGREES = 45f
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
   val hover = remember { MutableInteractionSource() }
@@ -292,21 +289,7 @@ private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle,
       node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
     }
   }
-  val tooltip = node.tooltip
-  if (tooltip == null) {
-    content()
-  } else {
-    TooltipArea(
-      tooltip = {
-        BasicText(
-          tooltip,
-          style = body.copy(fontSize = LocalInterfaceText.current.type.note.sp),
-          modifier = Modifier.background(colors.background, Corners.surfaceShape).border(1.dp, colors.of("fg").copy(alpha = 0.18f), Corners.surfaceShape).padding(horizontal = Spacing.s, vertical = Spacing.xs),
-        )
-      },
-      delayMillis = 500,
-    ) { content() }
-  }
+  MacTooltip(node.tooltip, body.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) { content() }
 }
 
 @Composable

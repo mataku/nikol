@@ -1,10 +1,9 @@
 package io.github.mataku.nikol.ui
 
+import androidx.compose.runtime.getValue
+import io.github.mataku.nikol.ui.mac.MacTooltip
 import io.github.mataku.nikol.ui.mac.macTap
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -61,7 +59,6 @@ fun HeaderButtons(
   }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle, onCommand: (Command) -> Unit, onBounds: (String, Rect?) -> Unit) {
   val colors = ModColors(theme)
@@ -88,21 +85,7 @@ private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle
       button.button.label?.let { BasicText(it, style = text.copy(color = text.color.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
   }
-  val tooltip = button.button.tooltip
-  if (tooltip == null) {
-    content()
-  } else {
-    TooltipArea(
-      tooltip = {
-        BasicText(
-          tooltip,
-          style = text.copy(fontSize = LocalInterfaceText.current.type.note.sp),
-          modifier = Modifier.background(colors.background, Corners.surfaceShape).border(1.dp, colors.of("fg").copy(alpha = 0.18f), Corners.surfaceShape).padding(horizontal = Spacing.s, vertical = Spacing.xs),
-        )
-      },
-      delayMillis = 500,
-    ) { content() }
-  }
+  MacTooltip(button.button.tooltip, text.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) { content() }
 }
 
 private fun DrawScope.drawBadge(color: Color) {
