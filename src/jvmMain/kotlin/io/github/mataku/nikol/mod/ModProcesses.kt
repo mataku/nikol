@@ -116,7 +116,6 @@ class ModProcesses(
     chosen.forEach { it.write(text.toByteArray()) }
   }
 
-  /** The bytes written to [id]'s programs that they have not taken yet. */
   internal fun queuedBytes(id: String): Long = synchronized(running) { running.filter { names[it] == id }.mapNotNull { inputs[it] } }.sumOf { it.queuedBytes }
 
   fun stop(id: String) {
@@ -198,8 +197,11 @@ class ModProcesses(
     }
 
     // A program that reads nothing loses what it was sent beyond the queue, rather than holding it all in memory; bounded by bytes as well as writes, since one write can be as large as the mod's memory.
+    // Dropped only once a megabyte waits rather than when this write would pass it, so that one large write to a program that reads still goes through.
     fun write(bytes: ByteArray) {
-      if (pendingBytes.addAndGet(bytes.size.toLong()) > MAX_PENDING_BYTES || !pending.offer(bytes)) pendingBytes.addAndGet(-bytes.size.toLong())
+      if (pendingBytes.get() >= MAX_PENDING_BYTES) return
+      pendingBytes.addAndGet(bytes.size.toLong())
+      if (!pending.offer(bytes)) pendingBytes.addAndGet(-bytes.size.toLong())
     }
 
     val queuedBytes: Long get() = pendingBytes.get()

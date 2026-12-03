@@ -66,6 +66,13 @@ class ModProcessesTest {
   }
 
   @Test
+  fun aWriteLargerThanTheQueueStillReachesAProgramThatReads() {
+    run("a", "/usr/bin/python3", "-c", "import sys; print(len(sys.stdin.buffer.read(3 * 1024 * 1024)))", input = true)
+    processes.write("a", "x".repeat(3 * 1024 * 1024))
+    assertEquals("3145728\n", next().text("stdout"))
+  }
+
+  @Test
   fun aProgramThatReadsNothingIsQueuedAtMostAMegabyteHoweverLargeEachWrite() {
     run("a", "sleep", "5", input = true)
     Thread.sleep(200)
