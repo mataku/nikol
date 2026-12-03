@@ -14,6 +14,9 @@ internal object Libc {
   @JvmField val openpty = libc.function("openpty", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
   @JvmField val ioctl = libc.function("ioctl", JAVA_INT, JAVA_INT, JAVA_LONG, ADDRESS, variadicFrom = 2)
   @JvmField val read = libc.function("read", JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG)
+
+  // Declared without the variadic mode, which open reads only when it creates the file.
+  @JvmField val open = libc.function("open", JAVA_INT, ADDRESS, JAVA_INT)
   @JvmField val write = libc.function("write", JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG)
   @JvmField val close = libc.function("close", JAVA_INT, JAVA_INT)
   @JvmField val kill = libc.function("kill", JAVA_INT, JAVA_INT, JAVA_INT)

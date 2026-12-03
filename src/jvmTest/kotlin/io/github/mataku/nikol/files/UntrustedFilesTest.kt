@@ -49,4 +49,12 @@ class UntrustedFilesTest {
     assertEquals(0, ProcessBuilder("mkfifo", fifo.toString()).start().waitFor())
     assertNull(readUntrusted(fifo, 64))
   }
+
+  @Test
+  fun aFifoIsRefusedWithoutWaitingForAWriter() {
+    val fifo = folder.resolve("fifo")
+    assertEquals(0, ProcessBuilder("mkfifo", fifo.toString()).start().waitFor())
+    val read = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it).apply { isDaemon = true } }.submit<BoundedRead?> { readUntrusted(fifo, 64) }
+    assertNull(read.get(5, java.util.concurrent.TimeUnit.SECONDS))
+  }
 }

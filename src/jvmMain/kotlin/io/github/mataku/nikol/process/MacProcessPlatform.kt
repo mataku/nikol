@@ -31,6 +31,9 @@ internal object MacProcessPlatform : ProcessPlatform {
   // POSIX_SPAWN_SETSID, POSIX_SPAWN_CLOEXEC_DEFAULT (Apple's own), POSIX_SPAWN_SETSIGDEF and POSIX_SPAWN_SETSIGMASK.
   override val spawnFlags = 0x400 or 0x4000 or 0x04 or 0x08
 
+  // O_RDONLY, O_NONBLOCK, O_NOFOLLOW and O_CLOEXEC.
+  override val untrustedReadFlags = 0 or 0x4 or 0x100 or 0x1000000
+
   override val passwdShellOffset = 56L
   override val passwdSize = 72L
 
