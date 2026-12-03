@@ -93,6 +93,7 @@ import io.github.mataku.nikol.ui.SplitView
 import io.github.mataku.nikol.state.workersOf
 import io.github.mataku.nikol.state.waitingDockCount
 import io.github.mataku.nikol.state.AppStore
+import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.LayoutSaver
 import io.github.mataku.nikol.terminal.Theme
@@ -477,7 +478,7 @@ private fun routeAppMenuToCommands(run: (Command) -> Unit) {
 }
 
 // Left to the first window only: a throwaway window for a benchmark or a test command must not take the socket of the one in use.
-private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleFiles, answers: AtomicBoolean, run: (Command) -> Unit): UnixSocketServer {
+private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleFiles, answers: AtomicBoolean, run: (Command) -> Unit): UnixSocketServer<TerminalId> {
   val service = AgentRunService(
     runsDir = defaultRunsFolder(),
     roleFiles = roleFiles,
@@ -488,7 +489,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
     clock = MonotonicClock::millis,
   )
   val socket = SocketPlatform.current.socketPath(Path.of(System.getProperty("user.home")))
-  val server = UnixSocketServer(socket, admits = service::admits, handle = service::handle)
+  val server = UnixSocketServer(socket, admits = service::admits, handle = service::handleFrom)
   thread(name = "nikol-control-start", isDaemon = true) {
     // Opened once the tabs are back: a call that came before would find no tab for its caller and fail, while one that cannot connect waits and is sent again.
     while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) Thread.sleep(CONTROL_START_POLL_MILLIS)

@@ -116,9 +116,13 @@ class AgentRunService(
   private val returned = ReturnedOutcomes()
   private val asking = HashSet<RunId>()
 
-  fun admits(peerPid: Int): Boolean = caller(peerPid) != null
+  /** The tab the peer runs in, or null when it runs in none. */
+  fun admits(peerPid: Int): TerminalId? = caller(peerPid)
 
-  fun handle(peerPid: Int, line: String, peerGone: () -> Boolean = { false }): String {
+  fun handle(peerPid: Int, line: String, peerGone: () -> Boolean = { false }): String = handleFrom(caller(peerPid), line, peerGone)
+
+  /** Answers [line] from [caller], the tab the socket server found for the peer when it connected. */
+  fun handleFrom(caller: TerminalId?, line: String, peerGone: () -> Boolean = { false }): String {
     val request = try {
       Codec.decodeRequest(line)
     } catch (e: IllegalArgumentException) {
@@ -127,7 +131,7 @@ class AgentRunService(
     if (request.version != PROTOCOL_VERSION) {
       return Codec.failure(ErrorCodes.VERSION, "this nikol command speaks version ${request.version}, nikol speaks $PROTOCOL_VERSION; use the command inside the app")
     }
-    val caller = caller(peerPid) ?: return Codec.failure(ErrorCodes.NOT_IN_NIKOL, "run nikol agent from a tab in nikol")
+    caller ?: return Codec.failure(ErrorCodes.NOT_IN_NIKOL, "run nikol agent from a tab in nikol")
     val state = state()
     val ownRun = state.runIn(caller)
     when (callCheck(state.isWorker(caller), asks = request.method == Methods.ASK)) {

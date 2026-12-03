@@ -40,7 +40,7 @@ How much a worker may do unasked is the user's choice in the settings, per agent
 
 - `result.md` is read only as a regular file, without following links, and cut at 4 MiB.
 - Old run folders are deleted without going through links.
-- The socket server checks the caller's process before it reads anything, reads at most 2 MiB with a 10-second timeout, and a `wait` stops once its caller hangs up.
+- The socket server finds the caller's tab from its process before it reads anything, and hands that tab to the request rather than looking it up again after the read, when the process may have exited and its id gone to another. It reads at most 2 MiB, and the whole request within 10 seconds, so a caller sending a byte now and then cannot hold a connection; while a request is being read, one tab may hold at most 4 connections, so that a worker cannot take them all before it is known what it asks. A `wait` stops once its caller hangs up.
 
 ## Roles and the orchestrator
 

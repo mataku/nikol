@@ -20,15 +20,15 @@ class UnixSocketServerTest {
   // Short, since a socket path may have at most 103 bytes and the temporary folder of macOS is long.
   private val folder = Files.createTempDirectory(Path.of("/tmp"), "nikol")
   private val path = folder.resolve("s.sock")
-  private val servers = ArrayList<UnixSocketServer>()
+  private val servers = ArrayList<UnixSocketServer<*>>()
 
   @AfterTest
   fun cleanUp() {
-    servers.forEach(UnixSocketServer::close)
+    servers.forEach { it.close() }
     folder.toFile().deleteRecursively()
   }
 
-  private fun server(handle: (Int, String) -> String) = UnixSocketServer(path, handle = { pid, line, _ -> handle(pid, line) }).also { servers += it }
+  private fun server(handle: (Int, String) -> String) = UnixSocketServer(path, admits = { it }, handle = { pid, line, _ -> handle(pid, line) }).also { servers += it }
 
   private fun request(line: String): String = SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
     channel.connect(UnixDomainSocketAddress.of(path))
@@ -83,14 +83,14 @@ class UnixSocketServerTest {
   @Test
   fun aCallerThatIsNotAdmittedIsClosedUnread() {
     val read = ArrayList<String>()
-    UnixSocketServer(path, admits = { false }, handle = { _, line, _ -> line.also { read += it } }).also { servers += it }.start()
+    UnixSocketServer<Int>(path, admits = { null }, handle = { _, line, _ -> line.also { read += it } }).also { servers += it }.start()
     assertEquals("", requestToAServerThatMayCloseFirst("hello"))
     assertTrue(read.isEmpty())
   }
 
   @Test
   fun aCallerThatSendsNothingIsClosedAfterTheReadTimeout() {
-    UnixSocketServer(path, readTimeoutSeconds = 1, handle = { _, line, _ -> line }).also { servers += it }.start()
+    UnixSocketServer(path, admits = { it }, readTimeoutSeconds = 1, handle = { _, line, _ -> line }).also { servers += it }.start()
     val started = System.nanoTime()
     SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
       channel.connect(UnixDomainSocketAddress.of(path))
@@ -103,7 +103,7 @@ class UnixSocketServerTest {
   fun aHandlerLearnsThatItsCallerHasGone() {
     val handling = CountDownLatch(1)
     val gone = CountDownLatch(1)
-    UnixSocketServer(path, handle = { _, _, peerGone ->
+    UnixSocketServer(path, admits = { it }, handle = { _, _, peerGone ->
       handling.countDown()
       while (!peerGone()) Thread.sleep(20)
       gone.countDown()
@@ -123,5 +123,43 @@ class UnixSocketServerTest {
     val server = server { _, line -> line }.apply { start() }
     server.close()
     assertFalse(path.toFile().exists())
+  }
+
+  @Test
+  fun aCallerSendingAByteNowAndThenIsClosedOnceTheRequestTakesLongerThanTheTimeout() {
+    UnixSocketServer(path, admits = { it }, readTimeoutSeconds = 1, handle = { _, line, _ -> line }).also { servers += it }.start()
+    val started = System.nanoTime()
+    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+      channel.connect(UnixDomainSocketAddress.of(path))
+      channel.configureBlocking(false)
+      val closed = runCatching {
+        repeat(20) {
+          channel.write(ByteBuffer.wrap("x".toByteArray()))
+          Thread.sleep(250)
+          if (channel.read(ByteBuffer.allocate(16)) < 0) return@runCatching true
+        }
+        false
+      }.getOrDefault(true)
+      assertTrue(closed)
+    }
+    assertTrue(System.nanoTime() - started < 4_000_000_000L)
+  }
+
+  @Test
+  fun aPeerReadingOnManyConnectionsCannotTakeAnotherWhileOtherPeersAreServed() {
+    val peer = java.util.concurrent.atomic.AtomicReference("worker")
+    val admitted = CountDownLatch(4)
+    UnixSocketServer(path, admits = { peer.get().also { admitted.countDown() } }, readTimeoutSeconds = 5, handle = { who, line, _ -> "$who:$line" }).also { servers += it }.start()
+    val idle = List(4) { SocketChannel.open(StandardProtocolFamily.UNIX).apply { connect(UnixDomainSocketAddress.of(path)) } }
+    try {
+      assertTrue(admitted.await(5, TimeUnit.SECONDS))
+      val started = System.nanoTime()
+      assertEquals("", requestToAServerThatMayCloseFirst("hello"))
+      assertTrue(System.nanoTime() - started < 3_000_000_000L)
+      peer.set("caller")
+      assertEquals("caller:hi", request("hi"))
+    } finally {
+      idle.forEach { it.close() }
+    }
   }
 }

@@ -61,7 +61,7 @@ class AgentRunEndToEndTest {
     parentOf = ProcessPlatform.current::parent,
     clock = MonotonicClock::millis,
   )
-  private val server = UnixSocketServer(support.resolve("nikol.sock"), admits = service::admits, handle = service::handle)
+  private val server = UnixSocketServer(support.resolve("nikol.sock"), admits = service::admits, handle = service::handleFrom)
 
   @AfterTest
   fun cleanUp() {
