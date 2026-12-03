@@ -1,0 +1,8 @@
+{
+  "name": "Markdown",
+  "slot": "side",
+  "side": { "width": 560 },
+  "popup": { "width": 640, "maxHeight": 0.6 },
+  "button": { "icon": "markdown.svg", "label": "Markdown", "tooltip": "Show a Markdown file" },
+  "enabled": false
+}

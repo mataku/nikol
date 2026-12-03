@@ -4,7 +4,7 @@ A mod is a small JavaScript program that draws a panel on the right of the nikol
 
 A mod runs with your rights: it can read any file under your home folder and run any program, such as `docker` or `rm`. Put in the mods folder only mods whose code you have read or whose author you trust.
 
-Five examples come with nikol: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/containers` is a popup that lists your Docker containers with `exec` and starts or stops the one you pick (it needs `docker` on your PATH), `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), and `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
+Six examples come with nikol: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/containers` is a popup that lists your Docker containers with `exec` and starts or stops the one you pick (it needs `docker` on your PATH), `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)), and `examples/mods/markdown` is a side mod that shows a Markdown file, with a popup that picks one of the files in the shown tab's repository (see [A side mod with a popup](#a-side-mod-with-a-popup)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
 
 ## Where mods live
 
@@ -191,7 +191,7 @@ A side mod is shown under the tab bar, to the right of the terminal, down to the
 { "name": "Inbox", "slot": "side", "side": { "width": 360, "background": true }, "button": { "icon": "inbox.svg", "label": "Inbox" } }
 ```
 
-A click on its button shows it in place of the side mod shown before, and a click on the button of the one shown hides it. nikol does not remember which was shown when it opens again. A side mod that returns `null` from `render` shows nothing even when it is chosen.
+A click on its button shows it in place of the side mod shown before, and a click on the button of the one shown, or on the × at the right end of its title row, hides it. nikol does not remember which was shown when it opens again. A side mod that returns `null` from `render` shows nothing even when it is chosen.
 
 A side mod hears `"shown"` when its button shows it, and `"hidden"` when it is hidden again or another side mod takes its place; a mod loaded while it is shown hears `"shown"` right after `start`. Use them to start and stop what only matters on screen, such as a program that streams a picture, which `exec.stop` ends. A side mod without `background` is dropped once it is hidden: nikol stops its programs started with `timeout: 0`, waits for the others to end, such as one it started on `"hidden"` to tidy up, and then drops it, so it starts over the next time it is shown.
 
@@ -208,7 +208,31 @@ render() {
 }
 ```
 
-The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.spinner` and `ui.switch`; a `ui.terminal` or `ui.webview` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
+The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.spinner` and `ui.switch`; a `ui.terminal`, `ui.webview` or `ui.markdown` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
+
+### A side mod with a popup
+
+A side mod can also open as a popup: add a `popup` section to its manifest, as a popup mod has, and give the popup a key in Settings like any popup. The side keeps the `button`; the popup has none of its own.
+
+```json
+{ "name": "Markdown", "slot": "side", "side": { "width": 560 }, "popup": { "width": 640, "maxHeight": 0.6 }, "button": { "icon": "markdown.svg", "label": "Markdown" } }
+```
+
+The popup and the side run as two copies of the same code, each loaded and stopped as a popup or a side mod is, and they share no variables. `nikol.place` tells a copy where it runs, `"popup"` or `"side"`, so one file can draw both. The popup hands what the user picked to the side with `side.show(props)`, which shows the mod's own side, or leaves it shown, and sends the side copy an `"open"` event with `{ props }`:
+
+```js
+event(name, payload) {
+  if (name === "key" && payload.key === "enter") {
+    nikol.side.show({ file: chosen });
+    nikol.popup.close();
+  }
+  if (name === "open") show(payload.props.file);
+}
+```
+
+- `side.show` works only while the mod handles a `"click"` or a `"key"`, so that a side appears only as the answer to something you did; called from `start`, a timer or an `"exec"` event, it is ignored and the log says so. It shows only the mod's own side, never another mod's.
+- `props` is a JSON object of at most 16 KB. The side hears `"open"` once it is loaded and shown, after `start` and `"shown"`.
+- `data.read` and `data.write` reach the same folder from both copies, such as for the file the side showed last. Badges (`button.badge`, `dock.badge`) count only from the side.
 
 ## Header buttons
 
@@ -250,7 +274,7 @@ The page is drawn by the system over nikol's window, so it is meant for a quick 
 ## How a mod runs
 
 - `start(state)` runs once after the mod is loaded, `event(name, payload, state)` when something happens, and `render(state)` after `start`, after every `event`, and whenever nikol's state changes. Each is optional.
-- `event` receives `"terminal"` with `{ id, tty }` when a `ui.terminal` starts, `"click"` with `{ id }`, `"folder"` with `{ path }` from `watchFolder`, `"timer"` with `{ id }` from `timer.after`, `"exec"` from `exec` (below), and, in a popup, `"key"` with `{ key, shift, cmd, alt, ctrl }`. `key` is a lowercase letter or digit, a symbol such as `/`, or a name: `up`, `down`, `left`, `right`, `enter`, `tab`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `f1` to `f12`.
+- `event` receives `"terminal"` with `{ id, tty }` when a `ui.terminal` starts, `"click"` with `{ id }`, `"folder"` with `{ path }` from `watchFolder`, `"timer"` with `{ id }` from `timer.after`, `"exec"` from `exec` (below), `"open"` with `{ props }` in a side mod opened by `side.show` (see [A side mod with a popup](#a-side-mod-with-a-popup)), and, in a popup, `"key"` with `{ key, shift, cmd, alt, ctrl }`. `key` is a lowercase letter or digit, a symbol such as `/`, or a name: `up`, `down`, `left`, `right`, `enter`, `tab`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `f1` to `f12`.
 - The panel opens when `render` returns a tree and closes when it returns `null`. Each opening and closing resizes the terminal next to it, so keep showing the last tree rather than switching between a tree and `null` often.
 - `render` runs often, so it should only build the view. Returning the very same object as last time tells nikol nothing changed, and it skips copying and reading the tree: build a new tree when your data changes, keep it in a variable, and return it.
 - The whole API is also on the global `nikol` (`nikol.ui.text(...)`), which is handy for tests.
@@ -323,6 +347,8 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `button.badge(on)` | Shows a dot on the mod's header button while `on` is true, such as for unread items; it goes when the mod is loaded again |
 | `dock.badge(count)` | Shows `count` on nikol's icon in the Dock, such as the number of unread items; `0` takes it away. The Dock shows the sum of every mod's count, plus the number of tabs whose agent waits for an answer unless "Show waiting agents on the Dock icon" is turned off in the settings, and `999+` above 999. A count that is not a whole number above zero counts as `0`. A mod's count goes when it is loaded again, disabled, removed, fails to load or is stopped for running too long; a popup mod is unloaded when its popup closes, so a mod that keeps a count shown belongs in another slot |
 | `popup.close()` | Closes the popup the mod is drawing; a panel mod cannot close a popup |
+| `place` | Where this copy of the mod runs: `"right"`, `"side"`, `"footer"` or `"popup"`. A side mod with a `popup` section runs as `"popup"` in its popup (see [A side mod with a popup](#a-side-mod-with-a-popup)) |
+| `side.show(props)` | Shows the mod's own side, leaving it shown when it already is, and sends it an `"open"` event with `props`, a JSON object of at most 16 KB. Only a side mod has a side, and only while it handles a `"click"` or a `"key"` |
 | `console.log(...)` | Writes a line to the log (see Errors and logs), as do `info`, `warn`, `error` and `debug`; up to 100 lines of 1,000 characters per call |
 
 ## Components
@@ -348,6 +374,7 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | `ui.switch(id, on)` | An on/off switch drawn as macOS draws one, showing `on`; a click sends `"click"` with `{ id }`, and the mod flips its own value and renders again. It never takes the keyboard focus, so keys keep going to the terminal |
 | `ui.terminal(id)` | A terminal that takes the height left in its column, for a panel or side mod. nikol starts it with nothing running in it and sends `"terminal"` with `{ id, tty }`; hand the tty to a program you run with `exec`, which draws into it and reads clicks and keys from it. The terminal ends when the tree no longer holds it, and a mod loaded again gets new ones |
 | `ui.webview(id, options)` | A web page that takes the height left in its column, for a panel or side mod; `url` and `colorScheme`. See [Web pages](#web-pages) |
+| `ui.markdown(id, text)` | A Markdown document, GitHub's flavour, that takes the height left in its column and scrolls by itself, for a panel or side mod; a popup or the footer shows none. It keeps its scroll while `id` stays, so give each file its own `id`. Headings, emphasis, code, lists, task lists, quotes, tables and rules are drawn; HTML is shown as written and an image as its alt text, since a document may come from anyone. A click on an `https` link asks before opening it in your browser; other links do not open. Text past 512 K characters is cut. A tree holds at most one, and none in a panel's header |
 | `ui.rail(rails, options)` | Tree lines on their own; `branch`. Prefer `ui.item` |
 
 ### SVG icons
@@ -382,6 +409,7 @@ A mod that runs into a limit comes back as an error; it never stops nikol.
 | Tree | 16 levels, 2,000 nodes, 1 MB of JSON | the tree is refused and the last one stays |
 | Programs from `exec` | 4 at once, 120 s each unless `timeout` is `0`, 1 MB of `stdout` and of `stderr` | `"busy"` or `"timeout"`, or the output is cut and `truncated` is true |
 | Terminals from `ui.terminal` | 4 in a tree | the tree is refused and the last one stays |
+| Documents from `ui.markdown` | 1 in a tree, 512 K characters each | the tree is refused, or the text is cut and the view says so |
 | Timers from `timer.after` | 64 waiting at once | the timer is not set |
 
 A stopped mod is loaded again when one of its files changes.
