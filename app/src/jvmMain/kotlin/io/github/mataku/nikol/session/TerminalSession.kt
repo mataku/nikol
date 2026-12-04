@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.session
 
+import io.github.mataku.nikol.input.LinkTarget
+import io.github.mataku.nikol.input.Links
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalProbe
 import io.github.mataku.nikol.terminal.GridSize
@@ -181,6 +183,8 @@ class TerminalSession(
   override fun selectAutoscroll(at: GridPoint) = changed { engine.selectAutoscroll(at) }
 
   override val autoscroll: Autoscroll get() = engine.autoscroll
+
+  override fun linkAt(at: GridPoint): LinkTarget? = engine.linkCells(at)?.let { (cells, index) -> Links.at(cells, index) }
 
   fun setTheme(theme: Theme) = changed {
     this.theme = theme

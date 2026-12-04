@@ -2,6 +2,8 @@ package io.github.mataku.nikol.vt
 
 import io.github.mataku.nikol.ffi.checkOk
 import io.github.mataku.nikol.ffi.linker
+import io.github.mataku.nikol.input.LinkCell
+import io.github.mataku.nikol.input.Links
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -28,6 +30,7 @@ private const val FEED_BUFFER = 65536
 private const val KEY_BUFFER = 256L
 private const val GRAPHEME_BUFFER = 1024L
 private const val FIND_TICK_NANOS = 250_000L
+private const val LINK_GRAPHEME_CODEPOINTS = 16L
 
 class TerminalEngine(private var size: GridSize, theme: Theme, private val events: Events, snapshot: ByteArray? = null) : AutoCloseable {
   /** Called on the thread that called [feed], after the terminal lock is released. */
@@ -78,6 +81,9 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   private val positionOut = arena.allocate(16, 8)
   private val geometryOut = arena.allocate(16, 4)
   private val coordinateOut = arena.allocate(8, 4)
+  private val linkCodepoints = arena.allocate(JAVA_INT, LINK_GRAPHEME_CODEPOINTS)
+  private val linkUri = arena.allocate(Links.MAX_URL_LENGTH.toLong())
+  private val linkStyle = arena.allocate(STYLE_SIZE, 8)
   private val valueOut = arena.allocate(8, 8)
   private val bufferOut = arena.allocate(ADDRESS)
   private val pastedOut = arena.allocate(JAVA_BOOLEAN)
@@ -410,6 +416,18 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     Autoscroll.entries.getOrElse(valueOut.get(JAVA_INT, 0)) { Autoscroll.NONE }
   }
 
+  /** The line under [at] as cells, read across the soft-wrapped rows it spans in the viewport, and the index of [at] in it. */
+  fun linkCells(at: GridPoint): Pair<List<LinkCell>, Int>? = lock.withLock {
+    if (closed || at.col !in 0 until size.cols || at.row !in 0 until size.rows) return null
+    var top = at.row
+    while (top > 0 && rowFlag(top, Vt.ROW_DATA_WRAP_CONTINUATION)) top--
+    var bottom = at.row
+    while (bottom < size.rows - 1 && rowFlag(bottom, Vt.ROW_DATA_WRAP)) bottom++
+    val cells = ArrayList<LinkCell>((bottom - top + 1) * size.cols)
+    for (row in top..bottom) for (col in 0 until size.cols) cells += linkCell(col, row)
+    cells to (at.row - top) * size.cols + at.col
+  }
+
   fun clearSelection(): Boolean = lock.withLock {
     if (closed) return false
     Vt.gestureReset.invoke(gesture, terminal)
@@ -615,16 +633,55 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     if (!closed) action()
   }
 
+  private fun refAt(col: Int, row: Int) {
+    pointOut.set(JAVA_INT, 0, Vt.POINT_VIEWPORT)
+    pointOut.set(JAVA_SHORT, 8, col.toShort())
+    pointOut.set(JAVA_INT, 12, row)
+    checkOk(Vt.terminalGridRef.invoke(terminal, pointOut, refOut) as Int, "grid_ref")
+  }
+
+  private fun rowFlag(row: Int, data: Int): Boolean {
+    refAt(0, row)
+    checkOk(Vt.gridRefRow.invoke(refOut, valueOut) as Int, "grid_ref_row")
+    checkOk(Vt.rowGetData.invoke(valueOut.get(JAVA_LONG, 0), data, valueOut) as Int, "row_get")
+    return valueOut.get(JAVA_BOOLEAN, 0)
+  }
+
+  private fun linkCell(col: Int, row: Int): LinkCell {
+    refAt(col, row)
+    checkOk(Vt.gridRefCell.invoke(refOut, valueOut) as Int, "grid_ref_cell")
+    val cell = valueOut.get(JAVA_LONG, 0)
+    checkOk(Vt.cellGet.invoke(cell, Vt.CELL_DATA_WIDE, valueOut) as Int, "cell_wide")
+    val wide = valueOut.get(JAVA_INT, 0)
+    if (wide == Vt.CELL_WIDE_SPACER_TAIL || wide == Vt.CELL_WIDE_SPACER_HEAD) return LinkCell("")
+    checkOk(Vt.gridRefStyle.invoke(refOut, linkStyle) as Int, "grid_ref_style")
+    // Hidden text read as a space, so that concealed cells after a shown address cannot lengthen the link it opens without asking.
+    if ((linkStyle.get(JAVA_SHORT, STYLE_FLAGS_OFFSET).toInt() and StyleFlags.INVISIBLE) != 0) return LinkCell(" ")
+    checkOk(Vt.cellGet.invoke(cell, Vt.CELL_DATA_HAS_HYPERLINK, valueOut) as Int, "cell_has_hyperlink")
+    val uri = if (valueOut.get(JAVA_BOOLEAN, 0)) hyperlinkUri() else null
+    val result = Vt.gridRefGraphemes.invoke(refOut, linkCodepoints, LINK_GRAPHEME_CODEPOINTS, valueOut) as Int
+    if (result == Vt.RESULT_OUT_OF_SPACE) return LinkCell("\uFFFD", uri)
+    checkOk(result, "grid_ref_graphemes")
+    val count = valueOut.get(JAVA_LONG, 0).toInt()
+    if (count == 0) return LinkCell(" ", uri)
+    return LinkCell(buildString { for (i in 0 until count) appendCodePoint(linkCodepoints.getAtIndex(JAVA_INT, i.toLong())) }, uri)
+  }
+
+  // A link longer than Links accepts reads as an empty address, which opens nothing, rather than as its first part, which would open another page.
+  private fun hyperlinkUri(): String {
+    val result = Vt.gridRefHyperlinkUri.invoke(refOut, linkUri, Links.MAX_URL_LENGTH.toLong(), valueOut) as Int
+    if (result == Vt.RESULT_OUT_OF_SPACE) return ""
+    checkOk(result, "grid_ref_hyperlink_uri")
+    return String(linkUri.asSlice(0, valueOut.get(JAVA_LONG, 0)).toArray(JAVA_BYTE), Charsets.UTF_8)
+  }
+
   private fun gestureEvent(type: Int): MemorySegment {
     checkOk(Vt.gestureEventNew.invoke(MemorySegment.NULL, out, type) as Int, "gesture_event_new")
     return out.get(ADDRESS, 0)
   }
 
   private fun setRef(event: MemorySegment, at: GridPoint) {
-    pointOut.set(JAVA_INT, 0, Vt.POINT_VIEWPORT)
-    pointOut.set(JAVA_SHORT, 8, at.col.coerceIn(0, size.cols - 1).toShort())
-    pointOut.set(JAVA_INT, 12, at.row.coerceIn(0, size.rows - 1))
-    checkOk(Vt.terminalGridRef.invoke(terminal, pointOut, refOut) as Int, "grid_ref")
+    refAt(at.col.coerceIn(0, size.cols - 1), at.row.coerceIn(0, size.rows - 1))
     checkOk(Vt.gestureEventSet.invoke(event, Vt.GESTURE_OPT_REF, refOut) as Int, "gesture_ref")
   }
 
@@ -812,6 +869,8 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     const val STATUS_SIZE = 80L
     const val SEMANTIC_PROMPT_SIZE = 48L
     const val GRID_REF_SIZE = 16L
+    const val STYLE_SIZE = 16L
+    const val STYLE_FLAGS_OFFSET = 12L
     const val PASTE_SIZE = 56L
     const val MOUSE_SIZE = 40L
     const val CLIPBOARD_STANDARD = 0

@@ -39,6 +39,13 @@ internal object Vt {
   @JvmField val terminalResize = library.function("ghostty_terminal_resize", JAVA_INT, ADDRESS, JAVA_SHORT, JAVA_SHORT, JAVA_INT, JAVA_INT)
   @JvmField val terminalScrollViewport = library.function("ghostty_terminal_scroll_viewport", JAVA_INT, ADDRESS, scrollViewport)
   @JvmField val terminalGridRef = library.function("ghostty_terminal_grid_ref", JAVA_INT, ADDRESS, point, ADDRESS)
+  @JvmField val gridRefCell = library.function("ghostty_grid_ref_cell", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val gridRefRow = library.function("ghostty_grid_ref_row", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val gridRefGraphemes = library.function("ghostty_grid_ref_graphemes", JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS)
+  @JvmField val gridRefStyle = library.function("ghostty_grid_ref_style", JAVA_INT, ADDRESS, ADDRESS)
+  @JvmField val gridRefHyperlinkUri = library.function("ghostty_grid_ref_hyperlink_uri", JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS)
+  @JvmField val cellGet = library.function("ghostty_cell_get", JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS)
+  @JvmField val rowGetData = library.function("ghostty_row_get", JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS)
   @JvmField val pointFromGridRef = library.function("ghostty_terminal_point_from_grid_ref", JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val searchNew = library.function("ghostty_search_new", JAVA_INT, ADDRESS, ADDRESS, ADDRESS)
   @JvmField val searchFree = library.function("ghostty_search_free", null, ADDRESS)
@@ -174,6 +181,12 @@ internal object Vt {
   const val CELL_STYLE = 2
   const val CELL_GRAPHEMES_UTF8 = 9
   const val POINT_VIEWPORT = 1
+  const val CELL_DATA_WIDE = 3
+  const val CELL_DATA_HAS_HYPERLINK = 7
+  const val CELL_WIDE_SPACER_TAIL = 2
+  const val CELL_WIDE_SPACER_HEAD = 3
+  const val ROW_DATA_WRAP = 1
+  const val ROW_DATA_WRAP_CONTINUATION = 2
   const val GESTURE_PRESS = 0
   const val GESTURE_RELEASE = 1
   const val GESTURE_DRAG = 2
