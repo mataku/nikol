@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.AppMenuBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ fun AboutWindow(frontRequests: Int, theme: Theme, onCommand: (Command) -> Unit) 
     title = "About Nikol",
     state = rememberWindowState(size = DpSize(640.dp, 560.dp)),
   ) {
+    AppMenuBar()
     val inset = remember { installTitleBar(window).height }
     WindowAppearance(window, theme)
     LaunchedEffect(frontRequests) { window.toFront() }

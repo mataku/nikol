@@ -1,5 +1,11 @@
 package io.github.mataku.nikol
 
+import io.github.mataku.nikol.ui.mac.MenuBarContent
+import io.github.mataku.nikol.ui.mac.LocalMenuBar
+import io.github.mataku.nikol.state.workspaceName
+import io.github.mataku.nikol.chrome.appMenuBar
+import io.github.mataku.nikol.ui.keyShortcutOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -153,10 +159,14 @@ fun main() {
         webViewOverlay = webViewOverlay,
       )
     }
-    AppWindow(state, keys, popupMods, appMods, windowHost, run)
-    if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
-    if (state.overlays.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage)
+    val menuNames = remember(state) { state.workspaces.map(state::workspaceName) }
+    val menuBar = remember(keys, menuNames) { MenuBarContent(appMenuBar(keys, menuNames), run, ::keyShortcutOf) }
+    CompositionLocalProvider(LocalMenuBar provides menuBar) {
+      AppWindow(state, keys, popupMods, appMods, windowHost, run)
+      if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
+      if (state.overlays.showingSettings) {
+        SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage)
+      }
     }
   }
 }
