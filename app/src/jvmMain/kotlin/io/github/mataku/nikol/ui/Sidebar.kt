@@ -54,8 +54,8 @@ import io.github.mataku.nikol.chrome.AgentLine
 import io.github.mataku.nikol.chrome.SidebarLine
 import io.github.mataku.nikol.chrome.SidebarModel
 import io.github.mataku.nikol.chrome.WorkspaceRow
-import io.github.mataku.nikol.chrome.agentAge
-import io.github.mataku.nikol.chrome.untilAgeChanges
+import io.github.mataku.nikol.mod.agentAge
+import io.github.mataku.nikol.mod.untilAgeChanges
 import io.github.mataku.nikol.input.RenameKey
 import io.github.mataku.nikol.input.renameKey
 import io.github.mataku.nikol.settings.SidebarLayout

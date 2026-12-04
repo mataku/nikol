@@ -84,6 +84,10 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
     synchronized(runtimes) { runtimes[id] }?.click(button)
   }
 
+  fun menu(id: String, button: String, item: String) {
+    synchronized(runtimes) { runtimes[id] }?.menu(button, item)
+  }
+
   /** [listing] is the listing at the time of the open; only a later one without the mod drops the props. */
   private class WaitingOpen(val propsJson: String, val listing: List<ListedMod>)
 

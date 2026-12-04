@@ -123,6 +123,57 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsWhatALeftSidebarDrawsWith() {
+    val reply = """
+      {"tree":{"type":"column","children":[
+        {"type":"text","text":"Workspaces","style":"label"},
+        {"type":"scroll","grow":1,"children":[
+          {"type":"button","id":"w1","joinAbove":true,"joinBelow":true,"menu":[{"id":"rename","label":"Rename"},{"id":"close","label":"Close"}],"children":[
+            {"type":"row","children":[{"type":"agentIcon","app":"claude-code"},{"type":"age","since":1700000000000,"color":"dim"},{"type":"spinner","track":"status.pending"}]}
+          ]}
+        ]}
+      ]}}
+    """
+
+    assertEquals(
+      ModNode.Column(
+        listOf(
+          ModNode.Text("Workspaces", TextStyle.LABEL),
+          ModNode.Scroll(
+            listOf(
+              ModNode.Button(
+                "w1",
+                listOf(ModNode.Row(listOf(ModNode.AgentIcon("claude-code"), ModNode.Age(1_700_000_000_000, "dim"), ModNode.Spinner(track = "status.pending")))),
+                menu = listOf(ModNode.MenuItem("rename", "Rename"), ModNode.MenuItem("close", "Close")),
+                joinAbove = true,
+                joinBelow = true,
+              ),
+            ),
+            grow = 1,
+          ),
+        ),
+      ),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  // A label is shown in nikol's own menu, so it gets the same cleaning as any text a mod shows; an item without an id could not be told apart.
+  @Test
+  fun aMenuKeepsItemsWithAnIdAndALabelCleanedAndCut() {
+    val items = (1..30).joinToString(",") { """{"id":"i$it","label":"Item $it"}""" }
+    val reply = """{"tree":{"type":"button","id":"b","children":[],"menu":[{"id":"","label":"Empty"},{"label":"No id"},{"id":"x","label":"Close\u202e"},{"id":"y","label":"Close\nNow"},$items]}}"""
+    val menu = assertIs<ModNode.Button>(assertIs<ModTree.Shown>(modTree(reply)).node).menu
+    assertEquals(listOf(ModNode.MenuItem("x", "Close"), ModNode.MenuItem("y", "Close Now")), menu.take(2))
+    assertEquals(MAX_MENU_ITEMS, menu.size)
+  }
+
+  @Test
+  fun anAgeNeedsTheTimeItCountsFrom() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"age"}}"""))
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"age","since":"yesterday"}}"""))
+  }
+
+  @Test
   fun readsASwitchByItsIdAndWhetherItIsOn() {
     val reply = """{"tree":{"type":"row","children":[{"type":"switch","id":"sound","on":true},{"type":"switch","id":"badge"}]}}"""
     assertEquals(

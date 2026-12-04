@@ -155,6 +155,32 @@ class ModPanelViewTest {
   }
 
   @Test
+  fun theSidebarExampleListsTheAgentsFromNikolsStateAlone() {
+    val host = object : ModHost {
+      override fun readTextFile(path: String): String? = null
+
+      override fun listFolder(path: String): String? = null
+
+      override fun watchFolder(path: String) {}
+
+      override fun timerAfter(millis: Long, id: String) {}
+
+      override fun run(name: String, argsJson: String) {}
+    }
+    val state = """{"workspaces":[{"id":1,"name":"nikol","active":true,"tabs":[
+      {"id":1,"name":"Claude Code","directory":"/src/nikol","active":true,"session":null,"shown":true,"startedBy":null,"idleWorkers":0,
+       "agents":[{"app":"claude-code","name":"Fix the build","status":"working","unread":false,"message":"","since":1000,"children":[]}]},
+      {"id":2,"name":"fish","directory":"/src/nikol","active":false,"session":null,"shown":false,"startedBy":null,"idleWorkers":0,"agents":[]}]}],"focused":true}"""
+    val tree = QuickJsEngine(host).use { engine ->
+      assertIs<ModResult.Reply>(engine.load(File("examples/mods/sidebar/main.js").readText()))
+      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json)).node
+    }
+    val list = assertIs<ModNode.Scroll>(assertIs<ModNode.Panel>(tree).body)
+    assertEquals(listOf("workspace:1", "tab:1:0"), list.children.map { assertIs<ModNode.Button>(it).id })
+    draw(tree)
+  }
+
+  @Test
   fun writesShotsWhenAsked() {
     val directory = System.getProperty("nikol.shots") ?: return
     File(directory).mkdirs()

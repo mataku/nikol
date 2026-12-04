@@ -77,6 +77,9 @@ import io.github.mataku.nikol.ui.Glyphs
 import io.github.mataku.nikol.ui.HeaderButton
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.LocalAgentIcons
+import io.github.mataku.nikol.ui.LocalModAgentIcon
+import io.github.mataku.nikol.ui.LocalModMenu
+import io.github.mataku.nikol.ui.AgentIconView
 import io.github.mataku.nikol.ui.LocalInterfaceText
 import io.github.mataku.nikol.ui.LocalModTerminal
 import io.github.mataku.nikol.ui.LocalModShowsMarkdown
@@ -184,6 +187,7 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<Li
       LocalTitleBarRegions provides installed.regions,
       LocalInterfaceText provides rememberInterfaceText(state.settings),
       LocalAgentIcons provides rememberAgentIcons(agentIconSvgs),
+      LocalModAgentIcon provides MOD_AGENT_ICON,
     ) {
       AppContent(state, keys, popupMods, mods, host, run, AppChrome(installed.height, trafficLightsWidth, webView))
     }
@@ -191,6 +195,9 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<Li
     state.overlays.pendingClose?.let(state::closeAsk)?.let { CloseConfirmation(it.tab, closeQuestion(it), run) }
   }
 }
+
+// One value for the whole app rather than a lambda made in the composition, which would differ on each recomposition and redraw every mod view under it.
+private val MOD_AGENT_ICON: @Composable (String, Modifier) -> Unit = { app, modifier -> AgentIconView(app, modifier) }
 
 /** What the window around [AppContent] gives it: the height of the title bar it draws under, the width the traffic lights take, and how a web page is drawn. */
 class AppChrome(val titleBar: Dp, val trafficLightsWidth: Dp, val webView: @Composable (ModNode.WebView, Modifier) -> Unit)
@@ -242,7 +249,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
           }
         }
         shownPanel?.let { panel ->
-          CompositionLocalProvider(LocalModWebView provides chrome.webView, LocalModShowsMarkdown provides true) {
+          CompositionLocalProvider(LocalModWebView provides chrome.webView, LocalModShowsMarkdown provides true, LocalModMenu provides mods.right::menu) {
             ModPanelView(panel, theme, mods.right::click, Modifier.widthDp(paneDrag.panelWidth).fillMaxHeight(), topInset = titleBar)
           }
         }
@@ -366,7 +373,8 @@ private fun SideMod(side: SideModView, mods: AppMods, theme: Theme, glyphs: Glyp
   }
   // Keyed by the mod, so that the next side mod shown never takes over the page of the one before.
   key(side.id) {
-    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView, LocalModShowsMarkdown provides true) {
+    val menu: (String, String) -> Unit = remember(side.id) { { button, item -> mods.sides.menu(side.id, button, item) } }
+    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView, LocalModShowsMarkdown provides true, LocalModMenu provides menu) {
       ModPanelView(panel, theme, { id -> mods.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = { run(Command.ToggleSide(side.id)) })
     }
   }

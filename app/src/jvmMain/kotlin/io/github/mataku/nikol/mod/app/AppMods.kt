@@ -87,6 +87,7 @@ class AppMods(
     files = ModFiles(home),
     states = modStates,
     runCommand = { name, args -> modCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
+    runUserCommand = { name, args -> modCommand(name, args, byUser = true)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
     log = log::write,
     slot = slot,
     selected = selected,

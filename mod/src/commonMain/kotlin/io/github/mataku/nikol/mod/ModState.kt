@@ -6,13 +6,23 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 
+/** [since] is when the agent entered its [status], in milliseconds since 1970, or null when it never said; [children] are the agents it runs, such as subagents. */
 @Serializable
-data class ModAgent(val app: String, val name: String, val status: String, val unread: Boolean, val message: String)
+data class ModAgent(
+  val app: String,
+  val name: String,
+  val status: String,
+  val unread: Boolean,
+  val message: String,
+  val since: Long? = null,
+  val children: List<ModAgent> = emptyList(),
+)
 
 @Serializable
 /**
  * [group] names the tab bar item a pane sits in by the id of its first pane, and is null for a worker; [shown] is whether it is on screen.
  * [place] and [branch] are what the pane's header shows: the repository or folder its shell is in, and the branch checked out there.
+ * [startedBy] is, for a worker, the tab of the agent that started it; [idleWorkers] counts this tab's workers that are done.
  */
 data class ModTab(
   val id: Int,
@@ -25,6 +35,8 @@ data class ModTab(
   val shown: Boolean = false,
   val place: String? = null,
   val branch: String? = null,
+  val startedBy: Int? = null,
+  val idleWorkers: Int = 0,
 )
 
 @Serializable

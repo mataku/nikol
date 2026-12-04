@@ -114,6 +114,9 @@ sealed class Command(val name: String) {
 
   data class CloseRuns(val ids: List<RunId>) : Command("agent.run.close")
 
+  /** Closes the workers of [caller]'s agent that are done, picked when the command runs rather than when it was asked for. */
+  data class CloseIdleWorkers(val caller: TabId) : Command("agent.run.closeIdle")
+
   data class AskRun(val id: RunId, val text: String) : Command("agent.run.ask")
 
   data class AnswerRun(val id: RunId, val question: Int, val text: String) : Command("agent.run.answer")

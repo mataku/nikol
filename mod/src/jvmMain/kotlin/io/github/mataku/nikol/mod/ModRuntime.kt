@@ -73,6 +73,8 @@ class ModRuntime(
   private val showSide: (id: String, propsJson: String) -> Unit = { _, _ -> },
   /** Gets the mod's name and the text of a notice it shows, both already made safe to show. */
   private val showNotice: (name: String, text: String) -> Unit = { _, _ -> },
+  /** Gets, in place of [runCommand], a command the mod asks for while it handles a click, a menu item or a key; the app may let only these close or rename. */
+  private val runUserCommand: (name: String, argsJson: String) -> Unit = runCommand,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -103,7 +105,7 @@ class ModRuntime(
   private var wanted: String? = null
   private var isShown = false
 
-  // Set only while a click or a key is dispatched, so that a mod can show its side only as the answer to something the user did.
+  // Set only while a click, a menu item or a key is dispatched, so that a mod can show its side only as the answer to something the user did.
   private var handlingInput = false
 
   // One notice per click or key: a mod looping over notice.show in one event would otherwise queue a state change for each call.
@@ -223,6 +225,11 @@ class ModRuntime(
 
   fun click(id: String) {
     scope.launch { loaded?.let { sendInput(it, event("click", "id" to JsonPrimitive(id))) } }
+  }
+
+  /** Sends the "menu" event for [item] of the menu of the button [id]. */
+  fun menu(id: String, item: String) {
+    scope.launch { loaded?.let { sendInput(it, event("menu", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item))) } }
   }
 
   /** Hands a side mod the props it was shown with; they reach it as an "open" event once it is loaded and shown. */
@@ -607,7 +614,7 @@ class ModRuntime(
         if (loaded === owner) mutableDockBadge.value = owner.dockBadge
         return
       }
-      runCommand(name, argsJson)
+      if (handlingInput) runUserCommand(name, argsJson) else runCommand(name, argsJson)
     }
   }
 

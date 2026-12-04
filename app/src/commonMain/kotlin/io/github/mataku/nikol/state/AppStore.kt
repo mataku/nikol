@@ -140,6 +140,7 @@ class AppStore(
       is Command.StartRun -> startRun(command)
       is Command.SendToRun -> sendToRun(command.id, command.text)
       is Command.CloseRuns -> closeRuns(command.ids)
+      is Command.CloseIdleWorkers -> closeRuns(state.value.idleWorkersOf(command.caller))
       is Command.AskRun -> changeRun(command.id) { it.asked(command.text) }
       is Command.AnswerRun -> changeRun(command.id) { it.answered(command.question, command.text) }
       is Command.TakeAnswer -> changeRun(command.id) { run -> if (run.question?.number == command.question) run.answerTaken() else run }

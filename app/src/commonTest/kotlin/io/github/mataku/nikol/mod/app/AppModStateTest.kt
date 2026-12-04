@@ -11,6 +11,8 @@ import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
 
 import io.github.mataku.nikol.agent.AgentRecords
+import io.github.mataku.nikol.delegation.AgentRun
+import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Axis
@@ -90,6 +92,36 @@ class AppModStateTest {
   }
 
   @Test
+  fun anAgentCarriesWhenItEnteredItsStateAndTheAgentsUnderIt() {
+    fun status(id: String, state: ProgramStatus.State) = ProgramStatus(state, ProgramStatus.Kind.NONE, null, id, "claude-code", "", "")
+    val records = AgentRecords()
+      .report(status("", ProgramStatus.State.IDLE), 1, at = 1_000)
+      .report(status("task", ProgramStatus.State.WORKING), 2, at = 2_000)
+    val agented = state.copy(terminals = state.terminals + (TerminalId(1) to state.terminals.getValue(TerminalId(1)).copy(agent = records, foregroundIsShell = false)))
+
+    val agent = modState(agented).workspaces.single().tabs.first().agents.single()
+
+    assertEquals(1_000L, agent.since)
+    assertEquals(listOf("working" to 2_000L), agent.children.map { it.status to it.since })
+  }
+
+  @Test
+  fun aWorkerNamesTheTabOfTheAgentThatStartedItAndThatTabCountsItsIdleWorkers() {
+    val worker = Tab(TabId(3), TerminalId(3))
+    val run = AgentRun(RunId(7), "codex", TabId(3), TerminalId(3), "/runs/7", reportsStatus = true, phaseSince = 0, lastState = ProgramStatus.State.DONE, workspace = WorkspaceId(1), caller = TabId(1))
+    val withWorker = state.copy(
+      terminals = state.terminals + (TerminalId(3) to TerminalInfo(directory = "/Users/me/nikol")),
+      workspaces = state.workspaces.map { it.copy(tabs = it.tabs + worker) },
+      runs = mapOf(run.id to run),
+    )
+
+    val tabs = modState(withWorker).workspaces.single().tabs
+
+    assertEquals(listOf(null, null, 1), tabs.map { it.startedBy })
+    assertEquals(listOf(1, 0, 0), tabs.map { it.idleWorkers })
+  }
+
+  @Test
   fun carriesTheSessionIdOfTheAgentInATab() {
     val id = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"
     val tabs = modState(state) { terminal, _ -> if (terminal == TerminalId(2)) id else null }.workspaces.single().tabs
@@ -130,11 +162,35 @@ class AppModStateTest {
   }
 
   @Test
+  fun aModAnsweringTheUserMayCloseOrRenameWhatItShows() {
+    assertEquals(Command.CloseWorkspace(WorkspaceId(2)), modCommand("workspace.close", """{"id":2}""", byUser = true))
+    assertEquals(Command.CloseTab(TabId(5)), modCommand("tab.close", """{"id":5}""", byUser = true))
+    assertEquals(Command.RenameWorkspace(WorkspaceId(2), "api"), modCommand("workspace.rename", """{"id":2,"name":"api"}""", byUser = true))
+    assertEquals(Command.CloseIdleWorkers(TabId(5)), modCommand("agent.run.closeIdle", """{"id":5}""", byUser = true))
+  }
+
+  // A timer or a state change is no act of the user's, and closing a workspace stops its programs without asking.
+  @Test
+  fun closingOrRenamingIsRefusedOutsideTheUsersClickOrKey() {
+    assertNull(modCommand("workspace.close", """{"id":2}"""))
+    assertNull(modCommand("tab.close", """{"id":5}"""))
+    assertNull(modCommand("workspace.rename", """{"id":2,"name":"api"}"""))
+    assertNull(modCommand("agent.run.closeIdle", """{"id":5}"""))
+  }
+
+  @Test
+  fun closingOrRenamingNeedsWhatToActOn() {
+    assertNull(modCommand("tab.close", "{}", byUser = true))
+    assertNull(modCommand("workspace.close", """{"id":"x"}""", byUser = true))
+    assertNull(modCommand("workspace.rename", """{"id":2}""", byUser = true))
+    assertNull(modCommand("workspace.rename", """{"id":2,"name":3}""", byUser = true))
+  }
+
+  @Test
   fun anyOtherCommandIsRefused() {
     assertNull(modCommand("terminal.paste.confirm", "{}"))
     assertNull(modCommand("app.quit", "{}"))
     assertNull(modCommand("tab.close.confirm", "{}"))
-    assertNull(modCommand("tab.close", "{}"))
     assertNull(modCommand("terminal.paste", "{}"))
     assertNull(modCommand("tab.select", """{"id":"x"}"""))
     assertNull(modCommand("tab.select", "not json"))

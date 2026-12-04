@@ -10,8 +10,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
-enum class TextStyle { BODY, HEADING, DIM }
+enum class TextStyle { BODY, HEADING, DIM, LABEL }
 
 enum class TextAlign { START, END }
 
@@ -53,7 +54,8 @@ sealed interface ModNode {
   /** [rails] holds, for each depth, whether a line runs down through this row. */
   data class Rail(val rails: List<Boolean>, val branch: Boolean = false) : ModNode
 
-  data class Scroll(val children: List<ModNode>, val gap: Int = 0, val reveal: String? = null) : ModNode
+  /** [grow], when above 0, makes the list take its share of the height left in its column, as the other lists with a [grow] do, rather than only what it holds. */
+  data class Scroll(val children: List<ModNode>, val gap: Int = 0, val reveal: String? = null, val grow: Int = 0) : ModNode
 
   /**
    * One line of a list or tree: its lines, a dot, a title and a note, drawn as one so that lines meet across rows.
@@ -75,7 +77,21 @@ sealed interface ModNode {
     val padding: Int = ITEM_PADDING,
   ) : ModNode
 
-  data class Button(val id: String, val children: List<ModNode>, val selected: Boolean = false, val tooltip: String? = null) : ModNode
+  data class MenuItem(val id: String, val label: String)
+
+  /**
+   * [menu] opens on a right click and sends `"menu"` with the button's id and the item's.
+   * [joinAbove] and [joinBelow] square the corners on that side, so that the fills of buttons stacked one under another read as one.
+   */
+  data class Button(
+    val id: String,
+    val children: List<ModNode>,
+    val selected: Boolean = false,
+    val tooltip: String? = null,
+    val menu: List<MenuItem> = emptyList(),
+    val joinAbove: Boolean = false,
+    val joinBelow: Boolean = false,
+  ) : ModNode
 
   data class Spacer(val size: Int) : ModNode
 
@@ -84,8 +100,14 @@ sealed interface ModNode {
 
   data class Icon(val name: String, val size: Int = 14, val color: String? = null, val svg: String? = null) : ModNode
 
-  /** Turns in steps on a timer that nikol runs, so that a mod never redraws to animate it. */
-  data class Spinner(val size: Int = 14, val color: String? = null) : ModNode
+  /** Turns in steps on a timer that nikol runs, so that a mod never redraws to animate it; [track] colours the ring it turns on. */
+  data class Spinner(val size: Int = 14, val color: String? = null, val track: String? = null) : ModNode
+
+  /** The icon nikol shows for a coding agent, by the `app` the state gives; nothing for an app nikol has no icon for. */
+  data class AgentIcon(val app: String) : ModNode
+
+  /** How long ago [since] was, such as `5m`, which nikol keeps current without the mod drawing again; empty under a minute. */
+  data class Age(val since: Long, val color: String? = null) : ModNode
 
   data object Divider : ModNode
 
@@ -162,6 +184,12 @@ const val MAX_MOD_WEB_VIEWS = 2
 // One document per tree keeps the parse and the drawing of a tree within what one long file costs.
 const val MAX_MOD_MARKDOWNS = 1
 private const val MAX_URL = 2_048
+
+/** The most items a button's menu keeps: a menu taller than the window would hide its last items. */
+const val MAX_MENU_ITEMS = 16
+private const val MAX_MENU_LABEL = 60
+private const val MAX_APP = 40
+private const val MAX_GROW = 10
 private const val MAX_TERMINAL_ID = 100
 
 fun modTree(reply: String, svg: (String) -> String? = { null }): ModTree {
@@ -207,13 +235,15 @@ private class Reader(private val svg: (String) -> String?) {
       "dot" -> dot(fields, fields.string("color") ?: "fg")
       "progress" -> progress(fields)
       "rail" -> ModNode.Rail(rails(fields), fields.boolean("branch") ?: false)
-      "scroll" -> ModNode.Scroll(children(fields, depth), fields.int("gap", 0, 64), fields.string("reveal"))
+      "scroll" -> ModNode.Scroll(children(fields, depth), fields.int("gap", 0, 64), fields.string("reveal"), fields.int("grow", 0, MAX_GROW))
       "item" -> item(fields)
       "button" -> button(fields, depth)
       "spacer" -> ModNode.Spacer(fields.int("size", 0, 200))
       "fill" -> ModNode.Fill
       "icon" -> icon(fields)
-      "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"))
+      "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"), fields.string("track"))
+      "agentIcon" -> ModNode.AgentIcon(fields.string("app").orEmpty().take(MAX_APP))
+      "age" -> ModNode.Age((fields["since"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: throw InvalidTree("an age needs since, a time in milliseconds"), fields.string("color"))
       "divider" -> ModNode.Divider
       "panel" -> panel(fields, depth)
       "switch" -> ModNode.Switch(fields.string("id")?.ifBlank { null } ?: throw InvalidTree("a switch needs an id"), fields.boolean("on") ?: false)
@@ -229,6 +259,7 @@ private class Reader(private val svg: (String) -> String?) {
     when (fields.string("style")) {
       "heading" -> TextStyle.HEADING
       "dim" -> TextStyle.DIM
+      "label" -> TextStyle.LABEL
       else -> TextStyle.BODY
     },
     fields.int("maxLines", 0, 100),
@@ -267,7 +298,17 @@ private class Reader(private val svg: (String) -> String?) {
     children(fields, depth),
     fields.boolean("selected") ?: false,
     fields.string("tooltip")?.let(::visibleText)?.ifBlank { null },
+    menu(fields),
+    fields.boolean("joinAbove") ?: false,
+    fields.boolean("joinBelow") ?: false,
   )
+
+  private fun menu(fields: JsonObject): List<ModNode.MenuItem> =
+    (fields["menu"] as? JsonArray).orEmpty().asSequence().mapNotNull { it as? JsonObject }.mapNotNull { item ->
+      val id = item.string("id")?.ifBlank { null } ?: return@mapNotNull null
+      val label = item.string("label")?.let { menuLabel(it) }?.ifEmpty { null } ?: return@mapNotNull null
+      ModNode.MenuItem(id.take(MAX_TERMINAL_ID), label)
+    }.take(MAX_MENU_ITEMS).toList()
 
   // A terminal in the title row would get no height to draw in, and would still hold one of the mod's pseudo-terminals.
   private fun panel(fields: JsonObject, depth: Int): ModNode.Panel {
@@ -320,6 +361,10 @@ private class Reader(private val svg: (String) -> String?) {
   private fun children(fields: JsonObject, depth: Int): List<ModNode> =
     (fields["children"] as? JsonArray).orEmpty().map { node(it, depth + 1) }
 }
+
+// One line, as a menu item is: a line break in a label would make the item two rows tall.
+private fun menuLabel(text: String): String =
+  visibleText(text.take(MAX_MENU_LABEL * 4)).map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(MAX_MENU_LABEL)
 
 private const val ITEM_MAX_LINES = 2
 
