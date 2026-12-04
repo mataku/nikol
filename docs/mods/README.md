@@ -4,7 +4,7 @@ A mod is a small JavaScript program that draws a panel on the right of the nikol
 
 A mod runs with your rights: it can read any file under your home folder and run any program, such as `docker` or `rm`. Put in the mods folder only mods whose code you have read or whose author you trust.
 
-Seven examples come with nikol: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/containers` is a popup that lists your Docker containers with `exec` and starts or stops the one you pick (it needs `docker` on your PATH), `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), `examples/mods/sidebar` is the sidebar nikol ships, `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)), and `examples/mods/markdown` is a side mod that shows a Markdown file, with a popup that picks one of the files in the shown tab's repository (see [A side mod with a popup](#a-side-mod-with-a-popup)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
+Seven examples come with nikol: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/containers` is a popup that lists your Docker containers with `exec` and starts or stops the one you pick (it needs `docker` on your PATH), `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), `examples/mods/sidebar` is the sidebar nikol ships (see [The sidebar](#the-sidebar)), `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)), and `examples/mods/markdown` is a side mod that shows a Markdown file, with a popup that picks one of the files in the shown tab's repository (see [A side mod with a popup](#a-side-mod-with-a-popup)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
 
 ## Where mods live
 
@@ -183,6 +183,20 @@ The footer is the bar under the terminal. nikol ships a footer mod that shows th
 - **To hide the footer,** create `~/.config/nikol/mods/footer/manifest.json` holding only `{ "slot": "footer", "enabled": false }`. A folder named like a shipped mod stops the shipped one even when it is disabled, and with no footer mod running there is no bar.
 
 A footer mod draws one line in a bar 32 dp high: return a `ui.row`, and use `ui.fill()` between what goes on the left and what goes on the right. The bar stays while the mod returns `null`, since the terminal would change height each time it came and went. Unlike a popup mod, a footer mod runs as long as the window is open. The shipped footer reads the branch from `.git/HEAD` with `readTextFile` and follows it with `watchFolder`, so it shows nothing for a repository outside your home folder.
+
+## The sidebar
+
+The sidebar, on the left of the window, is a mod too. nikol ships a sidebar mod that lists your workspaces and the coding agents running in them, with the workers each agent started; its code is in `examples/mods/sidebar`.
+
+- **To change it,** copy `examples/mods/sidebar` into the mods folder as `sidebar` and edit it there, such as to add a line under each agent with the task plan a plugin on the agent's side writes (see `session` in [State](#state)). A sidebar mod of yours, under any folder name, runs instead of the shipped one.
+- **To hide the sidebar,** create `~/.config/nikol/mods/sidebar/manifest.json` holding only `{ "slot": "sidebar", "enabled": false }`. With no sidebar mod running there is no sidebar, and the tab bar starts beside the window's buttons.
+
+A sidebar mod draws a column as tall as the window, under the title bar, as wide as the user drags it. Return a `ui.column`; columns and lists with a `grow` share the height, as the shipped sidebar's workspaces and agents each take half. Like the footer, it runs as long as the window is open, and the column stays while the mod returns `null`, since the terminal would change width each time it came and went.
+
+Without a sidebar you could not reach your workspaces, so a sidebar mod of yours that fails to load, or is stopped for running too long, gives way to the shipped one, with a line under it saying why. It runs again once you save a fix.
+
+- **Its layout.** `state.sidebar.layout` is `split` or `nested`, as chosen in Settings > Appearance, for a mod that offers both; the shipped one lists the agents below the workspaces with `split` and under their workspace with `nested`. A mod that draws only one can say so with `"sidebar": { "layout": "nested" }` in its manifest: every mod then gets that value, and Settings shows the choice as the mod's, which the user cannot change while it runs.
+- **Renaming in place.** Only a sidebar mod may show `ui.textField`, and only in answer to a click, a menu item or a key, since the field takes the keyboard from the terminal as it shows. The shipped sidebar shows one when Rename is chosen in a workspace's menu and renames the workspace on `"submit"`.
 
 ## Side mods
 
