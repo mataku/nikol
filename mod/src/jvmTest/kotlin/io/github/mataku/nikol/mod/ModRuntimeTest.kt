@@ -137,6 +137,24 @@ class ModRuntimeTest {
   }
 
   @Test
+  fun aDisclosureIsOpenedByTheModOnItsClick() {
+    mod(
+      """
+        let open = false;
+        nikol.register({
+          event(name, payload) { if (name === "click" && payload.id === "plan") open = !open; },
+          render() { return nikol.ui.disclosure("plan", open, [nikol.ui.text("Refactor")]); },
+        });
+      """,
+    )
+    runtime.start()
+
+    awaitPanel { it?.tree == ModNode.Disclosure("plan", open = false, listOf(ModNode.Text("Refactor"))) }
+    runtime.click("plan")
+    awaitPanel { it?.tree == ModNode.Disclosure("plan", open = true, listOf(ModNode.Text("Refactor"))) }
+  }
+
+  @Test
   fun aPanelCarriesItsHeaderAndBody() {
     mod("""nikol.register({ render() { return nikol.ui.panel({ header: [nikol.ui.switch("sound", true)], body: nikol.ui.text("x") }); } });""")
     runtime.start()

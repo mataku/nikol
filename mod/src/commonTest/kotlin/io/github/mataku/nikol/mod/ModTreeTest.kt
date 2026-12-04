@@ -238,6 +238,51 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsTheGapBetweenAProgressBarsSegmentsWithinItsBounds() {
+    fun gapOf(json: String) = assertIs<ModNode.Progress>(assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"progress","segments":[]$json}}""")).node).gap
+    assertEquals(null, gapOf(""))
+    assertEquals(4, gapOf(""","gap":4"""))
+    assertEquals(16, gapOf(""","gap":90"""))
+    assertEquals(0, gapOf(""","gap":-2"""))
+  }
+
+  @Test
+  fun readsADisclosureByItsIdWhetherItIsOpenAndTheHeaderItHolds() {
+    val reply = """{"tree":{"type":"column","children":[""" +
+      """{"type":"disclosure","id":"plan:a","open":true,"children":[{"type":"text","text":"Refactor"},{"type":"progress","segments":[{"color":"status.done","share":0.5}]}]},""" +
+      """{"type":"disclosure","id":"plan:b"}]}}"""
+    assertEquals(
+      ModNode.Column(
+        listOf(
+          ModNode.Disclosure("plan:a", open = true, listOf(ModNode.Text("Refactor"), ModNode.Progress(listOf(ModNode.Segment("status.done", 0.5))))),
+          ModNode.Disclosure("plan:b", open = false, emptyList()),
+        ),
+      ),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  @Test
+  fun aDisclosureWithoutAnIdIsRefused() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"disclosure","open":true,"children":[]}}"""))
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"disclosure","id":" ","children":[]}}"""))
+  }
+
+  @Test
+  fun aDisclosureHeaderCannotHoldAPartThatTakesTheHeightLeftOrAnotherDisclosure() {
+    for (part in listOf("""{"type":"terminal","id":"t"}""", """{"type":"webview","id":"w"}""", """{"type":"markdown","id":"m","text":"x"}""", """{"type":"disclosure","id":"d"}""")) {
+      val inside = """{"type":"column","children":[$part]}"""
+      assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"disclosure","id":"d0","children":[$inside]}}"""), part)
+    }
+  }
+
+  @Test
+  fun aSpinnerInADisclosureHeaderIsFound() {
+    val tree = assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"disclosure","id":"d","children":[{"type":"spinner"}]}}""")).node
+    assertTrue(hasSpinner(tree))
+  }
+
+  @Test
   fun readsAPanelWithPartsForItsHeader() {
     val reply = """{"tree":{"type":"panel","header":[{"type":"text","text":"6"},{"type":"fill"},{"type":"switch","id":"on","on":true}],"body":{"type":"text","text":"Nothing waiting"}}}"""
     assertEquals(

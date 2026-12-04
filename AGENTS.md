@@ -71,6 +71,16 @@ nikol follows the status of the coding agents in its tabs, and a coding agent in
 
 Before changing `agent/`, `delegation/`, `control/`, `cli/` or the `protocol` module, or anything about roles, workers or the orchestrator, read `docs/development/agents.md`.
 
+## Customization
+
+nikol is meant to be shaped by the person who uses it, so prefer letting the user change a look or a behaviour over fixing it, not in every case but as far as it reasonably goes. Each kind of change has its place: a choice any user may want goes to the settings (`settings.json`, shown in the settings screen), colours go to themes, and what is drawn in the sidebar, the footer, the panels and popups goes to mods.
+
+- **A value nikol picks for its own look becomes an option when a mod could want another.** Give the component an option with nikol's value as its default, so that the bundled mods and the user's existing ones look as they did. For example, the space between a `ui.progress` bar's segments was one pixel for every bar, and is now its `gap` option, one pixel unless given.
+- **What nikol draws with mods, a user's mod can draw too.** nikol's own mods use only the components and options documented for every mod, so that copying one into the mods folder and changing it is always enough to change that part of nikol.
+- **An option is bounded.** Clamp it to a range that cannot break the window, as `gap` is to 0 to 16 dp, and keep each option to what it names, so that a wrong value spoils at most the part that uses it.
+- **Customization does not widen what nikol reaches.** An option never lets a mod or a setting do what "Using the user's agents and files" and "Untrusted input" rule out, and a choice that changes how the user's agents run is offered in the settings, not made a default.
+- **Some things stay fixed on purpose**, such as Cmd+Q and Cmd+1 to Cmd+9, which the settings cannot rebind. When a change leaves something fixed, write why where it is decided, so that the next change does not open it up by accident.
+
 ## Using the user's agents and files
 
 nikol runs the user's own coding agents on their own login and reads files the user wrote, so what it does with them must stay visible to the user and leave them as the user set them up.

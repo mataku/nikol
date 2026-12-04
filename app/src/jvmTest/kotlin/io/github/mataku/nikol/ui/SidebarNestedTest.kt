@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.settings.Settings
@@ -24,6 +25,7 @@ import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SidebarNestedTest {
@@ -62,17 +64,18 @@ class SidebarNestedTest {
   }
 
   @Test
-  fun theActiveWorkspaceIsBoldRatherThanFilled() = runComposeUiTest {
+  fun everyWorkspaceIsBoldAndTheOnesNotActiveAreFaded() = runComposeUiTest {
     val sidebar = BundledSidebar(state)
     setContent { sidebar.View() }
-    assertEquals(FontWeight.SemiBold, weightOf("dotfiles"))
-    assertEquals(null, weightOf("website"))
+    assertEquals(FontWeight.SemiBold, styleOf("dotfiles").fontWeight)
+    assertEquals(FontWeight.SemiBold, styleOf("website").fontWeight)
+    assertTrue(styleOf("website").color.alpha < styleOf("dotfiles").color.alpha, "the workspace not active is not faded")
     sidebar.close()
   }
 
-  private fun ComposeUiTest.weightOf(text: String): FontWeight? {
+  private fun ComposeUiTest.styleOf(text: String): TextStyle {
     val results = ArrayList<TextLayoutResult>()
     val _ = onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-    return results.single().layoutInput.style.fontWeight
+    return results.single().layoutInput.style
   }
 }

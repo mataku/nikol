@@ -84,6 +84,7 @@ const val MOD_BOOTSTRAP = """
           options && options.paddingX !== undefined ? { paddingX: options.paddingX } : null,
         ),
       switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
+      disclosure: (id, open, children) => ({ type: "disclosure", id: String(id), open: Boolean(open), children: children || [] }),
       textField: (id, value) => ({ type: "textField", id: String(id), value: String(value ?? "") }),
       terminal: (id) => ({ type: "terminal", id: String(id) }),
       webview: (id, options) => withOptions({ type: "webview", id: String(id) }, options),

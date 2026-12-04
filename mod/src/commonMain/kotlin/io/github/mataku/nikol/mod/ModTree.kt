@@ -59,7 +59,8 @@ sealed interface ModNode {
 
   data class Segment(val color: String, val share: Double)
 
-  data class Progress(val segments: List<Segment>) : ModNode
+  /** [gap] is the space between segments in dp; without it, one pixel. */
+  data class Progress(val segments: List<Segment>, val gap: Int? = null) : ModNode
 
   /** [rails] holds, for each depth, whether a line runs down through this row. */
   data class Rail(val rails: List<Boolean>, val branch: Boolean = false) : ModNode
@@ -129,6 +130,12 @@ sealed interface ModNode {
   /** [paddingX] is the space left and right of the body. */
   data class Panel(val header: List<ModNode>, val body: ModNode?, val paddingX: Int = PANEL_PADDING_X) : ModNode
 
+  /**
+   * A header whose [children] sit beside a chevron, pointing down when [open]; a click anywhere on it sends `"click"` with [id].
+   * The mod holds whether it is open and puts what it opens after it, so nikol never holds the content.
+   */
+  data class Disclosure(val id: String, val open: Boolean, val children: List<ModNode>) : ModNode
+
   /** Shows [on] as the mod gave it; a click sends `"click"` with [id], and the mod flips its own value and draws again. */
   data class Switch(val id: String, val on: Boolean) : ModNode
 
@@ -179,6 +186,7 @@ private fun idsOf(node: ModNode, idOf: (ModNode) -> String?): Set<String> = buil
       is ModNode.Row -> node.children.forEach(::visit)
       is ModNode.Scroll -> node.children.forEach(::visit)
       is ModNode.Button -> node.children.forEach(::visit)
+      is ModNode.Disclosure -> node.children.forEach(::visit)
       is ModNode.Panel -> {
         node.header.forEach(::visit)
         node.body?.let(::visit)
@@ -286,6 +294,7 @@ private class Reader(private val svg: (String) -> String?, private val textField
       "age" -> ModNode.Age((fields["since"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: throw InvalidTree("an age needs since, a time in milliseconds"), fields.string("color"))
       "divider" -> ModNode.Divider
       "panel" -> panel(fields, depth)
+      "disclosure" -> disclosure(fields, depth)
       "switch" -> ModNode.Switch(fields.string("id")?.ifBlank { null } ?: throw InvalidTree("a switch needs an id"), fields.boolean("on") ?: false)
       "terminal" -> terminal(fields)
       "webview" -> webView(fields)
@@ -320,6 +329,7 @@ private class Reader(private val svg: (String) -> String?, private val textField
     (fields["segments"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { segment ->
       ModNode.Segment(segment.string("color") ?: "fg", ((segment["share"] as? JsonPrimitive)?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0))
     },
+    fields.optionalInt("gap", MAX_PROGRESS_GAP),
   )
 
   private fun item(fields: JsonObject) = ModNode.Item(
@@ -363,6 +373,16 @@ private class Reader(private val svg: (String) -> String?, private val textField
     if (markdownIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a markdown view")
     val body = fields["body"]?.takeIf { it !is JsonNull }?.let { node(it, depth + 1) }
     return ModNode.Panel(header, body, fields.int("paddingX", PANEL_PADDING_X, 64))
+  }
+
+  // A part that takes the height left would get none in a header, and a second chevron in it would open nothing of its own.
+  private fun disclosure(fields: JsonObject, depth: Int): ModNode.Disclosure {
+    val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a disclosure needs an id")
+    val header = children(fields, depth)
+    val inside = ModNode.Column(header)
+    if (fillsPanel(inside)) throw InvalidTree("a disclosure's header cannot hold a terminal, a web view or a markdown view")
+    if (idsOf(inside) { if (it is ModNode.Disclosure) it.id else null }.isNotEmpty()) throw InvalidTree("a disclosure's header cannot hold another disclosure")
+    return ModNode.Disclosure(id, fields.boolean("open") ?: false, header)
   }
 
   private fun icon(fields: JsonObject): ModNode.Icon {
@@ -418,6 +438,8 @@ private fun menuLabel(text: String): String =
   visibleText(text.take(MAX_MENU_LABEL * 4)).map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(MAX_MENU_LABEL)
 
 private const val ITEM_MAX_LINES = 2
+
+private const val MAX_PROGRESS_GAP = 16
 
 private const val ITEM_PADDING = 4
 

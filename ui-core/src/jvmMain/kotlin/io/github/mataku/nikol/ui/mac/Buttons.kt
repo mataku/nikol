@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +31,11 @@ import androidx.compose.ui.unit.sp
 private val ChevronWidth = 7.dp
 private val ChevronHeight = 4.dp
 private val ChevronStroke = 1.2.dp
+
+// Larger than the popup button's: beside a header it marks what a click does, where the popup's only hints at a menu.
+private val DisclosureChevronWidth = 9.dp
+private val DisclosureChevronHeight = 5.dp
+private val DisclosureChevronStroke = 1.5.dp
 
 @Composable
 fun MacPushButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -83,8 +89,18 @@ private fun PopupChevrons(color: Color) {
   }
 }
 
-private fun DrawScope.chevron(color: Color, top: Float, bottom: Float, pointsDown: Boolean) {
-  val stroke = ChevronStroke.toPx()
+/** The popup button's chevron shape, larger and on its own, pointing down when [open] and right otherwise, as a disclosure's is in macOS. */
+@Composable
+fun MacDisclosureChevron(open: Boolean, color: Color, modifier: Modifier = Modifier) {
+  Canvas(modifier.size(DisclosureChevronWidth)) {
+    val top = (size.height - DisclosureChevronHeight.toPx()) / 2
+    rotate(if (open) 0f else -90f) {
+      chevron(color, top = top, bottom = top + DisclosureChevronHeight.toPx(), pointsDown = true, stroke = DisclosureChevronStroke.toPx())
+    }
+  }
+}
+
+private fun DrawScope.chevron(color: Color, top: Float, bottom: Float, pointsDown: Boolean, stroke: Float = ChevronStroke.toPx()) {
   val inset = 0.5f * stroke
   val edgeY = if (pointsDown) top + inset else bottom - inset
   val tipY = if (pointsDown) bottom - inset else top + inset
