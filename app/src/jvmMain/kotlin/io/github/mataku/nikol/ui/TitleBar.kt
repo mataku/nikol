@@ -5,24 +5,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
-import androidx.compose.ui.node.GlobalPositionAwareModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jetbrains.JBR
 import com.jetbrains.WindowDecorations.CustomTitleBar
 import io.github.mataku.nikol.terminal.Theme
-import io.github.mataku.nikol.view.Region
 import io.github.mataku.nikol.view.TitleBarRegions
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -67,48 +59,6 @@ fun installTitleBar(window: ComposeWindow): InstalledTitleBar {
   window.addMouseListener(tester)
   window.addMouseMotionListener(tester)
   return InstalledTitleBar(TITLE_BAR_HEIGHT, regions, titleBar)
-}
-
-val LocalTitleBarRegions = staticCompositionLocalOf<TitleBarRegions?> { null }
-
-fun Modifier.titleBarClientRegion(key: String): Modifier = this then TitleBarClientRegionElement(key)
-
-private data class TitleBarClientRegionElement(val key: String) : ModifierNodeElement<TitleBarClientRegionNode>() {
-  override fun create() = TitleBarClientRegionNode(key)
-
-  override fun update(node: TitleBarClientRegionNode) = node.updateKey(key)
-}
-
-private class TitleBarClientRegionNode(private var key: String) :
-  Modifier.Node(),
-  GlobalPositionAwareModifierNode,
-  CompositionLocalConsumerModifierNode {
-  private var regions: TitleBarRegions? = null
-  private var region: Region? = null
-
-  override fun onAttach() {
-    regions = currentValueOf(LocalTitleBarRegions)
-  }
-
-  // boundsInWindow is clipped by the ancestors, so a tab scrolled out of the bar never takes clicks over the traffic lights.
-  override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-    val bounds = coordinates.boundsInWindow()
-    val current = Region(bounds.left, bounds.top, bounds.right, bounds.bottom)
-    region = current
-    regions?.update(key, current)
-  }
-
-  override fun onDetach() {
-    regions?.remove(key)
-    regions = null
-  }
-
-  fun updateKey(newKey: String) {
-    if (newKey == key) return
-    regions?.remove(key)
-    key = newKey
-    region?.let { regions?.update(key, it) }
-  }
 }
 
 @Composable

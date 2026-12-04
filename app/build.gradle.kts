@@ -30,10 +30,9 @@ kotlin {
       implementation(libs.kotlinx.serialization.json)
       implementation(project(":protocol"))
       implementation(project(":mod-core"))
-      implementation(project(":mod-runtime"))
+      implementation(project(":mod"))
       implementation(project(":settings-core"))
       implementation(project(":terminal-protocol"))
-      implementation(libs.markdown)
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {
@@ -45,6 +44,7 @@ kotlin {
       implementation(libs.kotlinx.coroutines.swing)
       implementation(libs.jbr.api)
       implementation(project(":os-bridge"))
+      implementation(project(":ui-core"))
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
@@ -59,7 +59,7 @@ licensee {
 // Adding the Compose runtime to commonMain instead would let Compose state leak into code that must stay toolkit free.
 composeCompiler {
   targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm))
-  stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+  stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
   if (providers.gradleProperty("composeReports").isPresent) {
     reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
     metricsDestination.set(layout.buildDirectory.dir("compose-reports"))

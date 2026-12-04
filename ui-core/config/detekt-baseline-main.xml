@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Slider.kt:@Composable fun MacSlider</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,7 +1,7 @@
 # Only the rules below run (buildUponDefaultConfig = false in build.gradle.kts).
 nikol:
   active: true
-  # nikol's own components live in ui/mac; outside it, the toolkit's ready-made ones are not used. The rule is in lint/.
+  # nikol's own components live in ui/mac, in the ui-core module; outside it, the toolkit's ready-made ones are not used. The rule is in lint/.
   ForbiddenApi:
     active: true
     excludes: ['**/io/github/mataku/nikol/ui/mac/**']
