@@ -21,7 +21,7 @@ const val MOD_MAIN_NAME = "main.js"
 /** The source of the `nikol` module, which hands out the global the bootstrap made. */
 const val NIKOL_EXPORTS = """
   const nikol = globalThis.nikol;
-  export const { ui, register, home, place, readTextFile, listFolder, watchFolder, timer, run, popup, side, button, dock, exec, data, clipboard } = nikol;
+  export const { ui, register, home, place, readTextFile, listFolder, watchFolder, timer, run, popup, side, button, dock, exec, data, clipboard, notice } = nikol;
   export default nikol;
 """
 
@@ -126,6 +126,7 @@ const val MOD_BOOTSTRAP = """
         write: (path, text) => host("writeData", JSON.stringify({ path: String(path), text: String(text) })),
       },
       clipboard: { write: (text) => host("run", JSON.stringify({ name: "clipboard.write", args: { text: String(text) } })) },
+      notice: { show: (text) => host("run", JSON.stringify({ name: "mod.notice.show", args: { text: String(text) } })) },
       button: { badge: (on) => host("run", JSON.stringify({ name: "mod.button.badge", args: { on: Boolean(on) } })) },
       dock: {
         badge: (count) => {

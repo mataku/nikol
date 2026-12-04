@@ -315,7 +315,7 @@ private fun PaneArea(state: AppState, keys: KeyMap, host: AppWindowHost, run: (C
         }
       }
     }
-    NoticeStack(state.notices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
+    NoticeStack(state.notices, state.modNotices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
   }
 }
 

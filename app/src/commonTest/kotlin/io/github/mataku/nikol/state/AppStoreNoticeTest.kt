@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.notice.MAX_NOTICES
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.settings.LoadedSettings
@@ -211,5 +212,16 @@ class AppStoreNoticeTest {
     store.run(Command.SetNotice(NoticeKind.BLOCKED, false))
     assertEquals(NoticeSetting(false, SoundRef.Builtin("blocked")), state.settings.notices.blocked)
     assertEquals(state.settings, saved.last())
+  }
+
+  @Test
+  fun aModsNoticesStackUpToTheLimitAndGoWhenDismissed() {
+    (1..MAX_NOTICES + 1).forEach { store.run(Command.ShowModNotice("Inbox", "Copied $it")) }
+    assertEquals((2..MAX_NOTICES + 1).map { "Copied $it" }, state.modNotices.map { it.text })
+    assertEquals(setOf("Inbox"), state.modNotices.map { it.mod }.toSet())
+    assertTrue(state.notices.isEmpty())
+    val first = state.modNotices.first().id
+    store.run(Command.DismissModNotice(first))
+    assertEquals((3..MAX_NOTICES + 1).map { "Copied $it" }, state.modNotices.map { it.text })
   }
 }

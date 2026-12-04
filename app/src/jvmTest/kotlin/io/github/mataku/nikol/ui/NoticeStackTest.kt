@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.ModNotice
 import io.github.mataku.nikol.state.Notice
 import io.github.mataku.nikol.state.NoticeId
 import io.github.mataku.nikol.state.TabId
@@ -28,7 +29,7 @@ class NoticeStackTest {
 
   @Test
   fun eachNoticeShowsTheAgentAndWhatHappened() = runComposeUiTest {
-    setContent { NoticeStack(listOf(done, blocked), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done, blocked), emptyList(), true, Theme.DEFAULT, { commands += it }) }
     onNodeWithText("Claude Code").assertExists()
     onNodeWithText("Done in nikol").assertExists()
     onNodeWithText("Waiting for you in dotfiles").assertExists()
@@ -36,14 +37,14 @@ class NoticeStackTest {
 
   @Test
   fun clickingANoticeOpensItsTab() = runComposeUiTest {
-    setContent { NoticeStack(listOf(done), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done), emptyList(), true, Theme.DEFAULT, { commands += it }) }
     onNodeWithTag("notice-1").performClick()
     assertEquals(listOf<Command>(Command.OpenNotice(NoticeId(1))), commands)
   }
 
   @Test
   fun theCloseButtonDismissesWithoutOpening() = runComposeUiTest {
-    setContent { NoticeStack(listOf(done), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done), emptyList(), true, Theme.DEFAULT, { commands += it }) }
     onNodeWithTag("notice-close-1").performClick()
     assertEquals(listOf<Command>(Command.DismissNotice(NoticeId(1))), commands)
   }
@@ -51,7 +52,7 @@ class NoticeStackTest {
   @Test
   fun aNoticeIsDismissedAfterThreeSeconds() = runComposeUiTest {
     mainClock.autoAdvance = false
-    setContent { NoticeStack(listOf(done), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done), emptyList(), true, Theme.DEFAULT, { commands += it }) }
     mainClock.advanceTimeBy(NOTICE_MILLIS - 100)
     assertTrue(commands.isEmpty())
     mainClock.advanceTimeBy(200)
@@ -62,12 +63,44 @@ class NoticeStackTest {
   fun theCountWaitsWhileTheWindowHasNoFocus() = runComposeUiTest {
     mainClock.autoAdvance = false
     var focused by mutableStateOf(false)
-    setContent { NoticeStack(listOf(done), focused, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done), emptyList(), focused, Theme.DEFAULT, { commands += it }) }
     mainClock.advanceTimeBy(NOTICE_MILLIS * 2)
     assertTrue(commands.isEmpty())
     onAllNodesWithText("Done in nikol").assertCountEquals(1)
     focused = true
     mainClock.advanceTimeBy(NOTICE_MILLIS + 100)
     assertEquals(listOf<Command>(Command.DismissNotice(NoticeId(1))), commands)
+  }
+
+  private val copied = ModNotice(NoticeId(1), "Inbox", "Copied the link")
+
+  // The label tells a mod's notice from an agent's, which a mod named after an agent could otherwise imitate.
+  @Test
+  fun aModsNoticeShowsTheModUnderAModLabelAndItsText() = runComposeUiTest {
+    setContent { NoticeStack(listOf(done), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
+    onNodeWithText("Inbox").assertExists()
+    onNodeWithTag("mod-notice-label-1").assertExists()
+    onAllNodesWithText("mod").assertCountEquals(1)
+    onNodeWithText("Copied the link").assertExists()
+    onNodeWithText("Claude Code").assertExists()
+  }
+
+  // A mod's notice has no tab to open, so a click only takes it away.
+  @Test
+  fun clickingOrClosingAModsNoticeDismissesIt() = runComposeUiTest {
+    setContent { NoticeStack(emptyList(), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
+    onNodeWithTag("mod-notice-1").performClick()
+    onNodeWithTag("mod-notice-close-1").performClick()
+    assertEquals(listOf<Command>(Command.DismissModNotice(NoticeId(1)), Command.DismissModNotice(NoticeId(1))), commands)
+  }
+
+  @Test
+  fun aModsNoticeIsDismissedAfterThreeSeconds() = runComposeUiTest {
+    mainClock.autoAdvance = false
+    setContent { NoticeStack(emptyList(), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
+    mainClock.advanceTimeBy(NOTICE_MILLIS - 100)
+    assertTrue(commands.isEmpty())
+    mainClock.advanceTimeBy(200)
+    assertEquals(listOf<Command>(Command.DismissModNotice(NoticeId(1))), commands)
   }
 }

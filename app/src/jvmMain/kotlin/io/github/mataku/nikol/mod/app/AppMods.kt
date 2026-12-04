@@ -100,6 +100,7 @@ class AppMods(
       sides.open(id, props)
       SwingUtilities.invokeLater { run(Command.ShowSide(id)) }
     },
+    showNotice = { name, text -> SwingUtilities.invokeLater { run(Command.ShowModNotice(name, text)) } },
   )
 
   val right = runtime(ModSlot.RIGHT).apply { start() }

@@ -30,6 +30,9 @@ value class NoticeId(val value: Int)
 // The names are taken when the notice is made, so that its text stays whole after the tab closes or the agent clears.
 data class Notice(val id: NoticeId, val kind: NoticeKind, val tab: TabId, val agent: String, val workspace: String)
 
+/** A notice a mod showed with `notice.show`; it belongs to no tab, so it only goes away. Its ids are counted apart from [Notice]'s. */
+data class ModNotice(val id: NoticeId, val mod: String, val text: String)
+
 data class TerminalInfo(
   val title: String = "",
   val directory: String = "",
@@ -83,6 +86,7 @@ data class AppState(
   val settings: Settings = Settings(),
   val settingsLoad: SettingsLoad = SettingsLoad.OK,
   val notices: List<Notice> = emptyList(),
+  val modNotices: List<ModNotice> = emptyList(),
   // Not false at the start: a report arriving before the window's first focus event would stay unread in the workspace on screen.
   val windowFocused: Boolean = true,
   val theme: Theme = Theme.DEFAULT,

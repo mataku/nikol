@@ -177,6 +177,11 @@ sealed class Command(val name: String) {
 
   data class OpenNotice(val id: NoticeId) : Command("notice.open")
 
+  /** Not among the commands a mod may run by name: the mod runtime builds it, with the mod's own name, only while the mod handles a click or a key. */
+  data class ShowModNotice(val mod: String, val text: String) : Command("mod.notice.show")
+
+  data class DismissModNotice(val id: NoticeId) : Command("mod.notice.dismiss")
+
   data object Copy : Command("terminal.copy")
 
   data object Paste : Command("terminal.paste")

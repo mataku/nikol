@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.ModNotice
 import io.github.mataku.nikol.state.Notice
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
@@ -35,50 +36,102 @@ const val NOTICE_MILLIS = 3000L
 // Taps go through pointerInput rather than clickable: clickable is focusable, and a notice for the tab on screen would keep typing away from its terminal.
 
 @Composable
-fun NoticeStack(notices: List<Notice>, windowFocused: Boolean, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
+fun NoticeStack(notices: List<Notice>, modNotices: List<ModNotice>, windowFocused: Boolean, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
   Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.s), horizontalAlignment = Alignment.End) {
     for (notice in notices) {
-      key(notice.id) {
-        // Counted only while the window has focus, so that a notice that came while another app was in front is still there on return.
-        if (windowFocused) {
-          LaunchedEffect(Unit) {
-            delay(NOTICE_MILLIS)
-            onCommand(Command.DismissNotice(notice.id))
-          }
-        }
-        NoticeCard(notice, theme, onCommand)
+      key("agent", notice.id) {
+        DismissAfterAWhile(windowFocused) { onCommand(Command.DismissNotice(notice.id)) }
+        NoticeCard(
+          "notice-${notice.id.value}",
+          notice.agent,
+          "${verb(notice.kind)} in ${notice.workspace}",
+          markColor(notice.kind, theme),
+          theme,
+          onOpen = { onCommand(Command.OpenNotice(notice.id)) },
+          onClose = { onCommand(Command.DismissNotice(notice.id)) },
+        )
+      }
+    }
+    for (notice in modNotices) {
+      key("mod", notice.id) {
+        DismissAfterAWhile(windowFocused) { onCommand(Command.DismissModNotice(notice.id)) }
+        NoticeCard(
+          "mod-notice-${notice.id.value}",
+          notice.mod,
+          notice.text,
+          mark = null,
+          theme,
+          label = "mod",
+          onOpen = { onCommand(Command.DismissModNotice(notice.id)) },
+          onClose = { onCommand(Command.DismissModNotice(notice.id)) },
+        )
       }
     }
   }
 }
 
+// Counted only while the window has focus, so that a notice that came while another app was in front is still there on return.
 @Composable
-private fun NoticeCard(notice: Notice, theme: Theme, onCommand: (Command) -> Unit) {
+private fun DismissAfterAWhile(windowFocused: Boolean, dismiss: () -> Unit) {
+  if (windowFocused) {
+    LaunchedEffect(Unit) {
+      delay(NOTICE_MILLIS)
+      dismiss()
+    }
+  }
+}
+
+@Composable
+private fun NoticeCard(
+  tag: String,
+  title: String,
+  line: String,
+  mark: Int?,
+  theme: Theme,
+  label: String? = null,
+  onOpen: () -> Unit,
+  onClose: () -> Unit,
+) {
   val foreground = Color(opaque(theme.foreground))
   val muted = foreground.copy(alpha = 0.6f)
   val type = LocalInterfaceText.current
   Row(
     Modifier
-      .testTag("notice-${notice.id.value}")
+      .testTag(tag)
       .width(280.dp)
       .shadow(12.dp, Corners.surfaceShape, clip = false)
       .background(Color(opaque(theme.chrome)), Corners.surfaceShape)
       .border(0.5.dp, foreground.copy(alpha = 0.18f), Corners.surfaceShape)
-      .macTap { onCommand(Command.OpenNotice(notice.id)) }
+      .macTap(onOpen)
       .padding(start = Spacing.m, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(Spacing.s),
   ) {
-    Box(Modifier.size(Spacing.s).background(Color(opaque(markColor(notice.kind, theme))), CircleShape))
+    mark?.let { Box(Modifier.size(Spacing.s).background(Color(opaque(it)), CircleShape)) }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        BasicText(
+          title,
+          style = type.style(type.type.body, foreground, FontWeight.SemiBold),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false),
+        )
+        // A label of nikol's own that a mod cannot leave out, so that a mod named after an agent does not pass for one.
+        label?.let {
+          BasicText(
+            it,
+            style = type.style(type.type.note, muted),
+            maxLines = 1,
+            modifier = Modifier
+              .testTag(tag.replace("notice-", "notice-label-"))
+              .border(0.5.dp, muted, Corners.controlShape)
+              .padding(horizontal = Spacing.xs),
+          )
+        }
+      }
       BasicText(
-        notice.agent,
-        style = type.style(type.type.body, foreground, FontWeight.SemiBold),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      BasicText(
-        "${verb(notice.kind)} in ${notice.workspace}",
+        line,
         style = type.style(type.type.small, muted),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -88,8 +141,8 @@ private fun NoticeCard(notice: Notice, theme: Theme, onCommand: (Command) -> Uni
       "×",
       style = type.style(type.type.close, muted),
       modifier = Modifier
-        .testTag("notice-close-${notice.id.value}")
-        .macTap { onCommand(Command.DismissNotice(notice.id)) }
+        .testTag(tag.replace("notice-", "notice-close-"))
+        .macTap(onClose)
         .padding(horizontal = Spacing.s, vertical = Spacing.xs),
     )
   }

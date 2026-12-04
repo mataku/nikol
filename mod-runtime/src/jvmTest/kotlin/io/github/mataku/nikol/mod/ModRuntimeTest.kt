@@ -65,6 +65,48 @@ class ModRuntimeTest {
 
   private fun ModPanel?.text(): String? = ((this?.tree as? ModNode.Button)?.children?.single() as? ModNode.Text)?.text
 
+  // A notice answers what the user did, one for each click or key, so that a mod cannot fill the window with notices.
+  @Test
+  fun aNoticeIsShownOnlyAsTheAnswerToAClickOncePerClickWithItsTextCleanedAndCut() {
+    val notices = mutableListOf<Pair<String, String>>()
+    val noticing = ModRuntime(
+      mods,
+      ModFiles(home),
+      states,
+      { _, _ -> },
+      log = { synchronized(logged) { logged += it } },
+      showNotice = { name, text -> synchronized(notices) { notices += name to text } },
+    )
+    try {
+      mod(
+        """
+          nikol.register({
+            start() { nikol.notice.show("on start"); },
+            event(name, payload) {
+              if (name !== "click") return;
+              nikol.notice.show(payload.id === "b" ? "Copied\u202e" : "x".repeat(5000000));
+              nikol.notice.show("again");
+            },
+            render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
+          });
+        """,
+      )
+      noticing.start()
+      runBlocking { withTimeout(10_000) { noticing.panel.first { it?.tree != null } } }
+      noticing.click("b")
+      noticing.click("long")
+      runBlocking { withTimeout(10_000) { while (synchronized(notices) { notices.size } < 2) kotlinx.coroutines.delay(10) } }
+      noticing.click("b")
+      runBlocking { withTimeout(10_000) { while (synchronized(notices) { notices.size } < 3) kotlinx.coroutines.delay(10) } }
+      val shown = synchronized(notices) { notices.toList() }
+      assertEquals(listOf("Copied", "x".repeat(200), "Copied"), shown.map { it.second })
+      assertEquals("Note", shown[0].first)
+      assertTrue(synchronized(logged) { logged.any { "runs only while the mod handles a click or a key" in it } })
+    } finally {
+      noticing.close()
+    }
+  }
+
   @Test
   fun showsWhatTheModDrawsAndFollowsItsFiles() {
     write(notes.resolve("today.txt"), "first")

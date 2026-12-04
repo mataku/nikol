@@ -71,6 +71,8 @@ class ModRuntime(
   private val terminals: TerminalHost? = null,
   /** Gets a side mod's own id and the props it showed its side with, already checked; the app shows the side and hands the props back through [open]. */
   private val showSide: (id: String, propsJson: String) -> Unit = { _, _ -> },
+  /** Gets the mod's name and the text of a notice it shows, both already made safe to show. */
+  private val showNotice: (name: String, text: String) -> Unit = { _, _ -> },
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -103,6 +105,9 @@ class ModRuntime(
 
   // Set only while a click or a key is dispatched, so that a mod can show its side only as the answer to something the user did.
   private var handlingInput = false
+
+  // One notice per click or key: a mod looping over notice.show in one event would otherwise queue a state change for each call.
+  private var noticeShown = false
 
   // The props a side was last shown with, kept until the side is loaded and shown, and then sent once as an "open" event.
   private var pendingOpen: JsonObject? = null
@@ -238,6 +243,7 @@ class ModRuntime(
 
   private fun sendInput(target: Loaded, message: String) {
     handlingInput = true
+    noticeShown = false
     try {
       send(target, message)
     } finally {
@@ -586,6 +592,10 @@ class ModRuntime(
         showSideOf(target(), argsJson)
         return
       }
+      if (name == SHOW_NOTICE) {
+        showNoticeOf(target(), argsJson)
+        return
+      }
       if ((name == BUTTON_BADGE || name == DOCK_BADGE) && !target().ownsBadges) return
       if (name == BUTTON_BADGE) {
         mutableBadge.value = (Json.parseToJsonElement(argsJson) as? JsonObject)?.get("on")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
@@ -612,6 +622,18 @@ class ModRuntime(
     showSide(owner.id, text)
   }
 
+  private fun showNoticeOf(owner: Loaded, argsJson: String) {
+    val name = owner.manifest.name
+    if (!handlingInput) return log("$name: $SHOW_NOTICE runs only while the mod handles a click or a key")
+    if (noticeShown) return log("$name: $SHOW_NOTICE shows one notice for each click or key")
+    val text = ((Json.parseToJsonElement(argsJson) as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull.orEmpty()
+    // Cut before cleaning, so that a text of megabytes is not scanned whole; the slack leaves room for the invisible characters cleaning removes.
+    val shown = visibleText(text.take(MAX_NOTICE_CHARS * 4)).trim().take(MAX_NOTICE_CHARS)
+    if (shown.isEmpty()) return
+    noticeShown = true
+    showNotice(visibleText(name).ifBlank { owner.id }.take(MAX_NOTICE_CHARS), shown)
+  }
+
   private companion object {
     const val SETTLE_MILLIS = 100L
     const val MAX_MOD_DEPTH = 4
@@ -625,6 +647,8 @@ class ModRuntime(
     const val BUTTON_BADGE = "mod.button.badge"
     const val DOCK_BADGE = "mod.dock.badge"
     const val SHOW_SIDE = "mod.side.show"
+    const val SHOW_NOTICE = "mod.notice.show"
+    const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024
 
     fun dockBadgeCount(argsJson: String): Int =

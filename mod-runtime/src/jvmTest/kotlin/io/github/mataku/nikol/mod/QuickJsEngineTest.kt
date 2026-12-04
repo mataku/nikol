@@ -248,6 +248,22 @@ class QuickJsEngineTest {
   }
 
   @Test
+  fun aModShowsANoticeByImportOrThroughNikol() {
+    val engine = engine()
+    engine.load(
+      """
+        import { register, ui, notice } from "nikol";
+        register({
+          start() { notice.show("Copied"); nikol.notice.show(42); },
+          render() { return ui.text("x"); },
+        });
+      """,
+    ).reply()
+    engine.dispatch("""{"start":true,"state":{}}""").reply()
+    assertEquals(listOf("mod.notice.show" to """{"text":"Copied"}""", "mod.notice.show" to """{"text":"42"}"""), host.commands)
+  }
+
+  @Test
   fun aModWritesAndReadsItsDataAndCopiesText() {
     val engine = engine()
     engine.load(

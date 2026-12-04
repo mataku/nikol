@@ -82,6 +82,7 @@ class AppStore(
   private var nextTab = 1
   private var nextReport = 0L
   private var nextNotice = 1
+  private var nextModNotice = 1
   private var appliedTheme: Theme? = null
 
   // Before the first workspace opens there is nothing to save, and saving then would write an empty layout over the one about to be restored.
@@ -205,6 +206,11 @@ class AppStore(
         command.sound?.let(sounds::play)
       }
       is Command.DismissNotice -> mutableState.update { state -> state.copy(notices = state.notices.filterNot { it.id == command.id }) }
+      is Command.ShowModNotice -> {
+        val notice = ModNotice(NoticeId(nextModNotice++), command.mod, command.text)
+        mutableState.update { it.copy(modNotices = (it.modNotices + notice).takeLast(MAX_NOTICES)) }
+      }
+      is Command.DismissModNotice -> mutableState.update { state -> state.copy(modNotices = state.modNotices.filterNot { it.id == command.id }) }
       is Command.OpenNotice -> state.value.notices.firstOrNull { it.id == command.id }?.let { notice ->
         mutableState.update { state -> state.copy(notices = state.notices - notice) }
         selectTab(notice.tab)
