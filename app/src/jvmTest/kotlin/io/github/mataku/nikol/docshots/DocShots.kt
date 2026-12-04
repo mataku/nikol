@@ -148,6 +148,7 @@ private fun exampleMods(target: Path, ids: Set<String>): Path {
 private suspend fun announceReady(mods: AppMods, scene: Scene) {
   val waits = buildList<Flow<Any?>> {
     add(mods.footer.panel)
+    add(mods.sidebar.panel)
     if ("agents" in scene.mods) add(mods.right.panel)
     if (scene.state.overlays.popupMod != null) add(mods.popups.panel)
     scene.state.sideMod?.let { id -> add(mods.sides.views.map { views -> views.firstOrNull { it.id == id }?.panel }) }
