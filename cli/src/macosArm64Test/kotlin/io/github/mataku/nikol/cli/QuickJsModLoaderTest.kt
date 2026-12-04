@@ -7,7 +7,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class QuickJsModLoaderTest {
-  private val loader = QuickJsModLoader(ModLimits(loadMillis = 500), home = "/Users/me")
+  // Two limits: the short one only where a test waits for the limit to pass, since under a full parallel build a mod that loads can take longer than 500 ms.
+  private val loader = QuickJsModLoader(ModLimits(loadMillis = 10_000), home = "/Users/me")
+  private val impatient = QuickJsModLoader(ModLimits(loadMillis = 500), home = "/Users/me")
 
   private fun problem(source: String, modules: Map<String, String> = emptyMap()) = loader.problem(source) { modules[it] }
 
@@ -85,12 +87,12 @@ class QuickJsModLoaderTest {
 
   @Test
   fun anEndlessLoopAtLoadIsStopped() {
-    assertEquals("took longer than 500 ms to load, so nikol would stop it", problem("while (true) {}"))
+    assertEquals("took longer than 500 ms to load, so nikol would stop it", impatient.problem("while (true) {}") { null })
   }
 
   @Test
   fun aTopLevelAwaitThatNeverSettlesIsStopped() {
-    assertEquals("took longer than 500 ms to load, so nikol would stop it", problem("await new Promise(() => {}); nikol.register({});"))
+    assertEquals("took longer than 500 ms to load, so nikol would stop it", impatient.problem("await new Promise(() => {}); nikol.register({});") { null })
   }
 
   @Test
