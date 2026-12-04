@@ -96,6 +96,33 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsTheSpaceARowLeavesOnEachAxisAndThePanelLeavesBesideItsBody() {
+    val reply = """
+      {"tree":{"type":"panel","paddingX":4,"header":[],"body":{"type":"column","children":[
+        {"type":"row","padding":4,"paddingX":12,"children":[]},
+        {"type":"row","paddingY":2,"children":[]},
+        {"type":"row","paddingX":99,"paddingY":-1,"children":[]}
+      ]}}}
+    """
+    assertEquals(
+      ModNode.Panel(
+        emptyList(),
+        ModNode.Column(
+          listOf(
+            ModNode.Row(emptyList(), padding = 4, paddingX = 12),
+            ModNode.Row(emptyList(), paddingY = 2),
+            ModNode.Row(emptyList(), paddingX = 64, paddingY = 0),
+          ),
+        ),
+        paddingX = 4,
+      ),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+    val plain = """{"tree":{"type":"panel","header":[],"body":null}}"""
+    assertEquals(ModNode.Panel(emptyList(), null), assertIs<ModTree.Shown>(modTree(plain)).node)
+  }
+
+  @Test
   fun readsASwitchByItsIdAndWhetherItIsOn() {
     val reply = """{"tree":{"type":"row","children":[{"type":"switch","id":"sound","on":true},{"type":"switch","id":"badge"}]}}"""
     assertEquals(

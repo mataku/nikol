@@ -85,6 +85,7 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
   Column(modifier.background(Color(opaque(theme.chrome)))) {
     val root = panel.tree
     val content = if (root is ModNode.Panel) root.body else root
+    val bodyPaddingX = if (root is ModNode.Panel) root.paddingX.dp else Spacing.l
     HeaderRow(
       if (root is ModNode.Panel) root.header else emptyList(),
       colors,
@@ -94,7 +95,7 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
       inTitleBar = topInset > 0.dp,
       close = onClose?.let { close -> { CloseCross(colors.of("dim"), close, clientRegion(topInset > 0.dp, "mod-header-close").testTag("mod-close")) } },
     ) { BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) }
-    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
+    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = bodyPaddingX, vertical = Spacing.s)) {
       // A terminal takes the height left, which it can only do when the tree above it is as tall as the panel.
       content?.let { NodeView(it, colors, body, onClick, if (fillsPanel(it)) Modifier.fillMaxSize() else stacked(it)) }
     }
@@ -217,7 +218,8 @@ private fun ColumnView(node: ModNode.Column, colors: ModColors, body: TextStyle,
 @Composable
 private fun RowView(node: ModNode.Row, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
   Row(
-    (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min)).padding(node.padding.dp),
+    (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min))
+      .padding(horizontal = (node.paddingX ?: node.padding).dp, vertical = (node.paddingY ?: node.padding).dp),
     horizontalArrangement = Arrangement.spacedBy(node.gap.dp),
     verticalAlignment = if (node.height > 0 || node.align == RowAlign.CENTER) Alignment.CenterVertically else Alignment.Top,
   ) {

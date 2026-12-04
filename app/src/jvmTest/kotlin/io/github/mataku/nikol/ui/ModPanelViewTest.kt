@@ -97,6 +97,22 @@ class ModPanelViewTest {
     assertTrue(abs((ends[0] + ends[1]) / 2 - dot) <= 1, "dot at $dot, ends at $ends")
   }
 
+  @Test
+  fun aPanelAndARowLeaveTheSpaceTheModGivesOnEachAxis() {
+    fun dotAt(tree: ModNode): Pair<Int, Int> {
+      val bitmap = draw(tree)
+      val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
+      val points = (0 until bitmap.height).flatMap { y -> (0 until bitmap.width).filter { x -> bitmap.getColor(x, y) == doneColor }.map { it to y } }
+      return points.minOf { it.first } to points.minOf { it.second }
+    }
+    val dot = ModNode.Dot("status.done", size = 10)
+    val (x, y) = dotAt(ModNode.Panel(emptyList(), ModNode.Row(listOf(dot))))
+    val (panelX, panelY) = dotAt(ModNode.Panel(emptyList(), ModNode.Row(listOf(dot)), paddingX = 4))
+    assertEquals(-12 to 0, panelX - x to panelY - y)
+    val (rowX, rowY) = dotAt(ModNode.Panel(emptyList(), ModNode.Row(listOf(dot), padding = 4, paddingX = 12, paddingY = 2)))
+    assertEquals(12 to 2, rowX - x to rowY - y)
+  }
+
   // Rows sit with no gap between them, so the line joining two done tasks has no break where one row ends and the next begins.
   @Test
   fun theLineBetweenTwoDotsHasNoBreak() {

@@ -22,7 +22,16 @@ enum class ColorScheme { LIGHT, DARK }
 sealed interface ModNode {
   data class Column(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
 
-  data class Row(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0, val height: Int = 0, val align: RowAlign = RowAlign.TOP) : ModNode
+  /** [paddingX] and [paddingY], when given, replace [padding] on the left and right or the top and bottom. */
+  data class Row(
+    val children: List<ModNode>,
+    val gap: Int = 0,
+    val padding: Int = 0,
+    val height: Int = 0,
+    val align: RowAlign = RowAlign.TOP,
+    val paddingX: Int? = null,
+    val paddingY: Int? = null,
+  ) : ModNode
 
   data class Text(
     val text: String,
@@ -84,7 +93,8 @@ sealed interface ModNode {
    * The root of a panel or side mod's tree: [header] goes into the title row after the mod's name, [body] below it.
    * The parts sit at the right end of the row unless a [Fill] among them takes the width between.
    */
-  data class Panel(val header: List<ModNode>, val body: ModNode?) : ModNode
+  /** [paddingX] is the space left and right of the body. */
+  data class Panel(val header: List<ModNode>, val body: ModNode?, val paddingX: Int = PANEL_PADDING_X) : ModNode
 
   /** Shows [on] as the mod gave it; a click sends `"click"` with [id], and the mod flips its own value and draws again. */
   data class Switch(val id: String, val on: Boolean) : ModNode
@@ -140,6 +150,9 @@ sealed interface ModTree {
 const val MAX_MOD_DEPTH = 16
 const val MAX_MOD_NODES = 2_000
 
+// The same as the title row's inset, so that a body which keeps it starts where the mod's name does.
+const val PANEL_PADDING_X = 16
+
 // Each is a pseudo-terminal, of which the system has a few hundred for every program: a mod naming a new one on each render would use them up.
 const val MAX_MOD_TERMINALS = 4
 
@@ -187,6 +200,8 @@ private class Reader(private val svg: (String) -> String?) {
         fields.int("padding", 0, 64),
         fields.int("height", 0, 200),
         if (fields.string("align") == "center") RowAlign.CENTER else RowAlign.TOP,
+        fields.optionalInt("paddingX", 64),
+        fields.optionalInt("paddingY", 64),
       )
       "text" -> text(fields)
       "dot" -> dot(fields, fields.string("color") ?: "fg")
@@ -262,7 +277,7 @@ private class Reader(private val svg: (String) -> String?) {
     if (webViewIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a web view")
     if (markdownIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a markdown view")
     val body = fields["body"]?.takeIf { it !is JsonNull }?.let { node(it, depth + 1) }
-    return ModNode.Panel(header, body)
+    return ModNode.Panel(header, body, fields.int("paddingX", PANEL_PADDING_X, 64))
   }
 
   private fun icon(fields: JsonObject): ModNode.Icon {
@@ -318,6 +333,8 @@ private fun JsonObject.lineHeight(): Double? =
 private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun JsonObject.boolean(key: String): Boolean? = (get(key) as? JsonPrimitive)?.booleanOrNull
+
+private fun JsonObject.optionalInt(key: String, max: Int): Int? = (get(key) as? JsonPrimitive)?.intOrNull?.coerceIn(0, max)
 
 private fun JsonObject.int(key: String, default: Int, max: Int, min: Int = 0): Int =
   ((get(key) as? JsonPrimitive)?.intOrNull ?: default).coerceIn(min, max)
