@@ -73,6 +73,29 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsWhereARowPlacesItsChildrenVertically() {
+    val reply = """
+      {"tree":{"type":"column","children":[
+        {"type":"row","align":"center","children":[]},
+        {"type":"row","align":"top","children":[]},
+        {"type":"row","align":"middle","children":[]},
+        {"type":"row","children":[]}
+      ]}}
+    """
+    assertEquals(
+      ModNode.Column(
+        listOf(
+          ModNode.Row(emptyList(), align = RowAlign.CENTER),
+          ModNode.Row(emptyList(), align = RowAlign.TOP),
+          ModNode.Row(emptyList(), align = RowAlign.TOP),
+          ModNode.Row(emptyList(), align = RowAlign.TOP),
+        ),
+      ),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  @Test
   fun readsASwitchByItsIdAndWhetherItIsOn() {
     val reply = """{"tree":{"type":"row","children":[{"type":"switch","id":"sound","on":true},{"type":"switch","id":"badge"}]}}"""
     assertEquals(

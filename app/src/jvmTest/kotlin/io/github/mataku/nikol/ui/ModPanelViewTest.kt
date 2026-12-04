@@ -25,6 +25,7 @@ import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.mod.ModResult
 import io.github.mataku.nikol.mod.ModTree
 import io.github.mataku.nikol.mod.QuickJsEngine
+import io.github.mataku.nikol.mod.RowAlign
 import io.github.mataku.nikol.mod.TextStyle
 import io.github.mataku.nikol.mod.modTree
 import io.github.mataku.nikol.terminal.Theme
@@ -32,6 +33,7 @@ import io.github.mataku.nikol.ui.mac.MacColors
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Image
 import java.io.File
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -73,6 +75,26 @@ class ModPanelViewTest {
     val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
     val bar = (0 until bitmap.height).first { y -> bitmap.getColor(16, y) == doneColor }
     assertEquals(doneColor, bitmap.getColor(17, bar))
+  }
+
+  // The tall child is a column with a blocked dot at its top and another at its bottom, so the centre lies halfway between them.
+  @Test
+  fun aRowAlignedToTheCenterPutsAShortChildHalfwayDownATallOne() {
+    fun middles(align: RowAlign): Pair<List<Int>, Int> {
+      val blocked = ModNode.Dot("status.blocked", size = 10)
+      val tall = ModNode.Column(listOf(blocked, ModNode.Spacer(40), blocked))
+      val bitmap = draw(ModNode.Row(listOf(tall, ModNode.Dot("status.done", size = 10)), align = align))
+      fun rowsWith(color: Int) = (0 until bitmap.height).filter { y -> (0 until bitmap.width).any { x -> bitmap.getColor(x, y) == color } }
+      val blockedRows = rowsWith(opaque(Theme.DEFAULT.agentMarks.blocked))
+      val split = blockedRows.zipWithNext().first { (a, b) -> b - a > 1 }
+      val doneRows = rowsWith(opaque(Theme.DEFAULT.agentMarks.unread))
+      return listOf((blockedRows.first() + split.first) / 2, (split.second + blockedRows.last()) / 2) to (doneRows.first() + doneRows.last()) / 2
+    }
+    val (topEnds, topDot) = middles(RowAlign.TOP)
+    assertEquals(topEnds[0], topDot)
+    val (ends, dot) = middles(RowAlign.CENTER)
+    // Centring rounds to a whole pixel, and so does each middle here.
+    assertTrue(abs((ends[0] + ends[1]) / 2 - dot) <= 1, "dot at $dot, ends at $ends")
   }
 
   // Rows sit with no gap between them, so the line joining two done tasks has no break where one row ends and the next begins.

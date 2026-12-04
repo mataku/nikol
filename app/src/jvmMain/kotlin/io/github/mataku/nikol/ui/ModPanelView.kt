@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModPanel
+import io.github.mataku.nikol.mod.RowAlign
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacColors
@@ -218,7 +219,7 @@ private fun RowView(node: ModNode.Row, colors: ModColors, body: TextStyle, onCli
   Row(
     (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min)).padding(node.padding.dp),
     horizontalArrangement = Arrangement.spacedBy(node.gap.dp),
-    verticalAlignment = if (node.height > 0) Alignment.CenterVertically else Alignment.Top,
+    verticalAlignment = if (node.height > 0 || node.align == RowAlign.CENTER) Alignment.CenterVertically else Alignment.Top,
   ) {
     node.children.forEach { child ->
       val grows = child is ModNode.Column || child is ModNode.Fill || (child is ModNode.Text && child.width == 0 && child.grow)

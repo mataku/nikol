@@ -15,12 +15,14 @@ enum class TextStyle { BODY, HEADING, DIM }
 
 enum class TextAlign { START, END }
 
+enum class RowAlign { TOP, CENTER }
+
 enum class ColorScheme { LIGHT, DARK }
 
 sealed interface ModNode {
   data class Column(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
 
-  data class Row(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0, val height: Int = 0) : ModNode
+  data class Row(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0, val height: Int = 0, val align: RowAlign = RowAlign.TOP) : ModNode
 
   data class Text(
     val text: String,
@@ -179,7 +181,13 @@ private class Reader(private val svg: (String) -> String?) {
     val fields = element as? JsonObject ?: throw InvalidTree("a node is not an object")
     return when (val type = fields.string("type")) {
       "column" -> ModNode.Column(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64))
-      "row" -> ModNode.Row(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64), fields.int("height", 0, 200))
+      "row" -> ModNode.Row(
+        children(fields, depth),
+        fields.int("gap", 0, 64),
+        fields.int("padding", 0, 64),
+        fields.int("height", 0, 200),
+        if (fields.string("align") == "center") RowAlign.CENTER else RowAlign.TOP,
+      )
       "text" -> text(fields)
       "dot" -> dot(fields, fields.string("color") ?: "fg")
       "progress" -> progress(fields)
