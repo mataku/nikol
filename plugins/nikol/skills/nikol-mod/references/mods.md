@@ -358,7 +358,7 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | Component | Options |
 |---|---|
 | `ui.column(children, options)` | `gap`, `padding` (dp, 0 to 64; multiples of 4 match nikol's own spacing) |
-| `ui.row(children, options)` | `gap`, `padding`, `height` (dp; a row with a height centres its children in it) |
+| `ui.row(children, options)` | `gap`, `padding`, `height` (dp; a row with a height centres its children in it), `align` (`top`, `center`): where children shorter than the row sit, `top` unless given. `center` centres them without a fixed height, such as a time and a button beside a title of one or two lines |
 | `ui.text(text, options)` | `style` (`body`, `heading`, `dim`), `maxLines`, `color`, `width` (dp; longer text ends in "…"), `align` (`start`, `end`), `grow`, `lineHeight` (a multiple of the font size, from 0.8 to 3; without it, the font's own line height). In a row, a text without `width` shares the width left with the others unless `grow` is `false` |
 | `ui.dot(color, options)` | `size` (dp, 2 to 24), `filled` |
 | `ui.progress(segments)` | `segments`: `[{ color, share }]`, drawn left to right with widths in proportion to `share` |
