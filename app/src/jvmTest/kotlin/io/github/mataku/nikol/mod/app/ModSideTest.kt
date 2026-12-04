@@ -412,6 +412,8 @@ class ModSideTest {
     val started = java.util.Collections.synchronizedList(mutableListOf<String>())
     mod("markdown", markdownManifest, textMod("doc"))
     val side = SideMods(listing) { id -> started += id; runtime(ModSlot.SIDE, only = id) }.also { closing += it }
+    // SideMods reads the latest listing when it handles one, so the empty one must be handled before the next is set, or it would start the mod there.
+    assertTrue(listing.firstHandled.await(10, java.util.concurrent.TimeUnit.SECONDS))
     listing.pauseOn = "markdown"
     listing.value = listOf(io.github.mataku.nikol.mod.ListedMod("markdown", "Markdown"))
     assertTrue(listing.paused.await(10, java.util.concurrent.TimeUnit.SECONDS))
@@ -428,6 +430,7 @@ class ModSideTest {
     val paused = java.util.concurrent.CountDownLatch(1)
     val resume = java.util.concurrent.CountDownLatch(1)
     val handled = java.util.concurrent.CountDownLatch(1)
+    val firstHandled = java.util.concurrent.CountDownLatch(1)
 
     override var value: List<io.github.mataku.nikol.mod.ListedMod>
       get() = flow.value
@@ -442,6 +445,7 @@ class ModSideTest {
         resume.await()
       }
       collector.emit(listing)
+      firstHandled.countDown()
       if (pausing) handled.countDown()
     }
   }
