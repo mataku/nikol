@@ -247,6 +247,17 @@ class QuickJsEngineTest {
     assertTrue(engine.memoryBytes() - settled < 64 * 1024, "${engine.memoryBytes() - settled} bytes over 5,000 calls")
   }
 
+  // The space beside a panel's body must reach the tree, not only the reader of a tree written by hand.
+  @Test
+  fun aPanelCarriesTheSpaceBesideItsBody() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.panel({ header: [], body: nikol.ui.text("x"), paddingX: 8 }); } });""").reply()
+    assertEquals(
+      """{"tree":{"type":"panel","header":[],"body":{"type":"text","text":"x"},"paddingX":8}}""",
+      engine.dispatch("""{"start":true,"state":{}}""").reply(),
+    )
+  }
+
   @Test
   fun aModShowsANoticeByImportOrThroughNikol() {
     val engine = engine()
