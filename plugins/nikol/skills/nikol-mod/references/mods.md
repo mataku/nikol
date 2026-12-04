@@ -358,7 +358,7 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | Component | Options |
 |---|---|
 | `ui.column(children, options)` | `gap`, `padding` (dp, 0 to 64; multiples of 4 match nikol's own spacing) |
-| `ui.row(children, options)` | `gap`, `padding`, `height` (dp; a row with a height centres its children in it), `align` (`top`, `center`): where children shorter than the row sit, `top` unless given. `center` centres them without a fixed height, such as a time and a button beside a title of one or two lines |
+| `ui.row(children, options)` | `gap`, `padding`, `paddingX` and `paddingY` (dp, 0 to 64; when given, they replace `padding` on the left and right or the top and bottom), `height` (dp; a row with a height centres its children in it), `align` (`top`, `center`): where children shorter than the row sit, `top` unless given. `center` centres them without a fixed height, such as a time and a button beside a title of one or two lines |
 | `ui.text(text, options)` | `style` (`body`, `heading`, `dim`), `maxLines`, `color`, `width` (dp; longer text ends in "…"), `align` (`start`, `end`), `grow`, `lineHeight` (a multiple of the font size, from 0.8 to 3; without it, the font's own line height). In a row, a text without `width` shares the width left with the others unless `grow` is `false` |
 | `ui.dot(color, options)` | `size` (dp, 2 to 24), `filled` |
 | `ui.progress(segments)` | `segments`: `[{ color, share }]`, drawn left to right with widths in proportion to `share` |
@@ -370,7 +370,7 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | `ui.icon(name, options)` | One of nikol's icons, `play`, `stop`, `reload`, `branch`, or an SVG file in the mod's folder, named by a path from the folder ending in `.svg` (`icons/inbox.svg`); `size` (dp), `color` |
 | `ui.spinner(options)` | A turning mark for work in progress; `size`, `color`. nikol turns it, so the mod does not render to animate it |
 | `ui.divider()` | A thin line across |
-| `ui.panel({ header, body })` | The root of a panel or side mod's tree, with `header` in the title row next to the mod's name and `body` below; see [The title row](#the-title-row) |
+| `ui.panel({ header, body, paddingX })` | The root of a panel or side mod's tree, with `header` in the title row next to the mod's name and `body` below; see [The title row](#the-title-row). `paddingX` is the space left and right of `body` (dp, 0 to 64), 16 unless given, which lines the body up with the mod's name. A smaller value lets a list's rows, and the highlight a button shows under the mouse, reach closer to the panel's edges |
 | `ui.switch(id, on)` | An on/off switch drawn as macOS draws one, showing `on`; a click sends `"click"` with `{ id }`, and the mod flips its own value and renders again. It never takes the keyboard focus, so keys keep going to the terminal |
 | `ui.terminal(id)` | A terminal that takes the height left in its column, for a panel or side mod. nikol starts it with nothing running in it and sends `"terminal"` with `{ id, tty }`; hand the tty to a program you run with `exec`, which draws into it and reads clicks and keys from it. The terminal ends when the tree no longer holds it, and a mod loaded again gets new ones |
 | `ui.webview(id, options)` | A web page that takes the height left in its column, for a panel or side mod; `url` and `colorScheme`. See [Web pages](#web-pages) |
