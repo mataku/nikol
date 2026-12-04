@@ -1,6 +1,22 @@
 package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.ui.mac.SpinnerRing
+import io.github.mataku.nikol.mod.ColumnAlign
+import io.github.mataku.nikol.mod.ScrollOrientation
+import io.github.mataku.nikol.ui.mac.ChoicePicker
+import io.github.mataku.nikol.ui.mac.MacCheckbox
+import io.github.mataku.nikol.ui.mac.MacSegmentedControl
+import io.github.mataku.nikol.ui.mac.MacSlider
+import io.github.mataku.nikol.ui.mac.openLink
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.style.TextDecoration
 import io.github.mataku.nikol.ui.mac.rememberSpinSteps
 import io.github.mataku.nikol.ui.mac.MacTooltip
 import io.github.mataku.nikol.ui.mac.macTap
@@ -181,6 +197,14 @@ fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick: (String
     is ModNode.Switch -> SwitchView(node, colors, onClick, modifier)
     is ModNode.Disclosure -> DisclosureView(node, colors, body, onClick, modifier)
     is ModNode.TextField -> LocalModTextField.current?.let { host -> key(node.id) { TextFieldView(node, host, body, colors.of("dim"), modifier) } }
+    is ModNode.Tabs -> TabsView(node, colors, body, modifier)
+    is ModNode.Select -> SelectView(node, colors, modifier)
+    is ModNode.Checkbox -> CheckboxView(node, colors, body, onClick, modifier)
+    is ModNode.Badge -> BadgeView(node, colors, body, modifier)
+    is ModNode.Card -> CardView(node, colors, body, onClick, modifier)
+    is ModNode.CircularProgress -> CircularProgressView(node, colors, modifier)
+    is ModNode.Slider -> SliderView(node, colors, modifier)
+    is ModNode.Link -> LinkView(node, colors, body, modifier)
     // Only a popup or the footer draws a panel here, since they have no title row: its header goes on a row above its body.
     is ModNode.Panel -> Column(modifier) {
       val sides = node.sides(0)
@@ -243,7 +267,7 @@ private fun DisclosureView(node: ModNode.Disclosure, colors: ModColors, body: Te
     Box(Modifier.width(Spacing.m), contentAlignment = Alignment.Center) {
       MacDisclosureChevron(node.open, colors.of("fg").copy(alpha = 0.7f))
     }
-    Column(Modifier.weight(1f)) {
+    Column(if (LocalSideways.current) Modifier else Modifier.weight(1f)) {
       node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
     }
   }
@@ -252,13 +276,24 @@ private fun DisclosureView(node: ModNode.Disclosure, colors: ModColors, body: Te
 @Composable
 private fun ColumnView(node: ModNode.Column, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
   Column(
-    modifier.padding(node.sides()),
+    // Only as wide as what it holds otherwise, and then there is no room to move a child to the centre or the end.
+    (if (node.align == ColumnAlign.START) modifier else modifier.fillMaxWidth()).padding(node.sides()),
     verticalArrangement = Arrangement.spacedBy(node.gap.dp),
+    horizontalAlignment = when (node.align) {
+      ColumnAlign.START -> Alignment.Start
+      ColumnAlign.CENTER -> Alignment.CenterHorizontally
+      ColumnAlign.END -> Alignment.End
+    },
   ) {
     // A list shrinks to the height left, so that what comes after it stays inside a panel or popup of bounded height.
     node.children.forEachIndexed { index, it ->
       val child = when (it) {
-        is ModNode.Scroll -> if (it.grow > 0) Modifier.weight(it.grow.toFloat()) else Modifier.weight(1f, fill = false)
+        // A horizontal list is as tall as what it holds, so it has no height to give up.
+        is ModNode.Scroll -> when {
+          it.grow > 0 -> Modifier.weight(it.grow.toFloat())
+          it.orientation == ScrollOrientation.HORIZONTAL -> Modifier
+          else -> Modifier.weight(1f, fill = false)
+        }
         is ModNode.Column -> if (it.grow > 0) Modifier.weight(it.grow.toFloat()) else Modifier
         is ModNode.Terminal, is ModNode.WebView, is ModNode.Markdown -> Modifier.weight(1f).fillMaxWidth()
         else -> stacked(it)
@@ -275,12 +310,24 @@ private fun RowView(node: ModNode.Row, colors: ModColors, body: TextStyle, onCli
     (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min))
       .padding(node.sides()),
     horizontalArrangement = Arrangement.spacedBy(node.gap.dp),
-    verticalAlignment = if (node.height > 0 || node.align == RowAlign.CENTER) Alignment.CenterVertically else Alignment.Top,
+    verticalAlignment = when {
+      node.align == RowAlign.BOTTOM -> Alignment.Bottom
+      node.height > 0 || node.align == RowAlign.CENTER -> Alignment.CenterVertically
+      else -> Alignment.Top
+    },
   ) {
+    val sideways = LocalSideways.current
     node.children.forEach { child ->
-      val grows = child is ModNode.Column || child is ModNode.Fill || (child is ModNode.Text && child.width == 0 && child.grow)
+      val width = when {
+        sideways -> Modifier
+        child is ModNode.Scroll && child.grow > 0 -> Modifier.weight(child.grow.toFloat())
+        // A list wider than the row scrolls within the width left rather than pushing what follows it out.
+        child is ModNode.Scroll && child.orientation == ScrollOrientation.HORIZONTAL -> Modifier.weight(1f, fill = false)
+        child is ModNode.Column || child is ModNode.Fill || child is ModNode.Slider || (child is ModNode.Text && child.width == 0 && child.grow) -> Modifier.weight(1f)
+        else -> Modifier
+      }
       // Only as wide as its size: as a square, an indent would make the row as tall as the indent is wide.
-      if (child is ModNode.Spacer) Spacer(Modifier.width(child.size.dp)) else NodeView(child, colors, body, onClick, if (grows) Modifier.weight(1f) else Modifier)
+      if (child is ModNode.Spacer) Spacer(Modifier.width(child.size.dp)) else NodeView(child, colors, body, onClick, width)
     }
   }
 }
@@ -320,16 +367,28 @@ private fun DotView(node: ModNode.Dot, colors: ModColors, body: TextStyle, modif
 @Composable
 private fun ScrollView(node: ModNode.Scroll, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
   CompositionLocalProvider(LocalReveal provides node.reveal) {
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
-      node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+    if (node.orientation == ScrollOrientation.HORIZONTAL) {
+      Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(node.gap.dp)) {
+        CompositionLocalProvider(LocalSideways provides true) {
+          node.children.forEach { NodeView(it, colors, body, onClick) }
+        }
+      }
+    } else {
+      Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
+        node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+      }
     }
   }
 }
 
 // A button in a list is as wide as the list, so that the whole row takes the click; in a row it is as wide as what it holds.
-fun stacked(node: ModNode): Modifier = if (node is ModNode.Button || node is ModNode.Disclosure) Modifier.fillMaxWidth() else Modifier
+fun stacked(node: ModNode): Modifier =
+  if (node is ModNode.Button || node is ModNode.Disclosure || node is ModNode.Checkbox || node is ModNode.Card || node is ModNode.Slider) Modifier.fillMaxWidth() else Modifier
 
 private val LocalReveal = compositionLocalOf<String?> { null }
+
+// Inside a horizontal list the width has no end, and a part weighted to share the width left would get none and not draw.
+private val LocalSideways = compositionLocalOf { false }
 
 /** Draws a mod's terminal by its id; the place that shows the mod provides it, since only it knows which mod's terminals to look up. */
 val LocalModTerminal = compositionLocalOf<@Composable (id: String, modifier: Modifier) -> Unit> { { _, _ -> } }
@@ -339,6 +398,12 @@ val LocalModShowsMarkdown = compositionLocalOf { false }
 
 /** Draws the icon of a coding agent by its app; the window provides it, since the icons the user put in nikol's folder are read there. */
 val LocalModAgentIcon = compositionLocalOf<@Composable (app: String, modifier: Modifier) -> Unit> { { _, _ -> } }
+
+class ModInput(val select: (id: String, item: String) -> Unit, val change: (id: String, value: Int) -> Unit)
+
+val LocalModInput = compositionLocalOf<ModInput?> { null }
+
+val LocalModOpenLink = staticCompositionLocalOf<(String) -> Unit> { { url -> openLink(url) } }
 
 /** Sends a button's menu item to the mod; without it, as in a popup or the footer, a button opens no menu. */
 val LocalModMenu = compositionLocalOf<((button: String, item: String) -> Unit)?> { null }
@@ -530,7 +595,7 @@ private fun ItemView(node: ModNode.Item, colors: ModColors, body: TextStyle, mod
         if (dot.filled) drawCircle(dotColor, radius, center) else drawCircle(dotColor, radius - stroke / 2, center, style = Stroke(1.5.dp.toPx()))
       }
     }
-    Column(Modifier.weight(1f).padding(vertical = node.padding.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    Column((if (LocalSideways.current) Modifier else Modifier.weight(1f)).padding(vertical = node.padding.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
       BasicText(
         node.title,
         style = body.copy(color = colors.of(node.titleColor)).withLineHeight(node.lineHeight),
@@ -618,4 +683,140 @@ private fun paddingOf(padding: Int, x: Int?, y: Int?, left: Int?, right: Int?): 
   val sides = x ?: padding
   val ends = (y ?: padding).dp
   return PaddingValues(start = (left ?: sides).dp, top = ends, end = (right ?: sides).dp, bottom = ends)
+}
+
+@Composable
+private fun TabsView(node: ModNode.Tabs, colors: ModColors, body: TextStyle, modifier: Modifier) {
+  val input = LocalModInput.current
+  CompositionLocalProvider(LocalMacColors provides colors.mac) {
+    MacSegmentedControl(
+      node.items.map { it.label },
+      node.items.indexOfFirst { it.id == node.selected },
+      { index -> input?.select(node.id, node.items[index].id) },
+      body.copy(fontSize = LocalInterfaceText.current.type.small.sp),
+      modifier,
+    )
+  }
+}
+
+// Not focusable, and its list leaves the keyboard where it was: beside a terminal, the next keys must still reach the shell.
+@Composable
+private fun SelectView(node: ModNode.Select, colors: ModColors, modifier: Modifier) {
+  val input = LocalModInput.current
+  val chosen = node.items.firstOrNull { it.id == node.selected }
+  CompositionLocalProvider(LocalMacColors provides colors.mac) {
+    ChoicePicker<ModNode.Choice?>(
+      chosen,
+      node.items,
+      { it?.label.orEmpty() },
+      "mod-select-${node.id}",
+      { choice -> choice?.let { input?.select(node.id, it.id) } },
+      modifier,
+      enabled = input != null && node.items.isNotEmpty(),
+      takesFocus = false,
+    )
+  }
+}
+
+// The whole row takes the click, label and all, as a checkbox's label does in macOS; it never takes the keyboard focus, as a switch does not.
+@Composable
+private fun CheckboxView(node: ModNode.Checkbox, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  Row(modifier.macTap { onClick(node.id) }, horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+    CompositionLocalProvider(LocalMacColors provides colors.mac) { MacCheckbox(node.checked) }
+    if (node.label.isNotEmpty()) BasicText(node.label, style = body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+@Composable
+private fun BadgeView(node: ModNode.Badge, colors: ModColors, body: TextStyle, modifier: Modifier) {
+  val color = colors.of(node.color ?: "dim")
+  val surface = if (node.filled) Modifier.background(color.copy(alpha = 0.18f), Corners.controlShape) else Modifier.border(1.dp, color.copy(alpha = 0.6f), Corners.controlShape)
+  BasicText(
+    node.text,
+    style = body.copy(color = color, fontSize = LocalInterfaceText.current.type.note.sp),
+    maxLines = 1,
+    softWrap = false,
+    modifier = modifier.then(surface).padding(horizontal = Spacing.s),
+  )
+}
+
+@Composable
+private fun CardView(node: ModNode.Card, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  Column(
+    modifier
+      .clip(Corners.surfaceShape)
+      .background(colors.of("fg").copy(alpha = 0.04f))
+      .border(0.5.dp, colors.mac.border, Corners.surfaceShape)
+      .padding(node.padding.dp),
+    verticalArrangement = Arrangement.spacedBy(node.gap.dp),
+  ) {
+    node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+  }
+}
+
+@Composable
+private fun CircularProgressView(node: ModNode.CircularProgress, colors: ModColors, modifier: Modifier) {
+  val color = colors.of(node.color ?: "status.inProgress")
+  val track = node.track?.let { colors.of(it).copy(alpha = 0.5f) } ?: colors.of("dim").copy(alpha = 0.4f)
+  Canvas(modifier.size(node.size.dp)) {
+    val stroke = size.minDimension * node.stroke.toFloat()
+    val inset = stroke / 2
+    val arc = Size(size.width - stroke, size.height - stroke)
+    drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+    if (node.value > 0) drawArc(color, -90f, (node.value * 360).toFloat(), false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Butt))
+  }
+}
+
+// While dragged, and after until the mod first gives a value other than the one it had at the release, the knob shows where it was dragged.
+// The mod's answers to a drag arrive late, and following each would pull the knob back to a value the pointer already left.
+@Composable
+private fun SliderView(node: ModNode.Slider, colors: ModColors, modifier: Modifier) {
+  val input = LocalModInput.current
+  val modValue by rememberUpdatedState(node.value)
+  var dragging by remember { mutableStateOf(false) }
+  var dragged by remember(node.min, node.max, node.step) { mutableIntStateOf(node.value) }
+  var valueAtRelease by remember(node.min, node.max, node.step) { mutableIntStateOf(node.value) }
+  var holding by remember(node.min, node.max, node.step) { mutableStateOf(false) }
+  LaunchedEffect(node.value) { if (node.value != valueAtRelease) holding = false }
+  val shown = if (dragging || (holding && node.value == valueAtRelease)) dragged else node.value
+  CompositionLocalProvider(LocalMacColors provides colors.mac) {
+    MacSlider(
+      (shown - node.min) / node.step,
+      0..(node.max - node.min) / node.step,
+      { index ->
+        val value = node.min + index * node.step
+        dragged = value
+        input?.change(node.id, value)
+      },
+      modifier,
+      takesFocus = false,
+      onDrag = { down ->
+        if (down) dragged = shown
+        dragging = down
+        if (!down) {
+          valueAtRelease = modValue
+          holding = true
+        }
+      },
+    )
+  }
+}
+
+@Composable
+private fun LinkView(node: ModNode.Link, colors: ModColors, body: TextStyle, modifier: Modifier) {
+  val url = node.url
+  if (url == null) {
+    BasicText(node.text, style = body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    return
+  }
+  val open = LocalModOpenLink.current
+  val hover = remember { MutableInteractionSource() }
+  val hovered by hover.collectIsHoveredAsState()
+  BasicText(
+    node.text,
+    style = body.copy(color = colors.mac.accent, textDecoration = if (hovered) TextDecoration.Underline else null),
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+    modifier = modifier.hoverable(hover).pointerHoverIcon(PointerIcon.Hand).macTap { open(url) },
+  )
 }

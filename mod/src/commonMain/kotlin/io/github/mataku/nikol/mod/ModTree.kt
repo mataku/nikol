@@ -16,7 +16,11 @@ enum class TextStyle { BODY, HEADING, DIM, LABEL, NOTE }
 
 enum class TextAlign { START, END }
 
-enum class RowAlign { TOP, CENTER }
+enum class RowAlign { TOP, CENTER, BOTTOM }
+
+enum class ColumnAlign { START, CENTER, END }
+
+enum class ScrollOrientation { VERTICAL, HORIZONTAL }
 
 enum class ColorScheme { LIGHT, DARK }
 
@@ -31,6 +35,7 @@ sealed interface ModNode {
     val grow: Int = 0,
     val paddingLeft: Int? = null,
     val paddingRight: Int? = null,
+    val align: ColumnAlign = ColumnAlign.START,
   ) : ModNode
 
   /** [paddingX] and [paddingY], when given, replace [padding] on the left and right or the top and bottom, and [paddingLeft] and [paddingRight] replace either on their own side. */
@@ -69,8 +74,14 @@ sealed interface ModNode {
   /** [rails] holds, for each depth, whether a line runs down through this row. */
   data class Rail(val rails: List<Boolean>, val branch: Boolean = false) : ModNode
 
-  /** [grow], when above 0, makes the list take its share of the height left in its column, as the other lists with a [grow] do, rather than only what it holds. */
-  data class Scroll(val children: List<ModNode>, val gap: Int = 0, val reveal: String? = null, val grow: Int = 0) : ModNode
+  /** [grow], when above 0, makes the list take its share of the space left along its parent, the height in a column and the width in a row, as the other parts with a [grow] do, rather than only what it holds. */
+  data class Scroll(
+    val children: List<ModNode>,
+    val gap: Int = 0,
+    val reveal: String? = null,
+    val grow: Int = 0,
+    val orientation: ScrollOrientation = ScrollOrientation.VERTICAL,
+  ) : ModNode
 
   /**
    * One line of a list or tree: its lines, a dot, a title and a note, drawn as one so that lines meet across rows.
@@ -165,9 +176,42 @@ sealed interface ModNode {
    * In a popup it starts with the cursor after [value], sends `"change"` with [id] and the text as it changes, and leaves Enter and Escape to the popup.
    */
   data class TextField(val id: String, val value: String, val placeholder: String = "") : ModNode
+
+  data class Choice(val id: String, val label: String)
+
+  data class Tabs(val id: String, val selected: String?, val items: List<Choice>) : ModNode
+
+  data class Select(val id: String, val selected: String?, val items: List<Choice>) : ModNode
+
+  data class Checkbox(val id: String, val checked: Boolean, val label: String = "") : ModNode
+
+  data class Badge(val text: String, val color: String? = null, val filled: Boolean = false) : ModNode
+
+  data class Card(val children: List<ModNode>, val padding: Int = CARD_PADDING, val gap: Int = 0) : ModNode
+
+  data class CircularProgress(val value: Double, val size: Int = 14, val color: String? = null, val track: String? = null, val stroke: Double = SPINNER_STROKE) : ModNode
+
+  data class Slider(val id: String, val value: Int, val min: Int = 0, val max: Int = 100, val step: Int = 1) : ModNode
+
+  data class Link(val text: String, val url: String?) : ModNode
 }
 
 const val SPINNER_STROKE = 0.16
+
+const val CARD_PADDING = 12
+
+// A segmented control wider than a side panel would cut its last items.
+const val MAX_TABS = 8
+const val MAX_TAB_LABEL = 24
+const val MAX_SELECT_ITEMS = 32
+const val MAX_BADGE = 16
+
+const val MAX_SLIDER = 10_000
+
+// Past this, a step is narrower than a pixel of the slider, and each pixel dragged would send a value of its own.
+const val MAX_SLIDER_STEPS = 1_000
+private const val MAX_LINK_TEXT = 500
+private const val MAX_CHECKBOX_LABEL = 200
 
 private val SPINNER_STROKES = 0.05..0.4
 
@@ -196,6 +240,7 @@ private fun idsOf(node: ModNode, idOf: (ModNode) -> String?): Set<String> = buil
       is ModNode.Scroll -> node.children.forEach(::visit)
       is ModNode.Button -> node.children.forEach(::visit)
       is ModNode.Disclosure -> node.children.forEach(::visit)
+      is ModNode.Card -> node.children.forEach(::visit)
       is ModNode.Panel -> {
         node.header.forEach(::visit)
         node.body?.let(::visit)
@@ -240,8 +285,7 @@ private const val MAX_APP = 40
 private const val MAX_GROW = 10
 private const val MAX_TERMINAL_ID = 100
 
-/** [textFields] lets the tree hold a [ModNode.TextField], which only the sidebar and a popup do. */
-fun modTree(reply: String, textFields: Boolean = false, svg: (String) -> String? = { null }): ModTree {
+fun modTree(reply: String, slot: ModSlot = ModSlot.RIGHT, svg: (String) -> String? = { null }): ModTree {
   val root = try {
     Json.parseToJsonElement(reply) as? JsonObject
   } catch (e: IllegalArgumentException) {
@@ -251,7 +295,7 @@ fun modTree(reply: String, textFields: Boolean = false, svg: (String) -> String?
   val tree = root["tree"] ?: JsonNull
   if (tree is JsonNull) return ModTree.Hidden
   return try {
-    ModTree.Shown(Reader(svg, textFields).node(tree, depth = 1))
+    ModTree.Shown(Reader(svg, slot).node(tree, depth = 1))
   } catch (e: InvalidTree) {
     ModTree.Invalid(e.message ?: "invalid tree")
   }
@@ -259,12 +303,15 @@ fun modTree(reply: String, textFields: Boolean = false, svg: (String) -> String?
 
 private class InvalidTree(message: String) : Exception(message)
 
-private class Reader(private val svg: (String) -> String?, private val textFields: Boolean) {
+private class Reader(private val svg: (String) -> String?, private val slot: ModSlot) {
   private var nodes = 0
   private var fields = 0
   private val terminals = HashSet<String>()
   private val webViews = HashSet<String>()
   private var markdowns = 0
+
+  // Every terminal, web view and Markdown view read so far, repeats included, so that a part can tell whether its children held one without walking them again.
+  private var fillers = 0
 
   fun node(element: JsonElement, depth: Int): ModNode {
     if (depth > MAX_MOD_DEPTH) throw InvalidTree("the tree is deeper than $MAX_MOD_DEPTH")
@@ -280,13 +327,22 @@ private class Reader(private val svg: (String) -> String?, private val textField
         fields.int("grow", 0, MAX_GROW),
         fields.optionalInt("paddingLeft", 64),
         fields.optionalInt("paddingRight", 64),
+        when (fields.string("align")) {
+          "center" -> ColumnAlign.CENTER
+          "end" -> ColumnAlign.END
+          else -> ColumnAlign.START
+        },
       )
       "row" -> ModNode.Row(
         children(fields, depth),
         fields.int("gap", 0, 64),
         fields.int("padding", 0, 64),
         fields.int("height", 0, 200),
-        if (fields.string("align") == "center") RowAlign.CENTER else RowAlign.TOP,
+        when (fields.string("align")) {
+          "center" -> RowAlign.CENTER
+          "bottom" -> RowAlign.BOTTOM
+          else -> RowAlign.TOP
+        },
         fields.optionalInt("paddingX", 64),
         fields.optionalInt("paddingY", 64),
         fields.optionalInt("paddingLeft", 64),
@@ -296,7 +352,7 @@ private class Reader(private val svg: (String) -> String?, private val textField
       "dot" -> dot(fields, fields.string("color") ?: "fg")
       "progress" -> progress(fields)
       "rail" -> ModNode.Rail(rails(fields), fields.boolean("branch") ?: false)
-      "scroll" -> ModNode.Scroll(children(fields, depth), fields.int("gap", 0, 64), fields.string("reveal"), fields.int("grow", 0, MAX_GROW))
+      "scroll" -> scroll(fields, depth)
       "item" -> item(fields)
       "button" -> button(fields, depth)
       "spacer" -> ModNode.Spacer(fields.int("size", 0, 200))
@@ -313,9 +369,86 @@ private class Reader(private val svg: (String) -> String?, private val textField
       "webview" -> webView(fields)
       "markdown" -> markdown(fields)
       "textField" -> textField(fields)
+      "tabs" -> tabs(fields)
+      "select" -> select(fields)
+      "checkbox" -> ModNode.Checkbox(
+        id(fields, "a checkbox"),
+        fields.boolean("checked") ?: false,
+        oneLine(fields.string("label").orEmpty(), MAX_CHECKBOX_LABEL),
+      )
+      "badge" -> ModNode.Badge(oneLine(fields.string("text").orEmpty(), MAX_BADGE), fields.string("color"), fields.boolean("filled") ?: false)
+      "card" -> card(fields, depth)
+      "circularProgress" -> ModNode.CircularProgress(
+        fields.share("value", 0.0, 0.0..1.0),
+        fields.int("size", 14, 48, min = 8),
+        fields.string("color"),
+        fields.string("track"),
+        fields.share("stroke", SPINNER_STROKE, SPINNER_STROKES),
+      )
+      "slider" -> slider(fields)
+      "link" -> link(fields)
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
   }
+
+  private fun scroll(fields: JsonObject, depth: Int): ModNode.Scroll {
+    val orientation = if (fields.string("orientation") == "horizontal") ScrollOrientation.HORIZONTAL else ScrollOrientation.VERTICAL
+    val before = fillers
+    val children = children(fields, depth)
+    // A part that takes the space left would have no end to fill along a row that scrolls without end.
+    if (orientation == ScrollOrientation.HORIZONTAL && fillers > before) {
+      throw InvalidTree("a horizontal scroll cannot hold a terminal, a web view or a markdown view")
+    }
+    return ModNode.Scroll(children, fields.int("gap", 0, 64), fields.string("reveal"), fields.int("grow", 0, MAX_GROW), orientation)
+  }
+
+  private fun tabs(fields: JsonObject): ModNode.Tabs {
+    val id = id(fields, "tabs")
+    if (slot == ModSlot.FOOTER) throw InvalidTree("tabs do not fit the footer")
+    return ModNode.Tabs(id, fields.string("selected"), choices(fields, MAX_TABS, MAX_TAB_LABEL))
+  }
+
+  // A popup closes on a click outside it, and the list a select opens lies outside it.
+  private fun select(fields: JsonObject): ModNode.Select {
+    val id = id(fields, "a select")
+    if (slot == ModSlot.FOOTER) throw InvalidTree("a select does not fit the footer")
+    if (slot == ModSlot.POPUP) throw InvalidTree("a select cannot show in a popup")
+    return ModNode.Select(id, fields.string("selected"), choices(fields, MAX_SELECT_ITEMS, MAX_MENU_LABEL))
+  }
+
+  private fun card(fields: JsonObject, depth: Int): ModNode.Card {
+    if (slot == ModSlot.FOOTER) throw InvalidTree("a card does not fit the footer")
+    val before = fillers
+    val children = children(fields, depth)
+    if (fillers > before) throw InvalidTree("a card cannot hold a terminal, a web view or a markdown view")
+    return ModNode.Card(children, fields.int("padding", CARD_PADDING, 32), fields.int("gap", 0, 64))
+  }
+
+  private fun slider(fields: JsonObject): ModNode.Slider {
+    val id = id(fields, "a slider")
+    val min = fields.int("min", 0, MAX_SLIDER, min = -MAX_SLIDER)
+    val max = fields.int("max", 100, MAX_SLIDER, min = -MAX_SLIDER).takeIf { it > min } ?: (min + 1)
+    val step = fields.int("step", 1, max - min, min = 1).coerceAtLeast((max - min + MAX_SLIDER_STEPS - 1) / MAX_SLIDER_STEPS)
+    val given = fields.int("value", min, max, min = min)
+    val value = (min + (given - min + step / 2) / step * step).let { if (it > max) it - step else it }
+    return ModNode.Slider(id, value, min, max, step)
+  }
+
+  private fun link(fields: JsonObject): ModNode.Link {
+    val url = fields.string("url")?.takeIf { it.length <= MAX_URL && it.startsWith("https://") }?.let(::visibleText)
+    val text = oneLine(fields.string("text").orEmpty(), MAX_LINK_TEXT).ifEmpty { oneLine(url.orEmpty(), MAX_LINK_TEXT) }
+    return ModNode.Link(text, url)
+  }
+
+  private fun choices(fields: JsonObject, most: Int, longest: Int): List<ModNode.Choice> =
+    (fields["items"] as? JsonArray).orEmpty().asSequence().mapNotNull { it as? JsonObject }.mapNotNull { item ->
+      val id = item.string("id")?.ifBlank { null } ?: return@mapNotNull null
+      val label = item.string("label")?.let { oneLine(it, longest) }?.ifEmpty { null } ?: return@mapNotNull null
+      ModNode.Choice(id.take(MAX_TERMINAL_ID), label)
+    }.take(most).toList()
+
+  private fun id(fields: JsonObject, what: String): String =
+    fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("$what ${if (what == "tabs") "need" else "needs"} an id")
 
   private fun text(fields: JsonObject) = ModNode.Text(
     visibleText(fields.string("text").orEmpty()),
@@ -410,12 +543,14 @@ private class Reader(private val svg: (String) -> String?, private val textField
 
   private fun terminal(fields: JsonObject): ModNode.Terminal {
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a terminal needs an id")
+    fillers++
     if (terminals.add(id) && terminals.size > MAX_MOD_TERMINALS) throw InvalidTree("the tree has more than $MAX_MOD_TERMINALS terminals")
     return ModNode.Terminal(id)
   }
 
   private fun webView(fields: JsonObject): ModNode.WebView {
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a web view needs an id")
+    fillers++
     if (webViews.add(id) && webViews.size > MAX_MOD_WEB_VIEWS) throw InvalidTree("the tree has more than $MAX_MOD_WEB_VIEWS web views")
     val colorScheme = when (fields.string("colorScheme")) {
       "light" -> ColorScheme.LIGHT
@@ -427,13 +562,14 @@ private class Reader(private val svg: (String) -> String?, private val textField
 
   private fun markdown(fields: JsonObject): ModNode.Markdown {
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a markdown view needs an id")
+    fillers++
     if (++markdowns > MAX_MOD_MARKDOWNS) throw InvalidTree("the tree has more than $MAX_MOD_MARKDOWNS markdown view")
     val text = fields.string("text").orEmpty()
     return ModNode.Markdown(id, text.take(MAX_MARKDOWN_CHARS), cut = fields.boolean("cut") == true || text.length > MAX_MARKDOWN_CHARS)
   }
 
   private fun textField(fields: JsonObject): ModNode.TextField {
-    if (!textFields) throw InvalidTree("a text field shows only in the sidebar or a popup")
+    if (slot != ModSlot.SIDEBAR && slot != ModSlot.POPUP) throw InvalidTree("a text field shows only in the sidebar or a popup")
     if (++this.fields > 1) throw InvalidTree("a tree holds one text field at most")
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a text field needs an id")
     return ModNode.TextField(id, fieldText(fields.string("value")), fieldText(fields.string("placeholder")))
@@ -448,9 +584,11 @@ private class Reader(private val svg: (String) -> String?, private val textField
     (fields["children"] as? JsonArray).orEmpty().map { node(it, depth + 1) }
 }
 
+private fun menuLabel(text: String): String = oneLine(text, MAX_MENU_LABEL)
+
 // One line, as a menu item is: a line break in a label would make the item two rows tall.
-private fun menuLabel(text: String): String =
-  visibleText(text.take(MAX_MENU_LABEL * 4)).map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(MAX_MENU_LABEL)
+private fun oneLine(text: String, longest: Int): String =
+  visibleText(text.take(longest * 4)).map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(longest)
 
 private const val ITEM_MAX_LINES = 2
 

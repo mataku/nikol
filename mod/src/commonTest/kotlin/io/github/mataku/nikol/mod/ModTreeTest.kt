@@ -165,14 +165,14 @@ class ModTreeTest {
   @Test
   fun aTextFieldIsReadOnlyWhereTheSlotAllowsOne() {
     val reply = """{"tree":{"type":"textField","id":"rename:1","value":"nikol"}}"""
-    assertEquals(ModNode.TextField("rename:1", "nikol"), assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
+    assertEquals(ModNode.TextField("rename:1", "nikol"), assertIs<ModTree.Shown>(modTree(reply, slot = ModSlot.SIDEBAR)).node)
     assertEquals("a text field shows only in the sidebar or a popup", assertIs<ModTree.Invalid>(modTree(reply)).message)
   }
 
   @Test
   fun aTextFieldsPlaceholderIsCleanedAndCut() {
     val reply = """{"tree":{"type":"textField","id":"q","value":"","placeholder":"Search\u202e sessions${"x".repeat(300)}"}}"""
-    val field = assertIs<ModNode.TextField>(assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
+    val field = assertIs<ModNode.TextField>(assertIs<ModTree.Shown>(modTree(reply, slot = ModSlot.SIDEBAR)).node)
     assertEquals("Search sessions" + "x".repeat(MAX_TEXT_FIELD - 15), field.placeholder)
   }
 
@@ -180,14 +180,14 @@ class ModTreeTest {
   @Test
   fun aTreeHoldsOneTextFieldWithAnId() {
     val two = """{"tree":{"type":"column","children":[{"type":"textField","id":"a","value":""},{"type":"textField","id":"b","value":""}]}}"""
-    assertEquals("a tree holds one text field at most", assertIs<ModTree.Invalid>(modTree(two, textFields = true)).message)
-    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"textField","value":"x"}}""", textFields = true))
+    assertEquals("a tree holds one text field at most", assertIs<ModTree.Invalid>(modTree(two, slot = ModSlot.SIDEBAR)).message)
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"textField","value":"x"}}""", slot = ModSlot.SIDEBAR))
   }
 
   @Test
   fun aTextFieldsValueIsCleanedAndCut() {
     val reply = """{"tree":{"type":"textField","id":"a","value":"ni\u202ekol${"x".repeat(300)}"}}"""
-    val field = assertIs<ModNode.TextField>(assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
+    val field = assertIs<ModNode.TextField>(assertIs<ModTree.Shown>(modTree(reply, slot = ModSlot.SIDEBAR)).node)
     assertEquals("nikol" + "x".repeat(MAX_TEXT_FIELD - 5), field.value)
   }
 
@@ -505,5 +505,149 @@ class ModTreeTest {
     val long = "a".repeat(MAX_MARKDOWN_CHARS + 1)
     assertEquals(ModNode.Markdown("d", long.take(MAX_MARKDOWN_CHARS), cut = true), assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"markdown","id":"d","text":"$long"}}""")).node)
     assertEquals(ModNode.Markdown("d", "a", cut = true), assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"markdown","id":"d","text":"a","cut":true}}""")).node)
+  }
+
+
+  private fun shown(tree: String, slot: ModSlot = ModSlot.RIGHT) = assertIs<ModTree.Shown>(modTree("""{"tree":$tree}""", slot = slot)).node
+
+  private fun refused(tree: String, slot: ModSlot = ModSlot.RIGHT) = assertIs<ModTree.Invalid>(modTree("""{"tree":$tree}""", slot = slot)).message
+
+  @Test
+  fun aScrollIsVerticalUnlessHorizontalIsGiven() {
+    assertEquals(ScrollOrientation.VERTICAL, assertIs<ModNode.Scroll>(shown("""{"type":"scroll"}""")).orientation)
+    assertEquals(ScrollOrientation.VERTICAL, assertIs<ModNode.Scroll>(shown("""{"type":"scroll","orientation":"diagonal"}""")).orientation)
+    assertEquals(
+      ModNode.Scroll(listOf(ModNode.Text("a")), gap = 4, reveal = "b", grow = 2, orientation = ScrollOrientation.HORIZONTAL),
+      shown("""{"type":"scroll","orientation":"horizontal","gap":4,"reveal":"b","grow":2,"children":[{"type":"text","text":"a"}]}"""),
+    )
+  }
+
+  @Test
+  fun aHorizontalScrollCannotHoldAPartThatTakesTheSpaceLeft() {
+    assertEquals(
+      "a horizontal scroll cannot hold a terminal, a web view or a markdown view",
+      refused("""{"type":"scroll","orientation":"horizontal","children":[{"type":"row","children":[{"type":"terminal","id":"t"}]}]}"""),
+    )
+    assertIs<ModNode.Scroll>(shown("""{"type":"scroll","children":[{"type":"terminal","id":"t"}]}"""))
+  }
+
+  @Test
+  fun aHorizontalScrollMayStandInTheFooter() {
+    assertIs<ModNode.Scroll>(shown("""{"type":"scroll","orientation":"horizontal"}""", ModSlot.FOOTER))
+  }
+
+  @Test
+  fun aColumnPlacesItsChildrenAcrossAndARowMayAlignToTheBottom() {
+    assertEquals(ColumnAlign.START, assertIs<ModNode.Column>(shown("""{"type":"column"}""")).align)
+    assertEquals(ColumnAlign.CENTER, assertIs<ModNode.Column>(shown("""{"type":"column","align":"center"}""")).align)
+    assertEquals(ColumnAlign.END, assertIs<ModNode.Column>(shown("""{"type":"column","align":"end"}""")).align)
+    assertEquals(ColumnAlign.START, assertIs<ModNode.Column>(shown("""{"type":"column","align":"middle"}""")).align)
+    assertEquals(RowAlign.BOTTOM, assertIs<ModNode.Row>(shown("""{"type":"row","align":"bottom"}""")).align)
+    assertEquals(RowAlign.CENTER, assertIs<ModNode.Row>(shown("""{"type":"row","align":"center"}""")).align)
+    assertEquals(RowAlign.TOP, assertIs<ModNode.Row>(shown("""{"type":"row","align":"left"}""")).align)
+  }
+
+  @Test
+  fun readsTabsWithTheirItemsOnOneLineEach() {
+    assertEquals(
+      ModNode.Tabs("filter", "unread", listOf(ModNode.Choice("all", "All"), ModNode.Choice("unread", "Un read"))),
+      shown("""{"type":"tabs","id":"filter","selected":"unread","items":[{"id":"all","label":"All"},{"id":"unread","label":"Un\nread‮"},{"id":"","label":"x"},{"id":"y"}]}"""),
+    )
+    assertEquals("tabs need an id", refused("""{"type":"tabs","items":[]}"""))
+  }
+
+  @Test
+  fun tabsKeepEightItemsWithShortLabels() {
+    val items = (1..10).joinToString(",") { """{"id":"t$it","label":"${"x".repeat(40)}"}""" }
+    val tabs = assertIs<ModNode.Tabs>(shown("""{"type":"tabs","id":"t","items":[$items]}"""))
+    assertEquals(MAX_TABS, tabs.items.size)
+    assertEquals(MAX_TAB_LABEL, tabs.items.first().label.length)
+    assertNull(tabs.selected)
+  }
+
+  @Test
+  fun tabsCardsAndSelectsDoNotFitTheFooter() {
+    assertEquals("tabs do not fit the footer", refused("""{"type":"tabs","id":"t"}""", ModSlot.FOOTER))
+    assertEquals("a card does not fit the footer", refused("""{"type":"card"}""", ModSlot.FOOTER))
+    assertEquals("a select does not fit the footer", refused("""{"type":"select","id":"s"}""", ModSlot.FOOTER))
+  }
+
+  @Test
+  fun aSelectIsRefusedInAPopup() {
+    assertEquals("a select cannot show in a popup", refused("""{"type":"select","id":"s"}""", ModSlot.POPUP))
+    assertIs<ModNode.Tabs>(shown("""{"type":"tabs","id":"t"}""", ModSlot.POPUP))
+  }
+
+  @Test
+  fun readsASelectWithUpToThirtyTwoItems() {
+    val items = (1..40).joinToString(",") { """{"id":"s$it","label":"Folder $it"}""" }
+    val select = assertIs<ModNode.Select>(shown("""{"type":"select","id":"folder","selected":"s2","items":[$items]}""", ModSlot.SIDEBAR))
+    assertEquals("folder", select.id)
+    assertEquals("s2", select.selected)
+    assertEquals(MAX_SELECT_ITEMS, select.items.size)
+    assertEquals(ModNode.Choice("s1", "Folder 1"), select.items.first())
+    assertEquals("a select needs an id", refused("""{"type":"select"}"""))
+  }
+
+  @Test
+  fun readsACheckboxWithItsLabel() {
+    assertEquals(ModNode.Checkbox("done:1", true, "Write tests"), shown("""{"type":"checkbox","id":"done:1","checked":true,"label":"Write​ tests"}"""))
+    assertEquals(ModNode.Checkbox("c", false, ""), shown("""{"type":"checkbox","id":"c"}"""))
+    assertEquals("a checkbox needs an id", refused("""{"type":"checkbox","checked":true}"""))
+  }
+
+  @Test
+  fun aBadgeHoldsOneShortLine() {
+    assertEquals(ModNode.Badge("3 running", "status.inProgress", filled = true), shown("""{"type":"badge","text":"3\nrunning","color":"status.inProgress","filled":true}"""))
+    assertEquals(MAX_BADGE, assertIs<ModNode.Badge>(shown("""{"type":"badge","text":"${"b".repeat(40)}"}""")).text.length)
+    assertEquals(ModNode.Badge(""), shown("""{"type":"badge"}"""))
+  }
+
+  @Test
+  fun aCardHoldsItsChildrenWithBoundedSpace() {
+    assertEquals(ModNode.Card(listOf(ModNode.Text("a")), padding = 12, gap = 0), shown("""{"type":"card","children":[{"type":"text","text":"a"}]}"""))
+    assertEquals(ModNode.Card(emptyList(), padding = 32, gap = 64), shown("""{"type":"card","padding":100,"gap":100}"""))
+    assertEquals("a card cannot hold a terminal, a web view or a markdown view", refused("""{"type":"card","children":[{"type":"markdown","id":"m"}]}"""))
+    assertEquals(
+      "a card cannot hold a terminal, a web view or a markdown view",
+      refused("""{"type":"column","children":[{"type":"terminal","id":"t"},{"type":"card","children":[{"type":"terminal","id":"t"}]}]}"""),
+    )
+    assertEquals(setOf("t"), terminalIds(ModNode.Card(listOf(ModNode.Terminal("t")))))
+    assertTrue(hasSpinner(ModNode.Card(listOf(ModNode.Spinner()))))
+  }
+
+  @Test
+  fun aCircularProgressKeepsItsValueAndSizeInRange() {
+    assertEquals(ModNode.CircularProgress(0.25, size = 20, color = "status.done", track = "dim", stroke = 0.2), shown("""{"type":"circularProgress","value":0.25,"size":20,"color":"status.done","track":"dim","stroke":0.2}"""))
+    assertEquals(ModNode.CircularProgress(1.0, size = 48), shown("""{"type":"circularProgress","value":3,"size":100}"""))
+    assertEquals(ModNode.CircularProgress(0.0, size = 8), shown("""{"type":"circularProgress","value":-1,"size":1}"""))
+  }
+
+  @Test
+  fun aSliderSnapsItsValueToItsSteps() {
+    assertEquals(ModNode.Slider("opacity", 40, min = 0, max = 100, step = 10), shown("""{"type":"slider","id":"opacity","value":43,"min":0,"max":100,"step":10}"""))
+    assertEquals(ModNode.Slider("s", 100, min = 0, max = 100, step = 1), shown("""{"type":"slider","id":"s","value":500}"""))
+    assertEquals("a slider needs an id", refused("""{"type":"slider","value":1}"""))
+  }
+
+  @Test
+  fun aSliderKeepsItsRangeBoundedAndAtMostAThousandSteps() {
+    val wide = assertIs<ModNode.Slider>(shown("""{"type":"slider","id":"s","value":0,"min":-50000,"max":50000,"step":1}"""))
+    assertEquals(-MAX_SLIDER, wide.min)
+    assertEquals(MAX_SLIDER, wide.max)
+    assertTrue((wide.max - wide.min) / wide.step <= MAX_SLIDER_STEPS)
+    val backwards = assertIs<ModNode.Slider>(shown("""{"type":"slider","id":"s","value":5,"min":10,"max":3}"""))
+    assertEquals(10, backwards.min)
+    assertEquals(11, backwards.max)
+    assertEquals(10, backwards.value)
+  }
+
+  @Test
+  fun aLinkOpensOnlyHttps() {
+    assertEquals(ModNode.Link("Docs", "https://example.com/a"), shown("""{"type":"link","text":"Docs‮","url":"https://example.com/a"}"""))
+    assertEquals(ModNode.Link("Home", null), shown("""{"type":"link","text":"Home","url":"file:///etc/passwd"}"""))
+    assertEquals(ModNode.Link("x", null), shown("""{"type":"link","text":"x","url":"https://${"a".repeat(3000)}"}"""))
+    assertEquals(ModNode.Link("https://a b", "https://a\nb"), shown("""{"type":"link","url":"https://a\nb"}"""))
+    assertEquals(ModNode.Link("https://example.com", "https://example.com"), shown("""{"type":"link","url":"https://example.com"}"""))
   }
 }

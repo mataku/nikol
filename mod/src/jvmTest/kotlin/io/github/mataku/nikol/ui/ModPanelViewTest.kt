@@ -23,6 +23,7 @@ import io.github.mataku.nikol.mod.ModHost
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.mod.ModResult
+import io.github.mataku.nikol.mod.ModSlot
 import io.github.mataku.nikol.mod.ModTree
 import io.github.mataku.nikol.mod.QuickJsEngine
 import io.github.mataku.nikol.mod.RowAlign
@@ -217,7 +218,7 @@ class ModPanelViewTest {
       "sidebar":{"layout":"split"}}"""
     val tree = QuickJsEngine(host).use { engine ->
       assertIs<ModResult.Reply>(engine.load(File("examples/mods/sidebar/main.js").readText()))
-      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json, textFields = true)).node
+      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json, slot = ModSlot.SIDEBAR)).node
     }
     assertEquals(listOf("workspace.create", "workspace:1", "group:1", "tab:1:1"), buttonIds(tree))
     draw(tree)

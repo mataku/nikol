@@ -13,8 +13,8 @@ import androidx.compose.ui.window.PopupProperties
 
 /** A popup that takes the keyboard while open and closes on a click outside or Escape. Draw its content on [popupSurface]. */
 @Composable
-fun MacPopup(onDismiss: () -> Unit, offset: IntOffset = IntOffset.Zero, content: @Composable () -> Unit) {
-  Popup(offset = offset, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true), content = content)
+fun MacPopup(onDismiss: () -> Unit, offset: IntOffset = IntOffset.Zero, focusable: Boolean = true, content: @Composable () -> Unit) {
+  Popup(offset = offset, onDismissRequest = onDismiss, properties = PopupProperties(focusable = focusable), content = content)
 }
 
 /** The surface of a popup: a shadow, the popup fill and a hairline border on the floating-surface corners. */

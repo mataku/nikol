@@ -7,6 +7,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
@@ -87,8 +88,8 @@ internal fun MacColors.trackFill(): Color = if (isDark) Color(0x1FFFFFFF) else C
 
 internal fun MacColors.popupFill(): Color = if (isDark) Color(0xFF2C2C2E) else Color(0xFFECECEC)
 
-internal fun Modifier.buttonSurface(colors: MacColors, fill: Color): Modifier = if (colors.isDark) {
-  background(fill, ControlShape)
+internal fun Modifier.buttonSurface(colors: MacColors, fill: Color, shape: Shape = ControlShape): Modifier = if (colors.isDark) {
+  background(fill, shape)
 } else {
-  shadow(1.dp, ControlShape, clip = false).background(fill, ControlShape).border(0.5.dp, LightBorder, ControlShape)
+  shadow(1.dp, shape, clip = false).background(fill, shape).border(0.5.dp, LightBorder, shape)
 }

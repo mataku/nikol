@@ -49,10 +49,13 @@ fun MacSlider(
   range: IntRange,
   onValueChange: (Int) -> Unit,
   modifier: Modifier = Modifier,
+  takesFocus: Boolean = true,
+  onDrag: (Boolean) -> Unit = {},
 ) {
   val colors = LocalMacColors.current
   val latestValue by rememberUpdatedState(value)
   val latestOnValueChange by rememberUpdatedState(onValueChange)
+  val latestOnDrag by rememberUpdatedState(onDrag)
   val focusRequester = remember { FocusRequester() }
   var pressed by remember { mutableStateOf(false) }
   var focused by remember { mutableStateOf(false) }
@@ -85,8 +88,7 @@ fun MacSlider(
         if (next != latestValue) latestOnValueChange(next)
         true
       }
-      .focusRequester(focusRequester)
-      .focusable()
+      .then(if (takesFocus) Modifier.focusRequester(focusRequester).focusable() else Modifier)
       .pointerInput(range) {
         val inset = SliderKnobSize.toPx() / 2
         val span = range.last - range.first
@@ -96,8 +98,9 @@ fun MacSlider(
         }
         awaitEachGesture {
           val down = awaitFirstDown()
-          focusRequester.requestFocus()
+          if (takesFocus) focusRequester.requestFocus()
           pressed = true
+          latestOnDrag(true)
           var emitted = latestValue
           fun emit(x: Float) {
             val next = valueAt(x)
@@ -115,6 +118,7 @@ fun MacSlider(
             change.consume()
           }
           pressed = false
+          latestOnDrag(false)
         }
       },
   ) {
