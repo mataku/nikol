@@ -21,6 +21,9 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
 
   // Props for a mod whose runtime has not started yet, as when a mod just added opens its side from its popup before the listing reaches here.
   private val waitingOpens = HashMap<String, WaitingOpen>()
+
+  // Cancelling the scope does not stop a collector that already holds a listing and waits for the lock, so the lock's holders check this instead.
+  private var closed = false
   private val running = MutableStateFlow<List<Pair<ListedMod, ModRuntime>>>(emptyList())
   private val mutableViews = MutableStateFlow<List<SideModView>>(emptyList())
   val views: StateFlow<List<SideModView>> = mutableViews.asStateFlow()
@@ -31,6 +34,7 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
       // The latest listing is read under the lock rather than the one received, which may have waited for the lock and predate an open made meanwhile.
       listed.collect {
         synchronized(runtimes) {
+          if (closed) return@synchronized
           val mods = listed.value
           val ids = mods.map { it.id }.toSet()
           (runtimes.keys - ids).forEach { id -> runtimes.remove(id)?.close() }
@@ -86,6 +90,7 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
   override fun close() {
     scope.cancel()
     synchronized(runtimes) {
+      closed = true
       runtimes.values.forEach { it.close() }
       runtimes.clear()
     }

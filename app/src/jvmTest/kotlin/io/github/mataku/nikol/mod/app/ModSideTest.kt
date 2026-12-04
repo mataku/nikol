@@ -403,4 +403,46 @@ class ModSideTest {
     lister.value = listOf(io.github.mataku.nikol.mod.ListedMod("inbox", "Inbox"), io.github.mataku.nikol.mod.ListedMod("markdown", "Markdown"))
     awaitValue(side.views) { views -> (views.find { it.id == "markdown" }?.panel?.tree as? ModNode.Text)?.text == "none" }
   }
+
+  // A listing handed to the collector just before close, and processed after it, must not start a runtime that nothing will close.
+  // The listing pauses between handing on a value and the collector's work on it, the window close can fall into.
+  @Test
+  fun aListingReceivedBeforeCloseStartsNoRuntimeAfterIt() {
+    val listing = PausingListing(emptyList())
+    val started = java.util.Collections.synchronizedList(mutableListOf<String>())
+    mod("markdown", markdownManifest, textMod("doc"))
+    val side = SideMods(listing) { id -> started += id; runtime(ModSlot.SIDE, only = id) }.also { closing += it }
+    listing.pauseOn = "markdown"
+    listing.value = listOf(io.github.mataku.nikol.mod.ListedMod("markdown", "Markdown"))
+    assertTrue(listing.paused.await(10, java.util.concurrent.TimeUnit.SECONDS))
+    side.close()
+    listing.resume.countDown()
+    assertTrue(listing.handled.await(10, java.util.concurrent.TimeUnit.SECONDS))
+    assertEquals(emptyList(), started.toList())
+  }
+
+  @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
+  private class PausingListing(initial: List<io.github.mataku.nikol.mod.ListedMod>) : kotlinx.coroutines.flow.StateFlow<List<io.github.mataku.nikol.mod.ListedMod>> {
+    private val flow = MutableStateFlow(initial)
+    @Volatile var pauseOn: String? = null
+    val paused = java.util.concurrent.CountDownLatch(1)
+    val resume = java.util.concurrent.CountDownLatch(1)
+    val handled = java.util.concurrent.CountDownLatch(1)
+
+    override var value: List<io.github.mataku.nikol.mod.ListedMod>
+      get() = flow.value
+      set(listing) { flow.value = listing }
+
+    override val replayCache: List<List<io.github.mataku.nikol.mod.ListedMod>> get() = flow.replayCache
+
+    override suspend fun collect(collector: kotlinx.coroutines.flow.FlowCollector<List<io.github.mataku.nikol.mod.ListedMod>>): Nothing = flow.collect { listing ->
+      val pausing = listing.any { it.id == pauseOn }
+      if (pausing) {
+        paused.countDown()
+        resume.await()
+      }
+      collector.emit(listing)
+      if (pausing) handled.countDown()
+    }
+  }
 }
