@@ -546,14 +546,16 @@ private fun ProgressView(node: ModNode.Progress, colors: ModColors, modifier: Mo
   val total = node.segments.sumOf { it.share }.takeIf { it > 0 } ?: 1.0
   val segmentColors = node.segments.map { colors.of(it.color) }
   Canvas(modifier.fillMaxWidth().height(4.dp)) {
-    val gap = if (size.width / node.segments.size.coerceAtLeast(1) >= 4f) 1f else 0f
+    val gap = node.gap?.dp?.toPx() ?: 1f
     var start = 0.0
     node.segments.forEachIndexed { i, segment ->
       // Whole pixels at both ends: a fractional edge leaves an anti-aliased seam between thin segments.
       val left = floor(start / total * size.width).toFloat()
       start += segment.share
       val right = floor(start / total * size.width).toFloat()
-      val width = right - left - if (i < node.segments.lastIndex) gap else 0f
+      // Per segment rather than for the whole bar: a narrow segment beside wide ones would otherwise be all gap and lose its colour.
+      val whole = right - left
+      val width = if (i < node.segments.lastIndex && whole >= gap + 3f) whole - gap else whole
       if (width > 0) drawRect(segmentColors[i], Offset(left, 0f), Size(width, size.height))
     }
   }

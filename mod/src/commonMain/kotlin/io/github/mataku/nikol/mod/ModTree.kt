@@ -59,7 +59,8 @@ sealed interface ModNode {
 
   data class Segment(val color: String, val share: Double)
 
-  data class Progress(val segments: List<Segment>) : ModNode
+  /** [gap] is the space between segments in dp; without it, one pixel. */
+  data class Progress(val segments: List<Segment>, val gap: Int? = null) : ModNode
 
   /** [rails] holds, for each depth, whether a line runs down through this row. */
   data class Rail(val rails: List<Boolean>, val branch: Boolean = false) : ModNode
@@ -328,6 +329,7 @@ private class Reader(private val svg: (String) -> String?, private val textField
     (fields["segments"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { segment ->
       ModNode.Segment(segment.string("color") ?: "fg", ((segment["share"] as? JsonPrimitive)?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0))
     },
+    fields.optionalInt("gap", MAX_PROGRESS_GAP),
   )
 
   private fun item(fields: JsonObject) = ModNode.Item(
@@ -436,6 +438,8 @@ private fun menuLabel(text: String): String =
   visibleText(text.take(MAX_MENU_LABEL * 4)).map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(MAX_MENU_LABEL)
 
 private const val ITEM_MAX_LINES = 2
+
+private const val MAX_PROGRESS_GAP = 16
 
 private const val ITEM_PADDING = 4
 

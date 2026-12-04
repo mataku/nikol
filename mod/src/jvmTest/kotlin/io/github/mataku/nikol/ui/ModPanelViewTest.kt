@@ -335,6 +335,35 @@ class ModPanelViewTest {
     assertEquals(firstInk(ModNode.Text("H")), firstInk(ModNode.Text("H", lineHeight = 2.5)))
   }
 
+  // Counted on the bar's middle row: the columns there that neither segment paints.
+  private fun progressGap(gap: Int?): Int {
+    val scene = ImageComposeScene(100, 4, Density(1f)) {
+      val segments = listOf(ModNode.Segment("status.done", 0.5), ModNode.Segment("status.blocked", 0.5))
+      NodeView(ModNode.Progress(segments, gap), ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {}, Modifier.size(100.dp, 4.dp))
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+    return (0 until bitmap.width).count { x -> bitmap.getColor(x, 2) ushr 24 == 0 }
+  }
+
+  @Test
+  fun aProgressBarLeavesTheGapItsModAsksForBetweenSegments() {
+    assertEquals(1, progressGap(null))
+    assertEquals(6, progressGap(6))
+    assertEquals(0, progressGap(0))
+  }
+
+  @Test
+  fun aSegmentTooNarrowForTheGapKeepsItsColour() {
+    val segments = listOf(ModNode.Segment("status.done", 0.9), ModNode.Segment("status.blocked", 0.05), ModNode.Segment("status.error", 0.05))
+    val scene = ImageComposeScene(200, 4, Density(1f)) {
+      NodeView(ModNode.Progress(segments, gap = 16), ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {}, Modifier.size(200.dp, 4.dp))
+    }
+    val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+    val shown = (0 until bitmap.width).map { x -> bitmap.getColor(x, 2) }.filter { it ushr 24 != 0 }.toSet()
+    val colors = ModColors(Theme.DEFAULT)
+    for (name in listOf("status.done", "status.blocked", "status.error")) assertTrue(colors.of(name).toArgb() in shown, "$name is not drawn")
+  }
+
   private fun disclosureScene(open: Boolean, header: List<ModNode> = listOf(ModNode.Text("Plan")), onClick: (String) -> Unit = {}) =
     ImageComposeScene(200, 80, Density(1f)) {
       val tree = ModNode.Column(listOf(ModNode.Disclosure("plan", open, header)))

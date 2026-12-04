@@ -238,6 +238,15 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsTheGapBetweenAProgressBarsSegmentsWithinItsBounds() {
+    fun gapOf(json: String) = assertIs<ModNode.Progress>(assertIs<ModTree.Shown>(modTree("""{"tree":{"type":"progress","segments":[]$json}}""")).node).gap
+    assertEquals(null, gapOf(""))
+    assertEquals(4, gapOf(""","gap":4"""))
+    assertEquals(16, gapOf(""","gap":90"""))
+    assertEquals(0, gapOf(""","gap":-2"""))
+  }
+
+  @Test
   fun readsADisclosureByItsIdWhetherItIsOpenAndTheHeaderItHolds() {
     val reply = """{"tree":{"type":"column","children":[""" +
       """{"type":"disclosure","id":"plan:a","open":true,"children":[{"type":"text","text":"Refactor"},{"type":"progress","segments":[{"color":"status.done","share":0.5}]}]},""" +
