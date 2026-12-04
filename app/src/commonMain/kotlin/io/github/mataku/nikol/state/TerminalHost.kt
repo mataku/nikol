@@ -42,6 +42,9 @@ interface TerminalHost {
 
   fun findStep(id: TerminalId, older: Boolean)
 
+  /** The terminal's grid as its view last set it, for commands that come from outside the view, such as a menu. */
+  fun size(id: TerminalId): GridSize? = null
+
   /** May be called from any thread. */
   fun probe(id: TerminalId): TerminalProbe?
 
