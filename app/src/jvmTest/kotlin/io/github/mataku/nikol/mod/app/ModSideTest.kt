@@ -368,10 +368,39 @@ class ModSideTest {
   fun propsForASideNotYetStartedWaitForIt() {
     val lister = MutableStateFlow<List<io.github.mataku.nikol.mod.ListedMod>>(emptyList())
     mod("markdown", markdownManifest, """var f = "none"; nikol.register({ event(n, p) { if (n === "open") f = p.props.file; }, render() { return nikol.ui.text(f); } });""")
-    val side = SideMods(lister) { id -> runtime(ModSlot.SIDE, only = id) }.also { closing += it }
+    val side = SideMods(lister) { id -> runtime(ModSlot.SIDE, only = id) }.also { closing += it; sides = it }
     side.open("markdown", """{"file":"/a.md"}""")
     shown.value = "markdown"
     lister.value = listOf(io.github.mataku.nikol.mod.ListedMod("markdown", "Markdown"))
     awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "/a.md" }
+  }
+
+  // The collector of the listing starts on another thread and may first read the empty listing after the open, which must not drop the props.
+  // The sleep lets it read that listing; without it the test passes either way, so it never fails for the wrong reason.
+  @Test
+  fun propsWaitThroughTheListingFromBeforeTheOpen() {
+    val lister = MutableStateFlow<List<io.github.mataku.nikol.mod.ListedMod>>(emptyList())
+    mod("markdown", markdownManifest, """var f = "none"; nikol.register({ event(n, p) { if (n === "open") f = p.props.file; }, render() { return nikol.ui.text(f); } });""")
+    val side = SideMods(lister) { id -> runtime(ModSlot.SIDE, only = id) }.also { closing += it; sides = it }
+    side.open("markdown", """{"file":"/a.md"}""")
+    Thread.sleep(200)
+    shown.value = "markdown"
+    lister.value = listOf(io.github.mataku.nikol.mod.ListedMod("markdown", "Markdown"))
+    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? ModNode.Text)?.text == "/a.md" }
+  }
+
+  // A listing after the open that still lacks the mod means the mod went away, so a mod later added under its id starts without the props.
+  @Test
+  fun propsAreDroppedByALaterListingWithoutTheirMod() {
+    val lister = MutableStateFlow<List<io.github.mataku.nikol.mod.ListedMod>>(emptyList())
+    mod("inbox", """{ "name": "Inbox", "slot": "side" }""", textMod("mail"))
+    mod("markdown", markdownManifest, """var f = "none"; nikol.register({ event(n, p) { if (n === "open") f = p.props.file; }, render() { return nikol.ui.text(f); } });""")
+    val side = SideMods(lister) { id -> runtime(ModSlot.SIDE, only = id) }.also { closing += it; sides = it }
+    side.open("markdown", """{"file":"/a.md"}""")
+    lister.value = listOf(io.github.mataku.nikol.mod.ListedMod("inbox", "Inbox"))
+    awaitValue(side.views) { views -> views.singleOrNull()?.id == "inbox" }
+    shown.value = "markdown"
+    lister.value = listOf(io.github.mataku.nikol.mod.ListedMod("inbox", "Inbox"), io.github.mataku.nikol.mod.ListedMod("markdown", "Markdown"))
+    awaitValue(side.views) { views -> (views.find { it.id == "markdown" }?.panel?.tree as? ModNode.Text)?.text == "none" }
   }
 }

@@ -20,7 +20,7 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
   private val runtimes = LinkedHashMap<String, ModRuntime>()
 
   // Props for a mod whose runtime has not started yet, as when a mod just added opens its side from its popup before the listing reaches here.
-  private val waitingOpens = HashMap<String, String>()
+  private val waitingOpens = HashMap<String, WaitingOpen>()
   private val running = MutableStateFlow<List<Pair<ListedMod, ModRuntime>>>(emptyList())
   private val mutableViews = MutableStateFlow<List<SideModView>>(emptyList())
   val views: StateFlow<List<SideModView>> = mutableViews.asStateFlow()
@@ -28,16 +28,20 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
   val dockBadges: StateFlow<List<Int>> = mutableDockBadges.asStateFlow()
   init {
     scope.launch {
-      listed.collect { mods ->
+      // The latest listing is read under the lock rather than the one received, which may have waited for the lock and predate an open made meanwhile.
+      listed.collect {
         synchronized(runtimes) {
+          val mods = listed.value
           val ids = mods.map { it.id }.toSet()
           (runtimes.keys - ids).forEach { id -> runtimes.remove(id)?.close() }
-          waitingOpens.keys.retainAll(ids)
+          // Only a listing set after the open drops props when it lacks their mod, since the one current at the open does not hold a mod just added.
+          // Compared by identity, since the flow keeps each listing as the same instance.
+          waitingOpens.entries.removeAll { (id, waiting) -> id !in ids && mods !== waiting.listing }
           mods.forEach { mod ->
             if (mod.id !in runtimes) {
               runtimes[mod.id] = newRuntime(mod.id).apply {
                 start()
-                waitingOpens.remove(mod.id)?.let(::open)
+                waitingOpens.remove(mod.id)?.let { open(it.propsJson) }
               }
             }
           }
@@ -68,13 +72,16 @@ class SideMods(private val listed: StateFlow<List<ListedMod>>, private val newRu
 
   /** Hands the side mod [id] the props its popup showed it with. */
   fun open(id: String, propsJson: String) {
-    val runtime = synchronized(runtimes) { runtimes[id].also { if (it == null) waitingOpens[id] = propsJson } }
+    val runtime = synchronized(runtimes) { runtimes[id].also { if (it == null) waitingOpens[id] = WaitingOpen(propsJson, listed.value) } }
     runtime?.open(propsJson)
   }
 
   fun click(id: String, button: String) {
     synchronized(runtimes) { runtimes[id] }?.click(button)
   }
+
+  /** [listing] is the listing at the time of the open; only a later one without the mod drops the props. */
+  private class WaitingOpen(val propsJson: String, val listing: List<ListedMod>)
 
   override fun close() {
     scope.cancel()
