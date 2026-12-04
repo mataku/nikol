@@ -6,7 +6,6 @@ const URGENCY = { blocked: 0, error: 1, done: 2, working: 3, idle: 4 };
 const MARKS = { blocked: "status.blocked", error: "status.error", done: "status.done" };
 
 const AGENT_INDENT = 22;
-const NESTED_INDENT = 12;
 const GAP = 8;
 
 let renaming = null;
@@ -122,14 +121,23 @@ function headingView() {
   ]);
 }
 
+/**
+ * Nested, every name is bold so that it reads apart from the agents under it, which start at the same edge, and the active one is told by
+ * its shade rather than a fill, which would run into the fill of the shown agent's line right below it.
+ */
+export function workspaceLook(workspace, nested) {
+  if (!nested) return { bold: false, opacity: 1, selected: workspace.active };
+  return { bold: true, opacity: workspace.active ? 1 : 0.5, selected: false };
+}
+
 function workspaceView(workspace, nested) {
+  const look = workspaceLook(workspace, nested);
   const name =
     renaming === workspace.id
       ? nikol.ui.textField(`rename:${workspace.id}`, workspace.name)
-      : nikol.ui.text(workspace.name, { maxLines: 1, bold: nested && workspace.active });
+      : nikol.ui.text(workspace.name, { maxLines: 1, bold: look.bold, opacity: look.opacity });
   return nikol.ui.button(`workspace:${workspace.id}`, [nikol.ui.row([name], { paddingX: 12, paddingY: GAP })], {
-    // Bold rather than filled when nested: the fill would run into the fill of the shown agent's line right below it.
-    selected: !nested && workspace.active,
+    selected: look.selected,
     menu: [
       { id: "rename", label: "Rename" },
       { id: "close", label: "Close" },
@@ -151,10 +159,10 @@ function markView(status) {
   return color ? nikol.ui.row([nikol.ui.dot(color, { size: 8 })], { paddingX: 2 }) : nikol.ui.spacer(12);
 }
 
-function agentView(line, index, indent) {
+function agentView(line, index) {
   const text = [nikol.ui.text(line.name, { maxLines: 1, opacity: line.shown ? 1 : 0.5 })];
   if (line.message) text.push(nikol.ui.text(line.message, { style: "note", maxLines: 1, opacity: line.shown ? 0.6 : 0.35 }));
-  const start = indent + AGENT_INDENT * line.depth;
+  const start = AGENT_INDENT * line.depth;
   const parts = [
     ...(start > 0 ? [nikol.ui.spacer(start - GAP)] : []),
     nikol.ui.agentIcon(line.app),
@@ -184,7 +192,7 @@ function splitView(state, agents) {
         nikol.ui.spacer(12),
         nikol.ui.row([nikol.ui.text("Agents", { style: "label", maxLines: 1 })], { paddingX: 16, paddingY: 4 }),
         listView(
-          agents.map((line, i) => (line.group ? groupView(line.group) : agentView(line, i, 0))),
+          agents.map((line, i) => (line.group ? groupView(line.group) : agentView(line, i))),
           0,
           GAP,
         ),
@@ -199,7 +207,7 @@ function nestedView(state, agents) {
   return nikol.ui.column([
     headingView(),
     listView(
-      lines.map((line, i) => (line.workspace ? workspaceView(line.workspace, true) : agentView(line, i, NESTED_INDENT))),
+      lines.map((line, i) => (line.workspace ? workspaceView(line.workspace, true) : agentView(line, i))),
       4,
       GAP,
     ),

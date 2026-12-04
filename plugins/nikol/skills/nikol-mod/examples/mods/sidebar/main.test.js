@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 globalThis.nikol = { register: () => {}, ui: {} };
-const { agentLines, nestedLines, menuOf } = await import("./main.js");
+const { agentLines, nestedLines, menuOf, workspaceLook } = await import("./main.js");
 
 const agent = (name, status, children = []) => ({ app: "claude-code", name, status, unread: false, message: "", since: 1000, children });
 const tab = (id, name, agents = [], extra = {}) => ({ id, name, directory: `/src/${name}`, active: false, agents, session: null, shown: false, startedBy: null, idleWorkers: 0, app: null, ...extra });
@@ -62,4 +62,14 @@ test("a line stopped for a minute or more shows since when, and a working one do
 test("nested, every workspace is followed by its own agents", () => {
   const lines = nestedLines(state, agentLines(state)).map((line) => (line.workspace ? `# ${line.workspace.name}` : line.name));
   assert.deepEqual(lines, ["# nikol", "Fix the build", "Explore", "Review", "Codex", "# dotfiles", "# api", "Asks"]);
+});
+
+test("nested, every workspace name is bold, and the ones not active are faded rather than filled", () => {
+  assert.deepEqual(workspaceLook({ active: true }, true), { bold: true, opacity: 1, selected: false });
+  assert.deepEqual(workspaceLook({ active: false }, true), { bold: true, opacity: 0.5, selected: false });
+});
+
+test("split, the active workspace is filled and no name is bold or faded", () => {
+  assert.deepEqual(workspaceLook({ active: true }, false), { bold: false, opacity: 1, selected: true });
+  assert.deepEqual(workspaceLook({ active: false }, false), { bold: false, opacity: 1, selected: false });
 });
