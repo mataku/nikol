@@ -128,5 +128,3 @@ class ScreenRows(private val glyphs: Glyphs) : AutoCloseable {
     if (last != null && last.to == x && last.color == color) last.to = x + 1 else fills += DrawnRow.Fill(x, x + 1, color)
   }
 }
-
-internal fun opaque(rgb: Int): Int = 0xFF000000.toInt() or rgb

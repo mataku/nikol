@@ -30,10 +30,9 @@ kotlin {
       implementation(libs.kotlinx.serialization.json)
       implementation(project(":protocol"))
       implementation(project(":mod-core"))
-      implementation(project(":mod-runtime"))
+      implementation(project(":mod"))
       implementation(project(":settings-core"))
       implementation(project(":terminal-protocol"))
-      implementation(libs.markdown)
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {

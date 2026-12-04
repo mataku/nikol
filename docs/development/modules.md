@@ -6,13 +6,13 @@ How nikol's code is split into Gradle modules, what each one may depend on, and 
 
 | Module | Holds | Depends on |
 |---|---|---|
-| `app` | The window, the UI, `AppState` and its commands, terminals, agents, and what ties the modules below to them | `protocol`, `mod-core`, `settings-core`, `terminal-protocol`, `os-bridge`, `ui-core` and `mod-runtime`; it builds `cli` and `terminal-server` and ships them in the app |
-| `ui-core` | The components, spacing, corners and interface font that the UI shares | `settings-core`, `os-bridge` |
+| `app` | The window, the UI, `AppState` and its commands, terminals, agents, and what ties the modules below to them | `protocol`, `mod-core`, `settings-core`, `terminal-protocol`, `os-bridge`, `ui-core` and `mod`; it builds `cli` and `terminal-server` and ships them in the app |
+| `ui-core` | The components, spacing, corners, colors and interface font that the UI shares, and the title bar's client regions | `settings-core`, `os-bridge` |
 | `protocol` | The shapes of the `nikol agent` socket, shared with the `nikol` command | — |
 | `mod-core` | The mod manifest, the bootstrap script and import rules a mod is loaded with, and `nikol mod lint`'s checks, shared with the command | — |
 | `settings-core` | The settings, themes, sounds and shortcut rules with `nikol settings lint`'s checks, shared with the command | — |
 | `os-bridge` | The layer that connects nikol to the OS | — |
-| `mod-runtime` | The mod machinery and the bundled mods | `mod-core`, `os-bridge` |
+| `mod` | The mod feature: the machinery, the bundled mods, and the views that draw a mod's tree | `mod-core`, `os-bridge`, `ui-core` |
 | `cli` | The `nikol` command (Kotlin/Native) | `protocol`, `mod-core`, `settings-core` |
 | `terminal-protocol` | The shapes the app and the terminal server speak; see `terminal-server.md` | — |
 | `terminal-server` | `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY; see `terminal-server.md` | `terminal-protocol` |
@@ -24,18 +24,19 @@ The libc functions bound through FFM, the interfaces that differ by OS, and thin
 
 ### ui-core
 
-The components in `ui/mac` (`Alert`, `MacPopup`, `MacSwitch`, `macClickable`, `openLink` and the others), `Spacing` and `Corners` in `ui/Spacing.kt`, the interface font (`InterfaceText`, `LocalInterfaceText` and the bundled Figtree files in its resources), and the font lookups in `ui/Fonts.kt`. It cannot reach `AppState` or anything else of the app, so a component takes the values it shows and reports what happened through callbacks. Two files of the app's `ui/mac` stay in the app, since they are not components: `WebView.kt`, which draws the app's web views, and `QuitMenu.kt`, which adds an item to the app menu through AppKit. The module applies the Compose compiler with the same settings as the app, `config/compose-stability.conf` included, so that a composable here taking a read-only list still skips.
+The components in `ui/mac` (`Alert`, `MacPopup`, `MacSwitch`, `macClickable`, `openLink` and the others), `Spacing` and `Corners` in `ui/Spacing.kt`, the interface font (`InterfaceText`, `LocalInterfaceText` and the bundled Figtree files in its resources), the font lookups in `ui/Fonts.kt`, small parts several views draw (`CloseCross`, `drawBranch`, `opaque`), and the title bar's client regions (`TitleBarRegions` and `Modifier.titleBarClientRegion`), which a view in the window's title bar marks so that a click on it reaches the view rather than moving the window. It cannot reach `AppState` or anything else of the app, so a component takes the values it shows and reports what happened through callbacks. Two files of the app's `ui/mac` stay in the app, since they are not components: `WebView.kt`, which draws the app's web views, and `QuitMenu.kt`, which adds an item to the app menu through AppKit. The module applies the Compose compiler with the same settings as the app, `config/compose-stability.conf` included, so that a composable here taking a read-only list still skips.
 
-### mod-runtime
+### mod
 
-The machinery that loads mods into QuickJS, runs their calls and builds the trees they draw, with the bundled mods in its resources. It depends only on `mod-core` and `os-bridge`, so that it cannot reach the app: a reach into the app does not compile. What ties it to the app, such as the terminals a mod shows and the Dock badge, is in the app's `mod/app`, which hands the machinery its parts through interfaces such as `mod.TerminalHost`.
+Everything of the mod feature that the `nikol` command does not share: the machinery that loads mods into QuickJS, runs their calls and builds the trees they draw, the bundled mods in its resources, and the views that draw those trees (`ui/ModPanelView.kt`, and `ui/MarkdownView.kt` with the Markdown rules in `markdown/`). It depends only on `mod-core`, `os-bridge` and `ui-core`, so that it cannot reach the app: a reach into the app does not compile. What ties it to the app, such as the terminals and web views a mod shows and the Dock badge, is in the app's `mod/app` and `AppWindow.kt`, which hand the machinery its parts through interfaces such as `mod.TerminalHost` and the views theirs through composition locals such as `LocalModTerminal` and `LocalModWebView`. `ModPopupView`, `FooterView` and `HeaderButtons` draw mods too but stay in the app, since they use the app's keys and commands; they draw a tree with `NodeView` and `ModColors` from here. The views are compiled for the JVM only, so `commonMain` still builds for Kotlin/Native.
 
 ## Names
 
 A module's name tells roughly what goes in it, and this doc tells exactly.
 
-- `<area>-core` is the common layer of an area, which several modules depend on and which features of that area build on. `mod-core` is what the app, the `nikol` command and `mod-runtime` share about mods; `settings-core` is what the app and the command share about settings.
-- Any other module is named by its role: `os-bridge` connects nikol to the OS, and `mod-runtime` runs mods.
+- `<area>-core` is the common layer of an area, which several modules depend on and which features of that area build on. `mod-core` is what the app, the `nikol` command and `mod` share about mods; `settings-core` is what the app and the command share about settings.
+- A feature module, which holds one feature whole, from its rules to its views, is named by the feature: `mod` holds the mod feature.
+- Any other module is named by its role: `os-bridge` connects nikol to the OS.
 
 For example, the components and spacing that features share are in `ui-core`. `ui-components` would read as the place for all of the UI, and `design-system` as the place for the terminal's themes too, which are in `settings-core`.
 
@@ -49,7 +50,7 @@ Split code into a module when at least one of these holds, not only to make the 
 
 Each module costs its own Gradle setup, detekt baseline and test settings, which is the reason for the rule above.
 
-Dependencies point from the app down to the modules. A module does not depend on the app, and feature modules such as `mod-runtime` do not depend on each other. The code that ties a module to the app lives in the app, as `mod/app` does for mods, and reaches the module through its public API and interfaces it defines.
+Dependencies point from the app down to the modules. A module does not depend on the app, and feature modules such as `mod` do not depend on each other; they build on the `-core` modules. The code that ties a module to the app lives in the app, as `mod/app` does for mods, and reaches the module through its public API and interfaces it defines.
 
 A feature that uses the app's state or its UI components, such as the settings window, cannot be split off before those are modules of their own, since a module cannot depend on the app.
 
