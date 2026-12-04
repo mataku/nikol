@@ -10,6 +10,8 @@ import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminalserver.EventLog
 import io.github.mataku.nikol.terminalserver.RecordedEvent
+import io.github.mataku.nikol.terminalserver.TerminalColors
+import io.github.mataku.nikol.terminalserver.WindowSize
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.vt.TerminalEngine
@@ -154,6 +156,61 @@ class KeptTerminalsTest {
     again.write("hello\n".toByteArray())
     later.awaitText("got hello")
     assertEquals(pid, again.processId())
+  }
+
+  // The server keeps its copy of a handed socket until the app says it has it, so an app that goes first must not leave the server writing the terminal's snapshot or output to it for ever.
+  @Test
+  fun anAppThatLeavesBeforeItsSocketArrivesDoesNotHoldTheTerminal() {
+    val first = client()
+    val (process, recorder) = open(first, "echo started; while :; do head -c 200000 /dev/urandom | od -An -tx1; sleep 0.05; done")
+    recorder.awaitText("started")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    val second = reconnect()
+    second.keep(true)
+    second.attach(
+      object : TerminalServerClient.Terminal {
+        override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int, eventBytes: Int) {
+          Libc.close.invoke(socket) as Int
+        }
+
+        override fun exited(code: Int) = Unit
+      },
+      live,
+      WindowSize(size.cols, size.rows, 0, 0),
+      TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE)),
+    )
+    second.hangUp()
+    waitUntil { !second.isAlive }
+    // Long enough for the output to fill a socket nobody reads (2 MiB of buffers at about 4 MB a second).
+    Thread.sleep(1500)
+    val third = reconnect()
+    attach(third, live)
+  }
+
+  // A Received for the first id would let go of the copy kept for the second before the app has it.
+  @Test
+  fun theServerRefusesATerminalAttachedTwiceOnOneConnection() {
+    val first = client()
+    val (process, recorder) = open(first, "echo started; sleep 30")
+    recorder.awaitText("started")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    val second = reconnect()
+    second.keep(true)
+    val ignore = object : TerminalServerClient.Terminal {
+      override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int, eventBytes: Int) {
+        Libc.close.invoke(socket) as Int
+      }
+
+      override fun exited(code: Int) = Unit
+    }
+    val window = WindowSize(size.cols, size.rows, 0, 0)
+    val colors = TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE))
+    second.attach(ignore, live, window, colors)
+    second.attach(ignore, live, window, colors)
+    waitUntil { !second.isAlive }
+    assertFalse(second.isAlive)
   }
 
   // Bytes lost or sent twice where the snapshot meets the output would break the run of numbers on the screen.

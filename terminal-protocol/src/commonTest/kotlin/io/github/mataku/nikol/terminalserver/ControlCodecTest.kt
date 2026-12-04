@@ -30,6 +30,7 @@ class ControlCodecTest {
       ),
       ControlMessage.Resize(7, WindowSize(80, 24, 8, 16)),
       ControlMessage.Close(7),
+      ControlMessage.Received(7),
       ControlMessage.ForegroundQuery(request = 3, id = 7),
       ControlMessage.Colors(7, colors),
       ControlMessage.Opened(7, pid = 4321, live = "0123456789abcdef0123456789abcdef"),
