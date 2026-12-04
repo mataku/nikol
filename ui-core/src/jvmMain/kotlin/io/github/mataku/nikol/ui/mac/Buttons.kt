@@ -32,6 +32,11 @@ private val ChevronWidth = 7.dp
 private val ChevronHeight = 4.dp
 private val ChevronStroke = 1.2.dp
 
+// Larger than the popup button's: beside a header it marks what a click does, where the popup's only hints at a menu.
+private val DisclosureChevronWidth = 9.dp
+private val DisclosureChevronHeight = 5.dp
+private val DisclosureChevronStroke = 1.5.dp
+
 @Composable
 fun MacPushButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
   val colors = LocalMacColors.current
@@ -84,17 +89,18 @@ private fun PopupChevrons(color: Color) {
   }
 }
 
-/** The popup button's chevron on its own, pointing down when [open] and right otherwise, as a disclosure's is in macOS. */
+/** The popup button's chevron shape, larger and on its own, pointing down when [open] and right otherwise, as a disclosure's is in macOS. */
 @Composable
 fun MacDisclosureChevron(open: Boolean, color: Color, modifier: Modifier = Modifier) {
-  Canvas(modifier.size(ChevronWidth)) {
-    val top = (size.height - ChevronHeight.toPx()) / 2
-    rotate(if (open) 0f else -90f) { chevron(color, top = top, bottom = top + ChevronHeight.toPx(), pointsDown = true) }
+  Canvas(modifier.size(DisclosureChevronWidth)) {
+    val top = (size.height - DisclosureChevronHeight.toPx()) / 2
+    rotate(if (open) 0f else -90f) {
+      chevron(color, top = top, bottom = top + DisclosureChevronHeight.toPx(), pointsDown = true, stroke = DisclosureChevronStroke.toPx())
+    }
   }
 }
 
-private fun DrawScope.chevron(color: Color, top: Float, bottom: Float, pointsDown: Boolean) {
-  val stroke = ChevronStroke.toPx()
+private fun DrawScope.chevron(color: Color, top: Float, bottom: Float, pointsDown: Boolean, stroke: Float = ChevronStroke.toPx()) {
   val inset = 0.5f * stroke
   val edgeY = if (pointsDown) top + inset else bottom - inset
   val tipY = if (pointsDown) bottom - inset else top + inset

@@ -357,6 +357,7 @@ class ModPanelViewTest {
     fun height(ink: List<Pair<Int, Int>>) = ink.maxOf { it.second } - ink.minOf { it.second }
     assertTrue(height(closed) > width(closed), "closed: ${width(closed)} wide, ${height(closed)} tall")
     assertTrue(width(open) > height(open), "open: ${width(open)} wide, ${height(open)} tall")
+    assertTrue(width(open) >= 8, "the chevron is ${width(open)} px wide, smaller than a header's mark should be")
   }
 
   @Test

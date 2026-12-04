@@ -237,7 +237,7 @@ private fun DisclosureView(node: ModNode.Disclosure, colors: ModColors, body: Te
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(Modifier.width(Spacing.m), contentAlignment = Alignment.Center) {
-      MacDisclosureChevron(node.open, colors.of("dim"))
+      MacDisclosureChevron(node.open, colors.of("fg").copy(alpha = 0.7f))
     }
     Column(Modifier.weight(1f)) {
       node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
