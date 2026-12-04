@@ -466,7 +466,7 @@ class RunTest {
   fun modLintShowsPathsAsTheyWereGiven() {
     platform.mod("/Users/me/src/app/nikol/mods/inbox", """{"slot":"left"}""")
     assertEquals(1, run("mod", "lint", "nikol/mods/"))
-    assertEquals(listOf("nikol/mods/inbox/manifest.json: \"slot\" must be one of right, side, footer, popup"), out)
+    assertEquals(listOf("nikol/mods/inbox/manifest.json: \"slot\" must be one of right, side, footer, sidebar, popup"), out)
   }
 
   @Test
