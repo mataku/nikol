@@ -19,7 +19,7 @@ class TerminalColors(val foreground: Int, val background: Int, val cursor: Int, 
 
 // Raised whenever a message changes shape. Hello, the first two fields of Welcome, Keep and Shutdown keep their shape in every version:
 // an app that finds a server of another version must still learn its versions, and leave it running or end it.
-const val PROTOCOL_VERSION = 1
+const val PROTOCOL_VERSION = 2
 
 data class RunningTerminal(val live: String, val pid: Int)
 
@@ -40,6 +40,9 @@ sealed interface ControlMessage {
   data class Resize(val id: Int, val size: WindowSize) : ControlMessage
 
   data class Close(val id: Int) : ControlMessage
+
+  /** The app holds terminal [id]'s socket from Opened or Attached, so the server may let go of its own copy. */
+  data class Received(val id: Int) : ControlMessage
 
   data class ForegroundQuery(val request: Int, val id: Int) : ControlMessage
 

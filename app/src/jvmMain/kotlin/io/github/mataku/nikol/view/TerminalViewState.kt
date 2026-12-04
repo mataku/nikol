@@ -4,7 +4,6 @@ import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.KeyRouter
 import io.github.mataku.nikol.input.PointerRouter
 import io.github.mataku.nikol.state.Command
-import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
@@ -26,13 +25,12 @@ class TerminalViewState(
   private var readEveryRow = true
   private var cursorX = 0
   private var cursorY = 0
-  private var grid: GridSize? = null
   private var focusingClick = false
 
   /** Whether this view is the focused pane of its tab; a press on one that is not only asks for the focus. */
   var focusedPane = true
 
-  val keys = KeyRouter({ onCommand(if (it is Command.SplitPane && it.size == null) it.copy(size = grid) else it) }, keyMap, WebViewPlatform::handedByPage) {
+  val keys = KeyRouter(onCommand, keyMap, WebViewPlatform::handedByPage) {
     onKeySent()
     terminal.key(it)
   }
@@ -54,7 +52,6 @@ class TerminalViewState(
   fun resize(widthPx: Int, heightPx: Int) {
     scrollbar.resize(widthPx, heightPx)
     val size = cells.gridFor(widthPx, heightPx)
-    grid = size
     terminal.resize(size, cells.width.toInt(), cells.height.toInt())
   }
 

@@ -117,6 +117,8 @@ class SessionHost(
 
   override fun probe(id: TerminalId): TerminalProbe? = sessions[id]?.probe()
 
+  override fun size(id: TerminalId): GridSize? = sessions[id]?.gridSize()
+
   override fun setTheme(theme: Theme) {
     this.theme = theme
     sessions.values.forEach { it.setTheme(theme) }

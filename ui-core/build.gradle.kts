@@ -11,8 +11,10 @@ kotlin {
   // Only compiles commonMain: with a JVM target alone, JVM APIs used in commonMain would still build.
   macosArm64()
   sourceSets {
-    jvmMain.dependencies {
+    commonMain.dependencies {
       api(project(":settings-core"))
+    }
+    jvmMain.dependencies {
       api(libs.compose.runtime)
       api(libs.compose.foundation)
       api(libs.compose.ui)

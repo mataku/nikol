@@ -35,6 +35,11 @@ private val KEY_CODES: Map<Int, String> = buildMap {
   put(KeyEvent.VK_PAGE_DOWN, "pagedown")
 }
 
+private val CODES_OF_KEYS: Map<String, Int> = KEY_CODES.entries.associate { (code, key) -> key to code }
+
+/** The AWT key code of a chord's key, for toolkit parts that take one, such as a menu item's shortcut. */
+fun awtKeyCodeOf(chord: KeyChord): Int? = CODES_OF_KEYS[chord.key]
+
 fun keyChordOf(event: KeyEvent): KeyChord? {
   if (event.id != KeyEvent.KEY_PRESSED) return null
   val modifiers = event.modifiersEx

@@ -56,6 +56,8 @@ class TerminalServerTest {
 
     fun awaitExit(seconds: Long = 5) = exited.await(seconds, TimeUnit.SECONDS)
 
+    override fun toString() = "exit $code, output <$text>"
+
     fun awaitText(expected: String) {
       val deadline = System.nanoTime() + 5_000_000_000
       while (expected !in text && System.nanoTime() < deadline) Thread.sleep(5)
@@ -174,7 +176,7 @@ class TerminalServerTest {
     val runs = (1..20).map { n -> run("echo start-$n; sleep 0.2; echo end-$n") }
     runs.forEachIndexed { i, (_, recorder) ->
       assertTrue(recorder.awaitExit())
-      assertContains(recorder.text, "end-${i + 1}")
+      assertContains(recorder.text, "end-${i + 1}", message = "$recorder")
     }
   }
 }

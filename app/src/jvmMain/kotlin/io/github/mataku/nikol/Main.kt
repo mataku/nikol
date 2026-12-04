@@ -1,5 +1,11 @@
 package io.github.mataku.nikol
 
+import io.github.mataku.nikol.ui.mac.MenuBarContent
+import io.github.mataku.nikol.ui.mac.LocalMenuBar
+import io.github.mataku.nikol.state.workspaceName
+import io.github.mataku.nikol.chrome.appMenuBar
+import io.github.mataku.nikol.ui.keyShortcutOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -156,23 +162,27 @@ fun main() {
         webViewOverlay = webViewOverlay,
       )
     }
-    AppWindow(state, keys, popupMods, appMods, windowHost, run)
-    if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
-    if (state.overlays.showingSettings) {
-      val sidebarLayout by appMods.sidebar.layout.collectAsState()
-      SettingsWindow(
-        state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder,
-        state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage, sidebarOverride(sidebarLayout),
-      )
+    val menuNames = remember(state) { state.workspaces.map(state::workspaceName) }
+    val menuBar = remember(keys, menuNames) { MenuBarContent(appMenuBar(keys, menuNames), run, ::keyShortcutOf) }
+    CompositionLocalProvider(LocalMenuBar provides menuBar) {
+      AppWindow(state, keys, popupMods, appMods, windowHost, run)
+      if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
+      if (state.overlays.showingSettings) {
+        val sidebarLayout by appMods.sidebar.layout.collectAsState()
+        SettingsWindow(
+          state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder,
+          state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage, sidebarOverride(sidebarLayout),
+        )
+      }
     }
   }
 }
 
-// A file that exists but cannot be read counts as unreadable rather than missing, so that it is never overwritten with the defaults.
 private fun sidebarOverride(layout: ModLayout?): SidebarOverride? = layout?.let {
   SidebarOverride(if (it.layout == "nested") SidebarLayout.NESTED else SidebarLayout.SPLIT, it.modName)
 }
 
+// A file that exists but cannot be read counts as unreadable rather than missing, so that it is never overwritten with the defaults.
 private fun loadSettings(file: SettingsFile): LoadedSettings = try {
   SettingsCodec.load(file.read())
 } catch (e: IOException) {

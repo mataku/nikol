@@ -543,8 +543,9 @@ class AppStore(
     state.value.workspaceOf(id)?.panesOf(id)?.forEach(::closeTab)
   }
 
-  private fun splitPane(axis: Axis, size: GridSize?) {
+  private fun splitPane(axis: Axis, given: GridSize?) {
     val workspace = state.value.currentWorkspace ?: return
+    val size = given ?: host.size(workspace.activeTerminal)
     if (size == null || !canSplit(size, axis, MINIMUM_PANE)) return
     val target = workspace.activeTab
     if (target in state.value.workerTabs) return

@@ -49,6 +49,21 @@ class AppStoreSplitTest {
     TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", app, "", ""))
 
   @Test
+  fun aSplitWithoutASizeTakesTheFocusedTerminalsSize() {
+    val left = create()
+    host.sizes[left] = roomy
+    store.run(Command.SplitPane(Axis.HORIZONTAL, null))
+    assertEquals(GridSize(60, 40), host.created[state.active!!])
+  }
+
+  @Test
+  fun aSplitWithoutASizeDoesNothingWhileTheTerminalHasNone() {
+    create()
+    store.run(Command.SplitPane(Axis.VERTICAL, null))
+    assertEquals(1, workspace.tabs.size)
+  }
+
+  @Test
   fun splittingOpensAPaneRightOfTheFocusedOneAndFocusesIt() {
     val left = create()
     host.probes[left] = TerminalProbe("/src/app", null)

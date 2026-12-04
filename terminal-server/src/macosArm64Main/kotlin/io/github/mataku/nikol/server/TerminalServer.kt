@@ -161,6 +161,8 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       kept to terminals.values.toList()
     }
     sending.locked { close(fd) }
+    // First, since no Received will come: a copy kept for the app would leave a snapshot being written to it waiting for ever, holding the terminal's output.
+    all.forEach(PtyTerminal::received)
     if (kept) all.forEach(PtyTerminal::detach) else all.forEach(PtyTerminal::close)
   }
 
@@ -171,6 +173,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       is ControlMessage.Attach -> attach(message)
       is ControlMessage.Resize -> terminal(message.id)?.resize(message.size)
       is ControlMessage.Close -> terminal(message.id)?.close()
+      is ControlMessage.Received -> terminal(message.id)?.received()
       is ControlMessage.ForegroundQuery -> send(foreground(message))
       is ControlMessage.Colors -> terminal(message.id)?.setColors(message.colors)
       is ControlMessage.Keep -> monitor.locked { keep = message.keep }
@@ -208,7 +211,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     }
     if (known) throw ProtocolException("terminal $id is open already")
     terminal.start(message.argv, message.environment, message.directory, message.fallbackDirectory, message.size, message.colors) { socket, pid ->
-      send(ControlMessage.Opened(id, pid, live), socket)
+      if (!send(ControlMessage.Opened(id, pid, live), socket)) terminal.received()
     }
   }
 
@@ -217,6 +220,8 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     val id = message.id
     val (terminal, endedCode, generation) = monitor.locked {
       if (id in ids) throw ProtocolException("terminal $id is open already")
+      // A Received for the earlier id would let go of the copy kept for this one before the app has it.
+      if (message.live in ids.values) throw ProtocolException("terminal ${message.live} is attached already")
       val found = terminals[message.live]
       if (found != null) ids[id] = message.live
       // Ended after the Welcome that listed it as running.
@@ -231,7 +236,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     terminal.setColors(message.colors)
     startThread {
       val attached = terminal.attach(withSnapshot = true) { socket, snapshot, events ->
-        send(ControlMessage.Attached(id, terminal.processId, snapshot, events), socket, generation)
+        if (!send(ControlMessage.Attached(id, terminal.processId, snapshot, events), socket, generation)) terminal.received()
       }
       if (!attached) send(ControlMessage.Exited(id, UNKNOWN_TERMINAL), generation = generation)
     }
@@ -262,12 +267,12 @@ class TerminalServer(private val helper: String, private val folder: String, pri
 
   private fun terminal(id: Int): PtyTerminal? = monitor.locked { ids[id]?.let { terminals[it] } }
 
-  private fun send(message: ControlMessage, fd: Int = -1, generation: Int? = null) {
+  /** Whether [message] went out; a failed send means the app is gone, and its read loop sees that and hangs up. */
+  private fun send(message: ControlMessage, fd: Int = -1, generation: Int? = null): Boolean {
     val bytes = ControlCodec.encode(message)
-    // A failed send means the app is gone; its read loop sees that and hangs up.
-    sending.locked {
+    return sending.locked {
       val to = monitor.locked { control.takeIf { generation == null || generation == connection } ?: -1 }
-      if (to >= 0) bytes.usePinned { nikol_send(to, it.addressOf(0), bytes.size.convert(), fd) }
+      to >= 0 && bytes.usePinned { nikol_send(to, it.addressOf(0), bytes.size.convert(), fd) } == 0
     }
   }
 

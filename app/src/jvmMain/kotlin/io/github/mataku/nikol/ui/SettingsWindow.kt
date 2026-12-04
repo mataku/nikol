@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.ui.mac.AppMenuBar
 import io.github.mataku.nikol.control.RoleEditor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ fun SettingsWindow(
     title = "Settings",
     state = rememberWindowState(size = DpSize(820.dp, 520.dp)),
   ) {
+    AppMenuBar()
     val inset = remember { installTitleBar(window).height }
     WindowAppearance(window, theme)
     LaunchedEffect(frontRequests) { window.toFront() }

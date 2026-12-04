@@ -1,5 +1,6 @@
 package io.github.mataku.nikol
 
+import io.github.mataku.nikol.ui.mac.AppMenuBar
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalContextMenuRepresentation
 import androidx.compose.foundation.background
@@ -156,6 +157,7 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<Li
     state = rememberWindowState(size = host.windowSize),
     alwaysOnTop = host.alwaysOnTop,
   ) {
+    AppMenuBar()
     val installed = remember { installTitleBar(window) }
     val webViewsCovered = state.overlays.coverWebViews()
     // Kept while the cover does not change, so that a new lambda does not recompose the panels on every change of the state.

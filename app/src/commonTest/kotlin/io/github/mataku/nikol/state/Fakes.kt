@@ -16,6 +16,7 @@ internal class FakeHost : TerminalHost {
   val closed = ArrayList<TerminalId>()
   val released = ArrayList<TerminalId>()
   val probes = HashMap<TerminalId, TerminalProbe>()
+  val sizes = HashMap<TerminalId, GridSize>()
 
   /** Runs when a terminal is closed, before the store goes on. */
   var onClose: (TerminalId) -> Unit = {}
@@ -34,6 +35,8 @@ internal class FakeHost : TerminalHost {
   }
 
   override fun kept(): KeptTerminals = kept
+
+  override fun size(id: TerminalId): GridSize? = sizes[id]
 
   override fun keepOnQuit() {
     keptOnQuit = true
