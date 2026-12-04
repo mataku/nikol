@@ -75,6 +75,8 @@ const val MOD_BOOTSTRAP = """
       fill: () => ({ type: "fill" }),
       icon: (name, options) => withOptions({ type: "icon", name: String(name) }, options),
       spinner: (options) => withOptions({ type: "spinner" }, options),
+      agentIcon: (app) => ({ type: "agentIcon", app: String(app) }),
+      age: (since, options) => withOptions({ type: "age", since: Number(since) }, options),
       divider: () => ({ type: "divider" }),
       panel: (options) =>
         withOptions(
@@ -82,6 +84,7 @@ const val MOD_BOOTSTRAP = """
           options && options.paddingX !== undefined ? { paddingX: options.paddingX } : null,
         ),
       switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
+      textField: (id, value) => ({ type: "textField", id: String(id), value: String(value ?? "") }),
       terminal: (id) => ({ type: "terminal", id: String(id) }),
       webview: (id, options) => withOptions({ type: "webview", id: String(id) }, options),
       markdown: (id, text) => {

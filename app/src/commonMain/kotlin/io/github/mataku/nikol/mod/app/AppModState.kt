@@ -2,12 +2,16 @@ package io.github.mataku.nikol.mod.app
 
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.agent.AgentRow
+import io.github.mataku.nikol.delegation.idle
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.KeyRow
 import io.github.mataku.nikol.mod.ModAgent
 import io.github.mataku.nikol.mod.ModKey
+import io.github.mataku.nikol.mod.ModSidebar
 import io.github.mataku.nikol.mod.ModState
+import io.github.mataku.nikol.settings.SidebarLayout
+import io.github.mataku.nikol.state.runningAgent
 import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
 import io.github.mataku.nikol.persist.isSessionId
@@ -16,7 +20,7 @@ import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.workspaceName
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.barItems
-import io.github.mataku.nikol.state.shownPanes
+import io.github.mataku.nikol.state.shownTabs
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TerminalId
@@ -30,35 +34,56 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
 // Terminal titles are left out: Claude Code turns a spinner in its title, and every turn would run every mod's render.
-/** [sessionOf] gives the session id of the agent running in a terminal, which agent-side mods use to name the files they write. */
-fun modState(state: AppState, keys: KeyMap = KeyMap.DEFAULT, sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null }): ModState = ModState(
-  workspaces = state.workspaces.map { workspace ->
-    val groups = state.barItems(workspace).flatMap { item -> item.panes.map { it to item.panes.first().value } }.toMap()
-    val shown = if (workspace.id == state.activeWorkspace) state.shownPanes.toSet() else emptySet()
-    ModWorkspace(
-      id = workspace.id.value,
-      name = state.workspaceName(workspace),
-      active = workspace.id == state.activeWorkspace,
-      tabs = workspace.tabs.map { tab ->
-        val info = state.terminals[tab.terminal]
-        ModTab(
-          id = tab.id.value,
-          name = state.tabName(workspace, tab),
-          directory = info?.directory.orEmpty(),
-          active = tab.id == workspace.activeTab,
-          agents = info?.agentRows().orEmpty().map(::modAgent),
-          session = info?.let { sessionOf(tab.terminal, it) }?.takeIf(::isSessionId),
-          group = groups[tab.id],
-          shown = tab.id in shown,
-          place = info?.place?.name?.let { singleLine(it, MAX_PLACE_LENGTH) },
-          branch = info?.place?.branch?.let { singleLine(it, MAX_PLACE_LENGTH) },
-        )
+/**
+ * [sessionOf] gives the session id of the agent running in a terminal, which agent-side mods use to name the files they write.
+ * [sidebarLayout] is the layout the running sidebar mod's manifest asks for, which wins over the settings.
+ */
+fun modState(
+  state: AppState,
+  keys: KeyMap = KeyMap.DEFAULT,
+  sidebarLayout: String? = null,
+  sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null },
+): ModState {
+  val runs = state.workers.values.flatten().associateBy { it.tab }
+  val shownTabs = state.shownTabs()
+  return ModState(
+    workspaces = state.workspaces.map { workspace ->
+      val groups = state.barItems(workspace).flatMap { item -> item.panes.map { it to item.panes.first().value } }.toMap()
+      val shown = if (workspace.id == state.activeWorkspace) shownTabs else emptySet()
+      ModWorkspace(
+        id = workspace.id.value,
+        name = state.workspaceName(workspace),
+        active = workspace.id == state.activeWorkspace,
+        tabs = workspace.tabs.map { tab ->
+          val info = state.terminals[tab.terminal]
+          ModTab(
+            id = tab.id.value,
+            name = state.tabName(workspace, tab),
+            directory = info?.directory.orEmpty(),
+            active = tab.id == workspace.activeTab,
+            agents = info?.agentRows().orEmpty().map(::modAgent),
+            session = info?.let { sessionOf(tab.terminal, it) }?.takeIf(::isSessionId),
+            group = groups[tab.id],
+            shown = tab.id in shown,
+            place = info?.place?.name?.let { singleLine(it, MAX_PLACE_LENGTH) },
+            branch = info?.place?.branch?.let { singleLine(it, MAX_PLACE_LENGTH) },
+            startedBy = runs[tab.id]?.caller?.value,
+            idleWorkers = state.workers[tab.id].orEmpty().count { it.idle },
+            app = info?.runningAgent?.id ?: runs[tab.id]?.agent?.let(::visibleText)?.take(MAX_PLACE_LENGTH),
+          )
+        },
+      )
+    },
+    focused = state.windowFocused,
+    keys = keys.rows.map(::modKey),
+    sidebar = ModSidebar(
+      sidebarLayout ?: when (state.settings.sidebar.layout) {
+        SidebarLayout.SPLIT -> "split"
+        SidebarLayout.NESTED -> "nested"
       },
-    )
-  },
-  focused = state.windowFocused,
-  keys = keys.rows.map(::modKey),
-)
+    ),
+  )
+}
 
 private fun modKey(row: KeyRow): ModKey = when (val action = row.action) {
   is KeyAction.Builtin -> ModKey(action.command, row.description, row.label.ifEmpty { null })
@@ -77,10 +102,15 @@ private fun modAgent(row: AgentRow): ModAgent = ModAgent(
   },
   unread = row.mark == AgentMark.ERROR_UNREAD || row.mark == AgentMark.IDLE_UNREAD,
   message = visibleText(row.message),
+  since = row.stateSince,
+  children = row.children.map(::modAgent),
 )
 
-/** Only these commands can be run by a mod; others, such as `terminal.paste.confirm`, would act without the user's say. */
-fun modCommand(name: String, argsJson: String): Command? {
+/**
+ * Only these commands can be run by a mod; others, such as `terminal.paste.confirm`, would act without the user's say.
+ * Those that close or rename need [byUser], set while the mod handles a click, a menu item or a key, so that a timer cannot close a workspace.
+ */
+fun modCommand(name: String, argsJson: String, byUser: Boolean = false): Command? {
   val args = try {
     Json.parseToJsonElement(argsJson) as? JsonObject
   } catch (e: IllegalArgumentException) {
@@ -99,8 +129,16 @@ fun modCommand(name: String, argsJson: String): Command? {
     "workspace.next" -> Command.NextWorkspace
     "workspace.previous" -> Command.PreviousWorkspace
     "clipboard.write" -> (args["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(Command::WriteClipboard)
-    else -> null
+    else -> if (byUser) userCommand(name, args, id) else null
   }
+}
+
+private fun userCommand(name: String, args: JsonObject, id: Int?): Command? = when (name) {
+  "workspace.close" -> id?.let { Command.CloseWorkspace(WorkspaceId(it)) }
+  "tab.close" -> id?.let { Command.CloseTab(TabId(it)) }
+  "workspace.rename" -> (args["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { text -> id?.let { Command.RenameWorkspace(WorkspaceId(it), text) } }
+  "agent.run.closeIdle" -> id?.let { Command.CloseIdleWorkers(TabId(it)) }
+  else -> null
 }
 
 private const val MAX_PLACE_LENGTH = 200

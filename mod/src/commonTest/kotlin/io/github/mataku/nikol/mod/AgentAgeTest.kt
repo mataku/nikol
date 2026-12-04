@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.chrome
+package io.github.mataku.nikol.mod
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

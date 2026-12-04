@@ -48,8 +48,8 @@ import io.github.mataku.nikol.chrome.PaneWants
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.chrome.agentIconSvgs
 import io.github.mataku.nikol.chrome.findBarModel
-import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.splitModel
+import io.github.mataku.nikol.chrome.TabBarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.chrome.terminalTakesFocus
 import io.github.mataku.nikol.chrome.windowTitle
@@ -78,6 +78,9 @@ import io.github.mataku.nikol.ui.Glyphs
 import io.github.mataku.nikol.ui.HeaderButton
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.LocalAgentIcons
+import io.github.mataku.nikol.ui.LocalModAgentIcon
+import io.github.mataku.nikol.ui.LocalModMenu
+import io.github.mataku.nikol.ui.AgentIconView
 import io.github.mataku.nikol.ui.LocalInterfaceText
 import io.github.mataku.nikol.ui.LocalModTerminal
 import io.github.mataku.nikol.ui.LocalModShowsMarkdown
@@ -93,7 +96,9 @@ import io.github.mataku.nikol.chrome.PaneHeaderModel
 import io.github.mataku.nikol.ui.PaneMinimum
 import io.github.mataku.nikol.ui.PasteConfirmation
 import io.github.mataku.nikol.ui.ShortcutList
-import io.github.mataku.nikol.ui.Sidebar
+import io.github.mataku.nikol.ui.SidebarView
+import io.github.mataku.nikol.ui.LocalModTextField
+import io.github.mataku.nikol.ui.ModTextFieldHost
 import io.github.mataku.nikol.ui.Spacing
 import io.github.mataku.nikol.ui.SplitView
 import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
@@ -186,6 +191,7 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<Li
       LocalTitleBarRegions provides installed.regions,
       LocalInterfaceText provides rememberInterfaceText(state.settings),
       LocalAgentIcons provides rememberAgentIcons(agentIconSvgs),
+      LocalModAgentIcon provides MOD_AGENT_ICON,
     ) {
       AppContent(state, keys, popupMods, mods, host, run, AppChrome(installed.height, trafficLightsWidth, webView))
     }
@@ -193,6 +199,9 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<Li
     state.overlays.pendingClose?.let(state::closeAsk)?.let { CloseConfirmation(it.tab, closeQuestion(it), run) }
   }
 }
+
+// One value for the whole app rather than a lambda made in the composition, which would differ on each recomposition and redraw every mod view under it.
+private val MOD_AGENT_ICON: @Composable (String, Modifier) -> Unit = { app, modifier -> AgentIconView(app, modifier) }
 
 /** What the window around [AppContent] gives it: the height of the title bar it draws under, the width the traffic lights take, and how a web page is drawn. */
 class AppChrome(val titleBar: Dp, val trafficLightsWidth: Dp, val webView: @Composable (ModNode.WebView, Modifier) -> Unit)
@@ -204,9 +213,9 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
   val theme = state.theme
   val modPanel by mods.right.panel.collectAsState()
   val footerPanel by mods.footer.panel.collectAsState()
+  val sidebarShown by mods.sidebar.present.collectAsState()
   val popupPanel by mods.popups.panel.collectAsState()
   val sideMods by mods.sides.views.collectAsState()
-  val sidebar = remember(state) { state.sidebarModel() }
   val tabBar = remember(state) { state.tabBarModel() }
   val titleBar = chrome.titleBar
   var popupBounds by remember { mutableStateOf<Rect?>(null) }
@@ -216,25 +225,17 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
   val density = LocalDensity.current
   val shownSide = sideMods.firstOrNull { it.id == state.sideMod }?.takeIf { it.panel?.isShown == true }
   val shownPanel = modPanel?.takeIf { it.isShown && !state.panelHidden }
-  val paneDrag = rememberPaneDrag(
-    PaneWants(state.sidebarWidth, shownSide?.let { state.sideModWidths[it.id] ?: it.width }, shownPanel?.let { state.panelModWidth ?: PANEL_MOD_DEFAULT_WIDTH }),
-    shownSide?.id,
-    shownPanel != null,
-  )
+  val paneDrag = rememberPaneDrag(paneWants(state, sidebarShown, shownSide, shownPanel), shownSide?.id, shownPanel != null)
   val shownSideId by rememberUpdatedState(shownSide?.id)
   CompositionLocalProvider(LocalContextMenuRepresentation provides contextMenu) {
     Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
       Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-        Sidebar(sidebar, theme, run, Modifier.widthDp(paneDrag.sidebarWidth).fillMaxHeight(), topInset = titleBar)
+        if (sidebarShown) AppSidebar(mods, theme, run, paneDrag.sidebarWidth, titleBar)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-          TabBar(
-            tabBar,
-            theme,
-            run,
-            Modifier.fillMaxWidth().height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
-            buttons = headerButtons(popupMods, modPanel, sideMods, state),
-            onButtonBounds = { id, rect -> popupButtons = if (rect == null) popupButtons - id else popupButtons + (id to rect) },
-          )
+          // Without the sidebar under them, the window's traffic lights sit over the tab bar's start.
+          AppTabBar(tabBar, theme, run, start = if (sidebarShown) 0.dp else chrome.trafficLightsWidth, titleBar, headerButtons(popupMods, modPanel, sideMods, state)) { id, rect ->
+            popupButtons = if (rect == null) popupButtons - id else popupButtons + (id to rect)
+          }
           Row(Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
               PaneArea(state, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
@@ -244,7 +245,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
           }
         }
         shownPanel?.let { panel ->
-          CompositionLocalProvider(LocalModWebView provides chrome.webView, LocalModShowsMarkdown provides true) {
+          CompositionLocalProvider(LocalModWebView provides chrome.webView, LocalModShowsMarkdown provides true, LocalModMenu provides mods.right::menu) {
             ModPanelView(panel, theme, mods.right::click, Modifier.widthDp(paneDrag.panelWidth).fillMaxHeight(), topInset = titleBar)
           }
         }
@@ -252,16 +253,58 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
       PaneHandles(
         paneDrag,
         titleBar,
+        sidebarShown = sidebarShown,
         sideShown = shownSide != null,
         panelShown = shownPanel != null,
         onSidebarWidth = { run(Command.SetSidebarWidth(it)) },
         onSideWidth = { width -> shownSideId?.let { run(Command.SetSideModWidth(it, width)) } },
         onPanelWidth = { run(Command.SetPanelModWidth(it)) },
       )
-      AppName(titleBar, chrome.trafficLightsWidth, theme)
+      if (sidebarShown) AppName(titleBar, chrome.trafficLightsWidth, theme)
       PopupAndShortcuts(state, popupPanel, mods, keys, run, titleBar) { popupBounds = it }
     }
   }
+}
+
+/** The widths the columns on screen ask for; a column not shown asks for none. */
+private fun paneWants(state: AppState, sidebarShown: Boolean, side: SideModView?, panel: ModPanel?) = PaneWants(
+  state.sidebarWidth.takeIf { sidebarShown },
+  side?.let { state.sideModWidths[it.id] ?: it.width },
+  panel?.let { state.panelModWidth ?: PANEL_MOD_DEFAULT_WIDTH },
+)
+
+/** The sidebar mod's column, with the menus and the text field the sidebar alone gets. */
+// Takes the width as a function rather than a sized Modifier: widthDp makes a new Modifier on every call, which would redraw the sidebar on every change of the state.
+@Composable
+private fun AppSidebar(mods: AppMods, theme: Theme, run: (Command) -> Unit, width: () -> Int, titleBar: Dp) {
+  val panel by mods.sidebar.panel.collectAsState()
+  val field = remember(mods, run) { ModTextFieldHost(mods.sidebar::submit, mods.sidebar::cancel) { run(Command.SetModFieldFocused(it)) } }
+  CompositionLocalProvider(LocalModMenu provides mods.sidebar::menu, LocalModTextField provides field) {
+    SidebarView(panel, theme, mods.sidebar::click, Modifier.widthDp(width).fillMaxHeight(), topInset = titleBar)
+  }
+}
+
+@Composable
+private fun AppTabBar(
+  model: TabBarModel?,
+  theme: Theme,
+  run: (Command) -> Unit,
+  start: Dp,
+  titleBar: Dp,
+  buttons: List<HeaderButton>,
+  onButtonBounds: (String, Rect?) -> Unit,
+) {
+  TabBar(
+    model,
+    theme,
+    run,
+    Modifier.fillMaxWidth()
+      .background(Color(opaque(theme.chrome)))
+      .padding(start = start)
+      .height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
+    buttons = buttons,
+    onButtonBounds = onButtonBounds,
+  )
 }
 
 /** The panes of the tab on screen, with the worker shown over its caller, the find bar and the notices; tells [AppWindowHost.onFirstSize] the grid it first has room for. */
@@ -368,7 +411,8 @@ private fun SideMod(side: SideModView, mods: AppMods, theme: Theme, glyphs: Glyp
   }
   // Keyed by the mod, so that the next side mod shown never takes over the page of the one before.
   key(side.id) {
-    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView, LocalModShowsMarkdown provides true) {
+    val menu: (String, String) -> Unit = remember(side.id) { { button, item -> mods.sides.menu(side.id, button, item) } }
+    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView, LocalModShowsMarkdown provides true, LocalModMenu provides menu) {
       ModPanelView(panel, theme, { id -> mods.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = { run(Command.ToggleSide(side.id)) })
     }
   }

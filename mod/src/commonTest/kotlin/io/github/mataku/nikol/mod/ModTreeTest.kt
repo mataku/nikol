@@ -123,6 +123,107 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsTheLooksTheSidebarsRowsAreDrawnWith() {
+    val reply = """
+      {"tree":{"type":"column","paddingX":4,"paddingY":8,"grow":1,"children":[
+        {"type":"text","text":"3m","style":"note","opacity":0.5,"bold":true},
+        {"type":"spinner","size":12,"stroke":0.22},
+        {"type":"icon","name":"plus","opacity":0.8}
+      ]}}
+    """
+
+    assertEquals(
+      ModNode.Column(
+        listOf(ModNode.Text("3m", TextStyle.NOTE, opacity = 0.5, bold = true), ModNode.Spinner(12, stroke = 0.22), ModNode.Icon("plus", opacity = 0.8)),
+        paddingX = 4,
+        paddingY = 8,
+        grow = 1,
+      ),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  @Test
+  fun anOpacityOrAStrokeOutsideItsRangeIsKeptInside() {
+    val reply = """{"tree":{"type":"row","children":[{"type":"text","text":"a","opacity":3},{"type":"spinner","stroke":0.9}]}}"""
+    val row = assertIs<ModNode.Row>(assertIs<ModTree.Shown>(modTree(reply)).node)
+    assertEquals(1.0 to 0.4, assertIs<ModNode.Text>(row.children[0]).opacity to assertIs<ModNode.Spinner>(row.children[1]).stroke)
+  }
+
+  @Test
+  fun aTextFieldIsReadOnlyWhereTheSlotAllowsOne() {
+    val reply = """{"tree":{"type":"textField","id":"rename:1","value":"nikol"}}"""
+    assertEquals(ModNode.TextField("rename:1", "nikol"), assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
+    assertEquals("a text field shows only in the sidebar", assertIs<ModTree.Invalid>(modTree(reply)).message)
+  }
+
+  // A second field would take the focus from the first as soon as it showed.
+  @Test
+  fun aTreeHoldsOneTextFieldWithAnId() {
+    val two = """{"tree":{"type":"column","children":[{"type":"textField","id":"a","value":""},{"type":"textField","id":"b","value":""}]}}"""
+    assertEquals("a tree holds one text field at most", assertIs<ModTree.Invalid>(modTree(two, textFields = true)).message)
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"textField","value":"x"}}""", textFields = true))
+  }
+
+  @Test
+  fun aTextFieldsValueIsCleanedAndCut() {
+    val reply = """{"tree":{"type":"textField","id":"a","value":"ni\u202ekol${"x".repeat(300)}"}}"""
+    val field = assertIs<ModNode.TextField>(assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
+    assertEquals("nikol" + "x".repeat(MAX_TEXT_FIELD - 5), field.value)
+  }
+
+  @Test
+  fun readsWhatALeftSidebarDrawsWith() {
+    val reply = """
+      {"tree":{"type":"column","children":[
+        {"type":"text","text":"Workspaces","style":"label"},
+        {"type":"scroll","grow":1,"children":[
+          {"type":"button","id":"w1","joinAbove":true,"joinBelow":true,"menu":[{"id":"rename","label":"Rename"},{"id":"close","label":"Close"}],"children":[
+            {"type":"row","children":[{"type":"agentIcon","app":"claude-code"},{"type":"age","since":1700000000000,"color":"dim"},{"type":"spinner","track":"status.pending"}]}
+          ]}
+        ]}
+      ]}}
+    """
+
+    assertEquals(
+      ModNode.Column(
+        listOf(
+          ModNode.Text("Workspaces", TextStyle.LABEL),
+          ModNode.Scroll(
+            listOf(
+              ModNode.Button(
+                "w1",
+                listOf(ModNode.Row(listOf(ModNode.AgentIcon("claude-code"), ModNode.Age(1_700_000_000_000, "dim"), ModNode.Spinner(track = "status.pending")))),
+                menu = listOf(ModNode.MenuItem("rename", "Rename"), ModNode.MenuItem("close", "Close")),
+                joinAbove = true,
+                joinBelow = true,
+              ),
+            ),
+            grow = 1,
+          ),
+        ),
+      ),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  // A label is shown in nikol's own menu, so it gets the same cleaning as any text a mod shows; an item without an id could not be told apart.
+  @Test
+  fun aMenuKeepsItemsWithAnIdAndALabelCleanedAndCut() {
+    val items = (1..30).joinToString(",") { """{"id":"i$it","label":"Item $it"}""" }
+    val reply = """{"tree":{"type":"button","id":"b","children":[],"menu":[{"id":"","label":"Empty"},{"label":"No id"},{"id":"x","label":"Close\u202e"},{"id":"y","label":"Close\nNow"},$items]}}"""
+    val menu = assertIs<ModNode.Button>(assertIs<ModTree.Shown>(modTree(reply)).node).menu
+    assertEquals(listOf(ModNode.MenuItem("x", "Close"), ModNode.MenuItem("y", "Close Now")), menu.take(2))
+    assertEquals(MAX_MENU_ITEMS, menu.size)
+  }
+
+  @Test
+  fun anAgeNeedsTheTimeItCountsFrom() {
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"age"}}"""))
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"age","since":"yesterday"}}"""))
+  }
+
+  @Test
   fun readsASwitchByItsIdAndWhetherItIsOn() {
     val reply = """{"tree":{"type":"row","children":[{"type":"switch","id":"sound","on":true},{"type":"switch","id":"badge"}]}}"""
     assertEquals(

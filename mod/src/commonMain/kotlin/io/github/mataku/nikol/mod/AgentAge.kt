@@ -1,4 +1,4 @@
-package io.github.mataku.nikol.chrome
+package io.github.mataku.nikol.mod
 
 private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE

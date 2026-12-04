@@ -1,13 +1,12 @@
 package io.github.mataku.nikol.ui
 
-import io.github.mataku.nikol.chrome.sidebarModel
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -19,7 +18,6 @@ import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.WorkspaceId
-import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -33,21 +31,30 @@ class InterfaceTextTest {
 
   private fun workspaceNameBounds(text: InterfaceText): DpRect {
     var bounds = DpRect(Dp.Unspecified, Dp.Unspecified, Dp.Unspecified, Dp.Unspecified)
-    runComposeUiTest {
-      setContent {
-        CompositionLocalProvider(LocalInterfaceText provides text) {
-          Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize())
-        }
+    BundledSidebar(state).use { sidebar ->
+      runComposeUiTest {
+        setContent { CompositionLocalProvider(LocalInterfaceText provides text) { sidebar.View() } }
+        bounds = onNodeWithText("~/src").getBoundsInRoot()
       }
-      bounds = onNodeWithText("~/src").getBoundsInRoot()
     }
     return bounds
   }
 
   private fun workspaceNameHeight(size: Int): Dp = workspaceNameBounds(InterfaceText(FontFamily.Default, InterfaceType(size))).let { it.bottom - it.top }
 
-  private fun workspaceNameWidth(letterSpacing: Int): Dp =
-    workspaceNameBounds(InterfaceText(FontFamily.Default, InterfaceType(13), letterSpacing)).let { it.right - it.left }
+  // The name's node is as wide as its row, so the width of its line is read from the laid-out text instead.
+  private fun workspaceNameWidth(letterSpacing: Int): Float {
+    var width = Float.NaN
+    BundledSidebar(state).use { sidebar ->
+      runComposeUiTest {
+        setContent { CompositionLocalProvider(LocalInterfaceText provides InterfaceText(FontFamily.Default, InterfaceType(13), letterSpacing)) { sidebar.View() } }
+        val results = ArrayList<TextLayoutResult>()
+        val _ = onNodeWithText("~/src").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        width = results.single().let { it.getLineRight(0) - it.getLineLeft(0) }
+      }
+    }
+    return width
+  }
 
   @Test
   fun theSidebarFollowsTheInterfaceFontSize() {

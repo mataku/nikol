@@ -68,20 +68,7 @@ class WorkspaceRenameTest {
   }
 
   @Test
-  fun renamingEndsTheEdit() {
-    val editing = state.withOverlays { it.copy(renamingWorkspace = workspace.id) }
-    assertNull(editing.withWorkspaceRenamed(workspace.id, "api").overlays.renamingWorkspace)
-  }
-
-  @Test
   fun anUnknownWorkspaceIsNotRenamed() {
     assertEquals(state, state.withWorkspaceRenamed(WorkspaceId(9), "api"))
-  }
-
-  @Test
-  fun closingTheWorkspaceEndsItsEdit() {
-    val editing = state.withOverlays { it.copy(renamingWorkspace = workspace.id) }
-    assertNull(editing.withoutWorkspace(workspace).overlays.renamingWorkspace)
-    assertEquals(workspace.id, editing.withoutWorkspace(other).overlays.renamingWorkspace)
   }
 }

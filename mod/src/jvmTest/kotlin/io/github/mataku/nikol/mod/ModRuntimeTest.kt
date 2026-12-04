@@ -200,6 +200,45 @@ class ModRuntimeTest {
     assertEquals(listOf("tab.select" to """{"id":7}"""), synchronized(commands) { commands.toList() })
   }
 
+  // A command asked for while the mod answers a click, a menu item or a key goes the user's way, so that only those may close or rename.
+  @Test
+  fun aCommandAskedForWhileTheModAnswersTheUserIsMarkedAsTheUsers() {
+    val user = mutableListOf<String>()
+    val other = mutableListOf<String>()
+    val running = ModRuntime(
+      mods,
+      ModFiles(home),
+      states,
+      { name, _ -> synchronized(other) { other += name } },
+      log = { synchronized(logged) { logged += it } },
+      runUserCommand = { name, _ -> synchronized(user) { user += name } },
+    )
+    try {
+      mod(
+        """
+          nikol.register({
+            start() { nikol.run("on.start"); },
+            event(name, payload) {
+              if (name === "click") nikol.run("on.click");
+              if (name === "menu") nikol.run("on.menu." + payload.id + "." + payload.item);
+            },
+            render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
+          });
+        """,
+      )
+      running.start()
+      runBlocking { withTimeout(10_000) { running.panel.first { it?.tree != null } } }
+      running.click("b")
+      running.menu("b", "close")
+      runBlocking { withTimeout(10_000) { while (synchronized(user) { user.size } < 2) kotlinx.coroutines.delay(10) } }
+
+      assertEquals(listOf("on.click", "on.menu.b.close"), synchronized(user) { user.toList() })
+      assertEquals(listOf("on.start"), synchronized(other) { other.toList() })
+    } finally {
+      running.close()
+    }
+  }
+
   @Test
   fun aModWithNothingToShowHidesThePanel() {
     mod(noteMod)

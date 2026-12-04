@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
-import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -77,10 +76,11 @@ class InterfaceReviewTest {
     val directory = System.getProperty("nikol.shots") ?: return
     for ((name, family) in listOf("ui-figtree" to null, "ui-system" to SYSTEM_INTERFACE_FONT)) {
       val text = InterfaceText(interfaceFontFamily(family), InterfaceType(DEFAULT_INTERFACE_FONT_SIZE))
+      val sidebar = BundledSidebar(state)
       val shot = ImageComposeScene(2400, 760, Density(2f)) {
-        CompositionLocalProvider(LocalInterfaceText provides text) {
+        CompositionLocalProvider(LocalInterfaceText provides text, LocalModClock provides { now }) {
           Row(Modifier.fillMaxSize()) {
-            Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.width(SIDEBAR_DEFAULT_WIDTH.dp).fillMaxHeight(), wallClock = { now })
+            sidebar.View(modifier = Modifier.width(SIDEBAR_DEFAULT_WIDTH.dp).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight()) {
               TabBar(state.tabBarModel(), Theme.DEFAULT, {}, Modifier.fillMaxWidth().height(TITLE_BAR_HEIGHT))
               Box(Modifier.weight(1f).fillMaxWidth().background(Color(opaque(Theme.DEFAULT.background))))
@@ -93,6 +93,7 @@ class InterfaceReviewTest {
         File(directory, "$name.png").writeBytes(shot.render().encodeToData()!!.bytes)
       } finally {
         shot.close()
+        sidebar.close()
       }
     }
   }
@@ -101,13 +102,15 @@ class InterfaceReviewTest {
   fun drawsTheSidebarCloseUpForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
     val scale = 4
+    val sidebar = BundledSidebar(state)
     val shot = ImageComposeScene(SIDEBAR_DEFAULT_WIDTH * scale, 380 * scale, Density(scale.toFloat())) {
-      Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize(), wallClock = { now })
+      CompositionLocalProvider(LocalModClock provides { now }) { sidebar.View() }
     }
     try {
       File(directory, "sidebar-close-up.png").writeBytes(shot.render().encodeToData()!!.bytes)
     } finally {
       shot.close()
+      sidebar.close()
     }
   }
 }

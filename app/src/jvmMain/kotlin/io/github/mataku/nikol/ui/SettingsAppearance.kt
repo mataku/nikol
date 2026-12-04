@@ -73,6 +73,7 @@ internal fun InterfaceRows(
   iconFolder: String,
   onCommand: (Command) -> Unit,
   onRevealIcons: () -> Unit,
+  sidebarOverride: SidebarOverride? = null,
 ) {
   val colors = LocalMacColors.current
   val requested = settings.interfaceFontFamily
@@ -96,11 +97,25 @@ internal fun InterfaceRows(
   SettingRow("Letter spacing", "Space between letters, as a percentage of the font size") {
     LetterSpacingSlider(settings.interfaceLetterSpacing) { onCommand(Command.SetInterfaceLetterSpacing(it)) }
   }
-  SettingRow("Sidebar", "Agents in a list of their own below the workspaces, or under the workspace they run in") {
-    ChoicePicker(settings.sidebar.layout, SidebarLayout.entries, ::sidebarLayoutLabel, "sidebar-layout", { onCommand(Command.SetSidebarLayout(it)) }, width = 220.dp)
+  SettingRow("Sidebar", SIDEBAR_LAYOUT_NOTE + sidebarOverride?.let { " Set by ${it.modName}." }.orEmpty()) {
+    ChoicePicker(
+      sidebarOverride?.layout ?: settings.sidebar.layout,
+      SidebarLayout.entries,
+      ::sidebarLayoutLabel,
+      "sidebar-layout",
+      { onCommand(Command.SetSidebarLayout(it)) },
+      width = 220.dp,
+      enabled = sidebarOverride == null,
+    )
   }
   AgentIconRow(iconFolder, onRevealIcons)
 }
+
+const val SIDEBAR_LAYOUT_NOTE =
+  "Agents in a list of their own below the workspaces, or under the workspace they run in. A sidebar mod that sets its layout in its manifest overrides this."
+
+/** The layout the running sidebar mod's manifest sets in place of the settings', and the mod's name. */
+data class SidebarOverride(val layout: SidebarLayout, val modName: String)
 
 private fun sidebarLayoutLabel(layout: SidebarLayout): String = when (layout) {
   SidebarLayout.SPLIT -> "Workspaces and agents apart"
@@ -128,10 +143,11 @@ data class AppearanceInputs(
   val themeProblem: ThemeProblem? = null,
   val themeFolder: ShownFolder = ShownFolder(),
   val iconFolder: ShownFolder = ShownFolder(),
+  val sidebarOverride: SidebarOverride? = null,
 )
 
 @Composable
 internal fun AppearancePane(settings: Settings, inputs: AppearanceInputs, onCommand: (Command) -> Unit) {
   Section("Theme") { ThemeRows(settings.theme, inputs.themeFiles, inputs.themeProblem, inputs.themeFolder.path, onCommand, inputs.themeFolder.onReveal) }
-  Section("Interface") { InterfaceRows(settings, inputs.interfaceFamilies, inputs.usedInterfaceFamily, inputs.iconFolder.path, onCommand, inputs.iconFolder.onReveal) }
+  Section("Interface") { InterfaceRows(settings, inputs.interfaceFamilies, inputs.usedInterfaceFamily, inputs.iconFolder.path, onCommand, inputs.iconFolder.onReveal, inputs.sidebarOverride) }
 }

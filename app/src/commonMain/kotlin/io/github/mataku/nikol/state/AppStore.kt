@@ -120,11 +120,8 @@ class AppStore(
       is Command.NextWorkspace -> stepWorkspace(1)
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
-      is Command.StartRenameWorkspace -> if (state.value.workspaces.any { it.id == command.id }) {
-        mutableState.update { it.withOverlays { it.copy(renamingWorkspace = command.id) } }
-      }
       is Command.RenameWorkspace -> mutableState.update { it.withWorkspaceRenamed(command.id, command.text) }
-      is Command.CancelRenameWorkspace -> mutableState.update { it.withOverlays { it.copy(renamingWorkspace = null) } }
+      is Command.SetModFieldFocused -> mutableState.update { it.withOverlays { it.copy(modFieldFocused = command.focused) } }
       is Command.CreateTab -> createTab(command.tab)
       is Command.OpenNewTabMenu -> {
         // Read outside update, which may run its block again when it races.
@@ -140,6 +137,7 @@ class AppStore(
       is Command.StartRun -> startRun(command)
       is Command.SendToRun -> sendToRun(command.id, command.text)
       is Command.CloseRuns -> closeRuns(command.ids)
+      is Command.CloseIdleWorkers -> closeRuns(state.value.idleWorkersOf(command.caller))
       is Command.AskRun -> changeRun(command.id) { it.asked(command.text) }
       is Command.AnswerRun -> changeRun(command.id) { it.answered(command.question, command.text) }
       is Command.TakeAnswer -> changeRun(command.id) { run -> if (run.question?.number == command.question) run.answerTaken() else run }

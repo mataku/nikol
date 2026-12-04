@@ -55,8 +55,22 @@ class ModManifestTest {
   }
 
   @Test
-  fun onlyTheRightPanelAndTheFooterLoadTheFirstModInNameOrder() {
-    assertEquals(setOf(ModSlot.RIGHT, ModSlot.FOOTER), ModSlot.entries.filter { it.single }.toSet())
+  fun onlyTheRightPanelTheFooterAndTheSidebarLoadTheFirstModInNameOrder() {
+    assertEquals(setOf(ModSlot.RIGHT, ModSlot.FOOTER, ModSlot.SIDEBAR), ModSlot.entries.filter { it.single }.toSet())
+  }
+
+  @Test
+  fun aSidebarModMaySetItsLayoutAndHasNoButton() {
+    val manifest = modManifest("""{"slot":"sidebar","sidebar":{"layout":"nested"},"button":{"label":"x"}}""", "sidebar")
+    assertEquals(ModSlot.SIDEBAR to "nested", manifest?.slot to manifest?.sidebarLayout)
+    assertNull(manifest?.button)
+  }
+
+  @Test
+  fun aSidebarLayoutNikolDoesNotHaveOrOutsideTheSidebarIsIgnored() {
+    assertNull(modManifest("""{"slot":"sidebar","sidebar":{"layout":"grid"}}""", "sidebar")?.sidebarLayout)
+    assertNull(modManifest("""{"slot":"sidebar"}""", "sidebar")?.sidebarLayout)
+    assertNull(modManifest("""{"slot":"right","sidebar":{"layout":"nested"}}""", "panel")?.sidebarLayout)
   }
 
   @Test

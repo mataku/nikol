@@ -58,7 +58,7 @@ fun ModPopupView(
   onBounds: (Rect?) -> Unit,
   topInset: Dp,
 ) {
-  val colors = ModColors(theme)
+  val colors = remember(theme) { ModColors(theme) }
   val type = LocalInterfaceText.current
   val body = type.style(type.type.body, colors.of("fg"))
   val size = panel?.popup ?: ModPopup()

@@ -19,17 +19,18 @@ enum class ModSlot(val id: String) {
   RIGHT("right"),
   SIDE("side"),
   FOOTER("footer"),
+  SIDEBAR("sidebar"),
   POPUP("popup"),
   ;
 
   /** Loads only the first enabled mod in name order, rather than the one the user picks. */
-  val single: Boolean get() = this == RIGHT || this == FOOTER
+  val single: Boolean get() = this == RIGHT || this == FOOTER || this == SIDEBAR
 
   /** Its mods may open as a popup: a popup mod always, a side mod when its manifest has a "popup" section. */
   val hasPopup: Boolean get() = this == POPUP || this == SIDE
 
   /** Its mods may have a button in the tab bar. */
-  val hasButton: Boolean get() = this != FOOTER
+  val hasButton: Boolean get() = this != FOOTER && this != SIDEBAR
 
   companion object {
     fun of(id: String): ModSlot? = entries.firstOrNull { it.id == id }
@@ -41,6 +42,9 @@ val POPUP_WIDTHS = 320..1200
 val POPUP_MAX_HEIGHTS = 0.2..0.9
 
 val SIDE_WIDTHS = 280..640
+
+/** The values a sidebar mod's manifest may give "sidebar.layout", as the settings name the layouts. */
+val SIDEBAR_LAYOUTS = listOf("split", "nested")
 
 /** The largest manifest.json nikol reads; a manifest of every field is a few hundred bytes. */
 const val MAX_MANIFEST_BYTES = 64 * 1024L
@@ -69,6 +73,8 @@ data class ModManifest(
   val popup: ModPopup? = null,
   val button: ModButton? = null,
   val side: ModSide? = null,
+  /** The layout a sidebar mod asks for in place of the one in the settings, or null to follow the settings. */
+  val sidebarLayout: String? = null,
 )
 
 /** Null when the text is not a manifest or names no slot nikol has; a [main] that leaves the mod's folder is refused here. */
@@ -94,8 +100,12 @@ fun modManifest(text: String, folderName: String): ModManifest? {
     },
     button = if (slot.hasButton) modButton(fields["button"] as? JsonObject) else null,
     side = if (slot == ModSlot.SIDE) modSide(fields["side"] as? JsonObject) else null,
+    sidebarLayout = sidebarLayout(slot, fields["sidebar"] as? JsonObject),
   )
 }
+
+private fun sidebarLayout(slot: ModSlot, fields: JsonObject?): String? =
+  if (slot != ModSlot.SIDEBAR) null else (fields?.get("layout") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in SIDEBAR_LAYOUTS }
 
 private fun modButton(fields: JsonObject?): ModButton? {
   fun string(key: String): String? = (fields?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::visibleText)?.trim()?.ifEmpty { null }

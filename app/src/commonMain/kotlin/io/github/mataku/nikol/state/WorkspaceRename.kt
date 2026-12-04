@@ -12,8 +12,5 @@ fun AppState.withWorkspaceRenamed(id: WorkspaceId, text: String): AppState {
   val typed = workspaceNameInput(text)
   val name = if (workspace.name == null && typed == automaticWorkspaceName(workspace)) null else typed
   val renamed = workspace.copy(name = name)
-  return copy(
-    workspaces = workspaces.map { if (it.id == id) renamed else it },
-    overlays = overlays.copy(renamingWorkspace = overlays.renamingWorkspace?.takeIf { it != id }),
-  )
+  return copy(workspaces = workspaces.map { if (it.id == id) renamed else it })
 }

@@ -27,8 +27,6 @@ sealed class Command(val name: String) {
 
   data class CloseWorkspace(val id: WorkspaceId) : Command("workspace.close")
 
-  data class StartRenameWorkspace(val id: WorkspaceId) : Command("workspace.rename.start")
-
   data class RenameWorkspace(val id: WorkspaceId, val text: String) : Command("workspace.rename")
 
   data class SetSidebarWidth(val width: Int) : Command("sidebar.width.set")
@@ -37,7 +35,7 @@ sealed class Command(val name: String) {
 
   data class SetSideModWidth(val id: String, val width: Int) : Command("mod.side.width.set")
 
-  data object CancelRenameWorkspace : Command("workspace.rename.cancel")
+  data class SetModFieldFocused(val focused: Boolean) : Command("mod.field.focus")
 
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
 
@@ -113,6 +111,9 @@ sealed class Command(val name: String) {
   data class SendToRun(val id: RunId, val text: String) : Command("agent.run.send")
 
   data class CloseRuns(val ids: List<RunId>) : Command("agent.run.close")
+
+  /** Closes the workers of [caller]'s agent that are done, picked when the command runs rather than when it was asked for. */
+  data class CloseIdleWorkers(val caller: TabId) : Command("agent.run.closeIdle")
 
   data class AskRun(val id: RunId, val text: String) : Command("agent.run.ask")
 

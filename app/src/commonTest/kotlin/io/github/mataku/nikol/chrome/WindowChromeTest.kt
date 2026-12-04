@@ -46,7 +46,7 @@ class WindowChromeTest {
       Overlays(showingNewTabMenu = true),
       Overlays(popupMod = "inbox"),
       Overlays(find = FindBar(id)),
-      Overlays(renamingWorkspace = WorkspaceId(1)),
+      Overlays(modFieldFocused = true),
     ).forEach { assertFalse(terminalTakesFocus(state(overlays = it)), "$it") }
   }
 

@@ -43,7 +43,7 @@ data class ModFolders(val mods: Path, val bundled: Path, val data: Path) {
   }
 }
 
-/** The app's mods: the right panel, popups, the footer and side mods, the terminals they open and their dock badges, started together and closed together. */
+/** The app's mods: the right panel, popups, the footer, the sidebar and side mods, the terminals they open and their dock badges, started together and closed together. */
 class AppMods(
   state: StateFlow<AppState>,
   foregroundOf: (TerminalId) -> Foreground?,
@@ -61,12 +61,15 @@ class AppMods(
   // Filled once the popup runtime exists, which itself reads these states.
   private val popupList = MutableStateFlow<List<PopupMod>>(emptyList())
 
+  // Filled from the sidebar runtime, which itself reads these states, so that every mod sees the layout the sidebar shows.
+  private val sidebarLayout = MutableStateFlow<String?>(null)
+
   // Built apart from the state, which changes with every turn of a title spinner while the keys rarely do.
   private val modKeys = combine(state.map { it.settings.keys }.distinctUntilChanged(), popupList) { keys, popupMods -> keyMap(keys, popupMods) }
   private val modStates = ModSessions(foregroundOf, agentSessions).let { sessions ->
-    combine(state, modKeys) { state, keys ->
+    combine(state, modKeys, sidebarLayout) { state, keys, layout ->
       sessions.retain(state.terminals.keys)
-      modState(state, keys, sessions::sessionOf)
+      modState(state, keys, layout, sessions::sessionOf)
     }
   }.shareIn(stateScope, SharingStarted.Eagerly, replay = 1)
   private val execEnvironment by lazy {
@@ -87,6 +90,7 @@ class AppMods(
     files = ModFiles(home),
     states = modStates,
     runCommand = { name, args -> modCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
+    runUserCommand = { name, args -> modCommand(name, args, byUser = true)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
     log = log::write,
     slot = slot,
     selected = selected,
@@ -106,9 +110,10 @@ class AppMods(
   val right = runtime(ModSlot.RIGHT).apply { start() }
   val popups = runtime(ModSlot.POPUP, state.map { it.overlays.popupMod }).apply { start() }
   val footer = runtime(ModSlot.FOOTER).apply { start() }
+  val sidebar = runtime(ModSlot.SIDEBAR).apply { start() }
   val sides: SideMods = SideMods(right.sideMods) { id -> runtime(ModSlot.SIDE, only = id, shown = state.map { it.sideMod == id }) }
   private val dockBadges = DockBadges(
-    combine(right.dockBadge, popups.dockBadge, footer.dockBadge, sides.dockBadges, state.map { it.waitingDockCount }.distinctUntilChanged()) { right, popup, foot, side, waiting ->
+    combine(right.dockBadge, popups.dockBadge, combine(footer.dockBadge, sidebar.dockBadge) { foot, bar -> foot + bar }, sides.dockBadges, state.map { it.waitingDockCount }.distinctUntilChanged()) { right, popup, foot, side, waiting ->
       listOf(right, popup, foot, waiting) + side
     },
     taskbarDockBadge(),
@@ -116,12 +121,14 @@ class AppMods(
 
   init {
     stateScope.launch { popups.popupMods.collect { listed -> popupList.value = listed.map { PopupMod(it.id, it.name) } } }
+    stateScope.launch { sidebar.layout.collect { sidebarLayout.value = it?.layout } }
   }
 
   override fun close() {
     right.close()
     popups.close()
     footer.close()
+    sidebar.close()
     sides.close()
     dockBadges.close()
     terminals.close()
