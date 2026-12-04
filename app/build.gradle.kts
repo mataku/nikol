@@ -110,8 +110,6 @@ tasks.withType<Test>().configureEach {
   jvmArgs(nativeArgs(nativeDir))
   // The path alone is an input through jvmArgs; the files are too, so that rebuilding them, here or in the main checkout, runs the tests again.
   inputs.files(nativeNames.map { nativeDir.resolve(it) }).withPropertyName("nativeFiles").withPathSensitivity(PathSensitivity.NONE)
-  // Not java.awt.headless, which would fail the tests that build AWT components; this only keeps the test JVM out of the Dock and from taking focus.
-  systemProperty("apple.awt.UIElement", "true")
   testLogging {
     events("failed")
     exceptionFormat = TestExceptionFormat.FULL

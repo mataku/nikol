@@ -16,3 +16,8 @@ kotlin {
     }
   }
 }
+
+tasks.withType<Test>().configureEach {
+  // Not java.awt.headless, which would fail the tests that build AWT components; this only keeps the test JVM out of the Dock and from taking focus.
+  systemProperty("apple.awt.UIElement", "true")
+}
