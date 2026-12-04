@@ -484,45 +484,50 @@ class ModRuntime(
     val base = folder.resolve(manifest.main).parent.normalize()
     val imported = { name: String -> script(folder, base.resolve(name)) }
     when (val result = engine.load(source, imported)) {
-      is ModResult.Failed -> {
-        next.processes.close()
-        next.stopEngine()
-        // A failed reload keeps the old version running, so a save in the middle of an edit does not take the panel away.
-        val keepsPrevious = previous != null && previous.folder == folder
-        val fellBack = !keepsPrevious && fallBack(folder, stamp, result.message)
-        if (keepsPrevious) {
-          previous.stamp = stamp
-        } else if (fellBack && previous != null && previous.folder == bundledSidebarFolder()) {
-          // nikol's own sidebar stays while the user's is still broken.
-        } else {
-          previous?.let(::unload)
-          loaded = null
-          failed = folder to stamp
-        }
-        mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, result.message)
-        if (fellBack && loaded == null) bundledSidebar()?.let(::load)
-      }
-      is ModResult.Reply -> {
-        previous?.processes?.close()
-        previous?.stopEngine()
-        // A mod loaded again starts over, so it is given new terminals and hears their ttys rather than finding old ones it knows nothing of.
-        terminals?.retain(next.terminalOwner, emptySet())
-        // Another mod taking the slot, such as the next popup, leaves the previous one's terminals with nothing to show them.
-        if (previous != null && previous.terminalOwner != next.terminalOwner) terminals?.retain(previous.terminalOwner, emptySet())
-        loaded = next
-        failed = null
-        shownField = null
-        if (slot == ModSlot.SIDEBAR && folder != bundledSidebarFolder()) {
-          failedSidebar = null
-          fallbackNotice = null
-        }
-        mutableLayout.value = manifest.sidebarLayout?.let { ModLayout(it, visibleText(manifest.name)) }
-        mutableDockBadge.value = next.dockBadge
-        send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
-        if (isShown) send(next, event("shown"))
-        deliverOpen()
-      }
+      is ModResult.Failed -> loadFailed(previous, next, result.message)
+      is ModResult.Reply -> loaded(previous, next)
     }
+  }
+
+  private fun loadFailed(previous: Loaded?, next: Loaded, message: String) {
+    val (folder, stamp) = next.folder to next.stamp
+    next.processes.close()
+    next.stopEngine()
+    // A failed reload keeps the old version running, so a save in the middle of an edit does not take the panel away.
+    val keepsPrevious = previous != null && previous.folder == folder
+    val fellBack = !keepsPrevious && fallBack(folder, stamp, message)
+    if (keepsPrevious) {
+      previous.stamp = stamp
+    } else if (fellBack && previous != null && previous.folder == bundledSidebarFolder()) {
+      // nikol's own sidebar stays while the user's is still broken.
+    } else {
+      previous?.let(::unload)
+      loaded = null
+      failed = folder to stamp
+    }
+    mutablePanel.value = panel(next.manifest.name, mutablePanel.value?.tree, message)
+    if (fellBack && loaded == null) bundledSidebar()?.let(::load)
+  }
+
+  private fun loaded(previous: Loaded?, next: Loaded) {
+    previous?.processes?.close()
+    previous?.stopEngine()
+    // A mod loaded again starts over, so it is given new terminals and hears their ttys rather than finding old ones it knows nothing of.
+    terminals?.retain(next.terminalOwner, emptySet())
+    // Another mod taking the slot, such as the next popup, leaves the previous one's terminals with nothing to show them.
+    if (previous != null && previous.terminalOwner != next.terminalOwner) terminals?.retain(previous.terminalOwner, emptySet())
+    loaded = next
+    failed = null
+    shownField = null
+    if (slot == ModSlot.SIDEBAR && next.folder != bundledSidebarFolder()) {
+      failedSidebar = null
+      fallbackNotice = null
+    }
+    mutableLayout.value = next.manifest.sidebarLayout?.let { ModLayout(it, visibleText(next.manifest.name)) }
+    mutableDockBadge.value = next.dockBadge
+    send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
+    if (isShown) send(next, event("shown"))
+    deliverOpen()
   }
 
   // Resolved after links, as the files a mod reads are, so that a link in the mod's folder cannot lead out of it; only a regular file, since opening a FIFO would stop this runtime's thread and every later load of its slot.

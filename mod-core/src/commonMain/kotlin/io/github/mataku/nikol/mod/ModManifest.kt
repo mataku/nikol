@@ -100,9 +100,12 @@ fun modManifest(text: String, folderName: String): ModManifest? {
     },
     button = if (slot.hasButton) modButton(fields["button"] as? JsonObject) else null,
     side = if (slot == ModSlot.SIDE) modSide(fields["side"] as? JsonObject) else null,
-    sidebarLayout = if (slot == ModSlot.SIDEBAR) ((fields["sidebar"] as? JsonObject)?.get("layout") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in SIDEBAR_LAYOUTS } else null,
+    sidebarLayout = sidebarLayout(slot, fields["sidebar"] as? JsonObject),
   )
 }
+
+private fun sidebarLayout(slot: ModSlot, fields: JsonObject?): String? =
+  if (slot != ModSlot.SIDEBAR) null else (fields?.get("layout") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in SIDEBAR_LAYOUTS }
 
 private fun modButton(fields: JsonObject?): ModButton? {
   fun string(key: String): String? = (fields?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::visibleText)?.trim()?.ifEmpty { null }
