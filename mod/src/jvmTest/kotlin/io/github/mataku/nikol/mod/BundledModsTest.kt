@@ -21,9 +21,11 @@ class BundledModsTest {
   }
 
   @Test
-  fun theFooterExampleIsTheBundledFooter() {
-    for (name in BUNDLED_MODS.getValue("footer")) {
-      assertEquals(File("mod/src/jvmMain/resources/mods/footer/$name").readText(), File("examples/mods/footer/$name").readText(), name)
+  fun theFooterAndSidebarExamplesAreTheBundledOnes() {
+    for (mod in listOf("footer", "sidebar")) {
+      for (name in BUNDLED_MODS.getValue(mod)) {
+        assertEquals(File("mod/src/jvmMain/resources/mods/$mod/$name").readText(), File("examples/mods/$mod/$name").readText(), "$mod/$name")
+      }
     }
   }
 

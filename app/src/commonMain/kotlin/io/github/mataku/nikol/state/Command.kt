@@ -27,8 +27,6 @@ sealed class Command(val name: String) {
 
   data class CloseWorkspace(val id: WorkspaceId) : Command("workspace.close")
 
-  data class StartRenameWorkspace(val id: WorkspaceId) : Command("workspace.rename.start")
-
   data class RenameWorkspace(val id: WorkspaceId, val text: String) : Command("workspace.rename")
 
   data class SetSidebarWidth(val width: Int) : Command("sidebar.width.set")
@@ -37,7 +35,7 @@ sealed class Command(val name: String) {
 
   data class SetSideModWidth(val id: String, val width: Int) : Command("mod.side.width.set")
 
-  data object CancelRenameWorkspace : Command("workspace.rename.cancel")
+  data class SetModFieldFocused(val focused: Boolean) : Command("mod.field.focus")
 
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
 

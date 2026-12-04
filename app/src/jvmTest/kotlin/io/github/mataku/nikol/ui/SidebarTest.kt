@@ -1,13 +1,7 @@
 package io.github.mataku.nikol.ui
 
-import io.github.mataku.nikol.chrome.sidebarModel
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
@@ -35,10 +29,13 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalComposeUiApi::class)
 class SidebarTest {
   private val commands = ArrayList<Command>()
-  private var state by mutableStateOf(workspaces(2))
-  private val scene = ImageComposeScene(200, 300, Density(1f)) {
-    Sidebar(state.sidebarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize())
-  }
+  private val sidebar = BundledSidebar(workspaces(2)) { commands += it }
+  private var state: AppState
+    get() = sidebar.state
+    set(value) {
+      sidebar.state = value
+    }
+  private val scene = ImageComposeScene(200, 300, Density(1f)) { sidebar.View() }
   private var time = 0L
 
   private val addButton = Offset(181f, 21f)
@@ -64,7 +61,10 @@ class SidebarTest {
   }
 
   @AfterTest
-  fun close() = scene.close()
+  fun close() {
+    scene.close()
+    sidebar.close()
+  }
 
   @Test
   fun aClickOnARowSelectsItsWorkspace() {
@@ -160,12 +160,14 @@ class SidebarTest {
       workspaces = agents.indices.map { Workspace(WorkspaceId(it + 1), listOf(Tab(TabId(it + 1), TerminalId(it + 1))), TabId(it + 1)) },
       activeWorkspace = WorkspaceId(1),
     )
-    for ((name, theme) in listOf("sidebar" to Theme.DEFAULT, "sidebar-light" to Theme.LIGHT, "sidebar-dark" to Theme.DARK)) {
-      val shot = ImageComposeScene(400, 1200, Density(2f)) { Sidebar(review.sidebarModel(), theme, {}, Modifier.fillMaxSize()) }
-      try {
-        File(directory, "$name.png").writeBytes(shot.render().encodeToData()!!.bytes)
-      } finally {
-        shot.close()
+    BundledSidebar(review).use { shown ->
+      for ((name, theme) in listOf("sidebar" to Theme.DEFAULT, "sidebar-light" to Theme.LIGHT, "sidebar-dark" to Theme.DARK)) {
+        val shot = ImageComposeScene(400, 1200, Density(2f)) { shown.View(theme) }
+        try {
+          File(directory, "$name.png").writeBytes(shot.render().encodeToData()!!.bytes)
+        } finally {
+          shot.close()
+        }
       }
     }
   }

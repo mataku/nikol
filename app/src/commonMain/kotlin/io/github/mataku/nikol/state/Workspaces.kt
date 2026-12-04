@@ -73,7 +73,6 @@ fun AppState.withoutWorkspace(workspace: Workspace): AppState = copy(
   activeWorkspace = activeAfterRemoving(workspaces.map { it.id }, activeWorkspace, workspace.id),
   overlays = overlays.copy(
     pendingClose = overlays.pendingClose?.takeIf { pending -> workspace.tabs.none { it.id == pending.tab } },
-    renamingWorkspace = overlays.renamingWorkspace?.takeIf { it != workspace.id },
   ),
   notices = notices.filterNot { notice -> workspace.tabs.any { it.id == notice.tab } },
 )

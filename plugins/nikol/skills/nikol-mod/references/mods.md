@@ -1,10 +1,10 @@
 # Mods
 
-A mod is a small JavaScript program that draws a panel on the right of the nikol window, the footer under the terminal, or a popup that a key opens over the window, like a command palette. It reads what nikol knows (workspaces, tabs, the agents in them) and files under your home folder, and builds its view from nikol's own components. nikol draws those components; a mod never draws by itself.
+A mod is a small JavaScript program that draws a panel on the right of the nikol window, the sidebar on its left, the footer under the terminal, or a popup that a key opens over the window, like a command palette. It reads what nikol knows (workspaces, tabs, the agents in them) and files under your home folder, and builds its view from nikol's own components. nikol draws those components; a mod never draws by itself.
 
 A mod runs with your rights: it can read any file under your home folder and run any program, such as `docker` or `rm`. Put in the mods folder only mods whose code you have read or whose author you trust.
 
-Six examples come with nikol: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/containers` is a popup that lists your Docker containers with `exec` and starts or stops the one you pick (it needs `docker` on your PATH), `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)), and `examples/mods/markdown` is a side mod that shows a Markdown file, with a popup that picks one of the files in the shown tab's repository (see [A side mod with a popup](#a-side-mod-with-a-popup)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
+Seven examples come with nikol: `examples/mods/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/mods/hello` shows the state a mod receives, clicks and timers, `examples/mods/containers` is a popup that lists your Docker containers with `exec` and starts or stops the one you pick (it needs `docker` on your PATH), `examples/mods/footer` is the footer nikol ships (see [The footer](#the-footer)), `examples/mods/sidebar` is the sidebar nikol ships, `examples/mods/preview` is a side mod that shows a dev server's page (see [Web pages](#web-pages)), and `examples/mods/markdown` is a side mod that shows a Markdown file, with a popup that picks one of the files in the shown tab's repository (see [A side mod with a popup](#a-side-mod-with-a-popup)). Copy one into the mods folder below and set `"enabled": true` in its manifest.
 
 ## Where mods live
 
@@ -16,7 +16,7 @@ Each mod is a folder in `~/.config/nikol/mods/` (`$XDG_CONFIG_HOME/nikol/mods/` 
   main.js
 ```
 
-nikol runs one panel mod: the first folder, in name order, whose manifest is enabled and whose slot is `right`. To try another one, set `"enabled": false` in the others. It runs one footer mod the same way, from the folders whose slot is `footer`. Popup mods, whose slot is `popup`, run only while their popup is open, one at a time (see [A popup mod](#a-popup-mod)).
+nikol runs one panel mod: the first folder, in name order, whose manifest is enabled and whose slot is `right`. To try another one, set `"enabled": false` in the others. It runs one footer mod and one sidebar mod the same way, from the folders whose slot is `footer` or `sidebar`. Popup mods, whose slot is `popup`, run only while their popup is open, one at a time (see [A popup mod](#a-popup-mod)).
 
 nikol watches the mods folder. Saving a file of the running mod loads it again within about a second, without restarting nikol. If the new version fails to load, the old one keeps running and the error is logged.
 
@@ -29,13 +29,14 @@ nikol watches the mods folder. Saving a file of the running mod loads it again w
 | Field | Meaning | Default |
 |---|---|---|
 | `name` | The title of the panel and the name in error messages | the folder name |
-| `slot` | Where the mod is shown: `right` for the panel, `side` for the side of the terminal, `footer` for the footer, `popup` for a popup | `right` |
+| `slot` | Where the mod is shown: `right` for the panel, `side` for the side of the terminal, `footer` for the footer, `sidebar` for the sidebar, `popup` for a popup | `right` |
 | `main` | The file to load, inside the mod's folder | `main.js` |
 | `enabled` | `false` keeps the mod from loading | `true` |
 | `popup.width` | For a popup, its width in dp, from 320 to 1200 | `640` |
 | `popup.maxHeight` | For a popup, the most of the window's height it may take, from 0.2 to 0.9 | `0.7` |
 | `side.width` | For a side mod, the width in dp it opens at, from 280 to 640; the user can drag its edge within that range, and nikol keeps the dragged width until it quits | `360` |
 | `side.background` | For a side mod, `true` keeps it running while it is not shown | `false` |
+| `sidebar.layout` | For a sidebar mod, `split` or `nested`: the layout `state.sidebar.layout` gives the mod, in place of the one chosen in Settings > Appearance, which then shows the mod's name and cannot be changed | the one in Settings |
 | `button` | For a panel, side or popup mod, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon` or an SVG file of the mod, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
 
 ## Your first mod
@@ -313,12 +314,14 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
           "place": "nikol",
           "branch": "develop",
           "startedBy": null,
-          "idleWorkers": 0
+          "idleWorkers": 0,
+          "app": "claude-code"
         }
       ]
     }
   ],
-  "focused": true
+  "focused": true,
+  "sidebar": { "layout": "split" }
 }
 ```
 
@@ -327,6 +330,9 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 - `session` is the session id of the coding agent running in the tab (Claude Code or Codex), or `null`. A plugin on the agent's side can write files named after it, which a mod then reads with `readTextFile`; that is how a mod can show, for example, the task plan of the agent in the shown tab.
 - An agent's `status` is `working`, `blocked`, `done`, `error` or `idle`, from the status the agent reports to the terminal. `since` is when it entered that status, in milliseconds since 1970, or `null`; `ui.age(since)` shows how long ago that was. `children` are the agents it runs itself, such as Claude Code's subagents, in the same shape.
 - A worker, a tab that an agent started with `nikol agent`, has the `id` of that agent's tab in `startedBy`; other tabs have `null`. `idleWorkers` counts the workers of a tab's agent that are done, which `run("agent.run.closeIdle", { id })` closes.
+- `app` is the coding agent running in the tab, as an agent's `app`, or for a worker that has not reported yet the agent it was started with; `null` otherwise. It lets a tab without `agents` show its agent's icon, such as a worker waiting at a trust prompt.
+- `sidebar.layout` is how the sidebar lays out the agents: `split`, in a list of their own below the workspaces, or `nested`, under the workspace each runs in. It is the layout chosen in Settings > Appearance, unless the running sidebar mod's manifest sets `sidebar.layout`.
+- Every field is present in every state, with `null`, `0`, `false` or `[]` when there is nothing to show.
 - `keys` lists nikol's shortcuts with the keys set now, as Settings shows them: `{ command, description, key }`, where `key` is `null` for a shortcut without a key, such as `{ "command": "app.shortcuts.toggle", "description": "Show shortcuts", "key": "⌘/" }`. A popup's key has `command` `mod.popup.toggle` and the mod's folder name in `id`.
 - Terminal titles are left out: some agents turn a spinner in theirs, and every turn would run `render` again.
 - `focused` is whether the nikol window has focus.
@@ -341,7 +347,7 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `listFolder(path)` | `[{ name, modified, folder }]`, or `null` when the folder cannot be read; home folder only. `modified` is in milliseconds since 1970, and `folder` is true for a folder or a link to a folder in your home folder. Hidden entries such as `.DS_Store` are included, in no particular order, so sort them yourself; above 1,000 entries, which 1,000 are listed is not defined. A link is listed with its own time, and a broken link is listed too. A folder macOS protects, such as Downloads, Documents or Desktop, reads as `null` until nikol is allowed to read it in System Settings > Privacy & Security |
 | `watchFolder(path)` | Sends a `"folder"` event when an entry of the folder is added, removed or written. Not recursive; up to 8 folders per mod; home folder only |
 | `timer.after(millis, id)` | Sends a `"timer"` event with `id` once, after at least 125 ms. To repeat, call it again from the event |
-| `run(name, args)` | Runs a nikol command. Mods may run `workspace.select` and `tab.select`, both with `{ id }` from the state, `mod.popup.toggle` with the popup mod's folder name as `{ id }`, `clipboard.write` with `{ text }`, and `app.shortcuts.toggle`, `app.settings.open`, `tab.create`, `workspace.create`, `workspace.next` and `workspace.previous` with `{}`. While the mod handles a `"click"`, a `"menu"` or a `"key"`, it may also run `workspace.close` and `tab.close` with `{ id }`, `workspace.rename` with `{ id, name }`, and `agent.run.closeIdle` with the `{ id }` of the tab whose agent started the workers; closing a workspace ends its programs without asking, as its Close in the sidebar does, and closing the last one quits nikol, and closing a tab asks first while an agent runs in it. Others are ignored |
+| `run(name, args)` | Runs a nikol command. Mods may run `workspace.select` and `tab.select`, both with `{ id }` from the state, `mod.popup.toggle` with the popup mod's folder name as `{ id }`, `clipboard.write` with `{ text }`, and `app.shortcuts.toggle`, `app.settings.open`, `tab.create`, `workspace.create`, `workspace.next` and `workspace.previous` with `{}`. While the mod handles a `"click"`, a `"menu"`, a `"key"`, a `"submit"` or a `"cancel"`, it may also run `workspace.close` and `tab.close` with `{ id }`, `workspace.rename` with `{ id, name }`, and `agent.run.closeIdle` with the `{ id }` of the tab whose agent started the workers; closing a workspace ends its programs without asking, as its Close in the sidebar does, and closing the last one quits nikol, and closing a tab asks first while an agent runs in it. Others are ignored |
 | `exec(id, program, args, { timeout, input })` | Runs `program` with `args` (an array of strings) and sends an `"exec"` event when it ends: `{ id, code, stdout, stderr, truncated, error }`. `error` is null, or `"not-found"`, `"timeout"`, `"busy"` (four programs of the mod are already running), `"stopped"` (by `exec.stop`) or another reason, and `code` is null then. The event comes when the program ends, even if a child it left running in the background, such as a device it booted, still holds its output; what the child prints later is not in the event. `timeout` is in milliseconds, 15,000 when left out and at most 120,000; `0` lets the program run until the mod stops it or is unloaded, such as a viewer that keeps streaming. The program reads nothing from its input unless `input` is true, which lets `exec.write` send it text |
 | `exec.write(id, text)` | Writes `text` to the input of the programs started under `id` with `input: true`, such as a key a viewer reads. It returns at once; what a program that reads nothing has not taken in is dropped once 1 MB or 256 writes wait |
 | `exec.stop(id)` | Ends the programs started under `id`, with their children; each sends its `"exec"` event with the error `"stopped"` |
@@ -351,7 +357,7 @@ For complete mods, read `examples/mods/agents` (a tree of workspaces and tabs) a
 | `button.badge(on)` | Shows a dot on the mod's header button while `on` is true, such as for unread items; it goes when the mod is loaded again |
 | `dock.badge(count)` | Shows `count` on nikol's icon in the Dock, such as the number of unread items; `0` takes it away. The Dock shows the sum of every mod's count, plus the number of tabs whose agent waits for an answer unless "Show waiting agents on the Dock icon" is turned off in the settings, and `999+` above 999. A count that is not a whole number above zero counts as `0`. A mod's count goes when it is loaded again, disabled, removed, fails to load or is stopped for running too long; a popup mod is unloaded when its popup closes, so a mod that keeps a count shown belongs in another slot |
 | `popup.close()` | Closes the popup the mod is drawing; a panel mod cannot close a popup |
-| `place` | Where this copy of the mod runs: `"right"`, `"side"`, `"footer"` or `"popup"`. A side mod with a `popup` section runs as `"popup"` in its popup (see [A side mod with a popup](#a-side-mod-with-a-popup)) |
+| `place` | Where this copy of the mod runs: `"right"`, `"side"`, `"footer"`, `"sidebar"` or `"popup"`. A side mod with a `popup` section runs as `"popup"` in its popup (see [A side mod with a popup](#a-side-mod-with-a-popup)) |
 | `side.show(props)` | Shows the mod's own side, leaving it shown when it already is, and sends it an `"open"` event with `props`, a JSON object of at most 16 KB. Only a side mod has a side, and only while it handles a `"click"`, a `"menu"` or a `"key"` |
 | `console.log(...)` | Writes a line to the log (see Errors and logs), as do `info`, `warn`, `error` and `debug`; up to 100 lines of 1,000 characters per call |
 
@@ -361,9 +367,9 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 
 | Component | Options |
 |---|---|
-| `ui.column(children, options)` | `gap`, `padding` (dp, 0 to 64; multiples of 4 match nikol's own spacing) |
+| `ui.column(children, options)` | `gap`, `padding`, `paddingX` and `paddingY` (dp, 0 to 64; multiples of 4 match nikol's own spacing; `paddingX` and `paddingY` replace `padding` on their sides, as for `ui.row`), `grow` (1 to 10): in a column, columns and lists with a `grow` share the height left in proportion to it |
 | `ui.row(children, options)` | `gap`, `padding`, `paddingX` and `paddingY` (dp, 0 to 64; when given, they replace `padding` on the left and right or the top and bottom), `height` (dp; a row with a height centres its children in it), `align` (`top`, `center`): where children shorter than the row sit, `top` unless given. `center` centres them without a fixed height, such as a time and a button beside a title of one or two lines |
-| `ui.text(text, options)` | `style` (`body`, `heading`, `dim`, `label`: small and semibold, as the sidebar's headings), `maxLines`, `color`, `width` (dp; longer text ends in "…"), `align` (`start`, `end`), `grow`, `lineHeight` (a multiple of the font size, from 0.8 to 3; without it, the font's own line height). In a row, a text without `width` shares the width left with the others unless `grow` is `false` |
+| `ui.text(text, options)` | `style` (`body`, `heading`, `dim`, `label`: small and semibold, as the sidebar's headings, `note`: smaller than `dim`, as the message under an agent's name), `maxLines`, `color`, `opacity` (0 to 1), `bold`, `width` (dp; longer text ends in "…"), `align` (`start`, `end`), `grow`, `lineHeight` (a multiple of the font size, from 0.8 to 3; without it, the font's own line height). In a row, a text without `width` shares the width left with the others unless `grow` is `false` |
 | `ui.dot(color, options)` | `size` (dp, 2 to 24), `filled` |
 | `ui.progress(segments)` | `segments`: `[{ color, share }]`, drawn left to right with widths in proportion to `share` |
 | `ui.item(title, options)` | One row of a list or tree: `note`, `dot` (a color), `size`, `filled`, `titleColor`, `maxLines` and `noteMaxLines` (lines of the title and the note, 2 each unless given; 0 for no limit), `lineHeight` (as for `ui.text`, for both the title and the note), `padding` (dp above and below, 0 to 32, 4 unless given; set it rather than a `gap` around items, since the lines between dots run through it and would break at a gap), and its lines: `rails`, `branch`, `up`, `down` (below) |
@@ -371,13 +377,14 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 | `ui.button(id, children, options)` | Its children, clickable; a click sends `"click"` with `{ id }`. `selected` marks it, `tooltip` shows a short text under the mouse. `menu`, `[{ id, label }]` of up to 16 items, opens on a right click in a panel or side mod and sends `"menu"` with `{ id, item }`, the button's id and the item's. `joinAbove` and `joinBelow` square the corners on that side, so that selected buttons one under another read as one. A button inside another takes its own clicks |
 | `ui.spacer(size)` | Empty space of `size` dp |
 | `ui.fill()` | Takes the width left in a row, so that what follows it sits at the right end; nothing in a column |
-| `ui.icon(name, options)` | One of nikol's icons, `play`, `stop`, `reload`, `branch`, or an SVG file in the mod's folder, named by a path from the folder ending in `.svg` (`icons/inbox.svg`); `size` (dp), `color` |
-| `ui.spinner(options)` | A turning mark for work in progress; `size`, `color`, `track` (the color of the ring it turns on). nikol turns it, so the mod does not render to animate it |
+| `ui.icon(name, options)` | One of nikol's icons, `play`, `stop`, `reload`, `branch`, `plus`, or an SVG file in the mod's folder, named by a path from the folder ending in `.svg` (`icons/inbox.svg`); `size` (dp), `color`, `opacity` (0 to 1) |
+| `ui.spinner(options)` | A turning mark for work in progress; `size`, `color`, `track` (the color of the ring it turns on), `stroke` (the line's width over the ring's, 0.05 to 0.4, 0.16 unless given). nikol turns it, so the mod does not render to animate it |
 | `ui.agentIcon(app)` | The icon nikol shows for a coding agent, by an agent's `app` from the state, 14 dp square; your own icons in nikol's icon folder are used, as in the sidebar. Nothing for an app nikol has no icon for |
 | `ui.age(since, options)` | How long ago `since` (milliseconds since 1970, such as an agent's `since`) was, in its largest whole unit, such as `5m`, `2h` or `3d`, and nothing under a minute; `color`, `dim` unless given. nikol keeps it current, so the mod does not render to update it |
 | `ui.divider()` | A thin line across |
 | `ui.panel({ header, body, paddingX })` | The root of a panel or side mod's tree, with `header` in the title row next to the mod's name and `body` below; see [The title row](#the-title-row). `paddingX` is the space left and right of `body` (dp, 0 to 64), 16 unless given, which lines the body up with the mod's name. A smaller value lets a list's rows, and the highlight a button shows under the mouse, reach closer to the panel's edges |
 | `ui.switch(id, on)` | An on/off switch drawn as macOS draws one, showing `on`; a click sends `"click"` with `{ id }`, and the mod flips its own value and renders again. It never takes the keyboard focus, so keys keep going to the terminal |
+| `ui.textField(id, value)` | A one-line text field holding `value`, all of it selected, that takes the keyboard as soon as it shows, for a sidebar mod only; elsewhere the tree is invalid. Return sends `"submit"` with `{ id, text }`, as does a click elsewhere, and Escape sends `"cancel"` with `{ id }`; until then keys go to the field rather than the terminal. A tree holds at most one. The shipped sidebar renames a workspace this way |
 | `ui.terminal(id)` | A terminal that takes the height left in its column, for a panel or side mod. nikol starts it with nothing running in it and sends `"terminal"` with `{ id, tty }`; hand the tty to a program you run with `exec`, which draws into it and reads clicks and keys from it. The terminal ends when the tree no longer holds it, and a mod loaded again gets new ones |
 | `ui.webview(id, options)` | A web page that takes the height left in its column, for a panel or side mod; `url` and `colorScheme`. See [Web pages](#web-pages) |
 | `ui.markdown(id, text)` | A Markdown document, GitHub's flavour, that takes the height left in its column and scrolls by itself, for a panel or side mod; a popup or the footer shows none. It keeps its scroll while `id` stays, so give each file its own `id`. Headings, emphasis, code, lists, task lists, quotes, tables and rules are drawn; HTML is shown as written and an image as its alt text, since a document may come from anyone. A click on an `https` link asks before opening it in your browser; other links do not open. Text past 512 K characters is cut. A tree holds at most one, and none in a panel's header |
@@ -426,7 +433,7 @@ Errors and `console.log` lines go to `~/Library/Logs/nikol/mods.log`, one line e
 
 ## Checking mods without nikol
 
-`nikol mod lint` checks the manifests in the mods folder nikol reads, without nikol running, so it also works on a dotfiles checkout before it is linked. Give it another mods folder, or one mod's folder, to check that instead: `nikol mod lint ~/dotfiles/nikol/mods`. It prints one line per problem with the file, and exits with 1 when it finds any, so a script or CI can run it. It reports a manifest that is not JSON or is larger than 64 KB, a field or value nikol does not know or would change (such as a `popup.width` above 1200, which nikol shows as 1200), a section the slot does not read, a `main` or SVG icon that is missing or leads outside the mod's folder, a folder without a `manifest.json`, and a panel or footer mod that never loads because another one comes first in name order. A disabled mod needs no `main`. It also loads the `main` of each enabled mod as nikol does, with its imports and the same limits, and reports one that does not load, such as a syntax error or a missing import, takes longer than 2 s, or never calls `nikol.register`. It runs no `start`, `render` or `event`, and while the file loads, every function of `nikol` that reads, writes or runs something does nothing and returns `null` (`home` is still your home folder), so a mod whose top-level code needs a file it reads may be reported though nikol loads it; read files in `start` instead.
+`nikol mod lint` checks the manifests in the mods folder nikol reads, without nikol running, so it also works on a dotfiles checkout before it is linked. Give it another mods folder, or one mod's folder, to check that instead: `nikol mod lint ~/dotfiles/nikol/mods`. It prints one line per problem with the file, and exits with 1 when it finds any, so a script or CI can run it. It reports a manifest that is not JSON or is larger than 64 KB, a field or value nikol does not know or would change (such as a `popup.width` above 1200, which nikol shows as 1200), a section the slot does not read, a `main` or SVG icon that is missing or leads outside the mod's folder, a folder without a `manifest.json`, and a panel, footer or sidebar mod that never loads because another one comes first in name order. A disabled mod needs no `main`. It also loads the `main` of each enabled mod as nikol does, with its imports and the same limits, and reports one that does not load, such as a syntax error or a missing import, takes longer than 2 s, or never calls `nikol.register`. It runs no `start`, `render` or `event`, and while the file loads, every function of `nikol` that reads, writes or runs something does nothing and returns `null` (`home` is still your home folder), so a mod whose top-level code needs a file it reads may be reported though nikol loads it; read files in `start` instead.
 
 ## Testing a mod with node
 

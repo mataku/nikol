@@ -38,14 +38,14 @@ fun draggedWidth(wanted: Int, limits: IntRange, window: Int?, others: Int): Int 
   return kept.coerceAtMost(window - others - TERMINAL_MIN_WIDTH).coerceAtLeast(limits.first)
 }
 
-/** The widths the sidebar, the side mod and the panel mod ask for; null for a mod pane not on screen. */
-data class PaneWants(val sidebar: Int, val side: Int?, val panel: Int?)
+/** The widths the sidebar, the side mod and the panel mod ask for; null for a pane not on screen. */
+data class PaneWants(val sidebar: Int?, val side: Int?, val panel: Int?)
 
 /** The widths drawn, 0 for a pane not on screen. */
 data class PaneSizes(val sidebar: Int, val side: Int, val panel: Int)
 
 fun PaneWants.sizes(window: Int?): PaneSizes {
-  val panes = listOfNotNull(Pane(sidebar, SIDEBAR_WIDTHS), side?.let { Pane(it, SIDE_MOD_WIDTHS) }, panel?.let { Pane(it, PANEL_MOD_WIDTHS) })
+  val panes = listOfNotNull(sidebar?.let { Pane(it, SIDEBAR_WIDTHS) }, side?.let { Pane(it, SIDE_MOD_WIDTHS) }, panel?.let { Pane(it, PANEL_MOD_WIDTHS) })
   val widths = fitPanes(panes, window).iterator()
-  return PaneSizes(widths.next(), if (side != null) widths.next() else 0, if (panel != null) widths.next() else 0)
+  return PaneSizes(if (sidebar != null) widths.next() else 0, if (side != null) widths.next() else 0, if (panel != null) widths.next() else 0)
 }

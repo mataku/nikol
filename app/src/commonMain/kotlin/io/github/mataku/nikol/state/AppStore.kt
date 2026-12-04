@@ -120,11 +120,8 @@ class AppStore(
       is Command.NextWorkspace -> stepWorkspace(1)
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
-      is Command.StartRenameWorkspace -> if (state.value.workspaces.any { it.id == command.id }) {
-        mutableState.update { it.withOverlays { it.copy(renamingWorkspace = command.id) } }
-      }
       is Command.RenameWorkspace -> mutableState.update { it.withWorkspaceRenamed(command.id, command.text) }
-      is Command.CancelRenameWorkspace -> mutableState.update { it.withOverlays { it.copy(renamingWorkspace = null) } }
+      is Command.SetModFieldFocused -> mutableState.update { it.withOverlays { it.copy(modFieldFocused = command.focused) } }
       is Command.CreateTab -> createTab(command.tab)
       is Command.OpenNewTabMenu -> {
         // Read outside update, which may run its block again when it races.

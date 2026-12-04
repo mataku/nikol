@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -22,7 +23,7 @@ val FOOTER_HEIGHT = Spacing.grid(8)
 // A mod's errors go to the log only: under a bar one line high they would cover what the mod drew.
 @Composable
 fun FooterView(panel: ModPanel?, theme: Theme, onClick: (String) -> Unit, modifier: Modifier = Modifier) {
-  val colors = ModColors(theme)
+  val colors = remember(theme) { ModColors(theme) }
   val type = LocalInterfaceText.current
   val body = type.style(type.type.small, colors.of("fg"))
   Box(modifier.fillMaxWidth().height(FOOTER_HEIGHT).background(Color(opaque(theme.chrome))).testTag("footer")) {

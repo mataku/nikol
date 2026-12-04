@@ -123,6 +123,56 @@ class ModTreeTest {
   }
 
   @Test
+  fun readsTheLooksTheSidebarsRowsAreDrawnWith() {
+    val reply = """
+      {"tree":{"type":"column","paddingX":4,"paddingY":8,"grow":1,"children":[
+        {"type":"text","text":"3m","style":"note","opacity":0.5,"bold":true},
+        {"type":"spinner","size":12,"stroke":0.22},
+        {"type":"icon","name":"plus","opacity":0.8}
+      ]}}
+    """
+
+    assertEquals(
+      ModNode.Column(
+        listOf(ModNode.Text("3m", TextStyle.NOTE, opacity = 0.5, bold = true), ModNode.Spinner(12, stroke = 0.22), ModNode.Icon("plus", opacity = 0.8)),
+        paddingX = 4,
+        paddingY = 8,
+        grow = 1,
+      ),
+      assertIs<ModTree.Shown>(modTree(reply)).node,
+    )
+  }
+
+  @Test
+  fun anOpacityOrAStrokeOutsideItsRangeIsKeptInside() {
+    val reply = """{"tree":{"type":"row","children":[{"type":"text","text":"a","opacity":3},{"type":"spinner","stroke":0.9}]}}"""
+    val row = assertIs<ModNode.Row>(assertIs<ModTree.Shown>(modTree(reply)).node)
+    assertEquals(1.0 to 0.4, assertIs<ModNode.Text>(row.children[0]).opacity to assertIs<ModNode.Spinner>(row.children[1]).stroke)
+  }
+
+  @Test
+  fun aTextFieldIsReadOnlyWhereTheSlotAllowsOne() {
+    val reply = """{"tree":{"type":"textField","id":"rename:1","value":"nikol"}}"""
+    assertEquals(ModNode.TextField("rename:1", "nikol"), assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
+    assertEquals("a text field shows only in the sidebar", assertIs<ModTree.Invalid>(modTree(reply)).message)
+  }
+
+  // A second field would take the focus from the first as soon as it showed.
+  @Test
+  fun aTreeHoldsOneTextFieldWithAnId() {
+    val two = """{"tree":{"type":"column","children":[{"type":"textField","id":"a","value":""},{"type":"textField","id":"b","value":""}]}}"""
+    assertEquals("a tree holds one text field at most", assertIs<ModTree.Invalid>(modTree(two, textFields = true)).message)
+    assertIs<ModTree.Invalid>(modTree("""{"tree":{"type":"textField","value":"x"}}""", textFields = true))
+  }
+
+  @Test
+  fun aTextFieldsValueIsCleanedAndCut() {
+    val reply = """{"tree":{"type":"textField","id":"a","value":"ni\u202ekol${"x".repeat(300)}"}}"""
+    val field = assertIs<ModNode.TextField>(assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
+    assertEquals("nikol" + "x".repeat(MAX_TEXT_FIELD - 5), field.value)
+  }
+
+  @Test
   fun readsWhatALeftSidebarDrawsWith() {
     val reply = """
       {"tree":{"type":"column","children":[

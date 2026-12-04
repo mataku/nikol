@@ -84,6 +84,17 @@ class ModListPartsTest {
     onNodeWithText("icon of codex").assertExists()
   }
 
+  // An indent in a row must not make the row as tall as the indent is wide.
+  @Test
+  fun aSpacerInARowTakesWidthButNoHeight() = runComposeUiTest {
+    val tree = ModNode.Column(listOf(ModNode.Row(listOf(ModNode.Spacer(60), ModNode.Text("indented"))), ModNode.Text("below")))
+    setContent { ModPanelView(panel(tree), Theme.DEFAULT, {}, Modifier.size(300.dp, 600.dp)) }
+    val indented = onNodeWithText("indented").getUnclippedBoundsInRoot()
+    val below = onNodeWithText("below").getUnclippedBoundsInRoot()
+    assertTrue(below.top - indented.top < 40.dp, "the row is ${below.top - indented.top} tall")
+    assertTrue(indented.left > 60.dp, "the text starts at ${indented.left}")
+  }
+
   // The sidebar's two lists each take half of its height, however few rows the first one holds.
   @Test
   fun listsThatGrowShareTheHeightLeftInTheirColumn() = runComposeUiTest {

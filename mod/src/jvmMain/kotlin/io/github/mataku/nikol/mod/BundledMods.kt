@@ -9,7 +9,7 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /** The mods shipped in the app's resources under `mods/`, by folder name, with their files. */
-val BUNDLED_MODS: Map<String, List<String>> = mapOf("footer" to listOf("manifest.json", "main.js"))
+val BUNDLED_MODS: Map<String, List<String>> = mapOf("footer" to listOf("manifest.json", "main.js"), "sidebar" to listOf("manifest.json", "main.js"))
 
 fun defaultBundledModsPath(): Path = Path(System.getProperty("user.home"), "Library", "Application Support", "nikol", "bundled-mods")
 

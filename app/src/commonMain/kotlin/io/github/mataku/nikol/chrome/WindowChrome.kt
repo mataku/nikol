@@ -10,7 +10,7 @@ fun windowTitle(state: AppState): String = state.active?.let { state.terminals[i
 
 /** Whether the shown terminal takes the keyboard: not while an overlay that is typed into is open. */
 fun terminalTakesFocus(state: AppState): Boolean = state.overlays.let {
-  !it.showingShortcuts && !it.showingNewTabMenu && it.popupMod == null && it.find == null && it.renamingWorkspace == null
+  !it.showingShortcuts && !it.showingNewTabMenu && it.popupMod == null && it.find == null && !it.modFieldFocused
 }
 
 /** The menu item that quits the other way than the settings say, or null when Quit cannot keep programs. */

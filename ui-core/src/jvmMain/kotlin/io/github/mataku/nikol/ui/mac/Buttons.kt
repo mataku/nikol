@@ -49,7 +49,7 @@ fun MacPushButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 }
 
 @Composable
-fun MacPopupButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun MacPopupButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
   val colors = LocalMacColors.current
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
@@ -58,7 +58,7 @@ fun MacPopupButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
       .width(220.dp)
       .height(24.dp)
       .buttonSurface(colors, colors.buttonFill(pressed))
-      .macClickable(interactionSource, role = Role.Button, onClick = onClick)
+      .macClickable(interactionSource, enabled = enabled, role = Role.Button, onClick = onClick)
       .padding(start = Spacing.m, end = Spacing.s),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -67,7 +67,7 @@ fun MacPopupButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
       text = text,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      style = TextStyle(color = colors.text, fontSize = 13.sp),
+      style = TextStyle(color = if (enabled) colors.text else colors.mutedText, fontSize = 13.sp),
       modifier = Modifier.weight(1f),
     )
     PopupChevrons(colors.mutedText)

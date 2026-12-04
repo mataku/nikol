@@ -170,14 +170,22 @@ class ModPanelViewTest {
     val state = """{"workspaces":[{"id":1,"name":"nikol","active":true,"tabs":[
       {"id":1,"name":"Claude Code","directory":"/src/nikol","active":true,"session":null,"shown":true,"startedBy":null,"idleWorkers":0,
        "agents":[{"app":"claude-code","name":"Fix the build","status":"working","unread":false,"message":"","since":1000,"children":[]}]},
-      {"id":2,"name":"fish","directory":"/src/nikol","active":false,"session":null,"shown":false,"startedBy":null,"idleWorkers":0,"agents":[]}]}],"focused":true}"""
+      {"id":2,"name":"fish","directory":"/src/nikol","active":false,"session":null,"shown":false,"startedBy":null,"idleWorkers":0,"agents":[]}]}],"focused":true,
+      "sidebar":{"layout":"split"}}"""
     val tree = QuickJsEngine(host).use { engine ->
       assertIs<ModResult.Reply>(engine.load(File("examples/mods/sidebar/main.js").readText()))
-      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json)).node
+      assertIs<ModTree.Shown>(modTree(assertIs<ModResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json, textFields = true)).node
     }
-    val list = assertIs<ModNode.Scroll>(assertIs<ModNode.Panel>(tree).body)
-    assertEquals(listOf("workspace:1", "tab:1:0"), list.children.map { assertIs<ModNode.Button>(it).id })
+    assertEquals(listOf("workspace.create", "workspace:1", "group:1", "tab:1:1"), buttonIds(tree))
     draw(tree)
+  }
+
+  private fun buttonIds(node: ModNode): List<String> = when (node) {
+    is ModNode.Button -> listOf(node.id) + node.children.flatMap(::buttonIds)
+    is ModNode.Column -> node.children.flatMap(::buttonIds)
+    is ModNode.Row -> node.children.flatMap(::buttonIds)
+    is ModNode.Scroll -> node.children.flatMap(::buttonIds)
+    else -> emptyList()
   }
 
   @Test

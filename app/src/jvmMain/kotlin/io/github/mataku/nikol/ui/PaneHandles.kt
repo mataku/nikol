@@ -39,7 +39,7 @@ class PaneDrag internal constructor(private val wants: State<PaneWants>) {
   // Made once: a new function on each recomposition would make the panes' modifiers unequal and stop Compose from skipping them.
   val sizes: () -> PaneSizes = {
     val wants = wants.value
-    PaneWants(sidebar.value ?: wants.sidebar, wants.side?.let { side.value ?: it }, wants.panel?.let { panel.value ?: it }).sizes(windowWidth.value)
+    PaneWants(wants.sidebar?.let { sidebar.value ?: it }, wants.side?.let { side.value ?: it }, wants.panel?.let { panel.value ?: it }).sizes(windowWidth.value)
   }
   val sidebarWidth: () -> Int = { sizes().sidebar }
   val sideWidth: () -> Int = { sizes().side }
@@ -62,6 +62,7 @@ fun rememberPaneDrag(wants: PaneWants, sideId: String?, panelShown: Boolean): Pa
 fun BoxScope.PaneHandles(
   drag: PaneDrag,
   titleBar: Dp,
+  sidebarShown: Boolean,
   sideShown: Boolean,
   panelShown: Boolean,
   onSidebarWidth: (Int) -> Unit,
@@ -70,16 +71,18 @@ fun BoxScope.PaneHandles(
 ) {
   // Below the title bar: the strip above moves the window when dragged.
   val handle = Modifier.padding(top = if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT).width(PANE_HANDLE_WIDTH).fillMaxHeight()
-  PaneHandle(
-    drag.sidebarWidth,
-    growsLeft = false,
-    onResize = { drag.sidebar.value = draggedWidth(it, SIDEBAR_WIDTHS, drag.windowWidth.value, drag.sizes().let { s -> s.side + s.panel }) },
-    onRelease = {
-      drag.sidebar.value?.let(onSidebarWidth)
-      drag.sidebar.value = null
-    },
-    handle.offset { IntOffset((drag.sidebarWidth().dp - PANE_HANDLE_WIDTH / 2).roundToPx(), 0) },
-  )
+  if (sidebarShown) {
+    PaneHandle(
+      drag.sidebarWidth,
+      growsLeft = false,
+      onResize = { drag.sidebar.value = draggedWidth(it, SIDEBAR_WIDTHS, drag.windowWidth.value, drag.sizes().let { s -> s.side + s.panel }) },
+      onRelease = {
+        drag.sidebar.value?.let(onSidebarWidth)
+        drag.sidebar.value = null
+      },
+      handle.offset { IntOffset((drag.sidebarWidth().dp - PANE_HANDLE_WIDTH / 2).roundToPx(), 0) },
+    )
+  }
   if (sideShown) {
     PaneHandle(
       drag.sideWidth,

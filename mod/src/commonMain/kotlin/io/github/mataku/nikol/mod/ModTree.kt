@@ -12,7 +12,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
-enum class TextStyle { BODY, HEADING, DIM, LABEL }
+enum class TextStyle { BODY, HEADING, DIM, LABEL, NOTE }
 
 enum class TextAlign { START, END }
 
@@ -21,7 +21,15 @@ enum class RowAlign { TOP, CENTER }
 enum class ColorScheme { LIGHT, DARK }
 
 sealed interface ModNode {
-  data class Column(val children: List<ModNode>, val gap: Int = 0, val padding: Int = 0) : ModNode
+  /** [paddingX] and [paddingY], when given, replace [padding] as in a [Row]; [grow] shares the height left in the column around it, as a [Scroll]'s does. */
+  data class Column(
+    val children: List<ModNode>,
+    val gap: Int = 0,
+    val padding: Int = 0,
+    val paddingX: Int? = null,
+    val paddingY: Int? = null,
+    val grow: Int = 0,
+  ) : ModNode
 
   /** [paddingX] and [paddingY], when given, replace [padding] on the left and right or the top and bottom. */
   data class Row(
@@ -43,6 +51,8 @@ sealed interface ModNode {
     val align: TextAlign = TextAlign.START,
     val grow: Boolean = true,
     val lineHeight: Double? = null,
+    val opacity: Double = 1.0,
+    val bold: Boolean = false,
   ) : ModNode
 
   data class Dot(val color: String, val size: Int = 8, val filled: Boolean = true) : ModNode
@@ -98,10 +108,11 @@ sealed interface ModNode {
   /** Takes the width left in a row, so that what follows it sits at the right end; nothing in a column. */
   data object Fill : ModNode
 
-  data class Icon(val name: String, val size: Int = 14, val color: String? = null, val svg: String? = null) : ModNode
+  data class Icon(val name: String, val size: Int = 14, val color: String? = null, val svg: String? = null, val opacity: Double = 1.0) : ModNode
 
   /** Turns in steps on a timer that nikol runs, so that a mod never redraws to animate it; [track] colours the ring it turns on. */
-  data class Spinner(val size: Int = 14, val color: String? = null, val track: String? = null) : ModNode
+  /** [stroke] is the ring's width as a share of its [size]. */
+  data class Spinner(val size: Int = 14, val color: String? = null, val track: String? = null, val stroke: Double = SPINNER_STROKE) : ModNode
 
   /** The icon nikol shows for a coding agent, by the `app` the state gives; nothing for an app nikol has no icon for. */
   data class AgentIcon(val app: String) : ModNode
@@ -132,13 +143,30 @@ sealed interface ModNode {
 
   /** A Markdown document that scrolls by itself; [cut] says the mod's text was longer than nikol keeps. The view keeps its scroll while [id] stays. */
   data class Markdown(val id: String, val text: String, val cut: Boolean = false) : ModNode
+
+  /**
+   * A field to type one line into, only in the sidebar: it takes the keyboard when it shows, with [value] selected.
+   * Enter or leaving it sends `"submit"` with [id] and the text, and Escape sends `"cancel"`.
+   */
+  data class TextField(val id: String, val value: String) : ModNode
 }
+
+const val SPINNER_STROKE = 0.16
+
+private val SPINNER_STROKES = 0.05..0.4
+
+/** The most characters a text field starts with; a workspace name is a few words. */
+const val MAX_TEXT_FIELD = 200
 
 fun terminalIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.Terminal)?.id }
 
 fun webViewIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.WebView)?.id }
 
 fun markdownIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.Markdown)?.id }
+
+fun textFieldIds(node: ModNode): Set<String> = idsOf(node) { (it as? ModNode.TextField)?.id }
+
+fun hasSpinner(node: ModNode): Boolean = idsOf(node) { if (it is ModNode.Spinner) "" else null }.isNotEmpty()
 
 /** Whether [node] holds a part that takes the height left, which makes it fill its panel. */
 fun fillsPanel(node: ModNode): Boolean = terminalIds(node).isNotEmpty() || webViewIds(node).isNotEmpty() || markdownIds(node).isNotEmpty()
@@ -151,7 +179,10 @@ private fun idsOf(node: ModNode, idOf: (ModNode) -> String?): Set<String> = buil
       is ModNode.Row -> node.children.forEach(::visit)
       is ModNode.Scroll -> node.children.forEach(::visit)
       is ModNode.Button -> node.children.forEach(::visit)
-      is ModNode.Panel -> node.body?.let(::visit)
+      is ModNode.Panel -> {
+        node.header.forEach(::visit)
+        node.body?.let(::visit)
+      }
       else -> Unit
     }
   }
@@ -192,7 +223,8 @@ private const val MAX_APP = 40
 private const val MAX_GROW = 10
 private const val MAX_TERMINAL_ID = 100
 
-fun modTree(reply: String, svg: (String) -> String? = { null }): ModTree {
+/** [textFields] lets the tree hold a [ModNode.TextField], which only the sidebar does. */
+fun modTree(reply: String, textFields: Boolean = false, svg: (String) -> String? = { null }): ModTree {
   val root = try {
     Json.parseToJsonElement(reply) as? JsonObject
   } catch (e: IllegalArgumentException) {
@@ -202,7 +234,7 @@ fun modTree(reply: String, svg: (String) -> String? = { null }): ModTree {
   val tree = root["tree"] ?: JsonNull
   if (tree is JsonNull) return ModTree.Hidden
   return try {
-    ModTree.Shown(Reader(svg).node(tree, depth = 1))
+    ModTree.Shown(Reader(svg, textFields).node(tree, depth = 1))
   } catch (e: InvalidTree) {
     ModTree.Invalid(e.message ?: "invalid tree")
   }
@@ -210,8 +242,9 @@ fun modTree(reply: String, svg: (String) -> String? = { null }): ModTree {
 
 private class InvalidTree(message: String) : Exception(message)
 
-private class Reader(private val svg: (String) -> String?) {
+private class Reader(private val svg: (String) -> String?, private val textFields: Boolean) {
   private var nodes = 0
+  private var fields = 0
   private val terminals = HashSet<String>()
   private val webViews = HashSet<String>()
   private var markdowns = 0
@@ -221,7 +254,14 @@ private class Reader(private val svg: (String) -> String?) {
     if (++nodes > MAX_MOD_NODES) throw InvalidTree("the tree has more than $MAX_MOD_NODES nodes")
     val fields = element as? JsonObject ?: throw InvalidTree("a node is not an object")
     return when (val type = fields.string("type")) {
-      "column" -> ModNode.Column(children(fields, depth), fields.int("gap", 0, 64), fields.int("padding", 0, 64))
+      "column" -> ModNode.Column(
+        children(fields, depth),
+        fields.int("gap", 0, 64),
+        fields.int("padding", 0, 64),
+        fields.optionalInt("paddingX", 64),
+        fields.optionalInt("paddingY", 64),
+        fields.int("grow", 0, MAX_GROW),
+      )
       "row" -> ModNode.Row(
         children(fields, depth),
         fields.int("gap", 0, 64),
@@ -241,7 +281,7 @@ private class Reader(private val svg: (String) -> String?) {
       "spacer" -> ModNode.Spacer(fields.int("size", 0, 200))
       "fill" -> ModNode.Fill
       "icon" -> icon(fields)
-      "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"), fields.string("track"))
+      "spinner" -> ModNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"), fields.string("track"), fields.share("stroke", SPINNER_STROKE, SPINNER_STROKES))
       "agentIcon" -> ModNode.AgentIcon(fields.string("app").orEmpty().take(MAX_APP))
       "age" -> ModNode.Age((fields["since"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: throw InvalidTree("an age needs since, a time in milliseconds"), fields.string("color"))
       "divider" -> ModNode.Divider
@@ -250,6 +290,7 @@ private class Reader(private val svg: (String) -> String?) {
       "terminal" -> terminal(fields)
       "webview" -> webView(fields)
       "markdown" -> markdown(fields)
+      "textField" -> textField(fields)
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
   }
@@ -260,6 +301,7 @@ private class Reader(private val svg: (String) -> String?) {
       "heading" -> TextStyle.HEADING
       "dim" -> TextStyle.DIM
       "label" -> TextStyle.LABEL
+      "note" -> TextStyle.NOTE
       else -> TextStyle.BODY
     },
     fields.int("maxLines", 0, 100),
@@ -268,6 +310,8 @@ private class Reader(private val svg: (String) -> String?) {
     if (fields.string("align") == "end") TextAlign.END else TextAlign.START,
     fields.boolean("grow") ?: true,
     fields.lineHeight(),
+    fields.share("opacity", 1.0, 0.0..1.0),
+    fields.boolean("bold") ?: false,
   )
 
   private fun dot(fields: JsonObject, color: String) = ModNode.Dot(color, fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true)
@@ -328,7 +372,7 @@ private class Reader(private val svg: (String) -> String?) {
       isSvgIcon(name) -> svg(name) ?: throw InvalidTree("cannot read the icon \"${name.take(80)}\" in the mod's folder")
       else -> throw InvalidTree("unknown icon \"${name.take(40)}\"")
     }
-    return ModNode.Icon(name, fields.int("size", 14, 48, min = 6), fields.string("color"), text)
+    return ModNode.Icon(name, fields.int("size", 14, 48, min = 6), fields.string("color"), text, fields.share("opacity", 1.0, 0.0..1.0))
   }
 
   private fun terminal(fields: JsonObject): ModNode.Terminal {
@@ -355,6 +399,13 @@ private class Reader(private val svg: (String) -> String?) {
     return ModNode.Markdown(id, text.take(MAX_MARKDOWN_CHARS), cut = fields.boolean("cut") == true || text.length > MAX_MARKDOWN_CHARS)
   }
 
+  private fun textField(fields: JsonObject): ModNode.TextField {
+    if (!textFields) throw InvalidTree("a text field shows only in the sidebar")
+    if (++this.fields > 1) throw InvalidTree("a tree holds one text field at most")
+    val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a text field needs an id")
+    return ModNode.TextField(id, visibleText(fields.string("value").orEmpty().take(MAX_TEXT_FIELD * 4)).take(MAX_TEXT_FIELD))
+  }
+
   private fun rails(fields: JsonObject): List<Boolean> =
     (fields["rails"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.booleanOrNull ?: false }.take(MAX_MOD_DEPTH)
 
@@ -374,6 +425,9 @@ private val TEXT_LINE_HEIGHTS = 0.8..3.0
 
 private fun JsonObject.lineHeight(): Double? =
   (get("lineHeight") as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { !it.isNaN() }?.coerceIn(TEXT_LINE_HEIGHTS)
+
+private fun JsonObject.share(key: String, default: Double, range: ClosedFloatingPointRange<Double>): Double =
+  ((get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { !it.isNaN() } ?: default).coerceIn(range)
 
 private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 

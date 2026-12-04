@@ -62,6 +62,7 @@ fun SettingsWindow(
   iconFolder: Path? = null,
   agentFolders: AgentFolders? = null,
   page: SettingsPage = SettingsPage.GENERAL,
+  sidebarOverride: SidebarOverride? = null,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
@@ -100,6 +101,7 @@ fun SettingsWindow(
           themeProblem,
           ShownFolder(themeFolder?.folder?.let(::displayPath).orEmpty()) { themeFolder?.folder?.let(::openFolder) },
           ShownFolder(iconFolder?.let(::displayPath).orEmpty()) { iconFolder?.let(::openFolder) },
+          sidebarOverride,
         ),
         notifications = NotificationInputs(soundChoices, ShownFolder(soundFolder?.let(::displayPath).orEmpty()) { soundFolder?.let(::openFolder) }),
         orchestration = OrchestrationInputs(

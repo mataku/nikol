@@ -47,7 +47,6 @@ import io.github.mataku.nikol.chrome.PaneWants
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.chrome.agentIconSvgs
 import io.github.mataku.nikol.chrome.findBarModel
-import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.chrome.splitModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.chrome.terminalTakesFocus
@@ -95,7 +94,9 @@ import io.github.mataku.nikol.chrome.PaneHeaderModel
 import io.github.mataku.nikol.ui.PaneMinimum
 import io.github.mataku.nikol.ui.PasteConfirmation
 import io.github.mataku.nikol.ui.ShortcutList
-import io.github.mataku.nikol.ui.Sidebar
+import io.github.mataku.nikol.ui.SidebarView
+import io.github.mataku.nikol.ui.LocalModTextField
+import io.github.mataku.nikol.ui.ModTextFieldHost
 import io.github.mataku.nikol.ui.Spacing
 import io.github.mataku.nikol.ui.SplitView
 import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
@@ -209,9 +210,11 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
   val theme = state.theme
   val modPanel by mods.right.panel.collectAsState()
   val footerPanel by mods.footer.panel.collectAsState()
+  val sidebarPanel by mods.sidebar.panel.collectAsState()
+  val sidebarShown by mods.sidebar.present.collectAsState()
+  val sidebarField = remember(mods, run) { ModTextFieldHost(mods.sidebar::submit, mods.sidebar::cancel) { run(Command.SetModFieldFocused(it)) } }
   val popupPanel by mods.popups.panel.collectAsState()
   val sideMods by mods.sides.views.collectAsState()
-  val sidebar = remember(state) { state.sidebarModel() }
   val tabBar = remember(state) { state.tabBarModel() }
   val titleBar = chrome.titleBar
   var popupBounds by remember { mutableStateOf<Rect?>(null) }
@@ -222,7 +225,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
   val shownSide = sideMods.firstOrNull { it.id == state.sideMod }?.takeIf { it.panel?.isShown == true }
   val shownPanel = modPanel?.takeIf { it.isShown && !state.panelHidden }
   val paneDrag = rememberPaneDrag(
-    PaneWants(state.sidebarWidth, shownSide?.let { state.sideModWidths[it.id] ?: it.width }, shownPanel?.let { state.panelModWidth ?: PANEL_MOD_DEFAULT_WIDTH }),
+    PaneWants(state.sidebarWidth.takeIf { sidebarShown }, shownSide?.let { state.sideModWidths[it.id] ?: it.width }, shownPanel?.let { state.panelModWidth ?: PANEL_MOD_DEFAULT_WIDTH }),
     shownSide?.id,
     shownPanel != null,
   )
@@ -230,13 +233,21 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
   CompositionLocalProvider(LocalContextMenuRepresentation provides contextMenu) {
     Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
       Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-        Sidebar(sidebar, theme, run, Modifier.widthDp(paneDrag.sidebarWidth).fillMaxHeight(), topInset = titleBar)
+        if (sidebarShown) {
+          CompositionLocalProvider(LocalModMenu provides mods.sidebar::menu, LocalModTextField provides sidebarField) {
+            SidebarView(sidebarPanel, theme, mods.sidebar::click, Modifier.widthDp(paneDrag.sidebarWidth).fillMaxHeight(), topInset = titleBar)
+          }
+        }
         Column(Modifier.weight(1f).fillMaxHeight()) {
           TabBar(
             tabBar,
             theme,
             run,
-            Modifier.fillMaxWidth().height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
+            // Without the sidebar under them, the window's traffic lights sit over the tab bar's start.
+            Modifier.fillMaxWidth()
+              .background(Color(opaque(theme.chrome)))
+              .padding(start = if (sidebarShown) 0.dp else chrome.trafficLightsWidth)
+              .height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
             buttons = headerButtons(popupMods, modPanel, sideMods, state),
             onButtonBounds = { id, rect -> popupButtons = if (rect == null) popupButtons - id else popupButtons + (id to rect) },
           )
@@ -257,13 +268,14 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
       PaneHandles(
         paneDrag,
         titleBar,
+        sidebarShown = sidebarShown,
         sideShown = shownSide != null,
         panelShown = shownPanel != null,
         onSidebarWidth = { run(Command.SetSidebarWidth(it)) },
         onSideWidth = { width -> shownSideId?.let { run(Command.SetSideModWidth(it, width)) } },
         onPanelWidth = { run(Command.SetPanelModWidth(it)) },
       )
-      AppName(titleBar, chrome.trafficLightsWidth, theme)
+      if (sidebarShown) AppName(titleBar, chrome.trafficLightsWidth, theme)
       PopupAndShortcuts(state, popupPanel, mods, keys, run, titleBar) { popupBounds = it }
     }
   }

@@ -5,6 +5,9 @@ import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.mod.ModKey
 import io.github.mataku.nikol.mod.ModState
 import io.github.mataku.nikol.settings.KeyBinding
+import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.settings.SidebarLayout
+import io.github.mataku.nikol.settings.SidebarSettings
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.mod.ModTab
@@ -28,6 +31,7 @@ import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.WorkspaceId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 class AppModStateTest {
@@ -119,6 +123,30 @@ class AppModStateTest {
 
     assertEquals(listOf(null, null, 1), tabs.map { it.startedBy })
     assertEquals(listOf(1, 0, 0), tabs.map { it.idleWorkers })
+    assertEquals("codex", tabs.last().app)
+  }
+
+  // The sidebar fills the line of the worker shown over its caller, as the user sees that worker rather than the caller's panes.
+  @Test
+  fun aWorkerShownOverItsCallerIsShown() {
+    val worker = Tab(TabId(3), TerminalId(3))
+    val run = AgentRun(RunId(7), "codex", TabId(3), TerminalId(3), "/runs/7", reportsStatus = true, phaseSince = 0, lastState = ProgramStatus.State.DONE, workspace = WorkspaceId(1), caller = TabId(1))
+    val showing = state.copy(
+      terminals = state.terminals + (TerminalId(3) to TerminalInfo(directory = "/Users/me/nikol")),
+      workspaces = state.workspaces.map { it.copy(tabs = it.tabs + worker) },
+      runs = mapOf(run.id to run),
+      shownWorker = TabId(3),
+    )
+
+    assertTrue(modState(showing).workspaces.single().tabs.single { it.id == 3 }.shown)
+  }
+
+  // A sidebar mod's manifest may ask for its layout, which then wins over the settings.
+  @Test
+  fun theSidebarLayoutIsTheSettingsUnlessTheSidebarModAsksForAnother() {
+    assertEquals("split", modState(state).sidebar.layout)
+    assertEquals("nested", modState(state.copy(settings = Settings(sidebar = SidebarSettings(SidebarLayout.NESTED)))).sidebar.layout)
+    assertEquals("nested", modState(state, sidebarLayout = "nested").sidebar.layout)
   }
 
   @Test

@@ -45,6 +45,12 @@ class PaneWidthsTest {
     assertEquals(PaneSizes(240, 360, 0), PaneWants(240, side = 360, panel = null).sizes(window = 2000))
   }
 
+  // The user turned the sidebar mod off, so its column is gone and the terminal takes the width.
+  @Test
+  fun noSidebarTakesNoWidth() {
+    assertEquals(PaneSizes(0, 0, 280), PaneWants(null, side = null, panel = 280).sizes(window = 2000))
+  }
+
   @Test
   fun theSideModGivesWayBeforeTheSidebarButAfterThePanel() {
     assertEquals(PaneSizes(240, 300, 200), PaneWants(240, side = 320, panel = 280).sizes(window = 240 + 300 + 200 + TERMINAL_MIN_WIDTH))

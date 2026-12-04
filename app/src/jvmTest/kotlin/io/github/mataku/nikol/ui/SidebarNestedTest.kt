@@ -1,19 +1,15 @@
 package io.github.mataku.nikol.ui
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import io.github.mataku.nikol.agent.AgentRecords
-import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.settings.SidebarSettings
@@ -26,7 +22,6 @@ import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.ProgramStatus
-import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -53,22 +48,26 @@ class SidebarNestedTest {
   @Test
   fun theAgentsShowUnderTheirWorkspaceWithoutAnAgentsList() = runComposeUiTest {
     val commands = ArrayList<Command>()
-    setContent { Sidebar(state.sidebarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize(), wallClock = { 5 * minute }) }
+    val sidebar = BundledSidebar(state) { commands += it }
+    setContent { CompositionLocalProvider(LocalModClock provides { 5 * minute }) { sidebar.View() } }
     onNodeWithText("Workspaces").assertExists()
     onNodeWithText("Agents").assertDoesNotExist()
     onNodeWithText("website").assertExists()
     onNodeWithText("dotfiles").assertExists()
-    onNodeWithTag("agent-age").assertTextEquals("5m")
+    onNodeWithText("5m").assertExists()
     onNodeWithText("Landing page").performClick()
     onNodeWithText("dotfiles").performClick()
     assertEquals(listOf<Command>(Command.SelectTab(TabId(1)), Command.SelectWorkspace(WorkspaceId(2))), commands)
+    sidebar.close()
   }
 
   @Test
   fun theActiveWorkspaceIsBoldRatherThanFilled() = runComposeUiTest {
-    setContent { Sidebar(state.sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize(), wallClock = { 5 * minute }) }
+    val sidebar = BundledSidebar(state)
+    setContent { sidebar.View() }
     assertEquals(FontWeight.SemiBold, weightOf("dotfiles"))
     assertEquals(null, weightOf("website"))
+    sidebar.close()
   }
 
   private fun ComposeUiTest.weightOf(text: String): FontWeight? {

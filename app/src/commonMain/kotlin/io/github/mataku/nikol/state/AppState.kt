@@ -142,7 +142,8 @@ data class Overlays(
   val showingAbout: Boolean = false,
   val popupMod: String? = null,
   val find: FindBar? = null,
-  val renamingWorkspace: WorkspaceId? = null,
+  /** Whether a mod's text field, such as the sidebar's for a workspace name, has the keyboard. */
+  val modFieldFocused: Boolean = false,
 )
 
 fun AppState.withOverlays(change: (Overlays) -> Overlays): AppState = copy(overlays = change(overlays))

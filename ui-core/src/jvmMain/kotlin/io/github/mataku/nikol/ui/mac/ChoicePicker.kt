@@ -18,10 +18,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun <T> ChoicePicker(selected: T, choices: List<T>, label: (T) -> String, tag: String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, width: Dp = 160.dp) {
+fun <T> ChoicePicker(selected: T, choices: List<T>, label: (T) -> String, tag: String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, width: Dp = 160.dp, enabled: Boolean = true) {
   var open by remember { mutableStateOf(false) }
   Box(modifier) {
-    MacPopupButton(label(selected), onClick = { open = true }, modifier = Modifier.width(width).testTag(tag))
+    MacPopupButton(label(selected), onClick = { open = true }, modifier = Modifier.width(width).testTag(tag), enabled = enabled)
     if (open) {
       MacPopup(onDismiss = { open = false }) {
         val colors = LocalMacColors.current

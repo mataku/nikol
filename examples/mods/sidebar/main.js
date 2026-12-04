@@ -1,94 +1,234 @@
-// The coding agents in your workspaces, grouped by workspace as nikol's sidebar groups them, with the workers each one started under it.
-// It needs nothing but nikol's state. A click selects the agent's tab; a right click closes a worker, or the workers of an agent that are done.
+// nikol's own sidebar: the workspaces, and the coding agents running in them with the workers each one started.
+// nikol runs this mod when the mods folder has no folder named "sidebar"; copy it there to change the sidebar.
 
-// The order nikol's sidebar sorts by: the agent that most needs you first.
+// The order agents are sorted in: the one that most needs you first.
 const URGENCY = { blocked: 0, error: 1, done: 2, working: 3, idle: 4 };
 const MARKS = { blocked: "status.blocked", error: "status.error", done: "status.done" };
 
-// The agent and the subagents under it as lines, the subagents one step further in.
-function agentLines(tab, agent, depth) {
-  return [{ tab, agent, depth }, ...(agent.children || []).flatMap((child) => agentLines(tab, child, depth + 1))];
-}
+const AGENT_INDENT = 22;
+const NESTED_INDENT = 12;
+const GAP = 8;
 
-// A worker that has not reported yet still gets a line, named after its tab, so that one waiting at a prompt can be reached.
-function tabLines(tab, depth) {
-  const agents = tab.agents.length > 0 ? tab.agents : [{ app: "", name: tab.name, status: "idle", unread: false, message: "", since: null, children: [] }];
-  const lines = agents.flatMap((agent) => agentLines(tab, agent, depth));
-  return lines.map((line, i) => ({ ...line, head: i === 0 }));
-}
+let renaming = null;
 
-function urgency(lines) {
-  let most = URGENCY.idle;
-  for (const line of lines) most = Math.min(most, URGENCY[line.agent.status] ?? URGENCY.idle);
+function urgencyOf(agent) {
+  let most = URGENCY[agent.status] ?? URGENCY.idle;
+  for (const child of agent.children || []) most = Math.min(most, urgencyOf(child));
   return most;
 }
 
-// One group per workspace that runs an agent: its agents, each followed by the workers it started.
-export function groupsOf(state) {
-  const groups = (state.workspaces || []).map((workspace) => {
+function line(tab, agent, depth, menu) {
+  return {
+    tab: tab.id,
+    name: agent.name,
+    app: agent.app,
+    status: agent.status,
+    message: agent.message,
+    since: agent.status === "working" ? null : agent.since ?? null,
+    depth,
+    shown: tab.shown,
+    menu,
+  };
+}
+
+// The agent and the agents it runs, such as subagents, one step further in.
+function linesOf(tab, agent, depth, menu, into) {
+  into.push(line(tab, agent, depth, menu));
+  for (const child of agent.children || []) linesOf(tab, child, depth + 1, [], into);
+}
+
+// A tab with no report still gets a line, named after the tab: a worker waiting at a trust or permission prompt is the one the user most needs to reach.
+function agentsOf(tab) {
+  if (tab.agents.length > 0) return tab.agents;
+  return [{ app: tab.app || "", name: tab.name, status: "idle", message: "", since: null, children: [] }];
+}
+
+// One group per workspace that runs an agent: each agent, then the workers it started, sorted so that the workspace that most needs you comes first.
+function groupsOf(state) {
+  const groups = [];
+  for (const workspace of state.workspaces || []) {
     const workersOf = new Map();
     for (const tab of workspace.tabs) {
-      if (tab.startedBy === null || tab.startedBy === undefined) continue;
+      if (tab.startedBy === null) continue;
       if (!workersOf.has(tab.startedBy)) workersOf.set(tab.startedBy, []);
       workersOf.get(tab.startedBy).push(tab);
     }
-    const lines = workspace.tabs
-      .filter((tab) => tab.startedBy === null || tab.startedBy === undefined)
-      .filter((tab) => tab.agents.length > 0 || workersOf.has(tab.id))
-      .flatMap((tab) => [...tabLines(tab, 0), ...(workersOf.get(tab.id) || []).flatMap((worker) => tabLines(worker, 1))]);
-    return { workspace, lines, urgency: lines.length > 0 ? urgency(lines) : 0 };
+    const lines = [];
+    let urgency = URGENCY.idle;
+    for (const tab of workspace.tabs) {
+      if (tab.startedBy !== null) continue;
+      const workers = workersOf.get(tab.id) || [];
+      if (tab.agents.length === 0 && workers.length === 0) continue;
+      agentsOf(tab).forEach((agent, i) => {
+        urgency = Math.min(urgency, urgencyOf(agent));
+        const closeIdle = i === 0 && tab.idleWorkers > 0 ? [{ id: "closeIdle", label: "Close Idle Workers" }] : [];
+        linesOf(tab, agent, 0, closeIdle, lines);
+        if (i > 0) return;
+        for (const worker of workers) {
+          for (const workerAgent of agentsOf(worker)) {
+            urgency = Math.min(urgency, urgencyOf(workerAgent));
+            linesOf(worker, workerAgent, 1, [{ id: "close", label: "Close" }], lines);
+          }
+        }
+      });
+    }
+    if (lines.length > 0) groups.push({ workspace, lines, urgency });
+  }
+  return groups.sort((a, b) => a.urgency - b.urgency);
+}
+
+/** The lines of the agents list: a heading per workspace, then its agents; a shown line joins the shown lines right above and below it. */
+export function agentLines(state) {
+  const lines = groupsOf(state).flatMap((group) => [{ group: group.workspace }, ...group.lines]);
+  const shownAt = (i) => lines[i] !== undefined && !lines[i].group && lines[i].shown;
+  lines.forEach((line, i) => {
+    if (line.group) return;
+    line.joinAbove = line.shown && shownAt(i - 1);
+    line.joinBelow = line.shown && shownAt(i + 1);
   });
-  return groups.filter((group) => group.lines.length > 0).sort((a, b) => a.urgency - b.urgency);
+  return lines;
 }
 
-// A worker can be closed on its own; an agent that started workers can close those that are done.
+/** Every workspace, each followed by its own agents' lines, which keep the joins they have in the list of agents. */
+export function nestedLines(state, agents) {
+  const byWorkspace = new Map();
+  let group = null;
+  for (const line of agents) {
+    if (line.group) {
+      group = [];
+      byWorkspace.set(line.group.id, group);
+    } else {
+      group.push(line);
+    }
+  }
+  return (state.workspaces || []).flatMap((workspace) => [{ workspace }, ...(byWorkspace.get(workspace.id) || [])]);
+}
+
 export function menuOf(line) {
-  if (!line.head) return [];
-  if (line.tab.startedBy !== null && line.tab.startedBy !== undefined) return [{ id: "close", label: "Close" }];
-  return line.tab.idleWorkers > 0 ? [{ id: "closeIdle", label: "Close Idle Workers" }] : [];
+  return line.menu;
 }
 
-function markView(agent) {
-  if (agent.status === "working") return nikol.ui.spinner({ size: 12, track: "status.pending" });
-  const color = MARKS[agent.status];
-  return color ? nikol.ui.dot(color, { size: 8 }) : nikol.ui.spacer(12);
+function headingView() {
+  return nikol.ui.column([
+    nikol.ui.spacer(GAP),
+    nikol.ui.row(
+      [
+        nikol.ui.spacer(GAP),
+        nikol.ui.text("Workspaces", { style: "label", maxLines: 1 }),
+        nikol.ui.button("workspace.create", [nikol.ui.icon("plus", { size: 24, opacity: 0.8 })], { tooltip: "New workspace" }),
+      ],
+      { paddingX: GAP, paddingY: 4, align: "center" },
+    ),
+  ]);
 }
 
-function lineView(line, index) {
-  const { tab, agent, depth } = line;
-  const text = [nikol.ui.text(agent.name || tab.name, { maxLines: 1, color: tab.shown ? "fg" : "dim" })];
-  if (agent.message) text.push(nikol.ui.text(agent.message, { style: "dim", maxLines: 1 }));
-  const row = nikol.ui.row(
-    [
-      nikol.ui.spacer(depth * 22),
-      nikol.ui.agentIcon(agent.app),
-      nikol.ui.column(text),
-      ...(agent.status === "working" || agent.since === null ? [] : [nikol.ui.age(agent.since)]),
-      markView(agent),
+function workspaceView(workspace, nested) {
+  const name =
+    renaming === workspace.id
+      ? nikol.ui.textField(`rename:${workspace.id}`, workspace.name)
+      : nikol.ui.text(workspace.name, { maxLines: 1, bold: nested && workspace.active });
+  return nikol.ui.button(`workspace:${workspace.id}`, [nikol.ui.row([name], { paddingX: 12, paddingY: GAP })], {
+    // Bold rather than filled when nested: the fill would run into the fill of the shown agent's line right below it.
+    selected: !nested && workspace.active,
+    menu: [
+      { id: "rename", label: "Rename" },
+      { id: "close", label: "Close" },
     ],
-    { gap: 8, paddingX: 12, paddingY: 8, align: "center" },
-  );
-  return nikol.ui.button(`tab:${tab.id}:${index}`, [row], { selected: tab.shown, menu: menuOf(line) });
+  });
 }
 
-function groupView(group) {
-  return [
-    nikol.ui.button(`workspace:${group.workspace.id}`, [nikol.ui.row([nikol.ui.text(group.workspace.name, { style: "dim", maxLines: 1 })], { paddingX: 12, paddingY: 4 })]),
-    ...group.lines.map(lineView),
+function groupView(workspace) {
+  return nikol.ui.button(`group:${workspace.id}`, [
+    nikol.ui.spacer(4),
+    nikol.ui.row([nikol.ui.text(workspace.name, { style: "dim", color: "fg", opacity: 0.5, maxLines: 1 })], { paddingX: 12, paddingY: 4 }),
+  ]);
+}
+
+// One slot for every mark, so that the name and the age do not shift when an agent starts or stops working.
+function markView(status) {
+  if (status === "working") return nikol.ui.spinner({ size: 12, stroke: 0.22, track: "status.pending" });
+  const color = MARKS[status];
+  return color ? nikol.ui.row([nikol.ui.dot(color, { size: 8 })], { paddingX: 2 }) : nikol.ui.spacer(12);
+}
+
+function agentView(line, index, indent) {
+  const text = [nikol.ui.text(line.name, { maxLines: 1, opacity: line.shown ? 1 : 0.5 })];
+  if (line.message) text.push(nikol.ui.text(line.message, { style: "note", maxLines: 1, opacity: line.shown ? 0.6 : 0.35 }));
+  const start = indent + AGENT_INDENT * line.depth;
+  const parts = [
+    ...(start > 0 ? [nikol.ui.spacer(start - GAP)] : []),
+    nikol.ui.agentIcon(line.app),
+    nikol.ui.column(text),
+    ...(line.since === null ? [] : [nikol.ui.age(line.since)]),
+    markView(line.status),
   ];
+  return nikol.ui.button(`tab:${line.tab}:${index}`, [nikol.ui.row(parts, { gap: GAP, paddingX: 12, paddingY: GAP, align: "center" })], {
+    selected: line.shown,
+    joinAbove: line.joinAbove,
+    joinBelow: line.joinBelow,
+    menu: line.menu,
+  });
 }
 
-const idOf = (key, prefix) => Number(key.slice(prefix.length).split(":")[0]);
+// A list with the rows' inset, which takes its share of the height left in the sidebar; the space above and below stays outside what scrolls.
+function listView(children, top, bottom) {
+  return nikol.ui.column([nikol.ui.spacer(top), nikol.ui.scroll(children, { grow: 1 }), nikol.ui.spacer(bottom)], { paddingX: 4, grow: 1 });
+}
+
+function splitView(state, agents) {
+  return nikol.ui.column([
+    nikol.ui.column([headingView(), listView(state.workspaces.map((workspace) => workspaceView(workspace, false)), 4, 4)], { grow: 1 }),
+    nikol.ui.column(
+      [
+        nikol.ui.column([nikol.ui.divider()], { paddingX: 12 }),
+        nikol.ui.spacer(12),
+        nikol.ui.row([nikol.ui.text("Agents", { style: "label", maxLines: 1 })], { paddingX: 16, paddingY: 4 }),
+        listView(
+          agents.map((line, i) => (line.group ? groupView(line.group) : agentView(line, i, 0))),
+          0,
+          GAP,
+        ),
+      ],
+      { grow: 1 },
+    ),
+  ]);
+}
+
+function nestedView(state, agents) {
+  const lines = nestedLines(state, agents);
+  return nikol.ui.column([
+    headingView(),
+    listView(
+      lines.map((line, i) => (line.workspace ? workspaceView(line.workspace, true) : agentView(line, i, NESTED_INDENT))),
+      4,
+      GAP,
+    ),
+  ]);
+}
+
+const idOf = (key) => Number(key.split(":")[1]);
 
 nikol.register({
   event(name, payload) {
-    if (name === "click" && payload.id.startsWith("tab:")) nikol.run("tab.select", { id: idOf(payload.id, "tab:") });
-    if (name === "click" && payload.id.startsWith("workspace:")) nikol.run("workspace.select", { id: idOf(payload.id, "workspace:") });
-    if (name === "menu" && payload.item === "close") nikol.run("tab.close", { id: idOf(payload.id, "tab:") });
-    if (name === "menu" && payload.item === "closeIdle") nikol.run("agent.run.closeIdle", { id: idOf(payload.id, "tab:") });
+    if (name === "click") {
+      if (payload.id === "workspace.create") nikol.run("workspace.create");
+      else if (payload.id.startsWith("tab:")) nikol.run("tab.select", { id: idOf(payload.id) });
+      else if (payload.id.startsWith("workspace:") || payload.id.startsWith("group:")) nikol.run("workspace.select", { id: idOf(payload.id) });
+    }
+    if (name === "menu") {
+      if (payload.id.startsWith("workspace:") && payload.item === "rename") renaming = idOf(payload.id);
+      if (payload.id.startsWith("workspace:") && payload.item === "close") nikol.run("workspace.close", { id: idOf(payload.id) });
+      if (payload.id.startsWith("tab:") && payload.item === "close") nikol.run("tab.close", { id: idOf(payload.id) });
+      if (payload.id.startsWith("tab:") && payload.item === "closeIdle") nikol.run("agent.run.closeIdle", { id: idOf(payload.id) });
+    }
+    if (name === "submit" && payload.id === `rename:${renaming}`) {
+      nikol.run("workspace.rename", { id: renaming, name: payload.text });
+      renaming = null;
+    }
+    if (name === "cancel") renaming = null;
   },
   render(state) {
-    const groups = groupsOf(state);
-    return groups.length === 0 ? null : nikol.ui.panel({ paddingX: 4, body: nikol.ui.scroll(groups.flatMap(groupView)) });
+    const agents = agentLines(state);
+    return state.sidebar.layout === "nested" ? nestedView(state, agents) : splitView(state, agents);
   },
 });

@@ -8,7 +8,10 @@ import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.KeyRow
 import io.github.mataku.nikol.mod.ModAgent
 import io.github.mataku.nikol.mod.ModKey
+import io.github.mataku.nikol.mod.ModSidebar
 import io.github.mataku.nikol.mod.ModState
+import io.github.mataku.nikol.settings.SidebarLayout
+import io.github.mataku.nikol.state.runningAgent
 import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
 import io.github.mataku.nikol.persist.isSessionId
@@ -17,7 +20,7 @@ import io.github.mataku.nikol.state.tabName
 import io.github.mataku.nikol.state.workspaceName
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.barItems
-import io.github.mataku.nikol.state.shownPanes
+import io.github.mataku.nikol.state.shownTabs
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TerminalId
@@ -31,13 +34,22 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
 // Terminal titles are left out: Claude Code turns a spinner in its title, and every turn would run every mod's render.
-/** [sessionOf] gives the session id of the agent running in a terminal, which agent-side mods use to name the files they write. */
-fun modState(state: AppState, keys: KeyMap = KeyMap.DEFAULT, sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null }): ModState {
-  val callers = state.workers.values.flatten().associate { it.tab to it.caller }
+/**
+ * [sessionOf] gives the session id of the agent running in a terminal, which agent-side mods use to name the files they write.
+ * [sidebarLayout] is the layout the running sidebar mod's manifest asks for, which wins over the settings.
+ */
+fun modState(
+  state: AppState,
+  keys: KeyMap = KeyMap.DEFAULT,
+  sidebarLayout: String? = null,
+  sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null },
+): ModState {
+  val runs = state.workers.values.flatten().associateBy { it.tab }
+  val shownTabs = state.shownTabs()
   return ModState(
     workspaces = state.workspaces.map { workspace ->
       val groups = state.barItems(workspace).flatMap { item -> item.panes.map { it to item.panes.first().value } }.toMap()
-      val shown = if (workspace.id == state.activeWorkspace) state.shownPanes.toSet() else emptySet()
+      val shown = if (workspace.id == state.activeWorkspace) shownTabs else emptySet()
       ModWorkspace(
         id = workspace.id.value,
         name = state.workspaceName(workspace),
@@ -55,14 +67,21 @@ fun modState(state: AppState, keys: KeyMap = KeyMap.DEFAULT, sessionOf: (Termina
             shown = tab.id in shown,
             place = info?.place?.name?.let { singleLine(it, MAX_PLACE_LENGTH) },
             branch = info?.place?.branch?.let { singleLine(it, MAX_PLACE_LENGTH) },
-            startedBy = callers[tab.id]?.value,
+            startedBy = runs[tab.id]?.caller?.value,
             idleWorkers = state.workers[tab.id].orEmpty().count { it.idle },
+            app = info?.runningAgent?.id ?: runs[tab.id]?.agent?.let(::visibleText)?.take(MAX_PLACE_LENGTH),
           )
         },
       )
     },
     focused = state.windowFocused,
     keys = keys.rows.map(::modKey),
+    sidebar = ModSidebar(
+      sidebarLayout ?: when (state.settings.sidebar.layout) {
+        SidebarLayout.SPLIT -> "split"
+        SidebarLayout.NESTED -> "nested"
+      },
+    ),
   )
 }
 

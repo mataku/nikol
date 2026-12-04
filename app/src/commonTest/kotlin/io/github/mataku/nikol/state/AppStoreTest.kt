@@ -952,7 +952,7 @@ class AppStoreTest {
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
         "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
         "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
-        "workspace.rename.start", "workspace.rename", "workspace.rename.cancel", "sidebar.width.set",
+        "workspace.rename", "mod.field.focus", "sidebar.width.set",
         "mod.panel.width.set", "mod.side.width.set", "settings.interfaceLetterSpacing.set",
       ),
       listOf(
@@ -965,7 +965,7 @@ class AppStoreTest {
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
-        Command.StartRenameWorkspace(WorkspaceId(1)), Command.RenameWorkspace(WorkspaceId(1), "a"), Command.CancelRenameWorkspace,
+        Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetModFieldFocused(true),
         Command.SetSidebarWidth(240), Command.SetPanelModWidth(280), Command.SetSideModWidth("inbox", 360),
         Command.SetInterfaceLetterSpacing(0),
       ).map { it.name },
@@ -992,29 +992,18 @@ class AppStoreTest {
   }
 
   @Test
-  fun aWorkspaceIsRenamedThroughItsEdit() {
+  fun aWorkspaceIsRenamed() {
     val id = workspaceOf(create())
-    store.run(Command.StartRenameWorkspace(id))
-    assertEquals(id, state.overlays.renamingWorkspace)
     store.run(Command.RenameWorkspace(id, "api"))
-    assertNull(state.overlays.renamingWorkspace)
     assertEquals("api", state.workspaceName(state.workspaces.single()))
   }
 
   @Test
-  fun cancellingARenameKeepsTheName() {
-    val id = workspaceOf(create())
-    store.run(Command.StartRenameWorkspace(id))
-    store.run(Command.CancelRenameWorkspace)
-    assertNull(state.overlays.renamingWorkspace)
-    assertEquals("Workspace 1", state.workspaceName(state.workspaces.single()))
-  }
-
-  @Test
-  fun anUnknownWorkspaceStartsNoRename() {
-    create()
-    store.run(Command.StartRenameWorkspace(WorkspaceId(99)))
-    assertNull(state.overlays.renamingWorkspace)
+  fun aModsFieldHoldsTheKeyboardUntilItSaysItLetGo() {
+    store.run(Command.SetModFieldFocused(true))
+    assertTrue(state.overlays.modFieldFocused)
+    store.run(Command.SetModFieldFocused(false))
+    assertFalse(state.overlays.modFieldFocused)
   }
 
   @Test

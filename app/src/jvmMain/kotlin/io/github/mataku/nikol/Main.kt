@@ -49,6 +49,9 @@ import io.github.mataku.nikol.ui.AwtClipboard
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.AgentFolders
 import io.github.mataku.nikol.ui.SettingsWindow
+import io.github.mataku.nikol.ui.SidebarOverride
+import io.github.mataku.nikol.mod.ModLayout
+import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
 import io.github.mataku.nikol.control.defaultResumeScriptFolder
@@ -156,12 +159,20 @@ fun main() {
     AppWindow(state, keys, popupMods, appMods, windowHost, run)
     if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
     if (state.overlays.showingSettings) {
-      SettingsWindow(state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder, state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage)
+      val sidebarLayout by appMods.sidebar.layout.collectAsState()
+      SettingsWindow(
+        state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder,
+        state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage, sidebarOverride(sidebarLayout),
+      )
     }
   }
 }
 
 // A file that exists but cannot be read counts as unreadable rather than missing, so that it is never overwritten with the defaults.
+private fun sidebarOverride(layout: ModLayout?): SidebarOverride? = layout?.let {
+  SidebarOverride(if (it.layout == "nested") SidebarLayout.NESTED else SidebarLayout.SPLIT, it.modName)
+}
+
 private fun loadSettings(file: SettingsFile): LoadedSettings = try {
   SettingsCodec.load(file.read())
 } catch (e: IOException) {

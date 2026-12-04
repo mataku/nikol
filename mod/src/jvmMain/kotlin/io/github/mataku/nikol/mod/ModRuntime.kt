@@ -49,6 +49,9 @@ data class ModPanel(
   val isShown: Boolean get() = tree != null
 }
 
+/** The sidebar layout a mod's manifest asks for, and the mod's name, which the settings show beside the layout they no longer decide. */
+data class ModLayout(val layout: String, val modName: String)
+
 data class ListedMod(val id: String, val name: String, val button: ModButton? = null, val side: ModSide? = null)
 
 /** Everything runs on one thread of its own, so the engine never sees two calls at once. */
@@ -101,12 +104,29 @@ class ModRuntime(
   private val mutableDockBadge = MutableStateFlow(0)
 
   val dockBadge: StateFlow<Int> = mutableDockBadge.asStateFlow()
+  private val mutablePresent = MutableStateFlow(true)
+
+  /** Whether an enabled mod holds the slot; the window leaves the sidebar's column out while none does. */
+  val present: StateFlow<Boolean> = mutablePresent.asStateFlow()
+  private val mutableLayout = MutableStateFlow<ModLayout?>(null)
+
+  /** The sidebar layout the running mod's manifest asks for, or null to follow the settings. */
+  val layout: StateFlow<ModLayout?> = mutableLayout.asStateFlow()
+
+  // The user's sidebar mod that failed to load or was stopped, by folder and file times: nikol's own sidebar shows in its place until its files change.
+  private var failedSidebar: Pair<Path, Long>? = null
+
+  // Shown under nikol's own sidebar while it stands in for the user's, so that the user learns why theirs is gone.
+  private var fallbackNotice: String? = null
 
   private var wanted: String? = null
   private var isShown = false
 
   // Set only while a click, a menu item or a key is dispatched, so that a mod can show its side only as the answer to something the user did.
   private var handlingInput = false
+
+  /** The id of the text field in the tree shown, which a tree may keep while it answers anything else. */
+  private var shownField: String? = null
 
   // One notice per click or key: a mod looping over notice.show in one event would otherwise queue a state change for each call.
   private var noticeShown = false
@@ -232,6 +252,22 @@ class ModRuntime(
     scope.launch { loaded?.let { sendInput(it, event("menu", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item))) } }
   }
 
+  /**
+   * Sends a text field's text as the "submit" event. Ended [byUser], with Return or by leaving it, and still in the tree shown,
+   * the mod may answer as it answers a click, such as by renaming; a field the mod took away was not ended by the user.
+   */
+  fun submit(id: String, text: String, byUser: Boolean) {
+    scope.launch {
+      val target = loaded ?: return@launch
+      val message = event("submit", "id" to JsonPrimitive(id), "text" to JsonPrimitive(text))
+      if (byUser && shownField == id) sendInput(target, message) else send(target, message)
+    }
+  }
+
+  fun cancel(id: String) {
+    scope.launch { loaded?.let { sendInput(it, event("cancel", "id" to JsonPrimitive(id))) } }
+  }
+
   /** Hands a side mod the props it was shown with; they reach it as an "open" event once it is loaded and shown. */
   fun open(propsJson: String) {
     val props = Json.parseToJsonElement(propsJson) as? JsonObject ?: return
@@ -294,8 +330,9 @@ class ModRuntime(
       ModSlot.POPUP -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.popup != null } }
       ModSlot.SIDE -> only?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == ModSlot.SIDE } }
         ?.takeIf { it.manifest.side?.background == true || isShown || leaving != null }
-      ModSlot.RIGHT, ModSlot.FOOTER -> listed.firstOrNull { it.manifest.slot == slot }
-    }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }
+      ModSlot.RIGHT, ModSlot.FOOTER, ModSlot.SIDEBAR -> listed.firstOrNull { it.manifest.slot == slot }
+    }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }?.let { if (failedSidebar == it.folder to it.stamp) bundledSidebar() ?: it else it }
+    if (slot == ModSlot.SIDEBAR) mutablePresent.value = found != null
     val current = loaded
     if (found == null) {
       if (current != null) unload(current)
@@ -323,6 +360,22 @@ class ModRuntime(
   }
 
   // The mods folder, or its parent until it exists; every folder of every mod, since a mod imports its own files; and the folders the mod asked for.
+  private fun bundledSidebarFolder(): Path? = bundledDir?.resolve(ModSlot.SIDEBAR.id)?.let { runCatching { it.toRealPath() }.getOrNull() }
+
+  private fun bundledSidebar(): Found? {
+    val folder = bundledSidebarFolder() ?: return null
+    val manifest = manifestOf(folder)?.takeIf { it.enabled && it.slot == ModSlot.SIDEBAR } ?: return null
+    return Found(ModSlot.SIDEBAR.id, folder, manifest, stampOf(folder))
+  }
+
+  // Not when nikol's own sidebar is the one failing, which would only load it again and again.
+  private fun fallBack(folder: Path, stamp: Long, reason: String): Boolean {
+    if (slot != ModSlot.SIDEBAR || folder == bundledSidebarFolder()) return false
+    failedSidebar = folder to stamp
+    fallbackNotice = "Your sidebar mod failed, so nikol shows its own: $reason"
+    return true
+  }
+
   private fun foldersToWatch(): Set<Path> = buildSet {
     add(if (modsDir.isDirectory()) modsDir else modsDir.parent)
     modFolders().forEach { (_, folder) -> addAll(foldersIn(folder)) }
@@ -405,7 +458,12 @@ class ModRuntime(
       shownId = found.id
       shownPopup = manifest.popup
       shownButton = manifest.button
-      mutablePanel.value = if (slot == ModSlot.POPUP || slot == ModSlot.FOOTER) panel(manifest.name, null, null) else mutablePanel.value?.takeIf { it.id == found.id }
+      // The sidebar keeps what it showed until the next mod draws, since an empty column would flash between the user's sidebar and nikol's own.
+      mutablePanel.value = when (slot) {
+        ModSlot.POPUP, ModSlot.FOOTER -> panel(manifest.name, null, null)
+        ModSlot.SIDEBAR -> mutablePanel.value
+        else -> mutablePanel.value?.takeIf { it.id == found.id }
+      }
     }
     loadAttempts++
     val source = script(folder, folder.resolve(manifest.main)) ?: run {
@@ -430,14 +488,19 @@ class ModRuntime(
         next.processes.close()
         next.stopEngine()
         // A failed reload keeps the old version running, so a save in the middle of an edit does not take the panel away.
-        if (previous != null && previous.folder == folder) {
+        val keepsPrevious = previous != null && previous.folder == folder
+        val fellBack = !keepsPrevious && fallBack(folder, stamp, result.message)
+        if (keepsPrevious) {
           previous.stamp = stamp
+        } else if (fellBack && previous != null && previous.folder == bundledSidebarFolder()) {
+          // nikol's own sidebar stays while the user's is still broken.
         } else {
           previous?.let(::unload)
           loaded = null
           failed = folder to stamp
         }
         mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, result.message)
+        if (fellBack && loaded == null) bundledSidebar()?.let(::load)
       }
       is ModResult.Reply -> {
         previous?.processes?.close()
@@ -448,6 +511,12 @@ class ModRuntime(
         if (previous != null && previous.terminalOwner != next.terminalOwner) terminals?.retain(previous.terminalOwner, emptySet())
         loaded = next
         failed = null
+        shownField = null
+        if (slot == ModSlot.SIDEBAR && folder != bundledSidebarFolder()) {
+          failedSidebar = null
+          fallbackNotice = null
+        }
+        mutableLayout.value = manifest.sidebarLayout?.let { ModLayout(it, visibleText(manifest.name)) }
         mutableDockBadge.value = next.dockBadge
         send(next, """{"start":true,"state":$lastState}""", limits.loadMillis)
         if (isShown) send(next, event("shown"))
@@ -494,13 +563,15 @@ class ModRuntime(
     mutablePanel.value = null
     mutableBadge.value = false
     mutableDockBadge.value = 0
+    mutableLayout.value = null
+    shownField = null
   }
 
   private fun send(target: Loaded, message: String, millis: Long? = null) {
     if (loaded !== target || target.engine.isStopped) return
     val name = target.manifest.name
     when (val result = target.engine.dispatch(message, millis)) {
-      is ModResult.Reply -> mutablePanel.value = when (val tree = modTree(result.json, target::svg).also { keepTerminals(target, it) }) {
+      is ModResult.Reply -> mutablePanel.value = when (val tree = fieldsAllowed(modTree(result.json, textFields = slot == ModSlot.SIDEBAR, svg = target::svg)).also { keepTerminals(target, it) }) {
         ModTree.Hidden -> panel(name, null, null)
         ModTree.Unchanged -> mutablePanel.value?.copy(error = null)
         is ModTree.Shown -> panel(name, tree.node, null)
@@ -513,15 +584,29 @@ class ModRuntime(
           target.processes.close()
           target.stopEngine()
           mutableDockBadge.value = 0
+          if (fallBack(target.folder, target.stamp, result.message)) changes.trySend(Unit)
         }
       }
     }
   }
 
+  // A field takes the keyboard from the terminal as it shows, so a new one shows only when the user asked for it, not from a timer while the user types into a shell.
+  private fun fieldsAllowed(tree: ModTree): ModTree {
+    val node = when (tree) {
+      is ModTree.Shown -> tree.node
+      ModTree.Hidden -> null
+      else -> return tree
+    }
+    val field = node?.let(::textFieldIds)?.firstOrNull()
+    if (field != null && !handlingInput && field != shownField) return ModTree.Invalid("a text field shows only in answer to the user's click, menu or key")
+    shownField = field
+    return tree
+  }
+
   // The manifest's name and error texts come from the mod or its files, so they are shown only after invisible formatting is removed.
   private fun panel(name: String, tree: ModNode?, error: String?): ModPanel {
     if (error != null && error != mutablePanel.value?.error) log("$name: $error")
-    return ModPanel(visibleText(name), tree, error?.let(::visibleText), shownId, shownPopup, shownButton)
+    return ModPanel(visibleText(name), tree, (error ?: fallbackNotice)?.let(::visibleText), shownId, shownPopup, shownButton)
   }
 
   private fun event(name: String, vararg payload: Pair<String, JsonElement>): String = eventJson(name, JsonObject(mapOf(*payload)))

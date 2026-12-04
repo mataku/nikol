@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.mataku.nikol.mod.ModNode
+import io.github.mataku.nikol.mod.hasSpinner
 import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.mod.RowAlign
 import io.github.mataku.nikol.terminal.Theme
@@ -88,7 +90,13 @@ private val RAIL_CENTER = 5.dp
 
 @Composable
 fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modifier: Modifier = Modifier, topInset: Dp = 0.dp, onClose: (() -> Unit)? = null) {
-  val colors = ModColors(theme)
+  SharedSpinSteps(panel.tree) { PanelView(panel, theme, onClick, modifier, topInset, onClose) }
+}
+
+@Composable
+private fun PanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modifier: Modifier, topInset: Dp, onClose: (() -> Unit)?) {
+  // Remembered: a new instance each time would keep every part of the tree from skipping when only one part changed.
+  val colors = remember(theme) { ModColors(theme) }
   val type = LocalInterfaceText.current
   val body = type.style(type.type.body, colors.of("fg"))
   val heading = type.style(type.type.small, colors.of("fg").copy(alpha = 0.7f), FontWeight.SemiBold)
@@ -109,16 +117,20 @@ fun ModPanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, modif
       // A terminal takes the height left, which it can only do when the tree above it is as tall as the panel.
       content?.let { NodeView(it, colors, body, onClick, if (fillsPanel(it)) Modifier.fillMaxSize() else stacked(it)) }
     }
-    panel.error?.let { error ->
-      BasicText(
-        error,
-        style = body.copy(color = colors.of("status.blocked"), fontSize = type.type.note.sp),
-        maxLines = 8,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().background(colors.of("fg").copy(alpha = 0.06f)).padding(horizontal = Spacing.l, vertical = Spacing.s),
-      )
-    }
+    panel.error?.let { ModErrorLine(it, colors, body) }
   }
+}
+
+/** A mod's error under what it drew, so that what it drew stays usable. */
+@Composable
+fun ModErrorLine(error: String, colors: ModColors, body: TextStyle) {
+  BasicText(
+    error,
+    style = body.copy(color = colors.of("status.blocked"), fontSize = LocalInterfaceText.current.type.note.sp),
+    maxLines = 8,
+    overflow = TextOverflow.Ellipsis,
+    modifier = Modifier.fillMaxWidth().background(colors.of("fg").copy(alpha = 0.06f)).padding(horizontal = Spacing.l, vertical = Spacing.s),
+  )
 }
 
 /** Mods name colors instead of giving values, so that a theme change reaches them and they cannot pick unreadable pairs. */
@@ -164,6 +176,7 @@ fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick: (String
       MarkdownView(node, look, modifier)
     }
     is ModNode.Switch -> SwitchView(node, colors, onClick, modifier)
+    is ModNode.TextField -> LocalModTextField.current?.let { host -> key(node.id) { TextFieldView(node, host, body, modifier) } }
     // Only a popup or the footer draws a panel here, since they have no title row: its header goes on a row above its body.
     is ModNode.Panel -> Column(modifier) {
       HeaderRow(node.header, colors, body, onClick, Modifier.fillMaxWidth())
@@ -213,11 +226,15 @@ private fun SwitchView(node: ModNode.Switch, colors: ModColors, onClick: (String
 
 @Composable
 private fun ColumnView(node: ModNode.Column, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
-  Column(modifier.padding(node.padding.dp), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
+  Column(
+    modifier.padding(horizontal = (node.paddingX ?: node.padding).dp, vertical = (node.paddingY ?: node.padding).dp),
+    verticalArrangement = Arrangement.spacedBy(node.gap.dp),
+  ) {
     // A list shrinks to the height left, so that what comes after it stays inside a panel or popup of bounded height.
     node.children.forEachIndexed { index, it ->
       val child = when (it) {
         is ModNode.Scroll -> if (it.grow > 0) Modifier.weight(it.grow.toFloat()) else Modifier.weight(1f, fill = false)
+        is ModNode.Column -> if (it.grow > 0) Modifier.weight(it.grow.toFloat()) else Modifier
         is ModNode.Terminal, is ModNode.WebView, is ModNode.Markdown -> Modifier.weight(1f).fillMaxWidth()
         else -> stacked(it)
       }
@@ -237,7 +254,8 @@ private fun RowView(node: ModNode.Row, colors: ModColors, body: TextStyle, onCli
   ) {
     node.children.forEach { child ->
       val grows = child is ModNode.Column || child is ModNode.Fill || (child is ModNode.Text && child.width == 0 && child.grow)
-      NodeView(child, colors, body, onClick, if (grows) Modifier.weight(1f) else Modifier)
+      // Only as wide as its size: as a square, an indent would make the row as tall as the indent is wide.
+      if (child is ModNode.Spacer) Spacer(Modifier.width(child.size.dp)) else NodeView(child, colors, body, onClick, if (grows) Modifier.weight(1f) else Modifier)
     }
   }
 }
@@ -251,8 +269,11 @@ private fun TextView(node: ModNode.Text, colors: ModColors, body: TextStyle, mod
       io.github.mataku.nikol.mod.TextStyle.DIM -> body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp)
       io.github.mataku.nikol.mod.TextStyle.LABEL ->
         body.copy(color = colors.of("fg").copy(alpha = 0.7f), fontSize = LocalInterfaceText.current.type.small.sp, fontWeight = FontWeight.SemiBold)
+      io.github.mataku.nikol.mod.TextStyle.NOTE -> body.copy(fontSize = LocalInterfaceText.current.type.note.sp)
       io.github.mataku.nikol.mod.TextStyle.BODY -> body
     }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style }
+      .let { style -> if (node.opacity < 1.0) style.copy(color = style.color.copy(alpha = style.color.alpha * node.opacity.toFloat())) else style }
+      .let { style -> if (node.bold) style.copy(fontWeight = FontWeight.SemiBold) else style }
       .let { style -> if (node.align == io.github.mataku.nikol.mod.TextAlign.END) style.copy(textAlign = TextAlign.End) else style }
       .withLineHeight(node.lineHeight),
     maxLines = lineLimit(node.maxLines),
@@ -297,6 +318,27 @@ val LocalModAgentIcon = compositionLocalOf<@Composable (app: String, modifier: M
 /** Sends a button's menu item to the mod; without it, as in a popup or the footer, a button opens no menu. */
 val LocalModMenu = compositionLocalOf<((button: String, item: String) -> Unit)?> { null }
 
+/** Where a text field's text goes and whether it has the keyboard; only the sidebar provides it, so that no other mod's field takes the keyboard from the terminal. */
+/** The steps every spinner of a tree turns by, so that several working agents step on one timer and redraw the window once a step. */
+val LocalModSpinSteps = compositionLocalOf<IntState?> { null }
+
+/** Gives [content] one step count for the spinners of [tree], counting only while it holds one, unless one is given already. */
+@Composable
+fun SharedSpinSteps(tree: ModNode?, content: @Composable () -> Unit) {
+  if (LocalModSpinSteps.current != null) return content()
+  val spins = remember(tree) { tree != null && hasSpinner(tree) }
+  CompositionLocalProvider(LocalModSpinSteps provides rememberSpinSteps(running = spins), content = content)
+}
+
+class ModTextFieldHost(
+  /** Gets whether the user ended the field, with Return or by leaving it, rather than the field going with its tree. */
+  val submit: (id: String, text: String, byUser: Boolean) -> Unit,
+  val cancel: (id: String) -> Unit,
+  val focused: (Boolean) -> Unit,
+)
+
+val LocalModTextField = compositionLocalOf<ModTextFieldHost?> { null }
+
 /** The wall clock an age counts from; tests replace it. */
 val LocalModClock = staticCompositionLocalOf<() -> Long> { System::currentTimeMillis }
 
@@ -310,7 +352,7 @@ private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle,
   val reveal = remember { BringIntoViewRequester() }
   val revealed = LocalReveal.current == node.id
   LaunchedEffect(revealed) { if (revealed) reveal.bringIntoView() }
-  val fill = colors.of("fg").copy(alpha = if (node.selected) 0.12f else if (hovered) 0.06f else 0f)
+  val fill = colors.of("fg").copy(alpha = if (node.selected) 0.14f else if (hovered) 0.06f else 0f)
   val shape = remember(node.joinAbove, node.joinBelow) { joinedShape(node.joinAbove, node.joinBelow) }
   val onMenu = LocalModMenu.current
   val content: @Composable () -> Unit = {
@@ -355,7 +397,7 @@ private fun AgeView(node: ModNode.Age, colors: ModColors, body: TextStyle, modif
   if (age.isEmpty()) return
   BasicText(
     age,
-    style = body.copy(color = colors.of(node.color ?: "dim"), fontSize = LocalInterfaceText.current.type.note.sp),
+    style = body.copy(color = node.color?.let(colors::of) ?: colors.of("fg").copy(alpha = 0.5f), fontSize = LocalInterfaceText.current.type.note.sp),
     maxLines = 1,
     softWrap = false,
     modifier = modifier,
@@ -364,7 +406,7 @@ private fun AgeView(node: ModNode.Age, colors: ModColors, body: TextStyle, modif
 
 @Composable
 private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) {
-  val color = colors.of(node.color)
+  val color = colors.of(node.color).let { it.copy(alpha = it.alpha * node.opacity.toFloat()) }
   val svg = node.svg
   if (svg != null) {
     SvgIconView(svg, node.size, color, modifier)
@@ -385,6 +427,11 @@ private fun IconView(node: ModNode.Icon, colors: ModColors, modifier: Modifier) 
       )
       "stop" -> drawRoundRect(color, Offset(w * 0.18f, h * 0.18f), Size(w * 0.64f, h * 0.64f), CornerRadius(w * 0.08f))
       "branch" -> drawBranch(color)
+      "plus" -> {
+        val stroke = w * 0.045f
+        drawLine(color, Offset(w * 0.32f, h * 0.5f), Offset(w * 0.68f, h * 0.5f), stroke)
+        drawLine(color, Offset(w * 0.5f, h * 0.32f), Offset(w * 0.5f, h * 0.68f), stroke)
+      }
       "reload" -> {
         val stroke = w * 0.12f
         val inset = stroke / 2 + w * 0.08f
@@ -419,7 +466,7 @@ private fun SvgIconView(svg: String, size: Int, color: Color, modifier: Modifier
 @Composable
 private fun SpinnerView(node: ModNode.Spinner, colors: ModColors, modifier: Modifier) {
   val track = node.track?.let { colors.of(it).copy(alpha = 0.5f) } ?: colors.of("dim").copy(alpha = 0.4f)
-  SpinnerRing(rememberSpinSteps(), colors.of(node.color ?: "status.inProgress"), track, strokeRatio = 0.16f, modifier.size(node.size.dp))
+  SpinnerRing(LocalModSpinSteps.current ?: rememberSpinSteps(), colors.of(node.color ?: "status.inProgress"), track, strokeRatio = node.stroke.toFloat(), modifier.size(node.size.dp))
 }
 
 // Lines run the full height of a row, and rows sit with no gap between them, so the lines of a tree meet from row to row.

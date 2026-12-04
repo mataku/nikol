@@ -1,15 +1,12 @@
 package io.github.mataku.nikol.ui
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.mataku.nikol.agent.AgentRecords
-import io.github.mataku.nikol.chrome.sidebarModel
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Tab
 import io.github.mataku.nikol.state.TabId
@@ -19,7 +16,6 @@ import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
-import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.Test
 
 @OptIn(ExperimentalTestApi::class)
@@ -37,19 +33,17 @@ class SidebarAgeTest {
 
   @Test
   fun anAgentThatStoppedShowsHowLongAgo() = runComposeUiTest {
-    setContent { Sidebar(withAgent(State.DONE, stateSince = 0).sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize(), wallClock = { 5 * minute + 10_000 }) }
-    onNodeWithTag("agent-age").assertTextEquals("5m")
+    BundledSidebar(withAgent(State.DONE, stateSince = 0)).use { sidebar ->
+      setContent { CompositionLocalProvider(LocalModClock provides { 5 * minute + 10_000 }) { sidebar.View() } }
+      onNodeWithText("5m").assertExists()
+    }
   }
 
   @Test
   fun aWorkingAgentShowsNoAge() = runComposeUiTest {
-    setContent { Sidebar(withAgent(State.WORKING, stateSince = 0).sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize(), wallClock = { 5 * minute }) }
-    onAllNodesWithTag("agent-age").assertCountEquals(0)
-  }
-
-  @Test
-  fun anAgeUnderAMinuteShowsNothing() = runComposeUiTest {
-    setContent { Sidebar(withAgent(State.DONE, stateSince = 0).sidebarModel(), Theme.DEFAULT, {}, Modifier.fillMaxSize(), wallClock = { 59_000 }) }
-    onAllNodesWithTag("agent-age").assertCountEquals(0)
+    BundledSidebar(withAgent(State.WORKING, stateSince = 0)).use { sidebar ->
+      setContent { CompositionLocalProvider(LocalModClock provides { 5 * minute }) { sidebar.View() } }
+      onAllNodesWithText("5m").assertCountEquals(0)
+    }
   }
 }

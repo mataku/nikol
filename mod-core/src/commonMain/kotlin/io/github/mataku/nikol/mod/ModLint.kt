@@ -41,7 +41,8 @@ private const val MAX_LOAD_MESSAGE = 400
 
 private const val MANIFEST = "manifest.json"
 
-private val TOP_FIELDS = setOf("name", "slot", "main", "enabled", "popup", "button", "side")
+private val TOP_FIELDS = setOf("name", "slot", "main", "enabled", "popup", "button", "side", "sidebar")
+private val SIDEBAR_FIELDS = setOf("layout")
 private val POPUP_FIELDS = setOf("width", "maxHeight")
 private val SIDE_FIELDS = setOf("width", "background")
 private val BUTTON_FIELDS = setOf("icon", "label", "tooltip")
@@ -137,6 +138,7 @@ fun manifestProblems(text: String): List<String> {
   val effectiveSlot = topFieldProblems(fields, problems)
   section(fields, "popup", effectiveSlot?.hasPopup == true, "is read only when \"slot\" is \"popup\" or \"side\"", problems)?.let { popupProblems(it, problems) }
   section(fields, "side", effectiveSlot == ModSlot.SIDE, "is read only when \"slot\" is \"side\"", problems)?.let { sideProblems(it, problems) }
+  section(fields, "sidebar", effectiveSlot == ModSlot.SIDEBAR, "is read only when \"slot\" is \"sidebar\"", problems)?.let { sidebarProblems(it, problems) }
   section(fields, "button", effectiveSlot?.hasButton == true, "is read only when \"slot\" is ${ModSlot.entries.filter { it.hasButton }.map { it.id }.sorted().joinToString(" or ") { "\"$it\"" }}", problems)
     ?.let { buttonProblems(it, problems) }
   return problems
@@ -166,6 +168,12 @@ private fun sideProblems(side: JsonObject, problems: MutableList<String>) {
   unknownFields(side, SIDE_FIELDS, "side.", problems)
   wholeNumber(side, "width", SIDE_WIDTHS, "side.", problems)
   if (side["background"] != null && (side["background"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"side.background\" must be true or false"
+}
+
+private fun sidebarProblems(sidebar: JsonObject, problems: MutableList<String>) {
+  unknownFields(sidebar, SIDEBAR_FIELDS, "sidebar.", problems)
+  val layout = sidebar["layout"] ?: return
+  if ((layout as? JsonPrimitive)?.takeIf { it.isString }?.content !in SIDEBAR_LAYOUTS) problems += "\"sidebar.layout\" must be ${SIDEBAR_LAYOUTS.joinToString(" or ") { "\"$it\"" }}"
 }
 
 private fun buttonProblems(button: JsonObject, problems: MutableList<String>) {

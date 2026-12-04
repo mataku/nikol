@@ -105,6 +105,27 @@ class SettingsScreenTest {
     assertEquals(listOf<Command>(Command.SetSidebarLayout(SidebarLayout.NESTED)), commands)
   }
 
+  // Said whether or not a sidebar mod runs, so that the user knows before writing one that its manifest wins.
+  @Test
+  fun theSidebarLayoutSaysASidebarModsManifestOverridesIt() = runComposeUiTest {
+    setContent(screen(Settings(), pane = SettingsPage.APPEARANCE))
+    onNodeWithText(SIDEBAR_LAYOUT_NOTE).performScrollTo().assertExists()
+  }
+
+  @Test
+  fun aSidebarModThatSetsItsLayoutTakesTheChoiceAndIsNamed() = runComposeUiTest {
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {},
+        appearance = AppearanceInputs(sidebarOverride = SidebarOverride(SidebarLayout.NESTED, "Timeline Sidebar")), initialPane = SettingsPage.APPEARANCE,
+      )
+    }
+    onNodeWithText("$SIDEBAR_LAYOUT_NOTE Set by Timeline Sidebar.").performScrollTo().assertExists()
+    onNodeWithTag("sidebar-layout").assertTextEquals("Agents under workspaces").performClick()
+    onAllNodesWithTag("sidebar-layout-item-Workspaces and agents apart").assertCountEquals(0)
+    assertEquals(emptyList(), commands)
+  }
+
   @Test
   fun choosingHowManyIdleWorkersToKeepSetsTheLimit() = runComposeUiTest {
     setContent(screen(Settings(), pane = SettingsPage.ORCHESTRATION))

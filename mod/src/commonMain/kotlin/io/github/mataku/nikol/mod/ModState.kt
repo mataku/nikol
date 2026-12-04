@@ -23,6 +23,7 @@ data class ModAgent(
  * [group] names the tab bar item a pane sits in by the id of its first pane, and is null for a worker; [shown] is whether it is on screen.
  * [place] and [branch] are what the pane's header shows: the repository or folder its shell is in, and the branch checked out there.
  * [startedBy] is, for a worker, the tab of the agent that started it; [idleWorkers] counts this tab's workers that are done.
+ * [app] is the coding agent running in the tab, or for a worker the one it was started as, even before it reports.
  */
 data class ModTab(
   val id: Int,
@@ -37,6 +38,7 @@ data class ModTab(
   val branch: String? = null,
   val startedBy: Int? = null,
   val idleWorkers: Int = 0,
+  val app: String? = null,
 )
 
 @Serializable
@@ -51,7 +53,14 @@ data class ModKey(
   @EncodeDefault(EncodeDefault.Mode.NEVER) val id: String? = null,
 )
 
+/** [layout] is `split` or `nested`: the settings' layout, or the one the running sidebar mod's manifest asks for. */
 @Serializable
-data class ModState(val workspaces: List<ModWorkspace>, val focused: Boolean, val keys: List<ModKey> = emptyList())
+data class ModSidebar(val layout: String = "split")
 
-fun modStateJson(state: ModState): String = Json.encodeToString(serializer<ModState>(), state)
+@Serializable
+data class ModState(val workspaces: List<ModWorkspace>, val focused: Boolean, val keys: List<ModKey> = emptyList(), val sidebar: ModSidebar = ModSidebar())
+
+// Defaults are sent too: the guide gives each field's value for "none", such as `startedBy: null`, which a mod may compare against.
+private val STATE_JSON = Json { encodeDefaults = true }
+
+fun modStateJson(state: ModState): String = STATE_JSON.encodeToString(serializer<ModState>(), state)

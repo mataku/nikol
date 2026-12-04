@@ -86,7 +86,7 @@ class ModLintTest {
   @Test
   fun reportsAnUnknownSlotAndAMainOutsideTheFolder() {
     assertEquals(
-      listOf("\"slot\" must be one of right, side, footer, popup", "\"main\" must be a path inside the mod's folder"),
+      listOf("\"slot\" must be one of right, side, footer, sidebar, popup", "\"main\" must be a path inside the mod's folder"),
       manifestProblems("""{"slot":"left","main":"../shared/main.js"}"""),
     )
   }
@@ -111,6 +111,16 @@ class ModLintTest {
     )
   }
   @Test
+  fun aSidebarModMaySetALayoutNikolHas() {
+    assertEquals(emptyList(), manifestProblems("""{"slot":"sidebar","sidebar":{"layout":"split"}}"""))
+    assertEquals(
+      listOf("unknown field \"sidebar.width\"", "\"sidebar.layout\" must be \"split\" or \"nested\""),
+      manifestProblems("""{"slot":"sidebar","sidebar":{"width":200,"layout":"grid"}}"""),
+    )
+    assertEquals(listOf("\"sidebar\" is read only when \"slot\" is \"sidebar\""), manifestProblems("""{"sidebar":{"layout":"nested"}}"""))
+  }
+
+  @Test
   fun aSideModMayHaveAPopup() {
     assertEquals(emptyList(), manifestProblems("""{"slot":"side","popup":{"width":640},"side":{"width":560}}"""))
     assertEquals(listOf("\"popup.width\" must be a whole number from 320 to 1200"), manifestProblems("""{"slot":"side","popup":{"width":5000}}"""))
@@ -120,7 +130,7 @@ class ModLintTest {
   @Test
   fun reportsButtonsNikolWouldNotShowAsWritten() {
     assertEquals(
-      listOf("\"button.icon\" must be one of play, stop, reload, branch, or an SVG file in the mod's folder", "\"button.label\" is longer than 12 characters"),
+      listOf("\"button.icon\" must be one of play, stop, reload, branch, plus, or an SVG file in the mod's folder", "\"button.label\" is longer than 12 characters"),
       manifestProblems("""{"button":{"icon":"inbox","label":"Containers and images"}}"""),
     )
     assertEquals(listOf("\"button\" needs \"icon\" or \"label\""), manifestProblems("""{"button":{"label":" ","tooltip":"Docker"}}"""))
