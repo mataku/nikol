@@ -443,7 +443,7 @@ class TerminalEngineTest {
   }
 
   @Test
-  fun theWheelBecomesArrowKeysOnTheAlternateScreen() {
+  fun alternateScrollIsOnWithTheAlternateScreenAndOffWithMode1007() {
     assertFalse(engine.isAlternateScroll)
     feed("\u001b[?1049h")
     assertTrue(engine.isAlternateScroll)

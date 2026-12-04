@@ -257,6 +257,7 @@ class SettingsScreenTest {
   @Test
   fun everyPageShowsTheWarningOfASettingsFileThatCouldNotBeRead() = runComposeUiTest {
     setContent(screen(load = SettingsLoad.UNREADABLE))
+    onNodeWithText("settings.json could not be read, so the defaults are in use and changes are not saved.").assertExists()
     for (page in SettingsPage.entries) {
       onNodeWithTag("settings-pane-${page.name.lowercase()}").performClick()
       onNodeWithText("settings.json could not be read", substring = true).assertExists()
@@ -337,7 +338,7 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theDefaultInterfaceFontIsFigtreeAndTheSystemFontIsAChoice() = runComposeUiTest {
+  fun theDefaultInterfaceFontIsShownAsFigtree() = runComposeUiTest {
     setContent {
       SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, appearance = AppearanceInputs(interfaceFamilies = listOf("System", "Helvetica")), initialPane = SettingsPage.APPEARANCE)
     }
@@ -443,12 +444,6 @@ class SettingsScreenTest {
   fun aMissingFamilyIsExplained() = runComposeUiTest {
     setContent(screen(Settings(fontFamily = "Cica"), usedFamily = "Menlo"))
     onNodeWithText("Cica is not installed; using Menlo.").assertExists()
-  }
-
-  @Test
-  fun anUnreadableFileIsExplained() = runComposeUiTest {
-    setContent(screen(load = SettingsLoad.UNREADABLE))
-    onNodeWithText("settings.json could not be read, so the defaults are in use and changes are not saved.").assertExists()
   }
 
   @Test

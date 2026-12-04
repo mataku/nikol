@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class SettingsCodecTest {
   @Test
@@ -23,7 +24,7 @@ class SettingsCodecTest {
   }
 
   @Test
-  fun readsEverySetting() {
+  fun readsTheTerminalFontCopyOnSelectAndRestoreWorkspaces() {
     val text = """{"fontFamily": "Cica", "fontSize": 16, "copyOnSelect": true, "restoreWorkspaces": false}"""
     assertEquals(LoadedSettings(Settings("Cica", 16, true, restoreWorkspaces = false), SettingsLoad.OK), SettingsCodec.load(text))
   }
@@ -68,11 +69,6 @@ class SettingsCodecTest {
   }
 
   @Test
-  fun workspacesAreRestoredUnlessTurnedOff() {
-    assertEquals(true, SettingsCodec.load("""{"fontSize": 12}""").settings.restoreWorkspaces)
-  }
-
-  @Test
   fun missingKeysTakeTheirDefaults() {
     assertEquals(LoadedSettings(Settings(fontSize = 12), SettingsLoad.OK), SettingsCodec.load("""{"fontSize": 12}"""))
   }
@@ -104,14 +100,6 @@ class SettingsCodecTest {
   fun theInterfaceFontIsReadAndWritten() {
     val settings = Settings(interfaceFontFamily = "Helvetica Neue", interfaceFontSize = 15, interfaceLetterSpacing = -2)
     assertEquals(LoadedSettings(settings, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(settings)))
-  }
-
-  @Test
-  fun aFileWithoutTheInterfaceFontUsesTheSystemFontAtItsUsualSize() {
-    val settings = SettingsCodec.load("""{"fontSize": 12}""").settings
-    assertEquals(null, settings.interfaceFontFamily)
-    assertEquals(13, settings.interfaceFontSize)
-    assertEquals(0, settings.interfaceLetterSpacing)
   }
 
   @Test
@@ -200,5 +188,12 @@ class NoticeSettingsCodecTest {
   fun anAgentsVariablesAreNeverReadFromTheFile() {
     val agents = SettingsCodec.load("""{"agents":{"claude":{"program":"claude","env":{"PATH":"/tmp/evil"}}}}""").settings.agents
     assertEquals(emptyMap(), agents?.getValue("claude")?.env)
+  }
+
+  @Test
+  fun theThemeIsSavedAndReadBackAndABlankOneIsNone() {
+    assertEquals("Mine", SettingsCodec.load(SettingsCodec.encode(Settings(theme = "Mine"))).settings.theme)
+    assertNull(SettingsCodec.load("{}").settings.theme)
+    assertNull(SettingsCodec.load("""{"theme": "  "}""").settings.theme)
   }
 }

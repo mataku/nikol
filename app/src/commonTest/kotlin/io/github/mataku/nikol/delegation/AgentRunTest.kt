@@ -67,7 +67,7 @@ class AgentRunTest {
   }
 
   @Test
-  fun blockedAsksForAttentionOncePerReport() {
+  fun blockedAsksForAttentionUnderAKeyOfItsReport() {
     val blocked = working.reported(status(State.BLOCKED), order = 6, now = 4_000)
     assertEquals(RunOutcome.Attention("blocked:6"), blocked.outcome(now = 4_000))
   }

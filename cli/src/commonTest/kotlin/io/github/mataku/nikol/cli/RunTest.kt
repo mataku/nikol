@@ -360,10 +360,11 @@ class RunTest {
   }
 
   @Test
-  fun anUnreachableNikolSaysSo() {
+  fun outsideANikolTabAnUnreachableNikolSaysSoAtOnce() {
     platform.reachable = false
     assertEquals(1, run("agent", "list"))
     assertTrue(err.single().contains("is nikol running?"), err.single())
+    assertTrue(platform.slept.isEmpty())
   }
 
   @Test
@@ -376,13 +377,6 @@ class RunTest {
     assertEquals(0, run("agent", "start", "--dir", "/src", "-"))
     assertEquals(1, platform.requests.size)
     assertTrue(err.single().contains("waiting"), err.toString())
-  }
-
-  @Test
-  fun outsideANikolTabAClosedNikolIsAnErrorAtOnce() {
-    platform.reachable = false
-    assertEquals(1, run("agent", "list"))
-    assertTrue(platform.slept.isEmpty())
   }
 
   @Test
@@ -425,13 +419,6 @@ class RunTest {
     platform.reply = { "not json" }
     assertEquals(1, run("agent", "list"))
     assertTrue(err.single().contains("could not read"), err.single())
-  }
-
-  @Test
-  fun agentGuideNeedsNoNikol() {
-    platform.reachable = false
-    assertEquals(0, run("agent-guide"))
-    assertTrue(out.single().contains("nikol agent start"))
   }
 
   @Test

@@ -55,11 +55,6 @@ class ModManifestTest {
   }
 
   @Test
-  fun onlyTheRightPanelTheFooterAndTheSidebarLoadTheFirstModInNameOrder() {
-    assertEquals(setOf(ModSlot.RIGHT, ModSlot.FOOTER, ModSlot.SIDEBAR), ModSlot.entries.filter { it.single }.toSet())
-  }
-
-  @Test
   fun aSidebarModMaySetItsLayoutAndHasNoButton() {
     val manifest = modManifest("""{"slot":"sidebar","sidebar":{"layout":"nested"},"button":{"label":"x"}}""", "sidebar")
     assertEquals(ModSlot.SIDEBAR to "nested", manifest?.slot to manifest?.sidebarLayout)

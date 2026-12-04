@@ -125,7 +125,7 @@ class AppStoreTest {
     store.run(Command.CreateTab(NewTab.Orchestrator))
     assertEquals(1, state.currentWorkspace!!.tabs.size)
     assertTrue(state.overlays.showingNewTabMenu)
-    assertEquals("roles/orchestrator.md names gemini; the menu starts only claude or codex", state.overlays.orchestratorSummary)
+    assertEquals(orchestratorSummary(orchestrator), state.overlays.orchestratorSummary)
   }
 
   @Test

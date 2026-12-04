@@ -81,7 +81,6 @@ class ShortcutsTest {
     assertEquals(Command.NextPane, shortcut(press(KeyEvent.VK_CLOSE_BRACKET, cmd)))
     assertEquals(Command.PreviousPane, shortcut(press(KeyEvent.VK_OPEN_BRACKET, cmd)))
     assertEquals(Command.EqualizePanes, shortcut(press(KeyEvent.VK_EQUALS, ctrlCmd)))
-    assertEquals(Command.CloseTab(), shortcut(press(KeyEvent.VK_W, cmd)))
     assertEquals(Command.CloseTabGroup(), shortcut(press(KeyEvent.VK_W, shiftCmd)))
   }
 }

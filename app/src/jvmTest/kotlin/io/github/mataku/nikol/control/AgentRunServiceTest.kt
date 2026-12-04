@@ -502,8 +502,8 @@ class AgentRunServiceTest {
     agentInForeground(worker(run))
     report(worker(run), State.WORKING)
     val started = System.nanoTime()
-    call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 30)), peerGone = { true })
-    assertTrue(System.nanoTime() - started < 5_000_000_000L)
+    call(Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 600)), peerGone = { true })
+    assertTrue(System.nanoTime() - started < 1_000_000_000L)
   }
 
   @Test

@@ -140,14 +140,16 @@ abstract class TerminalProcessContract {
   }
 
   @Test
-  fun foregroundProcessFollowsTheProgramTheShellStarts() {
+  fun foregroundProcessFollowsTheProgramTheShellStartsAndTellsItFromTheShell() {
     val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
     started += process
     val recorder = Recorder()
     process.start(GridSize.DEFAULT, recorder)
     awaitForeground(process, "zsh")
+    assertEquals(true, process.foreground()?.isShell)
     process.write("sleep 30\n".toByteArray())
     awaitForeground(process, "sleep")
+    assertEquals(false, process.foreground()?.isShell)
     process.write(byteArrayOf(3))
     awaitForeground(process, "zsh")
   }
@@ -163,18 +165,6 @@ abstract class TerminalProcessContract {
     val deadline = System.nanoTime() + 5_000_000_000
     while (process.foreground()?.name != expected && System.nanoTime() < deadline) Thread.sleep(10)
     assertEquals(expected, process.foreground()?.name)
-  }
-
-  @Test
-  fun foregroundTellsTheShellFromAProgramItStarts() {
-    val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
-    started += process
-    process.start(GridSize.DEFAULT, Recorder())
-    awaitForeground(process, "zsh")
-    assertEquals(true, process.foreground()?.isShell)
-    process.write("sleep 30\n".toByteArray())
-    awaitForeground(process, "sleep")
-    assertEquals(false, process.foreground()?.isShell)
   }
 
   @Test

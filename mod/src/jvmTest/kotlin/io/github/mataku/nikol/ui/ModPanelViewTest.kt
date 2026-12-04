@@ -72,10 +72,14 @@ class ModPanelViewTest {
 
   @Test
   fun theProgressBarStartsWithTheFirstSegmentsColor() {
-    val bitmap = draw(plan)
+    val progress = ModNode.Progress(listOf("status.done", "status.inProgress").map { ModNode.Segment(it, 0.5) })
+    val bitmap = draw(progress, height = 80)
     val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
-    val bar = (0 until bitmap.height).first { y -> bitmap.getColor(16, y) == doneColor }
-    assertEquals(doneColor, bitmap.getColor(17, bar))
+    val rows = (0 until bitmap.height).filter { y -> (0 until bitmap.width).any { x -> bitmap.getColor(x, y) == doneColor } }
+    val bar = rows[rows.size / 2]
+    val background = bitmap.getColor(bitmap.width - 1, bar)
+    val start = (0 until bitmap.width).first { x -> bitmap.getColor(x, bar) != background }
+    assertEquals(doneColor, bitmap.getColor(start + 2, bar))
   }
 
   // The tall child is a column with a blocked dot at its top and another at its bottom, so the centre lies halfway between them.

@@ -2,7 +2,6 @@ package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
-import io.github.mataku.nikol.settings.SettingsCodec
 import io.github.mataku.nikol.settings.SettingsLoad
 import io.github.mataku.nikol.terminal.THEME_SYSTEM
 import io.github.mataku.nikol.terminal.Theme
@@ -87,13 +86,5 @@ class AppStoreThemeTest {
     files["Gone"] = "background = #102030"
     store.run(Command.SetTheme("Gone"))
     assertNull(state.themeProblem)
-  }
-
-  @Test
-  fun theThemeIsSavedAndReadBack() {
-    val loaded = SettingsCodec.load(SettingsCodec.encode(Settings(theme = "Mine")))
-    assertEquals("Mine", loaded.settings.theme)
-    assertNull(SettingsCodec.load("{}").settings.theme)
-    assertNull(SettingsCodec.load("""{"theme": "  "}""").settings.theme)
   }
 }

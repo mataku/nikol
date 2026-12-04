@@ -21,8 +21,10 @@ class AlertsTest {
 
   @Test
   fun aLinkAsksWithItsAddressAndOpensNothingWhenCancelled() {
-    openLink(ORCHESTRATION_DOCS_URL, alerts)
+    val opened = LinkedBlockingQueue<URI>()
+    openLink(ORCHESTRATION_DOCS_URL, alerts) { opened.put(it) }
     assertTrue(ORCHESTRATION_DOCS_URL in asked.single().text)
+    assertEquals(null, opened.poll(NOTHING_OPENS_MILLIS, TimeUnit.MILLISECONDS))
   }
 
   @Test
@@ -35,7 +37,9 @@ class AlertsTest {
 
   @Test
   fun aLinkThatIsNotAValidAddressOpensNothing() {
-    openLink("https://example.com/%zz", alerts, confirm = false) { error("opened $it") }
+    val opened = LinkedBlockingQueue<URI>()
+    openLink("https://example.com/%zz", alerts, confirm = false) { opened.put(it) }
+    assertEquals(null, opened.poll(NOTHING_OPENS_MILLIS, TimeUnit.MILLISECONDS))
     assertEquals(emptyList(), asked)
   }
 
@@ -103,3 +107,6 @@ class AlertsTest {
     assertTrue(text.endsWith("…"))
   }
 }
+
+// The link opens on its own thread, so nothing opening can only be seen as nothing arriving within a while.
+private const val NOTHING_OPENS_MILLIS = 100L

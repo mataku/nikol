@@ -4,6 +4,7 @@ import io.github.mataku.nikol.delegation.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.delegation.fields
 import io.github.mataku.nikol.delegation.parseRole
 import io.github.mataku.nikol.delegation.roleFieldsProblem
+import java.io.File
 import java.nio.file.Files
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink
@@ -29,9 +30,11 @@ class RoleTemplatesTest {
   private fun role(set: String, name: String) = parseRole(name, RoleTemplates.bundled(set, name))
 
   @Test
-  fun eachSetHasTheEntryAndSevenWorkers() {
-    assertEquals(listOf("any-agent", "claude-and-codex"), RoleTemplates.SETS)
-    assertEquals(listOf(ORCHESTRATOR_ROLE, "investigate", "architect", "implement", "bugfix", "perf", "refactor", "review"), RoleTemplates.NAMES)
+  fun theSetsAndNamesCoverEveryBundledTemplate() {
+    val folder = File("app/src/jvmMain/resources/role-templates")
+    val bundled = folder.listFiles()!!.filter { it.isDirectory }
+      .associate { set -> set.name to set.list()!!.filter { it.endsWith(".md") }.map { it.removeSuffix(".md") }.toSet() }
+    assertEquals(RoleTemplates.SETS.associateWith { RoleTemplates.NAMES.toSet() }, bundled)
   }
 
   @Test
@@ -136,7 +139,10 @@ class RoleTemplatesTest {
 
   @Test
   fun everySetHasAOneLineSummary() {
-    for (set in RoleTemplates.SETS) assertTrue(RoleTemplates.summary(set).isNotBlank(), set)
+    for (set in RoleTemplates.SETS) {
+      val summary = RoleTemplates.summary(set)
+      assertTrue(summary.isNotBlank() && '\n' !in summary, set)
+    }
   }
 
   @Test

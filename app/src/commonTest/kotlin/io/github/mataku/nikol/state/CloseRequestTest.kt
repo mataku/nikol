@@ -36,7 +36,7 @@ class CloseRequestTest {
   fun theConfirmationOfATabWithoutPanesNamesTheTabAlone() {
     val agent = state.copy(terminals = state.terminals + (TerminalId(2) to TerminalInfo(title = "build", agent = running)))
     val ask = agent.closeAsk(PendingClose(TabId(2)))!!
-    assertEquals(CloseAsk(TabId(2), ask.tabName, workers = 0, pane = false, otherPanes = 0, agentPanes = 1), ask)
+    assertEquals(CloseAsk(TabId(2), "Tab 2", workers = 0, pane = false, otherPanes = 0, agentPanes = 1), ask)
     assertEquals(null, state.closeAsk(PendingClose(TabId(9))))
   }
 }

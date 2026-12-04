@@ -69,15 +69,10 @@ class NoticesTest {
   }
 
   @Test
-  fun theMostUrgentKindIsBlockedThenErrorThenDone() {
-    assertEquals(NoticeKind.BLOCKED, listOf(NoticeKind.DONE, NoticeKind.BLOCKED, NoticeKind.ERROR).min())
-    assertEquals(NoticeKind.ERROR, listOf(NoticeKind.DONE, NoticeKind.ERROR).min())
-  }
-
-  @Test
   fun theMostUrgentKindGivesTheSound() {
     val found = listOf(FoundNotice(NoticeKind.DONE, "a"), FoundNotice(NoticeKind.BLOCKED, "b"), FoundNotice(NoticeKind.ERROR, "c"))
     assertEquals(NoticeKind.BLOCKED, soundKindOf(found, quietDone = false))
+    assertEquals(NoticeKind.ERROR, soundKindOf(listOf(found[0], found[2]), quietDone = false))
   }
 
   @Test

@@ -8,13 +8,9 @@ import kotlin.test.assertNull
 
 class AgentIconTest {
   @Test
-  fun claudeCodeReadsCcAndCodexCx() {
+  fun claudeCodeReadsCcAndCodexCxInColorsOfTheirOwn() {
     assertEquals("Cc", agentIcon(AgentApp.CLAUDE_CODE.id)?.label)
     assertEquals("Cx", agentIcon(AgentApp.CODEX.id)?.label)
-  }
-
-  @Test
-  fun theTwoAgentsDifferInColor() {
     assertNotEquals(agentIcon(AgentApp.CLAUDE_CODE.id)?.fill, agentIcon(AgentApp.CODEX.id)?.fill)
   }
 
@@ -32,6 +28,7 @@ class AgentIconTest {
 
   @Test
   fun onlyTheFilesOfKnownAgentsAreRead() {
+    // The names a user gives their icon files, as the settings name them: a rename would leave their files unread.
     assertEquals(
       listOf("claude-code.svg", "claude-code-dark.svg", "claude-code-light.svg", "codex.svg", "codex-dark.svg", "codex-light.svg"),
       AGENT_ICON_FILE_NAMES,
