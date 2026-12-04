@@ -33,6 +33,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
@@ -76,8 +77,8 @@ class ModRuntime(
   private val showSide: (id: String, propsJson: String) -> Unit = { _, _ -> },
   /** Gets the mod's name and the text of a notice it shows, both already made safe to show. */
   private val showNotice: (name: String, text: String) -> Unit = { _, _ -> },
-  /** Gets, in place of [runCommand], a command the mod asks for while it handles a click, a menu item or a key; the app may let only these close or rename. */
-  private val runUserCommand: (name: String, argsJson: String) -> Unit = runCommand,
+  /** Gets, in place of [runCommand], a command the mod asks for while it handles a click, a menu item or a key, with the mod's name made safe to show; the app may let only these close, rename or resume an agent. */
+  private val runUserCommand: (name: String, argsJson: String, mod: String) -> Unit = { name, args, _ -> runCommand(name, args) },
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -127,9 +128,11 @@ class ModRuntime(
 
   /** The id of the text field in the tree shown, which a tree may keep while it answers anything else. */
   private var shownField: String? = null
+  private val pendingChange = AtomicReference<Pair<String, String>?>(null)
 
   // One notice per click or key: a mod looping over notice.show in one event would otherwise queue a state change for each call.
   private var noticeShown = false
+  private var resumeAsked = false
 
   // The props a side was last shown with, kept until the side is loaded and shown, and then sent once as an "open" event.
   private var pendingOpen: JsonObject? = null
@@ -264,6 +267,15 @@ class ModRuntime(
     }
   }
 
+  /** Sends a popup's text field's text as the "change" event; changes that wait are merged into the last, since only the text now matters. */
+  fun change(id: String, text: String) {
+    if (pendingChange.getAndSet(id to text) != null) return
+    scope.launch {
+      val (field, typed) = pendingChange.getAndSet(null) ?: return@launch
+      loaded?.let { sendInput(it, event("change", "id" to JsonPrimitive(field), "text" to JsonPrimitive(typed))) }
+    }
+  }
+
   fun cancel(id: String) {
     scope.launch { loaded?.let { sendInput(it, event("cancel", "id" to JsonPrimitive(id))) } }
   }
@@ -287,6 +299,7 @@ class ModRuntime(
   private fun sendInput(target: Loaded, message: String) {
     handlingInput = true
     noticeShown = false
+    resumeAsked = false
     try {
       send(target, message)
     } finally {
@@ -576,7 +589,7 @@ class ModRuntime(
     if (loaded !== target || target.engine.isStopped) return
     val name = target.manifest.name
     when (val result = target.engine.dispatch(message, millis)) {
-      is ModResult.Reply -> mutablePanel.value = when (val tree = fieldsAllowed(modTree(result.json, textFields = slot == ModSlot.SIDEBAR, svg = target::svg)).also { keepTerminals(target, it) }) {
+      is ModResult.Reply -> mutablePanel.value = when (val tree = fieldsAllowed(modTree(result.json, textFields = slot == ModSlot.SIDEBAR || slot == ModSlot.POPUP, svg = target::svg)).also { keepTerminals(target, it) }) {
         ModTree.Hidden -> panel(name, null, null)
         ModTree.Unchanged -> mutablePanel.value?.copy(error = null)
         is ModTree.Shown -> panel(name, tree.node, null)
@@ -596,7 +609,9 @@ class ModRuntime(
   }
 
   // A field takes the keyboard from the terminal as it shows, so a new one shows only when the user asked for it, not from a timer while the user types into a shell.
+  // A popup has the keyboard from the moment the user opens it, so its field may show at any time.
   private fun fieldsAllowed(tree: ModTree): ModTree {
+    if (slot == ModSlot.POPUP) return tree
     val node = when (tree) {
       is ModTree.Shown -> tree.node
       ModTree.Hidden -> null
@@ -704,8 +719,24 @@ class ModRuntime(
         if (loaded === owner) mutableDockBadge.value = owner.dockBadge
         return
       }
-      if (handlingInput) runUserCommand(name, argsJson) else runCommand(name, argsJson)
+      if (handlingInput) runAsUser(name, argsJson) else runCommand(name, argsJson)
     }
+
+    private fun runAsUser(name: String, argsJson: String) {
+      val owner = target()
+      if (name == RESUME_AGENT && !firstResume(owner)) return
+      runUserCommand(name, argsJson, shownName(owner))
+    }
+  }
+
+  // One resume for each click or key, since each starts a coding agent, and a mod that loops would start one per pass.
+  private fun firstResume(owner: Loaded): Boolean {
+    if (resumeAsked) {
+      log("${shownName(owner)}: $RESUME_AGENT resumes one session for each click or key")
+      return false
+    }
+    resumeAsked = true
+    return true
   }
 
   private fun showSideOf(owner: Loaded, argsJson: String) {
@@ -719,6 +750,8 @@ class ModRuntime(
     showSide(owner.id, text)
   }
 
+  private fun shownName(owner: Loaded): String = visibleText(owner.manifest.name).ifBlank { owner.id }.take(MAX_NOTICE_CHARS)
+
   private fun showNoticeOf(owner: Loaded, argsJson: String) {
     val name = owner.manifest.name
     if (!handlingInput) return log("$name: $SHOW_NOTICE runs only while the mod handles a click or a key")
@@ -728,7 +761,7 @@ class ModRuntime(
     val shown = visibleText(text.take(MAX_NOTICE_CHARS * 4)).trim().take(MAX_NOTICE_CHARS)
     if (shown.isEmpty()) return
     noticeShown = true
-    showNotice(visibleText(name).ifBlank { owner.id }.take(MAX_NOTICE_CHARS), shown)
+    showNotice(shownName(owner), shown)
   }
 
   private companion object {
@@ -745,6 +778,7 @@ class ModRuntime(
     const val DOCK_BADGE = "mod.dock.badge"
     const val SHOW_SIDE = "mod.side.show"
     const val SHOW_NOTICE = "mod.notice.show"
+    const val RESUME_AGENT = "agent.resume"
     const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024
 

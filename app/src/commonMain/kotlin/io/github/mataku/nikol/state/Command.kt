@@ -4,6 +4,7 @@ import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.settings.SidebarLayout
@@ -38,6 +39,9 @@ sealed class Command(val name: String) {
   data class SetModFieldFocused(val focused: Boolean) : Command("mod.field.focus")
 
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
+
+  /** Opens a tab in [directory] that resumes [agent]'s session, in [workspace] or, without one, in a new workspace; [mod] names the mod that asked, for the notice when the folder has gone. */
+  data class ResumeAgent(val agent: SavedAgent, val directory: String, val workspace: WorkspaceId?, val mod: String) : Command("agent.resume")
 
   data object OpenNewTabMenu : Command("tab.menu.open")
 

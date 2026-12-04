@@ -29,9 +29,11 @@ sealed interface ModNode {
     val paddingX: Int? = null,
     val paddingY: Int? = null,
     val grow: Int = 0,
+    val paddingLeft: Int? = null,
+    val paddingRight: Int? = null,
   ) : ModNode
 
-  /** [paddingX] and [paddingY], when given, replace [padding] on the left and right or the top and bottom. */
+  /** [paddingX] and [paddingY], when given, replace [padding] on the left and right or the top and bottom, and [paddingLeft] and [paddingRight] replace either on their own side. */
   data class Row(
     val children: List<ModNode>,
     val gap: Int = 0,
@@ -40,6 +42,8 @@ sealed interface ModNode {
     val align: RowAlign = RowAlign.TOP,
     val paddingX: Int? = null,
     val paddingY: Int? = null,
+    val paddingLeft: Int? = null,
+    val paddingRight: Int? = null,
   ) : ModNode
 
   data class Text(
@@ -127,8 +131,12 @@ sealed interface ModNode {
    * The root of a panel or side mod's tree: [header] goes into the title row after the mod's name, [body] below it.
    * The parts sit at the right end of the row unless a [Fill] among them takes the width between.
    */
-  /** [paddingX] is the space left and right of the body. */
-  data class Panel(val header: List<ModNode>, val body: ModNode?, val paddingX: Int = PANEL_PADDING_X) : ModNode
+  /**
+   * [paddingX] is the space left and right of the body, and of the header too where the header sits on a row above the body, in a popup or the footer.
+   * Not given, it is [PANEL_PADDING_X] in a panel or side mod and none in a popup or the footer, so that popups and footers already drawn with a panel keep their look.
+   * [paddingLeft] and [paddingRight] replace it on their own side.
+   */
+  data class Panel(val header: List<ModNode>, val body: ModNode?, val paddingX: Int? = null, val paddingLeft: Int? = null, val paddingRight: Int? = null) : ModNode
 
   /**
    * A header whose [children] sit beside a chevron, pointing down when [open]; a click anywhere on it sends `"click"` with [id].
@@ -152,10 +160,11 @@ sealed interface ModNode {
   data class Markdown(val id: String, val text: String, val cut: Boolean = false) : ModNode
 
   /**
-   * A field to type one line into, only in the sidebar: it takes the keyboard when it shows, with [value] selected.
-   * Enter or leaving it sends `"submit"` with [id] and the text, and Escape sends `"cancel"`.
+   * A field to type one line into, only in the sidebar and in a popup: it takes the keyboard when it shows, and shows [placeholder] while empty.
+   * In the sidebar it starts with [value] selected, and Enter or leaving it sends `"submit"` with [id] and the text, and Escape sends `"cancel"`.
+   * In a popup it starts with the cursor after [value], sends `"change"` with [id] and the text as it changes, and leaves Enter and Escape to the popup.
    */
-  data class TextField(val id: String, val value: String) : ModNode
+  data class TextField(val id: String, val value: String, val placeholder: String = "") : ModNode
 }
 
 const val SPINNER_STROKE = 0.16
@@ -231,7 +240,7 @@ private const val MAX_APP = 40
 private const val MAX_GROW = 10
 private const val MAX_TERMINAL_ID = 100
 
-/** [textFields] lets the tree hold a [ModNode.TextField], which only the sidebar does. */
+/** [textFields] lets the tree hold a [ModNode.TextField], which only the sidebar and a popup do. */
 fun modTree(reply: String, textFields: Boolean = false, svg: (String) -> String? = { null }): ModTree {
   val root = try {
     Json.parseToJsonElement(reply) as? JsonObject
@@ -269,6 +278,8 @@ private class Reader(private val svg: (String) -> String?, private val textField
         fields.optionalInt("paddingX", 64),
         fields.optionalInt("paddingY", 64),
         fields.int("grow", 0, MAX_GROW),
+        fields.optionalInt("paddingLeft", 64),
+        fields.optionalInt("paddingRight", 64),
       )
       "row" -> ModNode.Row(
         children(fields, depth),
@@ -278,6 +289,8 @@ private class Reader(private val svg: (String) -> String?, private val textField
         if (fields.string("align") == "center") RowAlign.CENTER else RowAlign.TOP,
         fields.optionalInt("paddingX", 64),
         fields.optionalInt("paddingY", 64),
+        fields.optionalInt("paddingLeft", 64),
+        fields.optionalInt("paddingRight", 64),
       )
       "text" -> text(fields)
       "dot" -> dot(fields, fields.string("color") ?: "fg")
@@ -372,7 +385,7 @@ private class Reader(private val svg: (String) -> String?, private val textField
     if (webViewIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a web view")
     if (markdownIds(ModNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a markdown view")
     val body = fields["body"]?.takeIf { it !is JsonNull }?.let { node(it, depth + 1) }
-    return ModNode.Panel(header, body, fields.int("paddingX", PANEL_PADDING_X, 64))
+    return ModNode.Panel(header, body, fields.optionalInt("paddingX", 64), fields.optionalInt("paddingLeft", 64), fields.optionalInt("paddingRight", 64))
   }
 
   // A part that takes the height left would get none in a header, and a second chevron in it would open nothing of its own.
@@ -420,11 +433,13 @@ private class Reader(private val svg: (String) -> String?, private val textField
   }
 
   private fun textField(fields: JsonObject): ModNode.TextField {
-    if (!textFields) throw InvalidTree("a text field shows only in the sidebar")
+    if (!textFields) throw InvalidTree("a text field shows only in the sidebar or a popup")
     if (++this.fields > 1) throw InvalidTree("a tree holds one text field at most")
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a text field needs an id")
-    return ModNode.TextField(id, visibleText(fields.string("value").orEmpty().take(MAX_TEXT_FIELD * 4)).take(MAX_TEXT_FIELD))
+    return ModNode.TextField(id, fieldText(fields.string("value")), fieldText(fields.string("placeholder")))
   }
+
+  private fun fieldText(text: String?): String = visibleText(text.orEmpty().take(MAX_TEXT_FIELD * 4)).take(MAX_TEXT_FIELD)
 
   private fun rails(fields: JsonObject): List<Boolean> =
     (fields["rails"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.booleanOrNull ?: false }.take(MAX_MOD_DEPTH)

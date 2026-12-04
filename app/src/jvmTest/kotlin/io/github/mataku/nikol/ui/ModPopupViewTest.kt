@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -39,7 +40,7 @@ class ModPopupViewTest {
   private fun draw(tree: ModNode, popup: ModPopup, width: Int = 800, height: Int = 600): Bitmap {
     val panel = ModPanel("Containers", tree, error = null, id = "containers", popup = popup)
     val scene = ImageComposeScene(width, height, Density(1f)) {
-      ModPopupView("containers", panel, Theme.DEFAULT, KeyMap.DEFAULT, {}, {}, {}, {}, topInset = 0.dp)
+      ModPopupView("containers", panel, Theme.DEFAULT, KeyMap.DEFAULT, {}, {}, {}, { _, _ -> }, {}, topInset = 0.dp)
     }
     scene.render()
     return Bitmap.makeFromImage(scene.render()).also { scene.close() }
@@ -108,7 +109,7 @@ class ModPopupViewTest {
     val commands = mutableListOf<Command>()
     val sent = mutableListOf<String>()
     setContent {
-      ModPopupView("containers", null, Theme.DEFAULT, KeyMap.DEFAULT, { commands += it }, {}, { sent += it.toString() }, {}, topInset = 0.dp)
+      ModPopupView("containers", null, Theme.DEFAULT, KeyMap.DEFAULT, { commands += it }, {}, { sent += it.toString() }, { _, _ -> }, {}, topInset = 0.dp)
     }
     onNodeWithTag("mod-popup").requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
     onNodeWithTag("mod-popup").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.R) } }
@@ -126,11 +127,33 @@ class ModPopupViewTest {
 
   @OptIn(ExperimentalTestApi::class)
   @Test
+  fun aFieldInThePopupTypesWhileTheListKeysAndShortcutsStillWork() = runComposeUiTest {
+    val commands = mutableListOf<Command>()
+    val sent = mutableListOf<String>()
+    val changes = mutableListOf<String>()
+    val panel = ModPanel("History", ModNode.Column(listOf(ModNode.TextField("q", "", "Search"), ModNode.Text("rows"))), null, "history")
+    setContent {
+      ModPopupView("history", panel, Theme.DEFAULT, KeyMap.DEFAULT, { commands += it }, {}, { sent += it.toString() }, { id, text -> changes += "$id:$text" }, {}, topInset = 0.dp)
+    }
+    waitForIdle()
+    onNodeWithTag("mod-text-field").performKeyInput { pressKey(Key.N) }
+    onNodeWithTag("mod-text-field").performTextInput("ikol")
+    onNodeWithTag("mod-text-field").performKeyInput { pressKey(Key.DirectionDown) }
+    onNodeWithTag("mod-text-field").performKeyInput { withKeyDown(Key.MetaLeft) { pressKey(Key.T) } }
+    waitForIdle()
+    // The test's key press types nothing, but it shows the letter is left to the field rather than sent to the mod.
+    assertEquals(listOf("q:ikol"), changes)
+    assertEquals(listOf("""{"key":"down","shift":false,"cmd":false,"alt":false,"ctrl":false}"""), sent)
+    assertEquals(listOf(Command.ClosePopup, Command.CreateTab()), commands)
+  }
+
+  @OptIn(ExperimentalTestApi::class)
+  @Test
   fun aButtonInsideAnotherTakesItsOwnClicks() = runComposeUiTest {
     val clicked = mutableListOf<String>()
     val row = ModNode.Button("row", listOf(ModNode.Row(listOf(ModNode.Text("web"), ModNode.Button("act", listOf(ModNode.Text("stop")))), height = 30)))
     setContent {
-      ModPopupView("containers", ModPanel("Containers", row, null, "containers"), Theme.DEFAULT, KeyMap.DEFAULT, {}, { clicked += it }, {}, {}, topInset = 0.dp)
+      ModPopupView("containers", ModPanel("Containers", row, null, "containers"), Theme.DEFAULT, KeyMap.DEFAULT, {}, { clicked += it }, {}, { _, _ -> }, {}, topInset = 0.dp)
     }
     onNodeWithText("stop").performClick()
     onNodeWithText("web").performClick()

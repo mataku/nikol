@@ -151,10 +151,29 @@ class ModTreeTest {
   }
 
   @Test
+  fun eachSideOfAPaddingIsReadAndBounded() {
+    val reply = """{"tree":{"type":"panel","paddingLeft":8,"paddingRight":200,"header":[],"body":{"type":"column","paddingLeft":4,"children":[{"type":"row","paddingRight":12,"children":[]}]}}}"""
+    val panel = assertIs<ModNode.Panel>(assertIs<ModTree.Shown>(modTree(reply)).node)
+    assertEquals(Triple(null, 8, 64), Triple(panel.paddingX, panel.paddingLeft, panel.paddingRight))
+    val below = assertIs<ModNode.Panel>(assertIs<ModTree.Shown>(modTree(reply.replace("200", "-1"))).node)
+    assertEquals(0, below.paddingRight)
+    val column = assertIs<ModNode.Column>(panel.body)
+    assertEquals(4, column.paddingLeft)
+    assertEquals(12, assertIs<ModNode.Row>(column.children.single()).paddingRight)
+  }
+
+  @Test
   fun aTextFieldIsReadOnlyWhereTheSlotAllowsOne() {
     val reply = """{"tree":{"type":"textField","id":"rename:1","value":"nikol"}}"""
     assertEquals(ModNode.TextField("rename:1", "nikol"), assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
-    assertEquals("a text field shows only in the sidebar", assertIs<ModTree.Invalid>(modTree(reply)).message)
+    assertEquals("a text field shows only in the sidebar or a popup", assertIs<ModTree.Invalid>(modTree(reply)).message)
+  }
+
+  @Test
+  fun aTextFieldsPlaceholderIsCleanedAndCut() {
+    val reply = """{"tree":{"type":"textField","id":"q","value":"","placeholder":"Search\u202e sessions${"x".repeat(300)}"}}"""
+    val field = assertIs<ModNode.TextField>(assertIs<ModTree.Shown>(modTree(reply, textFields = true)).node)
+    assertEquals("Search sessions" + "x".repeat(MAX_TEXT_FIELD - 15), field.placeholder)
   }
 
   // A second field would take the focus from the first as soon as it showed.

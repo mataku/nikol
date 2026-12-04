@@ -81,11 +81,11 @@ const val MOD_BOOTSTRAP = """
       panel: (options) =>
         withOptions(
           { type: "panel", header: (options && options.header) || [], body: options && options.body !== undefined ? options.body : null },
-          options && options.paddingX !== undefined ? { paddingX: options.paddingX } : null,
+          options ? Object.fromEntries(["paddingX", "paddingLeft", "paddingRight"].filter((key) => options[key] !== undefined).map((key) => [key, options[key]])) : null,
         ),
       switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
       disclosure: (id, open, children) => ({ type: "disclosure", id: String(id), open: Boolean(open), children: children || [] }),
-      textField: (id, value) => ({ type: "textField", id: String(id), value: String(value ?? "") }),
+      textField: (id, value, options) => ({ ...options, type: "textField", id: String(id), value: String(value ?? "") }),
       terminal: (id) => ({ type: "terminal", id: String(id) }),
       webview: (id, options) => withOptions({ type: "webview", id: String(id) }, options),
       markdown: (id, text) => {

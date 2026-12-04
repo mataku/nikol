@@ -29,8 +29,11 @@ import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
 import io.github.mataku.nikol.state.Workspace
 import io.github.mataku.nikol.state.WorkspaceId
+import io.github.mataku.nikol.persist.AGENT_TITLE_LIMIT
+import io.github.mataku.nikol.persist.SavedAgent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
@@ -212,6 +215,63 @@ class AppModStateTest {
     assertNull(modCommand("workspace.close", """{"id":"x"}""", byUser = true))
     assertNull(modCommand("workspace.rename", """{"id":2}""", byUser = true))
     assertNull(modCommand("workspace.rename", """{"id":2,"name":3}""", byUser = true))
+  }
+
+  private val session = "3ebfc2a0-dbc3-4249-8cba-0368c2577591"
+
+  private fun resume(args: String, byUser: Boolean = true) = modCommand("agent.resume", args, byUser, mod = "History")
+
+  @Test
+  fun aModAnsweringTheUserMayResumeAnAgentsSession() {
+    assertEquals(
+      Command.ResumeAgent(SavedAgent("claude-code", session, title = "Fix the build"), "/Users/me/src/nikol", WorkspaceId(2), "History"),
+      resume("""{"app":"claude-code","session":"$session","directory":"/Users/me/src/nikol","workspace":2,"title":"Fix the build"}"""),
+    )
+    assertEquals(
+      Command.ResumeAgent(SavedAgent("codex", session), "/Users/me", null, "History"),
+      resume("""{"app":"codex","session":"$session","directory":"/Users/me","workspace":null}"""),
+    )
+  }
+
+  // Started from a timer or a new state, an agent would start without the user asking for it.
+  @Test
+  fun resumingIsRefusedOutsideTheUsersClickOrKey() {
+    assertNull(resume("""{"app":"claude-code","session":"$session","directory":"/Users/me"}""", byUser = false))
+  }
+
+  // The session id is typed into the shell, so anything but an id's shape could run as a command.
+  @Test
+  fun resumingNeedsAKnownAgentASessionIdAndAnAbsoluteFolder() {
+    assertNull(resume("""{"app":"aider","session":"$session","directory":"/Users/me"}"""))
+    assertNull(resume("""{"app":"claude-code","session":"$session; rm -rf ~","directory":"/Users/me"}"""))
+    assertNull(resume("""{"app":"claude-code","directory":"/Users/me"}"""))
+    assertNull(resume("""{"app":"claude-code","session":"$session","directory":"src/nikol"}"""))
+    assertNull(resume("""{"app":"claude-code","session":"$session"}"""))
+    assertNull(resume("""{"app":"claude-code","session":"$session","directory":"/Users/me","workspace":"x"}"""))
+  }
+
+  @Test
+  fun aResumedAgentsTitleIsOneVisibleLine() {
+    val command = assertIs<Command.ResumeAgent>(resume("""{"app":"claude-code","session":"$session","directory":"/Users/me","title":"Fix‮\nthe build"}"""))
+    assertEquals("Fix the build", command.agent.title)
+    val long = assertIs<Command.ResumeAgent>(resume("""{"app":"claude-code","session":"$session","directory":"/Users/me","title":"${"a".repeat(10_000)}"}"""))
+    assertEquals(AGENT_TITLE_LIMIT, long.agent.title?.length)
+  }
+
+  // A worker's session resumed in an ordinary tab would run with the user's own defaults.
+  @Test
+  fun aSessionOpenInATabIsNotResumedAgain() {
+    val command = assertIs<Command.ResumeAgent>(resume("""{"app":"claude-code","session":"$session","directory":"/Users/me"}"""))
+    assertEquals("Could not resume the session: it is open in a tab", resumeRefusal(command, modState(state) { _, _ -> session }) { true })
+    assertNull(resumeRefusal(command, modState(state)) { true })
+    assertNull(resumeRefusal(command, null) { true })
+  }
+
+  // A shell given a folder that is not there starts in the home folder, where the agent would not find the session.
+  @Test
+  fun aFolderThatIsGoneIsNotResumedAndTheNoticeShowsItCleaned() {
+    val command = assertIs<Command.ResumeAgent>(resume("""{"app":"claude-code","session":"$session","directory":"/Users/me/src/gone\u202e"}"""))
+    assertEquals("Could not resume the session: /Users/me/src/gone is gone", resumeRefusal(command, modState(state)) { false })
   }
 
   @Test

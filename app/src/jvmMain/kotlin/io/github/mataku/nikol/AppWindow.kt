@@ -278,7 +278,7 @@ private fun paneWants(state: AppState, sidebarShown: Boolean, side: SideModView?
 @Composable
 private fun AppSidebar(mods: AppMods, theme: Theme, run: (Command) -> Unit, width: () -> Int, titleBar: Dp) {
   val panel by mods.sidebar.panel.collectAsState()
-  val field = remember(mods, run) { ModTextFieldHost(mods.sidebar::submit, mods.sidebar::cancel) { run(Command.SetModFieldFocused(it)) } }
+  val field = remember(mods, run) { ModTextFieldHost(mods.sidebar::submit, mods.sidebar::cancel, focused = { run(Command.SetModFieldFocused(it)) }) }
   CompositionLocalProvider(LocalModMenu provides mods.sidebar::menu, LocalModTextField provides field) {
     SidebarView(panel, theme, mods.sidebar::click, Modifier.widthDp(width).fillMaxHeight(), topInset = titleBar)
   }
@@ -395,7 +395,7 @@ private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Th
 @Composable
 private fun PopupAndShortcuts(state: AppState, popupPanel: ModPanel?, mods: AppMods, keys: KeyMap, run: (Command) -> Unit, titleBar: Dp, onPopupBounds: (Rect?) -> Unit) {
   state.overlays.popupMod?.let { id ->
-    ModPopupView(id, popupPanel?.takeIf { it.id == id }, state.theme, keys, run, mods.popups::click, mods.popups::key, onPopupBounds, titleBar)
+    ModPopupView(id, popupPanel?.takeIf { it.id == id }, state.theme, keys, run, mods.popups::click, mods.popups::key, mods.popups::change, onPopupBounds, titleBar)
   }
   if (state.overlays.showingShortcuts) ShortcutList(keys, state.theme, run)
 }

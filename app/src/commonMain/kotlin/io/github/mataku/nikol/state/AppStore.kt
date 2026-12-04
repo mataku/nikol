@@ -123,6 +123,7 @@ class AppStore(
       is Command.RenameWorkspace -> mutableState.update { it.withWorkspaceRenamed(command.id, command.text) }
       is Command.SetModFieldFocused -> mutableState.update { it.withOverlays { it.copy(modFieldFocused = command.focused) } }
       is Command.CreateTab -> createTab(command.tab)
+      is Command.ResumeAgent -> resumeAgent(command)
       is Command.OpenNewTabMenu -> {
         // Read outside update, which may run its block again when it races.
         val summary = orchestratorSummary(orchestratorFiles.read())
@@ -336,6 +337,19 @@ class AppStore(
     val input = if (launch == NewTab.Orchestrator) orchestratorInput() ?: return else launchInput(launch)
     val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = input))
     replace(workspace.withTab(tab))
+    mutableState.update { it.copy(shownWorker = null) }
+  }
+
+  private fun resumeAgent(command: Command.ResumeAgent) {
+    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, agent = command.agent))
+    val workspace = command.workspace?.let { id -> state.value.workspaces.firstOrNull { it.id == id } }
+    if (workspace == null) {
+      val opened = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id)
+      mutableState.update { it.copy(workspaces = it.workspaces + opened, activeWorkspace = opened.id, shownWorker = null) }
+      return
+    }
+    replace(workspace.withTab(tab))
+    select(workspace.id)
     mutableState.update { it.copy(shownWorker = null) }
   }
 
