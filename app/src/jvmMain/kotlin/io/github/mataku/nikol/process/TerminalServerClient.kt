@@ -16,6 +16,7 @@ import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
@@ -63,6 +64,9 @@ class TerminalServerClient private constructor(private val control: Int, val ser
   private val requests = AtomicInteger()
   private val writeLock = Any()
 
+  // Not sent from the reader: a write that waits for the server to read would stop this side from reading what the server sends, and the server may be waiting on that.
+  private val receipts = Executors.newSingleThreadExecutor { Thread(it, "terminal-server-receipts").apply { isDaemon = true } }
+
   @Volatile
   var isAlive = true
     private set
@@ -96,12 +100,14 @@ class TerminalServerClient private constructor(private val control: Int, val ser
 
       is ControlMessage.Opened -> {
         val socket = fds.removeFirstOrNull() ?: throw ProtocolException("terminal ${message.id} came without its socket")
+        acknowledge(message.id)
         val terminal = terminals[message.id]
         if (terminal == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket, message.live, 0, 0)
       }
 
       is ControlMessage.Attached -> {
         val socket = fds.removeFirstOrNull() ?: throw ProtocolException("terminal ${message.id} came without its socket")
+        acknowledge(message.id)
         val terminal = terminals[message.id]
         val live = lives[message.id]
         if (terminal == null || live == null) Libc.close.invoke(socket) as Int else terminal.opened(message.pid, socket, live, message.snapshotBytes, message.eventBytes)
@@ -116,6 +122,11 @@ class TerminalServerClient private constructor(private val control: Int, val ser
 
       else -> throw ProtocolException("the server sent an app message")
     }
+  }
+
+  // Also for a socket closed unread: until the server lets go of its copy, closing this one would not tell it the app left.
+  private fun acknowledge(id: Int) {
+    receipts.execute { send(ControlMessage.Received(id)) }
   }
 
   fun hangUp() {
@@ -150,6 +161,7 @@ class TerminalServerClient private constructor(private val control: Int, val ser
 
   private fun ended() {
     isAlive = false
+    receipts.shutdown()
     welcomed.complete(EMPTY_WELCOME)
     synchronized(writeLock) { Libc.close.invoke(control) as Int }
     terminals.keys.toList().forEach { id -> terminals.remove(id)?.exited(SERVER_GONE) }

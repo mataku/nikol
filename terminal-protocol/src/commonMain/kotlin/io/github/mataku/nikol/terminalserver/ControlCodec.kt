@@ -15,6 +15,7 @@ private const val ATTACH: Byte = 7
 private const val KEEP: Byte = 8
 private const val SHUTDOWN: Byte = 9
 private const val DISCARD: Byte = 10
+private const val RECEIVED: Byte = 11
 private const val OPENED: Byte = 64
 private const val EXITED: Byte = 65
 private const val FOREGROUND_ANSWER: Byte = 66
@@ -88,6 +89,11 @@ object ControlCodec {
         out.int(message.id)
       }
 
+      is ControlMessage.Received -> {
+        out.byte(RECEIVED)
+        out.int(message.id)
+      }
+
       is ControlMessage.ForegroundQuery -> {
         out.byte(FOREGROUND_QUERY)
         out.int(message.request)
@@ -148,6 +154,7 @@ object ControlCodec {
       OPEN -> ControlMessage.Open(input.int(), input.size(), input.strings(), input.strings(), input.optional(), input.optional(), input.colors())
       RESIZE -> ControlMessage.Resize(input.int(), input.size())
       CLOSE -> ControlMessage.Close(input.int())
+      RECEIVED -> ControlMessage.Received(input.int())
       FOREGROUND_QUERY -> ControlMessage.ForegroundQuery(input.int(), input.int())
       COLORS -> ControlMessage.Colors(input.int(), input.colors())
       HELLO -> ControlMessage.Hello(input.int(), input.string())

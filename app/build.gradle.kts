@@ -33,6 +33,7 @@ kotlin {
       implementation(project(":mod"))
       implementation(project(":settings-core"))
       implementation(project(":terminal-protocol"))
+      implementation(project(":ui-core"))
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
     jvmMain.dependencies {
@@ -44,7 +45,6 @@ kotlin {
       implementation(libs.kotlinx.coroutines.swing)
       implementation(libs.jbr.api)
       implementation(project(":os-bridge"))
-      implementation(project(":ui-core"))
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)

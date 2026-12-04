@@ -117,10 +117,10 @@ class TerminalViewStateTest {
   }
 
   @Test
-  fun aSplitKeyCarriesTheGridSizeOfTheViewThatTookIt() {
+  fun aSplitKeyLeavesTheSizeToTheStoreAsTheMenuDoes() {
     state.resize(800, 400)
     state.keys.key(KeyEvent(Canvas(), KeyEvent.KEY_PRESSED, 0, InputEvent.META_DOWN_MASK, KeyEvent.VK_D, 'd'))
-    assertEquals(listOf<Command>(Command.SplitPane(Axis.HORIZONTAL, GridSize(93, 22))), commands)
+    assertEquals(listOf<Command>(Command.SplitPane(Axis.HORIZONTAL, null)), commands)
   }
 
   @Test

@@ -66,6 +66,9 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   private var slave = -1
   private var engine: VtEngine? = null
   private var closing = false
+
+  // The server's copy of the end last handed to an app, kept until the app has it; guarded by monitor rather than output, so that an app's Received never waits behind output the app is slow to read.
+  private var sent = -1
   private var writerEnded = false
 
   // Held while a chunk of output is parsed and passed on, and while an app attaches: a snapshot then sits exactly between two chunks.
@@ -129,11 +132,16 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     val events = if (withSnapshot) EventLogCodec.encode(recorder.log()) else ByteArray(0)
     val pair = IntArray(2)
     if (pair.usePinned { nikol_socketpair(it.addressOf(0)) } != 0) return@locked false
+    // Kept until the app says it received it: closed at once, the end's only reference is the message in flight, and macOS's collector of descriptors in flight can then discard it while other sockets close, which ends the terminal's output before the app reads any.
+    monitor.locked {
+      closeSent()
+      sent = pair[0]
+    }
     announce(pair[0], snapshot.size, events.size)
-    close(pair[0])
     val attached = AppLink(pair[1])
     if (!writeAll(attached.socket, snapshot, snapshot.size) || !writeAll(attached.socket, events, events.size)) {
       close(attached.socket)
+      monitor.locked { closeSent() }
       return@locked false
     }
     link = attached
@@ -145,6 +153,16 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   }
 
   fun detach() = output.locked { dropLink() }
+
+  /** The app holds the socket it was handed, so the server's copy goes; until then the app's own close would not end the link. */
+  fun received() = monitor.locked { closeSent() }
+
+  // Call with monitor held.
+  private fun closeSent() {
+    if (sent < 0) return
+    close(sent)
+    sent = -1
+  }
 
   /** Records the program in the foreground when it changed; the server calls it about once a second, as the app looks when it is open. */
   fun watchForeground() {
@@ -231,6 +249,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   private fun dropLink() {
     val app = link ?: return
     link = null
+    monitor.locked { closeSent() }
     recorder.detached()
     platform.posix.shutdown(app.socket, platform.posix.SHUT_RDWR)
     release(app)
