@@ -78,6 +78,7 @@ import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacColors
 import io.github.mataku.nikol.ui.mac.MacSwitch
+import io.github.mataku.nikol.ui.mac.MacDisclosureChevron
 import androidx.compose.ui.focus.focusProperties
 import kotlin.math.floor
 
@@ -176,6 +177,7 @@ fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick: (String
       MarkdownView(node, look, modifier)
     }
     is ModNode.Switch -> SwitchView(node, colors, onClick, modifier)
+    is ModNode.Disclosure -> DisclosureView(node, colors, body, onClick, modifier)
     is ModNode.TextField -> LocalModTextField.current?.let { host -> key(node.id) { TextFieldView(node, host, body, modifier) } }
     // Only a popup or the footer draws a panel here, since they have no title row: its header goes on a row above its body.
     is ModNode.Panel -> Column(modifier) {
@@ -221,6 +223,25 @@ private fun HeaderRow(
 private fun SwitchView(node: ModNode.Switch, colors: ModColors, onClick: (String) -> Unit, modifier: Modifier) {
   CompositionLocalProvider(LocalMacColors provides colors.mac) {
     MacSwitch(node.on, { onClick(node.id) }, modifier.focusProperties { canFocus = false })
+  }
+}
+
+@Composable
+private fun DisclosureView(node: ModNode.Disclosure, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  val hover = remember { MutableInteractionSource() }
+  val hovered by hover.collectIsHoveredAsState()
+  val fill = colors.of("fg").copy(alpha = if (hovered) 0.06f else 0f)
+  Row(
+    modifier.background(fill, Corners.controlShape).hoverable(hover).macTap { onClick(node.id) },
+    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(Modifier.width(Spacing.m), contentAlignment = Alignment.Center) {
+      MacDisclosureChevron(node.open, colors.of("dim"))
+    }
+    Column(Modifier.weight(1f)) {
+      node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+    }
   }
 }
 
@@ -302,7 +323,7 @@ private fun ScrollView(node: ModNode.Scroll, colors: ModColors, body: TextStyle,
 }
 
 // A button in a list is as wide as the list, so that the whole row takes the click; in a row it is as wide as what it holds.
-fun stacked(node: ModNode): Modifier = if (node is ModNode.Button) Modifier.fillMaxWidth() else Modifier
+fun stacked(node: ModNode): Modifier = if (node is ModNode.Button || node is ModNode.Disclosure) Modifier.fillMaxWidth() else Modifier
 
 private val LocalReveal = compositionLocalOf<String?> { null }
 

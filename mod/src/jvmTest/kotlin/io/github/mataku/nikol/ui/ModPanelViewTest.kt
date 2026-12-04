@@ -335,6 +335,86 @@ class ModPanelViewTest {
     assertEquals(firstInk(ModNode.Text("H")), firstInk(ModNode.Text("H", lineHeight = 2.5)))
   }
 
+  private fun disclosureScene(open: Boolean, header: List<ModNode> = listOf(ModNode.Text("Plan")), onClick: (String) -> Unit = {}) =
+    ImageComposeScene(200, 80, Density(1f)) {
+      val tree = ModNode.Column(listOf(ModNode.Disclosure("plan", open, header)))
+      NodeView(tree, ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), onClick, Modifier.size(200.dp, 80.dp))
+    }
+
+  // The chevron is the only ink left of the header's parts, which start after its column.
+  private fun chevronInk(open: Boolean, header: List<ModNode> = listOf(ModNode.Text("Plan"))): List<Pair<Int, Int>> {
+    val scene = disclosureScene(open, header)
+    val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+    return (0 until 14).flatMap { x -> (0 until bitmap.height).map { y -> x to y } }.filter { (x, y) -> bitmap.getColor(x, y) ushr 24 > 0x40 }
+  }
+
+  @Test
+  fun aClosedDisclosurePointsRightAndAnOpenOnePointsDown() {
+    val closed = chevronInk(open = false)
+    val open = chevronInk(open = true)
+    assertTrue(closed.isNotEmpty() && open.isNotEmpty(), "no chevron drawn")
+    fun width(ink: List<Pair<Int, Int>>) = ink.maxOf { it.first } - ink.minOf { it.first }
+    fun height(ink: List<Pair<Int, Int>>) = ink.maxOf { it.second } - ink.minOf { it.second }
+    assertTrue(height(closed) > width(closed), "closed: ${width(closed)} wide, ${height(closed)} tall")
+    assertTrue(width(open) > height(open), "open: ${width(open)} wide, ${height(open)} tall")
+  }
+
+  @Test
+  fun theChevronSitsInTheMiddleOfATallHeader() {
+    val header = listOf(ModNode.Text("Plan"), ModNode.Progress(listOf(ModNode.Segment("status.done", 1.0))), ModNode.Text("1/1 tasks"))
+    val scene = disclosureScene(open = false, header)
+    val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+    fun inkRows(xs: IntRange) = (0 until bitmap.height).filter { y -> xs.any { x -> bitmap.getColor(x, y) ushr 24 > 0x40 } }
+    val chevron = inkRows(0 until 14)
+    val content = inkRows(16 until bitmap.width)
+    val chevronMiddle = (chevron.min() + chevron.max()) / 2f
+    val contentMiddle = (content.min() + content.max()) / 2f
+    assertTrue(abs(chevronMiddle - contentMiddle) <= 3f, "the chevron's middle is at $chevronMiddle px, the header's at $contentMiddle px")
+  }
+
+  @Test
+  fun aClickAnywhereOnADisclosureHeaderSendsItsId() {
+    val clicked = mutableListOf<String>()
+    val scene = disclosureScene(open = false) { clicked += it }
+    scene.render()
+    scene.sendPointerEvent(PointerEventType.Press, Offset(190f, 8f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(190f, 8f), buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.close()
+    assertEquals(listOf("plan"), clicked)
+  }
+
+  @Test
+  fun aButtonInADisclosureHeaderTakesItsOwnClick() {
+    val clicked = mutableListOf<String>()
+    val header = listOf(ModNode.Button("stop", listOf(ModNode.Text("Stop"))))
+    val scene = disclosureScene(open = false, header) { clicked += it }
+    scene.render()
+    scene.sendPointerEvent(PointerEventType.Press, Offset(30f, 8f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(30f, 8f), buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.close()
+    assertEquals(listOf("stop"), clicked)
+  }
+
+  @Test
+  fun aClickOnADisclosureLeavesTheFocusWhereItWas() {
+    val terminal = FocusRequester()
+    var terminalFocused = false
+    val scene = ImageComposeScene(200, 80, Density(1f)) {
+      Column {
+        NodeView(ModNode.Disclosure("plan", open = false, listOf(ModNode.Text("Plan"))), ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {})
+        Box(Modifier.size(20.dp).focusRequester(terminal).onFocusChanged { terminalFocused = it.isFocused }.focusable())
+      }
+      LaunchedEffect(Unit) { terminal.requestFocus() }
+    }
+    scene.render()
+    scene.sendPointerEvent(PointerEventType.Press, Offset(8f, 8f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+    scene.sendPointerEvent(PointerEventType.Release, Offset(8f, 8f), buttons = PointerButtons(), button = PointerButton.Primary)
+    scene.render()
+    val focusedAfter = terminalFocused
+    scene.close()
+    assertTrue(focusedAfter, "focused after the click")
+  }
+
   private fun switchScene(on: Boolean, onClick: (String) -> Unit = {}) = ImageComposeScene(100, 40, Density(1f)) {
     NodeView(ModNode.Switch("sound", on), ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), onClick)
   }

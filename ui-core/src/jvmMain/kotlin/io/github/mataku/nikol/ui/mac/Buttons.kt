@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +81,15 @@ private fun PopupChevrons(color: Color) {
     val height = ChevronHeight.toPx()
     chevron(color, top = 0f, bottom = height, pointsDown = false)
     chevron(color, top = size.height - height, bottom = size.height, pointsDown = true)
+  }
+}
+
+/** The popup button's chevron on its own, pointing down when [open] and right otherwise, as a disclosure's is in macOS. */
+@Composable
+fun MacDisclosureChevron(open: Boolean, color: Color, modifier: Modifier = Modifier) {
+  Canvas(modifier.size(ChevronWidth)) {
+    val top = (size.height - ChevronHeight.toPx()) / 2
+    rotate(if (open) 0f else -90f) { chevron(color, top = top, bottom = top + ChevronHeight.toPx(), pointsDown = true) }
   }
 }
 
