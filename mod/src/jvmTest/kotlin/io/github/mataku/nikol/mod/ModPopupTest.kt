@@ -84,6 +84,30 @@ class ModPopupTest {
     popup.await { it == null }
   }
 
+  // A popup has the keyboard from the moment it opens, so its field may show in the first tree.
+  @Test
+  fun aPopupsTextFieldShowsFromTheStartAndSendsWhatIsTyped() {
+    mod(
+      "history",
+      """{ "slot": "popup" }""",
+      """
+      let typed = "";
+      nikol.register({
+        event(name, payload) { if (name === "change") typed = payload.id + ":" + payload.text; },
+        render() { return nikol.ui.column([nikol.ui.textField("q", "", { placeholder: "Search" }), nikol.ui.text(typed)]); },
+      });
+      """,
+    )
+    val popup = runtime(ModSlot.POPUP).apply { start() }
+    selected.value = "history"
+    val shown = popup.await { (it?.tree as? ModNode.Column)?.children?.firstOrNull() is ModNode.TextField }
+    assertEquals(ModNode.TextField("q", "", "Search"), (shown?.tree as ModNode.Column).children.first())
+    popup.change("q", "n")
+    popup.change("q", "ni")
+    popup.change("q", "nikol")
+    popup.await { ((it?.tree as? ModNode.Column)?.children?.getOrNull(1) as? ModNode.Text)?.text == "q:nikol" }
+  }
+
   @Test
   fun aClosedPopupGetsNoMoreTimers() {
     mod(

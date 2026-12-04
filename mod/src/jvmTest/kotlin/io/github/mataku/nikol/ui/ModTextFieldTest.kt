@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
@@ -79,6 +80,63 @@ class ModTextFieldTest {
     // Whether the user ended it is decided by the runtime, from whether the tree it shows still holds the field: the focus may leave before the field is disposed.
     assertEquals(listOf("submit rename:1 work"), ends.map { it.removeSuffix(" (gone)") })
     assertEquals(false, focus.last())
+  }
+
+  private val changes = ArrayList<String>()
+  private val searchHost = ModTextFieldHost(
+    submit = { id, text, _ -> ends += "submit $id $text" },
+    cancel = { id -> ends += "cancel $id" },
+    focused = { focus += it },
+    change = { id, text -> changes += "$id $text" },
+  )
+
+  private fun search(shown: Boolean) = ModPanel("History", ModNode.Column(if (shown) listOf(ModNode.TextField("q", "", "Search")) else emptyList()), error = null)
+
+  @Test
+  fun aSearchFieldSendsItsTextAsItChanges() = runComposeUiTest {
+    setContent { CompositionLocalProvider(LocalModTextField provides searchHost) { ModPanelView(search(true), Theme.DEFAULT, {}, Modifier.fillMaxSize()) } }
+    waitForIdle()
+    onNodeWithTag("mod-text-field").performTextInput("ni")
+    waitForIdle()
+    onNodeWithTag("mod-text-field").performTextInput("kol")
+    waitForIdle()
+    assertEquals(listOf("q ni", "q nikol"), changes)
+  }
+
+  // In a popup, Return and Escape are the popup's: Return picks the row, and Escape closes the popup.
+  @Test
+  fun aSearchFieldStaysOnReturnAndEscapeAndSendsNothingWhenItGoes() = runComposeUiTest {
+    var shown by mutableStateOf(true)
+    setContent { CompositionLocalProvider(LocalModTextField provides searchHost) { ModPanelView(search(shown), Theme.DEFAULT, {}, Modifier.fillMaxSize()) } }
+    waitForIdle()
+    onNodeWithTag("mod-text-field").performTextInput("ni")
+    onNodeWithTag("mod-text-field").performKeyInput { pressKey(Key.Enter) }
+    onNodeWithTag("mod-text-field").performKeyInput { pressKey(Key.Escape) }
+    waitForIdle()
+    onAllNodesWithTag("mod-text-field").assertCountEquals(1)
+    shown = false
+    waitForIdle()
+    assertEquals(emptyList(), ends)
+    assertEquals(listOf("q ni"), changes)
+  }
+
+  @Test
+  fun aSearchFieldDropsLineBreaksAndCutsALongPaste() = runComposeUiTest {
+    setContent { CompositionLocalProvider(LocalModTextField provides searchHost) { ModPanelView(search(true), Theme.DEFAULT, {}, Modifier.fillMaxSize()) } }
+    waitForIdle()
+    onNodeWithTag("mod-text-field").performTextInput("a\nb\r\n" + "x".repeat(5_000))
+    waitForIdle()
+    assertEquals("q ab" + "x".repeat(998), changes.single())
+  }
+
+  @Test
+  fun aSearchFieldShowsItsPlaceholderWhileEmpty() = runComposeUiTest {
+    setContent { CompositionLocalProvider(LocalModTextField provides searchHost) { ModPanelView(search(true), Theme.DEFAULT, {}, Modifier.fillMaxSize()) } }
+    waitForIdle()
+    onAllNodesWithText("Search").assertCountEquals(1)
+    onNodeWithTag("mod-text-field").performTextInput("ni")
+    waitForIdle()
+    onAllNodesWithText("Search").assertCountEquals(0)
   }
 
   @Test

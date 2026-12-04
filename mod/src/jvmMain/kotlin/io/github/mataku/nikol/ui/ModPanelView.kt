@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.rememberTextMeasurer
 import io.github.mataku.nikol.mod.ModNode
+import io.github.mataku.nikol.mod.PANEL_PADDING_X
 import io.github.mataku.nikol.mod.hasSpinner
 import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.mod.RowAlign
@@ -104,7 +106,7 @@ private fun PanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, 
   Column(modifier.background(Color(opaque(theme.chrome)))) {
     val root = panel.tree
     val content = if (root is ModNode.Panel) root.body else root
-    val bodyPaddingX = if (root is ModNode.Panel) root.paddingX.dp else Spacing.l
+    val bodyPadding = if (root is ModNode.Panel) root.sides(PANEL_PADDING_X) else Sides(Spacing.l.value.toInt(), Spacing.l.value.toInt())
     HeaderRow(
       if (root is ModNode.Panel) root.header else emptyList(),
       colors,
@@ -114,7 +116,7 @@ private fun PanelView(panel: ModPanel, theme: Theme, onClick: (String) -> Unit, 
       inTitleBar = topInset > 0.dp,
       close = onClose?.let { close -> { CloseCross(colors.of("dim"), close, clientRegion(topInset > 0.dp, "mod-header-close").testTag("mod-close")) } },
     ) { BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) }
-    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = bodyPaddingX, vertical = Spacing.s)) {
+    Column(Modifier.weight(1f).fillMaxWidth().padding(start = bodyPadding.left.dp, end = bodyPadding.right.dp, top = Spacing.s, bottom = Spacing.s)) {
       // A terminal takes the height left, which it can only do when the tree above it is as tall as the panel.
       content?.let { NodeView(it, colors, body, onClick, if (fillsPanel(it)) Modifier.fillMaxSize() else stacked(it)) }
     }
@@ -178,11 +180,13 @@ fun NodeView(node: ModNode, colors: ModColors, body: TextStyle, onClick: (String
     }
     is ModNode.Switch -> SwitchView(node, colors, onClick, modifier)
     is ModNode.Disclosure -> DisclosureView(node, colors, body, onClick, modifier)
-    is ModNode.TextField -> LocalModTextField.current?.let { host -> key(node.id) { TextFieldView(node, host, body, modifier) } }
+    is ModNode.TextField -> LocalModTextField.current?.let { host -> key(node.id) { TextFieldView(node, host, body, colors.of("dim"), modifier) } }
     // Only a popup or the footer draws a panel here, since they have no title row: its header goes on a row above its body.
     is ModNode.Panel -> Column(modifier) {
-      HeaderRow(node.header, colors, body, onClick, Modifier.fillMaxWidth())
-      node.body?.let { NodeView(it, colors, body, onClick, stacked(it)) }
+      val sides = node.sides(0)
+      val inset = Modifier.padding(start = sides.left.dp, end = sides.right.dp)
+      HeaderRow(node.header, colors, body, onClick, Modifier.fillMaxWidth().then(inset))
+      node.body?.let { NodeView(it, colors, body, onClick, stacked(it).then(inset)) }
     }
   }
 }
@@ -248,7 +252,7 @@ private fun DisclosureView(node: ModNode.Disclosure, colors: ModColors, body: Te
 @Composable
 private fun ColumnView(node: ModNode.Column, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
   Column(
-    modifier.padding(horizontal = (node.paddingX ?: node.padding).dp, vertical = (node.paddingY ?: node.padding).dp),
+    modifier.padding(node.sides()),
     verticalArrangement = Arrangement.spacedBy(node.gap.dp),
   ) {
     // A list shrinks to the height left, so that what comes after it stays inside a panel or popup of bounded height.
@@ -269,7 +273,7 @@ private fun ColumnView(node: ModNode.Column, colors: ModColors, body: TextStyle,
 private fun RowView(node: ModNode.Row, colors: ModColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
   Row(
     (if (node.height > 0) modifier.height(node.height.dp) else modifier.height(IntrinsicSize.Min))
-      .padding(horizontal = (node.paddingX ?: node.padding).dp, vertical = (node.paddingY ?: node.padding).dp),
+      .padding(node.sides()),
     horizontalArrangement = Arrangement.spacedBy(node.gap.dp),
     verticalAlignment = if (node.height > 0 || node.align == RowAlign.CENTER) Alignment.CenterVertically else Alignment.Top,
   ) {
@@ -339,7 +343,7 @@ val LocalModAgentIcon = compositionLocalOf<@Composable (app: String, modifier: M
 /** Sends a button's menu item to the mod; without it, as in a popup or the footer, a button opens no menu. */
 val LocalModMenu = compositionLocalOf<((button: String, item: String) -> Unit)?> { null }
 
-/** Where a text field's text goes and whether it has the keyboard; only the sidebar provides it, so that no other mod's field takes the keyboard from the terminal. */
+/** Where a text field's text goes and whether it has the keyboard; only the sidebar and a popup provide it, so that no other mod's field takes the keyboard from the terminal. */
 /** The steps every spinner of a tree turns by, so that several working agents step on one timer and redraw the window once a step. */
 val LocalModSpinSteps = compositionLocalOf<IntState?> { null }
 
@@ -356,6 +360,10 @@ class ModTextFieldHost(
   val submit: (id: String, text: String, byUser: Boolean) -> Unit,
   val cancel: (id: String) -> Unit,
   val focused: (Boolean) -> Unit,
+  /** Given by a popup: the field then sends its text here as it changes, never ends by itself, and leaves Return and Escape to the popup. */
+  val change: ((id: String, text: String) -> Unit)? = null,
+  /** Whether the IME composes in the field, for a popup that must leave every key to it meanwhile. */
+  val composing: (Boolean) -> Unit = {},
 )
 
 val LocalModTextField = compositionLocalOf<ModTextFieldHost?> { null }
@@ -596,4 +604,18 @@ private fun firstLineHeight(style: TextStyle): Dp {
   val measurer = rememberTextMeasurer()
   val density = LocalDensity.current
   return remember(style, density) { with(density) { measurer.measure("H", style).size.height.toDp() } }
+}
+
+private data class Sides(val left: Int, val right: Int)
+
+private fun ModNode.Panel.sides(default: Int) = (paddingX ?: default).let { Sides(paddingLeft ?: it, paddingRight ?: it) }
+
+private fun ModNode.Column.sides() = paddingOf(padding, paddingX, paddingY, paddingLeft, paddingRight)
+
+private fun ModNode.Row.sides() = paddingOf(padding, paddingX, paddingY, paddingLeft, paddingRight)
+
+private fun paddingOf(padding: Int, x: Int?, y: Int?, left: Int?, right: Int?): PaddingValues {
+  val sides = x ?: padding
+  val ends = (y ?: padding).dp
+  return PaddingValues(start = (left ?: sides).dp, top = ends, end = (right ?: sides).dp, bottom = ends)
 }

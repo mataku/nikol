@@ -113,6 +113,49 @@ class ModPanelViewTest {
     assertEquals(12 to 2, rowX - x to rowY - y)
   }
 
+  private fun inkOf(bitmap: Bitmap, color: Int): Pair<IntRange, Int> {
+    val points = (0 until bitmap.height).flatMap { y -> (0 until bitmap.width).filter { x -> bitmap.getColor(x, y) == color }.map { it to y } }
+    return points.minOf { it.first }..points.maxOf { it.first } to points.minOf { it.second }
+  }
+
+  // A mod that wants a little more room on one side changes that side alone, and the other keeps paddingX or padding.
+  @Test
+  fun eachSideOfARowColumnOrPanelCanBeSetAlone() {
+    val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
+    val dot = ModNode.Dot("status.done", size = 10)
+    fun leftOf(tree: ModNode) = inkOf(draw(tree), doneColor).first.first
+    fun rightOf(tree: ModNode) = inkOf(draw(tree), doneColor).first.last
+    val left = leftOf(ModNode.Panel(emptyList(), ModNode.Row(listOf(dot))))
+    assertEquals(20, leftOf(ModNode.Panel(emptyList(), ModNode.Row(listOf(dot), paddingX = 12, paddingLeft = 20))) - left)
+    assertEquals(4, leftOf(ModNode.Column(listOf(dot), paddingX = 12, paddingLeft = 4)) - leftOf(ModNode.Column(listOf(dot))))
+    assertEquals(-8, leftOf(ModNode.Panel(emptyList(), ModNode.Row(listOf(dot)), paddingLeft = 8)) - left)
+    val right = rightOf(ModNode.Panel(emptyList(), ModNode.Row(listOf(ModNode.Fill, dot))))
+    assertEquals(-12, rightOf(ModNode.Panel(emptyList(), ModNode.Row(listOf(ModNode.Fill, dot), paddingRight = 12))) - right)
+    assertEquals(4, rightOf(ModNode.Panel(emptyList(), ModNode.Row(listOf(ModNode.Fill, dot)), paddingX = 20, paddingRight = 12)) - right)
+  }
+
+  // In a popup or the footer, a panel's header and body line up at the space the mod gives, and stay at the edge when it gives none, as before.
+  @Test
+  fun aPanelInAPopupLeavesItsSpaceBesideTheHeaderAndTheBody() {
+    val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
+    val errorColor = ModColors(Theme.DEFAULT).of("status.error").toArgb()
+    fun ink(panel: ModNode.Panel): Pair<Int, Int> {
+      val scene = ImageComposeScene(200, 80, Density(1f)) {
+        NodeView(panel, ModColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), {}, Modifier.size(200.dp, 80.dp))
+      }
+      val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+      return inkOf(bitmap, errorColor).first.last to inkOf(bitmap, doneColor).first.first
+    }
+    // The header's parts sit at its right end, so its right edge moves with the right side and the body's left edge with the left.
+    val header = listOf(ModNode.Dot("status.error", size = 10))
+    val body = ModNode.Row(listOf(ModNode.Dot("status.done", size = 10)))
+    val (headerRight, bodyLeft) = ink(ModNode.Panel(header, body))
+    fun moved(panel: ModNode.Panel) = ink(panel).let { (right, left) -> right - headerRight to left - bodyLeft }
+    assertEquals(-12 to 12, moved(ModNode.Panel(header, body, paddingX = 12)))
+    assertEquals(-12 to 16, moved(ModNode.Panel(header, body, paddingX = 12, paddingLeft = 16)))
+    assertEquals(-4 to 12, moved(ModNode.Panel(header, body, paddingX = 12, paddingRight = 4)))
+  }
+
   // Rows sit with no gap between them, so the line joining two done tasks has no break where one row ends and the next begins.
   @Test
   fun theLineBetweenTwoDotsHasNoBreak() {

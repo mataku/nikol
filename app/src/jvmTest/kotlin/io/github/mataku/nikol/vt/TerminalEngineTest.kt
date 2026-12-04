@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.vt
 
+import io.github.mataku.nikol.input.LinkTarget
+import io.github.mataku.nikol.input.Links
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -363,6 +365,56 @@ class TerminalEngineTest {
   @Test
   fun anEmptyPasteWritesNothing() {
     assertEquals(PasteResult.NOTHING, engine.paste("", allowUnsafe = false))
+  }
+
+  private fun linkAt(col: Int, row: Int): LinkTarget? = engine.linkCells(at(col, row))?.let { (cells, index) -> Links.at(cells, index) }
+
+  @Test
+  fun aUrlOnScreenIsALink() {
+    feed("x https://a.io/b y")
+    assertEquals(LinkTarget("https://a.io/b", confirm = false), linkAt(4, 0))
+    assertNull(linkAt(0, 0))
+  }
+
+  @Test
+  fun aUrlWrappedOntoTheNextRowIsOneLink() {
+    feed("see https://example.com/long/path ok")
+    assertEquals("https://example.com/long/path", linkAt(6, 0)?.url)
+    assertEquals("https://example.com/long/path", linkAt(2, 1)?.url)
+  }
+
+  @Test
+  fun aUrlAfterWideCharactersIsFoundAtItsCell() {
+    feed("日本 https://a.io")
+    assertEquals("https://a.io", linkAt(6, 0)?.url)
+    assertNull(linkAt(1, 0))
+  }
+
+  @Test
+  fun anOsc8LinkCarriesItsAddress() {
+    feed("\u001b]8;;https://a.io/x\u001b\\docs\u001b]8;;\u001b\\ more")
+    assertEquals(LinkTarget("https://a.io/x", confirm = true), linkAt(1, 0))
+    assertNull(linkAt(6, 0))
+  }
+
+  @Test
+  fun anOsc8LinkLongerThanAllowedOpensNothing() {
+    val uri = "https://a.io/" + "a".repeat(Links.MAX_URL_LENGTH)
+    feed("\u001b]8;;$uri\u001b\\docs\u001b]8;;\u001b\\")
+    assertNull(linkAt(1, 0))
+  }
+
+  @Test
+  fun hiddenTextDoesNotLengthenALink() {
+    feed("https://a.io\u001b[8m/evil\u001b[0m")
+    assertEquals("https://a.io", linkAt(3, 0)?.url)
+  }
+
+  @Test
+  fun aPointOutsideTheGridHasNoLink() {
+    feed("https://a.io")
+    assertNull(engine.linkCells(at(-1, 0)))
+    assertNull(engine.linkCells(at(0, 9)))
   }
 
   private fun mouse(action: MouseAction, button: MouseButton?, at: GridPoint, mods: Int = 0) =

@@ -13,9 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -31,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.input.KeyMap
+import io.github.mataku.nikol.input.PopupField
 import io.github.mataku.nikol.input.PopupKey
 import io.github.mataku.nikol.input.popupKey
 import io.github.mataku.nikol.mod.ModPanel
@@ -55,6 +61,7 @@ fun ModPopupView(
   onCommand: (Command) -> Unit,
   onClick: (String) -> Unit,
   onKey: (JsonObject) -> Unit,
+  onChange: (id: String, text: String) -> Unit,
   onBounds: (Rect?) -> Unit,
   topInset: Dp,
 ) {
@@ -64,6 +71,12 @@ fun ModPopupView(
   val size = panel?.popup ?: ModPopup()
   val focusRequester = remember { FocusRequester() }
   LaunchedEffect(id) { focusRequester.requestFocus() }
+  var fieldFocused by remember { mutableStateOf(false) }
+  var fieldComposing by remember { mutableStateOf(false) }
+  val change by rememberUpdatedState(onChange)
+  val field = remember {
+    ModTextFieldHost(submit = { _, _, _ -> }, cancel = {}, focused = { fieldFocused = it }, change = { field, text -> change(field, text) }, composing = { fieldComposing = it })
+  }
   BoxWithConstraints(Modifier.fillMaxSize().padding(top = topInset + POPUP_TOP), contentAlignment = Alignment.TopCenter) {
     val width = minOf(size.width.dp, maxWidth - POPUP_MARGIN * 2)
     val maxHeight = (maxHeight + topInset + POPUP_TOP) * size.maxHeight.toFloat()
@@ -80,7 +93,13 @@ fun ModPopupView(
         .testTag("mod-popup")
         .onPreviewKeyEvent { event ->
           val chord = event.chord() ?: return@onPreviewKeyEvent false
-          when (val routed = popupKey(keys, id, chord)) {
+          val state = when {
+            !fieldFocused -> PopupField.NONE
+            fieldComposing -> PopupField.COMPOSING
+            else -> PopupField.FOCUSED
+          }
+          when (val routed = popupKey(keys, id, chord, state)) {
+            PopupKey.ToField -> return@onPreviewKeyEvent false
             is PopupKey.Run -> routed.commands.forEach(onCommand)
             is PopupKey.ToMod -> onKey(
               JsonObject(
@@ -97,7 +116,9 @@ fun ModPopupView(
           true
         },
     ) {
-      panel?.tree?.let { NodeView(it, colors, body, onClick, Modifier.weight(1f, fill = false).then(stacked(it))) }
+      CompositionLocalProvider(LocalModTextField provides field) {
+        panel?.tree?.let { NodeView(it, colors, body, onClick, Modifier.weight(1f, fill = false).then(stacked(it))) }
+      }
       panel?.error?.let { error ->
         BasicText(
           error,

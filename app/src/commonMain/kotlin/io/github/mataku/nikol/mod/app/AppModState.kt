@@ -14,6 +14,9 @@ import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.state.runningAgent
 import io.github.mataku.nikol.mod.ModTab
 import io.github.mataku.nikol.mod.ModWorkspace
+import io.github.mataku.nikol.persist.AGENT_TITLE_LIMIT
+import io.github.mataku.nikol.persist.AgentApp
+import io.github.mataku.nikol.persist.SavedAgent
 import io.github.mataku.nikol.persist.isSessionId
 import io.github.mataku.nikol.state.agentRows
 import io.github.mataku.nikol.state.tabName
@@ -29,6 +32,7 @@ import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.singleLine
 import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -110,7 +114,7 @@ private fun modAgent(row: AgentRow): ModAgent = ModAgent(
  * Only these commands can be run by a mod; others, such as `terminal.paste.confirm`, would act without the user's say.
  * Those that close or rename need [byUser], set while the mod handles a click, a menu item or a key, so that a timer cannot close a workspace.
  */
-fun modCommand(name: String, argsJson: String, byUser: Boolean = false): Command? {
+fun modCommand(name: String, argsJson: String, byUser: Boolean = false, mod: String = ""): Command? {
   val args = try {
     Json.parseToJsonElement(argsJson) as? JsonObject
   } catch (e: IllegalArgumentException) {
@@ -129,16 +133,47 @@ fun modCommand(name: String, argsJson: String, byUser: Boolean = false): Command
     "workspace.next" -> Command.NextWorkspace
     "workspace.previous" -> Command.PreviousWorkspace
     "clipboard.write" -> (args["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(Command::WriteClipboard)
-    else -> if (byUser) userCommand(name, args, id) else null
+    else -> if (byUser) userCommand(name, args, id, mod) else null
   }
 }
 
-private fun userCommand(name: String, args: JsonObject, id: Int?): Command? = when (name) {
+private fun userCommand(name: String, args: JsonObject, id: Int?, mod: String): Command? = when (name) {
+  "agent.resume" -> resumeCommand(args, mod)
   "workspace.close" -> id?.let { Command.CloseWorkspace(WorkspaceId(it)) }
   "tab.close" -> id?.let { Command.CloseTab(TabId(it)) }
   "workspace.rename" -> (args["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { text -> id?.let { Command.RenameWorkspace(WorkspaceId(it), text) } }
   "agent.run.closeIdle" -> id?.let { Command.CloseIdleWorkers(TabId(it)) }
   else -> null
 }
+
+private fun resumeCommand(args: JsonObject, mod: String): Command? {
+  fun text(key: String) = (args[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+  val app = text("app")?.takeIf { AgentApp.of(it) != null } ?: return null
+  val session = text("session")?.takeIf(::isSessionId) ?: return null
+  val directory = text("directory")?.takeIf { it.startsWith("/") && it.length <= MAX_PATH_LENGTH && '\u0000' !in it } ?: return null
+  val workspace = when (val given = args["workspace"]) {
+    null, JsonNull -> null
+    else -> (given as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.let(::WorkspaceId) ?: return null
+  }
+  val title = text("title")?.let { singleLine(it.take(AGENT_TITLE_LIMIT * 4), AGENT_TITLE_LIMIT) }
+  return Command.ResumeAgent(SavedAgent(app, session, title = title), directory, workspace, mod)
+}
+
+/**
+ * Why a resume a mod asked for must not open, or null.
+ * A session open in a tab is refused, a worker's above all: resumed in an ordinary tab, a worker's conversation would run with the user's own defaults rather than a worker's, beside the worker still writing to it.
+ * A folder that is not there is refused, since the shell would start in the home folder, where the agent would not find the session.
+ */
+fun resumeRefusal(command: Command.ResumeAgent, state: ModState?, isDirectory: (String) -> Boolean): String? {
+  if (state?.workspaces.orEmpty().any { workspace -> workspace.tabs.any { it.session == command.agent.session } }) return "Could not resume the session: it is open in a tab"
+  if (isDirectory(command.directory)) return null
+  val folder = visibleText(command.directory.take(MAX_SHOWN_FOLDER * 4)).take(MAX_SHOWN_FOLDER)
+  return "Could not resume the session: $folder is gone"
+}
+
+private const val MAX_SHOWN_FOLDER = 200
+
+// macOS's PATH_MAX; a longer path names no folder a shell can start in.
+private const val MAX_PATH_LENGTH = 1024
 
 private const val MAX_PLACE_LENGTH = 200

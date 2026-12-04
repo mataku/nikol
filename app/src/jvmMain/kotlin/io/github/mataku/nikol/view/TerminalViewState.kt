@@ -2,9 +2,11 @@ package io.github.mataku.nikol.view
 
 import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.KeyRouter
+import io.github.mataku.nikol.input.LinkTarget
 import io.github.mataku.nikol.input.PointerRouter
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.vt.Frame
+import io.github.mataku.nikol.vt.KeyMods
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
 import io.github.mataku.nikol.webview.WebViewPlatform
@@ -20,6 +22,7 @@ class TerminalViewState(
   scrollbar: ScrollbarMetrics = ScrollbarMetrics(0f, 0f, 0f, 0f, 0f),
   onScrollbarChanged: () -> Unit = {},
   private val onFocusPane: () -> Unit = {},
+  private val onOpenLink: (LinkTarget) -> Unit = {},
 ) {
   private var attached = true
   private var readEveryRow = true
@@ -65,6 +68,9 @@ class TerminalViewState(
     if (scrollbar.dragging) return
     if (button == MouseButton.LEFT && !pointer.busy && scrollbar.owns(x, y)) {
       scrollbar.press(y)
+    } else if (button == MouseButton.LEFT && mods == KeyMods.ALT && !pointer.busy) {
+      val at = cells.pointAt(x, y)
+      terminal.linkAt(at)?.let(onOpenLink) ?: pointer.press(button, at, mods, timeNanos)
     } else {
       pointer.press(button, cells.pointAt(x, y), mods, timeNanos)
     }

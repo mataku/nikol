@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.view
 
+import io.github.mataku.nikol.input.LinkTarget
 import io.github.mataku.nikol.state.Axis
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.GridSize
@@ -7,6 +8,7 @@ import io.github.mataku.nikol.vt.Autoscroll
 import io.github.mataku.nikol.vt.Frame
 import io.github.mataku.nikol.vt.GridPoint
 import io.github.mataku.nikol.vt.KeyInput
+import io.github.mataku.nikol.vt.KeyMods
 import io.github.mataku.nikol.vt.MouseAction
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
@@ -74,6 +76,14 @@ class TerminalViewStateTest {
     }
 
     override fun selectAutoscroll(at: GridPoint) = Unit
+
+    var link: LinkTarget? = null
+    val linksAsked = ArrayList<GridPoint>()
+
+    override fun linkAt(at: GridPoint): LinkTarget? {
+      linksAsked += at
+      return link
+    }
   }
 
   private val terminal = FakeTerminal()
@@ -136,6 +146,53 @@ class TerminalViewStateTest {
     pane.focusedPane = true
     pane.press(MouseButton.LEFT, 10f, 20f, 0, 2)
     assertEquals(listOf("selectPress"), terminal.calls)
+  }
+
+  @Test
+  fun anOptionClickOnALinkOpensItInsteadOfSelecting() {
+    val opened = ArrayList<LinkTarget>()
+    val view = TerminalViewState(terminal, cells, onCommand = {}, onOpenLink = { opened += it }).also { it.resize(100, 108) }
+    terminal.link = LinkTarget("https://example.com", confirm = false)
+    view.press(MouseButton.LEFT, 30f, 30f, KeyMods.ALT, 1)
+    view.release(MouseButton.LEFT, 30f, 30f, KeyMods.ALT)
+    assertEquals(listOf(LinkTarget("https://example.com", confirm = false)), opened)
+    assertEquals(cells.pointAt(30f, 30f), terminal.linksAsked.single())
+    assertEquals(emptyList(), terminal.calls)
+  }
+
+  @Test
+  fun anOptionClickOnALinkOpensItWhileTheProgramReadsTheMouse() {
+    val opened = ArrayList<LinkTarget>()
+    val view = TerminalViewState(terminal, cells, onCommand = {}, onOpenLink = { opened += it }).also { it.resize(100, 108) }
+    terminal.isMouseTracking = true
+    terminal.link = LinkTarget("https://example.com", confirm = false)
+    view.press(MouseButton.LEFT, 30f, 30f, KeyMods.ALT, 1)
+    view.release(MouseButton.LEFT, 30f, 30f, KeyMods.ALT)
+    assertEquals(1, opened.size)
+    assertEquals(emptyList(), terminal.calls)
+  }
+
+  @Test
+  fun anOptionClickBesideALinkSelectsAsUsual() {
+    val opened = ArrayList<LinkTarget>()
+    val view = TerminalViewState(terminal, cells, onCommand = {}, onOpenLink = { opened += it }).also { it.resize(100, 108) }
+    view.press(MouseButton.LEFT, 30f, 30f, KeyMods.ALT, 1)
+    assertEquals(emptyList(), opened)
+    assertEquals(listOf("selectPress"), terminal.calls)
+  }
+
+  @Test
+  fun onlyOptionAloneOpensALink() {
+    val opened = ArrayList<LinkTarget>()
+    val view = TerminalViewState(terminal, cells, onCommand = {}, onOpenLink = { opened += it }).also { it.resize(100, 108) }
+    terminal.link = LinkTarget("https://example.com", confirm = false)
+    view.press(MouseButton.LEFT, 30f, 30f, 0, 1)
+    view.release(MouseButton.LEFT, 30f, 30f, 0)
+    view.press(MouseButton.LEFT, 30f, 30f, KeyMods.ALT or KeyMods.SHIFT, 2)
+    view.release(MouseButton.LEFT, 30f, 30f, KeyMods.ALT or KeyMods.SHIFT)
+    view.press(MouseButton.RIGHT, 30f, 30f, KeyMods.ALT, 3)
+    assertEquals(emptyList(), opened)
+    assertEquals(emptyList(), terminal.linksAsked)
   }
 
   @Test

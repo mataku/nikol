@@ -34,7 +34,7 @@ class ModRuntimeSidebarTest {
     log = { synchronized(logged) { logged += it } },
     slot = ModSlot.SIDEBAR,
     bundledDir = bundled,
-    runUserCommand = { name, args -> synchronized(userCommands) { userCommands += name to args } },
+    runUserCommand = { name, args, _ -> synchronized(userCommands) { userCommands += name to args } },
   )
   private var tick = 1_000_000L
 

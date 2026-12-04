@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
+import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.Executors
 import javax.swing.SwingUtilities
@@ -90,7 +91,13 @@ class AppMods(
     files = ModFiles(home),
     states = modStates,
     runCommand = { name, args -> modCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
-    runUserCommand = { name, args -> modCommand(name, args, byUser = true)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
+    runUserCommand = { name, args, mod ->
+      modCommand(name, args, byUser = true, mod = mod)?.let { command ->
+        // Checked here, on the mod's thread, rather than in the store: a folder under a network mount that stopped answering would hold the window until the mount timed out.
+        val refusal = (command as? Command.ResumeAgent)?.let { resume -> resumeRefusal(resume, modStates.replayCache.lastOrNull()) { File(it).isDirectory } }
+        SwingUtilities.invokeLater { run(if (refusal == null) command else Command.ShowModNotice(mod, refusal)) }
+      }
+    },
     log = log::write,
     slot = slot,
     selected = selected,

@@ -43,6 +43,8 @@ import io.github.mataku.nikol.session.TerminalSession
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.ui.mac.LocalAlerts
+import io.github.mataku.nikol.ui.mac.openLink
 import io.github.mataku.nikol.vt.KeyMods
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.view.CellMetrics
@@ -100,6 +102,7 @@ fun TerminalView(
   val currentProbe by rememberUpdatedState(probe)
   val focusPane by rememberUpdatedState(onFocusPane)
   val density = LocalDensity.current.density
+  val alerts = LocalAlerts.current
   val cells = glyphs.cells(terminalInset())
   val screen = remember(session, glyphs) { ScreenRows(glyphs) }
   val painter = remember(glyphs, theme, density) { TerminalPainter(glyphs, theme, density) }
@@ -117,6 +120,7 @@ fun TerminalView(
       scrollbar = scrollbar,
       onScrollbarChanged = { frames++ },
       onFocusPane = { focusPane() },
+      onOpenLink = { openLink(it.url, alerts, confirm = it.confirm) },
     )
   }
   SideEffect { state.focusedPane = focusedPane }

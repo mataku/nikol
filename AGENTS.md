@@ -99,6 +99,8 @@ Paddings, gaps and layout sizes are multiples of 4dp, taken from `Spacing` in `u
 
 A change that adds or changes code gets reviewed for security and for performance, memory leaks included, before it is done, by two agents working apart from each other and from the author, each given the diff, the rules here and the docs in `docs/development/` that the changed code points to, rather than the author's conclusions. Check each finding against the code and fix the real ones with a test. Review once the code of the change is written, before running all tests (`./gradlew jvmTest macosArm64Test`), so that the fixes are tested in the same run. A finding left as it is gets its reason in the commit message, in this file or in the doc it points to, so that the next review does not raise it again.
 
+A reason for leaving a finding is about the change itself: what the finding would cost on the path the change adds, and why that cannot happen there or is acceptable. That existing code does the same is not a reason, since a new path can bring inputs the old one never sees: a folder a mod takes from an old transcript may sit on a network mount that stopped answering, while the folder of the tab on screen almost never does. When existing code has the problem too, fix the new path anyway and record the existing one as work of its own.
+
 ## Performance
 
 - After changing how output is read or how the screen is drawn, measure with `scripts/bench/` and `NIKOL_PROBE`, and stay within the limits in the design: `cat` of the generated files in 0.48 s (ASCII), 0.25 s (Japanese) and 0.37 s (256 colors) at 122x40, and key to drawn at p50 3 ms and p95 5 ms.

@@ -1,8 +1,10 @@
 package io.github.mataku.nikol.view
 
+import io.github.mataku.nikol.input.LinkTarget
 import io.github.mataku.nikol.input.PointerTarget
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.vt.Frame
+import io.github.mataku.nikol.vt.GridPoint
 import io.github.mataku.nikol.vt.KeyInput
 import io.github.mataku.nikol.vt.RowData
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -21,4 +23,6 @@ interface ViewedTerminal : PointerTarget {
 
   /** [row] counts from the top of the scrollback, as [io.github.mataku.nikol.vt.Scrollbar.offset] does. */
   fun scrollToRow(row: Long)
+
+  fun linkAt(at: GridPoint): LinkTarget?
 }

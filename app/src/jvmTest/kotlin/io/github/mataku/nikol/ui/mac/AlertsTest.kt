@@ -3,6 +3,9 @@ package io.github.mataku.nikol.ui.mac
 import io.github.mataku.nikol.ui.ORCHESTRATION_DOCS_URL
 import io.github.mataku.nikol.ui.closeQuestion
 import io.github.mataku.nikol.ui.pasteQuestion
+import java.net.URI
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -20,6 +23,20 @@ class AlertsTest {
   fun aLinkAsksWithItsAddressAndOpensNothingWhenCancelled() {
     openLink(ORCHESTRATION_DOCS_URL, alerts)
     assertTrue(ORCHESTRATION_DOCS_URL in asked.single().text)
+  }
+
+  @Test
+  fun aLinkWithoutConfirmOpensWithoutAsking() {
+    val opened = LinkedBlockingQueue<URI>()
+    openLink("https://example.com/a", alerts, confirm = false) { opened.put(it) }
+    assertEquals(URI("https://example.com/a"), opened.poll(5, TimeUnit.SECONDS))
+    assertEquals(emptyList(), asked)
+  }
+
+  @Test
+  fun aLinkThatIsNotAValidAddressOpensNothing() {
+    openLink("https://example.com/%zz", alerts, confirm = false) { error("opened $it") }
+    assertEquals(emptyList(), asked)
   }
 
   @Test

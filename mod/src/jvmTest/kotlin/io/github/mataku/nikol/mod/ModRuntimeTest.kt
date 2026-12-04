@@ -229,7 +229,7 @@ class ModRuntimeTest {
       states,
       { name, _ -> synchronized(other) { other += name } },
       log = { synchronized(logged) { logged += it } },
-      runUserCommand = { name, _ -> synchronized(user) { user += name } },
+      runUserCommand = { name, _, _ -> synchronized(user) { user += name } },
     )
     try {
       mod(
@@ -252,6 +252,39 @@ class ModRuntimeTest {
 
       assertEquals(listOf("on.click", "on.menu.b.close"), synchronized(user) { user.toList() })
       assertEquals(listOf("on.start"), synchronized(other) { other.toList() })
+    } finally {
+      running.close()
+    }
+  }
+
+  // Each resume starts a coding agent, so a mod that loops over its rows on one click must not start one per row.
+  @Test
+  fun aClickResumesOneSessionAtMost() {
+    val user = mutableListOf<String>()
+    val running = ModRuntime(
+      mods,
+      ModFiles(home),
+      states,
+      { _, _ -> },
+      log = { synchronized(logged) { logged += it } },
+      runUserCommand = { name, args, mod -> synchronized(user) { user += "$mod $name $args" } },
+    )
+    try {
+      mod(
+        """
+          nikol.register({
+            event(name) { if (name === "click") { nikol.run("agent.resume", { n: 1 }); nikol.run("agent.resume", { n: 2 }); } },
+            render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
+          });
+        """,
+      )
+      running.start()
+      runBlocking { withTimeout(10_000) { running.panel.first { it?.tree != null } } }
+      running.click("b")
+      running.click("b")
+      runBlocking { withTimeout(10_000) { while (synchronized(user) { user.size } < 2) kotlinx.coroutines.delay(10) } }
+      Thread.sleep(200)
+      assertEquals(listOf("""Note agent.resume {"n":1}""", """Note agent.resume {"n":1}"""), synchronized(user) { user.toList() })
     } finally {
       running.close()
     }
