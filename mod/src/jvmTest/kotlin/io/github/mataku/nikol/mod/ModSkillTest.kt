@@ -24,6 +24,19 @@ class ModSkillTest {
     }
   }
 
+  // SKILL.md is written by hand rather than copied, so nothing else notices when an example is added, renamed or removed.
+  @Test
+  fun theSkillNamesEveryExampleItCarries() {
+    val text = skill.resolve("SKILL.md").readText()
+    val list = Regex("""`examples/mods/` holds the example mods the guide names \(([^)]*)\)""").find(text)?.groupValues?.get(1)
+      ?: error("SKILL.md no longer lists the example mods")
+    val named = Regex("`([^`]+)`").findAll(list).map { it.groupValues[1] }.sorted().toList()
+    val examples = trackedExamples().map { it.split('/')[2] }.distinct().sorted()
+    assertEquals(examples, named, "SKILL.md's list of example mods differs from examples/mods/")
+    val paths = Regex("examples/mods/([a-z0-9-]+)").findAll(text).map { it.groupValues[1] }.toSet()
+    assertEquals(emptySet(), paths - examples.toSet(), "SKILL.md points to examples that are not in examples/mods/")
+  }
+
   private fun trackedExamples(): List<String> {
     val git = ProcessBuilder("git", "ls-files", "examples/mods").redirectErrorStream(true).start()
     val out = git.inputStream.bufferedReader().readText()
