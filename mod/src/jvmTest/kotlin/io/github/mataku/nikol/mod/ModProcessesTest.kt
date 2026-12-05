@@ -72,6 +72,28 @@ class ModProcessesTest {
     assertEquals("3145728\n", next().text("stdout"))
   }
 
+  // The environment can come from a login shell that takes seconds, and a mod writes to its program right after starting it.
+  @Test
+  fun aWriteBeforeTheProgramHasStartedStillReachesIt() {
+    val slow = ModProcesses(home, environment = { Thread.sleep(500); mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 5_000, outputGraceMillis = 500)
+    try {
+      slow.start("a", "head", listOf("-c", "5"), timeout = null, input = true) { results += it }
+      slow.write("a", "hello")
+      assertEquals("hello", next().text("stdout"))
+    } finally {
+      slow.close()
+    }
+  }
+
+  @Test
+  fun aProgramNameThatIsNoPathFailsAndFreesItsPlace() {
+    run("a", "a\u0000", input = true)
+    assertTrue(next().text("error") != null)
+    assertTrue(processes.isIdle)
+    assertEquals(0L, processes.queuedBytes("a").also { processes.write("a", "x") })
+    assertEquals(0L, processes.queuedBytes("a"))
+  }
+
   @Test
   fun aProgramThatReadsNothingIsQueuedAtMostAMegabyteHoweverLargeEachWrite() {
     run("a", "sleep", "5", input = true)

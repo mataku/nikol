@@ -19,7 +19,7 @@ private const val TOOLTIP_DELAY_MS = 500
 /** Shows [text] over [content] while the pointer rests on it, in [style] on [background] with a [border]; [content] alone when [text] is null. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MacTooltip(text: String?, style: TextStyle, background: Color, border: Color, content: @Composable () -> Unit) {
+actual fun MacTooltip(text: String?, style: TextStyle, background: Color, border: Color, content: @Composable () -> Unit) {
   if (text == null) {
     content()
     return

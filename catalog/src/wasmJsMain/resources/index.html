@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>nikol mod catalog</title>
+  <link rel="stylesheet" href="catalog.css">
+</head>
+<body>
+  <nav id="nav" aria-label="Components">
+    <h1>nikol mod catalog</h1>
+    <p class="note">Each part runs as a real mod, drawn by nikol's own views compiled for the browser.</p>
+    <p class="note"><a href="licenses.html">Third-party licenses</a></p>
+  </nav>
+  <main>
+    <header>
+      <h1 id="title"></h1>
+      <p id="summary"></p>
+      <p><a id="guide" href="#">Options in the mod guide</a></p>
+    </header>
+    <section class="example">
+      <div id="preview" aria-label="Preview"></div>
+      <div class="side">
+        <pre id="code"></pre>
+      </div>
+    </section>
+    <p class="note">Not shown here: <code>ui.terminal</code> and <code>ui.webview</code>, which need nikol's own terminal and web view; <code>ui.textField</code>, which only a sidebar or popup holds; and <code>ui.agentIcon</code>, whose icons nikol provides. In the browser a button shows no tooltip or menu, and only Latin text is drawn.</p>
+  </main>
+  <script src="host.js"></script>
+  <script src="page.js"></script>
+  <script src="catalog.js"></script>
+</body>
+</html>
