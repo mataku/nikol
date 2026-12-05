@@ -8,3 +8,7 @@ The About window (the app menu's About Nikol) lists every library in the app wit
 - The JetBrains Runtime that the app bundles in `Contents/runtime/` is listed in `native.json` too, under GPLv2 with the Classpath Exception, with the OpenJDK `LICENSE` file (the same in every OpenJDK and JBR release, so it has no version to keep up to date). jlink also keeps the runtime's own `legal/` folder, which holds the notices of the libraries inside the JDK; the entry's link to JBR's repository is where its source for each release can be found.
 - The Figtree font that the interface uses by default (`ui-core/src/jvmMain/resources/fonts/`) is listed in `native.json` too, with its SIL Open Font License, which asks for the copyright line and license text to travel with the font.
 - `AcknowledgementResourcesTest` fails when an entry points at a text that is missing.
+
+## The catalog page
+
+The `catalog` web page ships too, so its `licenses.html` lists what it carries. licensee runs on the page's `wasmJs` target with the same `allow` list, and `catalogAcknowledgements` (`catalog/build.gradle.kts`) copies its report next to the entries of the app's `native.json` that the page carries, taken by name (Skia, Figtree and the sources of the theme colors), with their texts. Taking them from the app's list keeps one place to update a version; the task fails when a named entry is missing from it. When the page starts to carry something the app does not, add it to the app's `native.json` only if the app carries it too, and otherwise give the page a list of its own.

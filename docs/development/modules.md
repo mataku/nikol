@@ -37,6 +37,10 @@ Everything of the mod feature that the `nikol` command does not share: the machi
 
 A page that runs a mod in the browser, for a catalogue of the mod components that a reader can use rather than only look at. The browser's own JavaScript engine evaluates `MOD_BOOTSTRAP` and the mod in place of QuickJS; `modTree` reads the replies and `ModPanelView` draws them, as in the app. The host it hands the mod (`host.js`) reaches no file, program or command: each call is written to the page's log, and only `timer.after` answers. The mod itself is not sandboxed, though: it runs with the page's rights and can use the browser's own APIs, so the page loads only the mods it ships. `./gradlew :catalog:wasmJsBrowserDistribution` builds the page into `catalog/build/dist/wasmJs/productionExecutable/`; serve that folder over HTTP to open it, since the browser does not load WebAssembly from a file.
 
+The page lists one example per component, each a mod of its own in `resources/examples/<id>.js`, named in `examples/index.json` with its group and a line about it; the options stay in `docs/mods/README.md`, which the page links to, so that they are written in one place. The list, the description, the code and the log are HTML (`index.html`, `page.js`, `catalog.css`), so that the code is shown in the browser's own monospace font and can be selected and copied; only the preview is drawn by Compose, in the `#preview` element. The URL's hash picks the example, and only ids in the index are accepted, so that a link cannot make the page fetch a path of its choosing. Showing another example loads the bootstrap and the mod again, so no state carries over.
+
+`.github/workflows/pages.yml` builds the page and publishes it to GitHub Pages. It runs only when started by hand, since Pages cannot publish from the repository while it is private. The page ships compiled libraries, Skia, the Figtree font and the built-in themes' colors, so `licenses.html` lists them with their texts, as the About window does for the app; see `licenses.md`.
+
 ## Names
 
 A module's name tells roughly what goes in it, and this doc tells exactly.
