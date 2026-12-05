@@ -12,7 +12,7 @@ import kotlin.test.assertIs
 
 /** The catalog page's examples, which run in the browser, also load in nikol's engine and draw a tree nikol accepts. */
 class CatalogExamplesTest {
-  private val folder = File("catalog/src/wasmJsMain/resources/examples")
+  private val folder = File("site/src/wasmJsMain/resources/examples")
 
   private val ids: List<String> =
     Json.parseToJsonElement(folder.resolve("index.json").readText()).jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }

@@ -403,7 +403,7 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
 
 ## Components
 
-Every component is a function on `ui` that returns a plain object, so a tree is just nested calls. Options are optional. The [component catalog](https://mataku.github.io/nikol/) runs an example of each in the browser, drawn by nikol's own views.
+Every component is a function on `ui` that returns a plain object, so a tree is just nested calls. Options are optional. The [component catalog](https://mataku.github.io/nikol/lens/) runs an example of each in the browser, drawn by nikol's own views.
 
 | Component | Options |
 |---|---|

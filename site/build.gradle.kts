@@ -10,6 +10,8 @@ plugins {
 }
 
 kotlin {
+  // The JVM side renders the Markdown pages at build time; the browser side is the lens component catalog.
+  jvm()
   browserWasm {
     browser {
       commonWebpackConfig { outputFileName = "catalog.js" }
@@ -17,11 +19,17 @@ kotlin {
     binaries.executable()
   }
   sourceSets {
-    all { languageSettings.optIn("kotlin.js.ExperimentalWasmJsInterop") }
-    wasmJsMain.dependencies {
-      implementation(project(":ui-core"))
-      implementation(project(":lens"))
-      implementation(libs.kotlinx.coroutines.core)
+    jvmMain.dependencies {
+      implementation(project(":settings-core"))
+      implementation(libs.markdown)
+    }
+    wasmJsMain {
+      languageSettings.optIn("kotlin.js.ExperimentalWasmJsInterop")
+      dependencies {
+        implementation(project(":ui-core"))
+        implementation(project(":lens"))
+        implementation(libs.kotlinx.coroutines.core)
+      }
     }
   }
 }
@@ -35,9 +43,9 @@ composeCompiler {
   stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
 }
 
-// What the page ships besides the libraries licensee finds, in two lists.
+// What the catalog ships besides the libraries licensee finds, in two lists.
 // Shared with the app, and taken from its list by name so that a version updated there is updated on the page too: the libraries inside skiko's wasm that the app's skiko has as well, the bundled font and the sources of the built-in themes' colors.
-// The page's own list (catalog/acknowledgements/native.json) holds what only the wasm build of skiko carries, such as FreeType and Emscripten's runtime.
+// The page's own list (site/acknowledgements/native.json) holds what only the wasm build of skiko carries, such as FreeType and Emscripten's runtime.
 val sharedNative = listOf(
   "Skia", "ICU", "HarfBuzz", "libjpeg-turbo", "libpng", "Expat", "zlib", "libwebp", "Wuffs (Skia)",
   "Figtree", "Primer Primitives", "GitHub VS Code Theme", "iTerm2-Color-Schemes",
@@ -77,4 +85,36 @@ val catalogAcknowledgements = tasks.register("catalogAcknowledgements") {
 tasks.named<ProcessResources>("wasmJsProcessResources") {
   from(rootProject.file("ui-core/src/jvmMain/resources/fonts")) { into("fonts") }
   from(catalogAcknowledgements) { into("acknowledgements") }
+}
+
+// A test renders the repository's own README and checks that each link and picture leads to a file of the repository.
+// Those files are not inputs Gradle could list, so a cached result would miss a link broken by moving one; the tests are cheap enough to run every time.
+tasks.withType<Test>().configureEach {
+  workingDir = rootDir
+  outputs.upToDateWhen { false }
+  outputs.cacheIf { false }
+}
+
+val topPage = layout.buildDirectory.dir("top-page")
+
+val renderTopPage = tasks.register<JavaExec>("renderTopPage") {
+  val main = kotlin.jvm().compilations.getByName("main")
+  classpath(main.output.allOutputs, main.runtimeDependencyFiles)
+  mainClass.set("io.github.mataku.nikol.site.TopPageKt")
+  javaLauncher.set(javaToolchains.launcherFor { useJbr() })
+  // The only folders the README's pictures may come from (PICTURE_FOLDERS in TopPage.kt), so that a changed picture runs the task again.
+  inputs.file(rootDir.resolve("README.md"))
+  inputs.dir(rootDir.resolve("docs/images"))
+  inputs.dir(rootDir.resolve("packaging"))
+  outputs.dir(topPage)
+  val root = rootDir.absolutePath
+  val into = topPage.map { it.asFile.absolutePath }
+  argumentProviders.add(CommandLineArgumentProvider { listOf(root, into.get()) })
+}
+
+// The site GitHub Pages serves: the README as the top page, and the lens component catalog under lens/.
+tasks.register<Sync>("assembleSite") {
+  from(renderTopPage)
+  from(tasks.named("wasmJsBrowserDistribution")) { into("lens") }
+  into(layout.buildDirectory.dir("site"))
 }
