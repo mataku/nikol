@@ -3,6 +3,7 @@ package io.github.mataku.nikol.settings
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink
@@ -144,5 +145,22 @@ class SettingsFileTest {
 
     assertTrue(path.isSymbolicLink())
     assertEquals("{\"fontSize\": \"big\"}", dotfiles.resolve("settings.json.bak").readText())
+  }
+
+  @Test
+  fun writingKeepsThePermissionsOfTheFileItReplaces() {
+    file.write("{}")
+    Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-r--r--"))
+    file.write("{\"fontSize\": 13}")
+    assertEquals("rw-r--r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(path)))
+  }
+
+  @Test
+  fun aReadOnlyFileIsWrittenAndStaysReadOnly() {
+    file.write("{}")
+    Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("r--r--r--"))
+    file.write("{\"fontSize\": 13}")
+    assertEquals("{\"fontSize\": 13}", path.readText())
+    assertEquals("r--r--r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(path)))
   }
 }

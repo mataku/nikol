@@ -114,7 +114,8 @@ class UnixSocketServer<P : Any>(
 
   private fun serve(client: Int) {
     Arena.ofConfined().use { arena ->
-      platform.prepare(arena, client, readTimeoutSeconds)
+      // A send waits at most as long as a read: a peer that stops reading its response would otherwise hold the connection for good.
+      platform.prepare(arena, client, readTimeoutSeconds, readTimeoutSeconds)
       val pid = platform.peerProcessId(arena, client) ?: return
       val peer = admits(pid) ?: return
       if (reading.merge(peer, 1, Int::plus)!! > MAX_READING_PER_PEER) {

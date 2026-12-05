@@ -7,6 +7,7 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.PosixFilePermission
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -39,6 +40,9 @@ class SettingsFile(val path: Path) {
     val temporary = Files.createTempFile(directory, "settings", ".tmp")
     try {
       temporary.writeText(text)
+      // The temporary file is the owner's alone, which the move would give a settings file kept readable to others, as dotfiles often are.
+      // Set after the write, so that a file the user keeps read-only is written and stays read-only.
+      permissionsOf(target)?.let { Files.setPosixFilePermissions(temporary, it) }
       Files.move(temporary, target, ATOMIC_MOVE, REPLACE_EXISTING)
     } finally {
       Files.deleteIfExists(temporary)
@@ -58,6 +62,12 @@ class SettingsFile(val path: Path) {
       current = realFolder(current.parent).resolve(Files.readSymbolicLink(current)).normalize()
     }
     return current
+  }
+
+  private fun permissionsOf(file: Path): Set<PosixFilePermission>? = try {
+    Files.getPosixFilePermissions(file)
+  } catch (_: NoSuchFileException) {
+    null
   }
 
   private fun realFolder(folder: Path): Path = try {

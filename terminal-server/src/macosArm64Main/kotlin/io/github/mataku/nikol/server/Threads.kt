@@ -29,9 +29,10 @@ import platform.posix.pthread_mutex_unlock
 import platform.posix.pthread_tVar
 
 // A thread of its own for each blocking read: Dispatchers.IO caps its threads at 64, and every terminal blocks three.
-fun startThread(body: () -> Unit) {
+// Returns whether the thread started. A body that throws ends its own thread only: uncaught, the exception would end the server, and every program with it.
+fun startThread(body: () -> Unit): Boolean {
   val ref = StableRef.create(body)
-  memScoped {
+  return memScoped {
     val thread = alloc<pthread_tVar>()
     val created = pthread_create(
       thread.ptr,
@@ -40,13 +41,22 @@ fun startThread(body: () -> Unit) {
         val stable = argument!!.asStableRef<() -> Unit>()
         val run = stable.get()
         stable.dispose()
-        run()
+        try {
+          run()
+        } catch (e: Throwable) {
+          println("nikol-terminal-server: a thread failed: $e")
+        }
         null
       },
       ref.asCPointer(),
     )
-    check(created == 0) { "pthread_create failed: $created" }
+    if (created != 0) {
+      ref.dispose()
+      println("nikol-terminal-server: pthread_create failed: $created")
+      return@memScoped false
+    }
     pthread_detach(thread.value)
+    true
   }
 }
 

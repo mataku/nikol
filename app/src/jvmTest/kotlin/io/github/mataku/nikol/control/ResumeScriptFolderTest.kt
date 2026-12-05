@@ -47,6 +47,13 @@ class ResumeScriptFolderTest {
   }
 
   @Test
+  fun aScriptIsNotWrittenWhereItsPathCouldNotBeTyped() {
+    val odd = ResumeScriptFolder(runs, root.resolve("re\\sume"))
+    assertEquals(null, odd.write(4, "#!/bin/sh\n"))
+    assertFalse(root.resolve("re\\sume").exists())
+  }
+
+  @Test
   fun aLinkInPlaceOfTheScriptIsReplacedNotFollowed() {
     val target = root.resolve("target.txt").apply { writeText("keep") }
     Files.createDirectories(root.resolve("resume"))

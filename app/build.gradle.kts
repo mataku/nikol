@@ -214,6 +214,8 @@ afterEvaluate {
     if (!providers.gradleProperty("noTerminalServer").isPresent) {
       systemProperty("nikol.terminalServer", project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe").get().asFile.absolutePath)
     }
+    // Only a development run lets Safari's Web Inspector open the lens web views; the packaged app leaves them closed.
+    systemProperty("nikol.webview.inspectable", "true")
     javaLauncher.set(runBundleLauncher)
     setExecutable(runBundle.get().file("Contents/MacOS/nikol").asFile.absolutePath)
   }

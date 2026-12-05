@@ -107,4 +107,12 @@ class ControlCodecTest {
     assertNull(back.directory)
     assertNull(back.fallbackDirectory)
   }
+
+  @Test
+  fun aSizeOutOfRangeIsBoundedWhereItIsDecoded() {
+    val resize = roundTrip(ControlMessage.Resize(1, WindowSize(0, 100_000, -5, Int.MAX_VALUE))) as ControlMessage.Resize
+    assertEquals(WindowSize(1, WindowSize.MAX_CELLS, 0, WindowSize.MAX_CELL_PIXELS), resize.size)
+    val open = roundTrip(ControlMessage.Open(1, WindowSize(-1, 0, 0, 0), listOf("/bin/sh"), emptyList(), null, null, colors)) as ControlMessage.Open
+    assertEquals(WindowSize(1, 1, 0, 0), open.size)
+  }
 }

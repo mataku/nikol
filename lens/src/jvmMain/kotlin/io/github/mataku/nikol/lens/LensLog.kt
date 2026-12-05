@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens
 
 import io.github.mataku.nikol.files.nikolLogFolder
+import io.github.mataku.nikol.terminal.visibleText
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -21,14 +22,21 @@ fun defaultLensLogPath(): Path = nikolLogFolder().resolve("lenses.log")
 class LensLog(private val path: Path, private val maxBytes: Long = 1024 * 1024) {
   @Synchronized
   fun write(message: String) {
-    System.err.println("nikol: lens $message")
+    val line = logLine(message)
+    System.err.println("nikol: lens $line")
     try {
       path.parent.createDirectories()
       if (path.exists() && Files.size(path) > maxBytes) Files.move(path, path.resolveSibling("${path.fileName}.1"), REPLACE_EXISTING)
-      val line = "${LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)} ${message.replace('\n', ' ')}\n"
-      Files.writeString(path, line, CREATE, APPEND)
+      Files.writeString(path, "${LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)} $line\n", CREATE, APPEND)
     } catch (e: IOException) {
       System.err.println("nikol: could not write $path: $e")
     }
   }
 }
+
+// A message holds text from lenses, such as console lines and manifest names, so control characters become spaces: escape sequences would run in a terminal
+// that shows the log, and a line break or carriage return would forge a line of its own.
+internal fun logLine(message: String): String = visibleText(message).replace(CONTROL, " ")
+
+// C0, DEL and C1, a tab included, which a one-line entry does not need.
+private val CONTROL = Regex("[\\u0000-\\u001f\\u007f-\\u009f]")

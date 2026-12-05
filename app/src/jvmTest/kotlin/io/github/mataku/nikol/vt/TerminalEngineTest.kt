@@ -604,6 +604,27 @@ class TerminalEngineTest {
     assertEquals(1, frame().pixels.size)
   }
 
+  // Both redraw every row, but leave the pixels as they were, so copying them again would only hold the lock longer.
+  @Test
+  fun aSelectionOrThemeChangeDoesNotSendPixelsAgain() {
+    engine.resize(GridSize(20, 5), 10, 20)
+    sendImage(id = 7, width = 2, height = 2, cols = 2, rows = 1, rgb = twoByTwo)
+    feed("\u001b[4;1Hhello")
+    assertEquals(1, frame().pixels.size)
+    engine.selectPress(at(0, 3), clock)
+    engine.selectDrag(rightOf(4, 3))
+    assertEquals("hello", engine.selectedText())
+    assertEquals(0, frame().pixels.size)
+    engine.setTheme(Theme.LIGHT)
+    assertEquals(0, frame().pixels.size)
+  }
+
+  @Test
+  fun aSnapshotOfAClosedEngineIsEmpty() {
+    engine.close()
+    assertEquals(0, engine.snapshot().size)
+  }
+
   @Test
   fun aDeletedImageIsNoLongerPlaced() {
     engine.resize(GridSize(20, 5), 10, 20)

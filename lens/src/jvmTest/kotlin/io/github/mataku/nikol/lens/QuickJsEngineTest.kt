@@ -366,4 +366,15 @@ class QuickJsEngineTest {
     engine.dispatch("""{"state":{}}""").reply()
     assertFalse(engine.awaitReleased(50))
   }
+
+  // A start that runs out of time throws from the constructor, which leaves no engine to close: its thread must end on its own, the QuickJS it made late closed there.
+  @Test
+  fun aStartThatTimesOutLeavesNoThreadBehind() {
+    val before = Thread.getAllStackTraces().keys.filter { it.name == "nikol-lens" }.toSet()
+    val failure = runCatching { QuickJsEngine(host, LensLimits(loadMillis = 0)) }.exceptionOrNull()
+    assertIs<java.util.concurrent.TimeoutException>(failure)
+    val started = Thread.getAllStackTraces().keys.filter { it.name == "nikol-lens" && it !in before }
+    started.forEach { it.join(10_000) }
+    assertTrue(started.none { it.isAlive }, "the engine's thread outlived a start that failed")
+  }
 }

@@ -33,4 +33,17 @@ class MacSocketPlatformTest {
   fun theSocketIsInApplicationSupport() {
     assertEquals(Path.of("/Users/me/Library/Application Support/nikol/nikol.sock"), MacSocketPlatform.socketPath(Path.of("/Users/me")))
   }
+
+  @Test
+  fun aPreparedSocketTimesOutItsReadsAndItsSends() {
+    val socket = SocketLibc.socket.invoke(SocketLibc.AF_UNIX, SocketLibc.SOCK_STREAM, 0) as Int
+    try {
+      Arena.ofConfined().use { arena ->
+        MacSocketPlatform.prepare(arena, socket, readTimeoutSeconds = 10, sendTimeoutSeconds = 7)
+        assertEquals(10L to 7L, MacSocketPlatform.timeoutSeconds(arena, socket))
+      }
+    } finally {
+      SocketLibc.close.invoke(socket) as Int
+    }
+  }
 }

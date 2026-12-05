@@ -66,6 +66,7 @@ import io.github.mataku.nikol.state.TerminalProbe
 import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.files.readUntrusted
 import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -74,7 +75,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
-import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.writeText
 
@@ -102,6 +102,7 @@ class AgentRunService(
   private val state: () -> AppState,
   private val run: (Command) -> Unit,
   private val probe: (TerminalId) -> TerminalProbe?,
+  private val shellOf: (TerminalId) -> Int?,
   private val parentOf: (Int) -> Int?,
   private val clock: () -> Long,
   private val wallClock: () -> Long = System::currentTimeMillis,
@@ -181,17 +182,27 @@ class AgentRunService(
     // A run restored after a restart keeps its folder however old it is: its worker may still write its report there.
     val kept = state().runs.values.mapTo(HashSet()) { Path.of(it.folder).toAbsolutePath().normalize() }
     // Path.deleteRecursively and NOFOLLOW_LINKS rather than File.deleteRecursively, which goes through a link that a worker left in its folder and deletes what it points at.
-    Files.list(runsDir).use { folders ->
-      folders
-        .filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }
-        .filter { it.toAbsolutePath().normalize() !in kept }
-        .filter { Files.getLastModifiedTime(it, LinkOption.NOFOLLOW_LINKS).toMillis() < oldest }
-        .forEach { it.deleteRecursively() }
+    val folders = try {
+      Files.list(runsDir).use { list -> list.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }.toList() }
+    } catch (e: IOException) {
+      System.err.println("nikol: could not list the run folders in $runsDir: ${e.message}")
+      return
+    } catch (e: UncheckedIOException) {
+      System.err.println("nikol: could not list the run folders in $runsDir: ${e.message}")
+      return
+    }
+    // One folder at a time, so that a folder a worker made undeletable, or one that vanished meanwhile, leaves the others to go.
+    folders.filter { it.toAbsolutePath().normalize() !in kept }.forEach { folder ->
+      try {
+        if (Files.getLastModifiedTime(folder, LinkOption.NOFOLLOW_LINKS).toMillis() < oldest) folder.deleteRecursively()
+      } catch (e: IOException) {
+        System.err.println("nikol: could not remove the run folder $folder: ${e.message}")
+      }
     }
   }
 
   private fun caller(peerPid: Int): TerminalId? {
-    val shells = state().terminals.keys.mapNotNull { id -> probe(id)?.processId?.let { it to id } }.toMap()
+    val shells = state().terminals.keys.mapNotNull { id -> shellOf(id)?.let { it to id } }.toMap()
     return callerTerminal(peerPid, parentOf, shells)
   }
 
@@ -274,7 +285,7 @@ class AgentRunService(
   private fun entry(run: AgentRun, state: AppState, now: Long): WaitEntry {
     val id = run.id
     val resultSince = synchronized(resultsSeen) {
-      if (Path.of(run.resultPath).exists()) resultsSeen.getOrPut(id) { now } else null.also { resultsSeen.remove(id) }
+      if (isReport(Path.of(run.resultPath))) resultsSeen.getOrPut(id) { now } else null.also { resultsSeen.remove(id) }
     }
     val outcome = runOutcome(run, run.terminal in state.terminals, resultSince, now)?.takeUnless { synchronized(attentions) { attentions.told(id, it) } }
     return WaitEntry(id, outcome, synchronized(returned) { returned.has(id, run.instructions) })
@@ -329,12 +340,13 @@ class AgentRunService(
     val run = state.ownRun(caller, id) ?: return unknownRun(id)
     if (params.text.isBlank()) return Codec.failure(ErrorCodes.BAD_REQUEST, "the text is empty")
     if (params.text.encodeToByteArray().size > MAX_PROMPT_BYTES) return Codec.failure(ErrorCodes.FAILED, "a text is at most $MAX_PROMPT_KIB KiB")
+    // The system is asked here, on the connection's thread, and the store is told the answer rather than asking on the UI thread: for a kept tab it is a round trip to the terminal server.
     if (!state.runAgentInFront(run) || probe(run.terminal)?.foreground?.isShell != false) {
       return Codec.failure(ErrorCodes.NOT_RUNNING, "the agent of run ${params.run} is not running in its tab")
     }
     Path.of(run.resultPath).deleteIfExists()
     synchronized(resultsSeen) { resultsSeen.remove(id) }
-    run(Command.SendToRun(id, params.text))
+    run(Command.SendToRun(id, params.text, agentInFront = true))
     // Answered once the store has the new instruction: a wait arriving before it would still see the done of the previous one.
     if (!awaitState { it.runs[id]?.let { sent -> sent.instructions > run.instructions } != false }) {
       return Codec.failure(ErrorCodes.FAILED, "Nikol could not send the text to run ${params.run}")
@@ -386,6 +398,9 @@ class AgentRunService(
   }
 
   private fun unknownRun(id: RunId) = Codec.failure(ErrorCodes.UNKNOWN_RUN, "Nikol has no run ${id.value}; runs are forgotten when Nikol quits")
+
+  // Only a regular file, not a link: a link to a file elsewhere would end the wait with a report that was never written.
+  private fun isReport(path: Path): Boolean = Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
 
   private fun readResult(path: Path): String? {
     val read = readUntrusted(path, MAX_RESULT_BYTES) ?: return null

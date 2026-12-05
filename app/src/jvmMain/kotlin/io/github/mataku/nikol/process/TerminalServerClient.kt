@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.process
 
+import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.ffi.checkOk
 import io.github.mataku.nikol.terminalserver.ControlCodec
 import io.github.mataku.nikol.terminalserver.ControlMessage
@@ -152,6 +153,8 @@ class TerminalServerClient private constructor(private val control: Int, val ser
     val welcome = try {
       welcomed.get(WELCOME_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
     } catch (e: Exception) {
+      // A server that is only slow reads the Hello later; without Keep, the hang-up would then end every program kept from before.
+      keep(true)
       hangUp()
       throw IllegalStateException("the terminal server did not answer", e)
     }
@@ -216,6 +219,9 @@ class TerminalServerClient private constructor(private val control: Int, val ser
 
     /** Starts a server that keeps its socket in [folder], with the app's end of a socket pair as its first connection. */
     fun start(server: String, helper: String, folder: String): TerminalServerClient {
+      // A server that cannot listen at its socket cannot be found again once this app leaves, and programs kept then would run on out of reach.
+      // Refused here, the lookup runs the terminals inside the app, where Quit ends them.
+      check(socketFits(folder)) { "the terminal server's socket path in $folder is too long" }
       val (appSide, serverSide) = ServerLibc.pair()
       // The server's end is closed as soon as the server holds its own copy, so that a server that exits at once, such as one that finds another holding the folder's lock, ends the connection rather than leaving greet to wait out its timeout.
       val pid = try {
@@ -249,12 +255,17 @@ class TerminalServerClient private constructor(private val control: Int, val ser
 
     fun connect(folder: String): TerminalServerClient? = (find(folder) as? Found.Running)?.client
 
+    internal fun socketFits(folder: String, capacity: Int = SocketPlatform.current.pathCapacity): Boolean =
+      "$folder/$SOCKET_FILE".toByteArray().size <= capacity
+
     private fun spawn(server: String, helper: String, folder: String, serverSide: Int): Int = Arena.ofConfined().use { arena ->
       val platform = ProcessPlatform.current
       val actions = arena.allocate(8, 8)
       val attributes = arena.allocate(8, 8)
       checkOk(Libc.actionsInit.invoke(actions) as Int, "file_actions_init")
-      checkOk(Libc.attrInit.invoke(attributes) as Int, "spawnattr_init")
+      val attributesReady = runCatching { checkOk(Libc.attrInit.invoke(attributes) as Int, "spawnattr_init") }
+      if (attributesReady.isFailure) Libc.actionsDestroy.invoke(actions) as Int
+      attributesReady.getOrThrow()
       try {
         checkOk(Libc.actionsAddDup2.invoke(actions, serverSide, CONTROL_FD) as Int, "adddup2")
         checkOk(Libc.attrSetFlags.invoke(attributes, platform.spawnFlags.toShort()) as Int, "setflags")

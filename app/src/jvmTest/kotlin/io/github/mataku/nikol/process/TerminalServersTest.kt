@@ -11,6 +11,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -24,6 +25,17 @@ class TerminalServersTest {
     val other = TerminalServers.copyTag(File("/src/other/build/compose/binaries/main/app/Nikol.app/Contents/app/resources/nikol-terminal-server"))
     assertNotNull(build)
     assertNotEquals(build, other)
+  }
+
+  // A server that could not listen would leave kept programs out of reach, so such a folder runs the terminals inside the app.
+  @Test
+  fun aServerIsStartedOnlyWhereItsSocketPathFits() {
+    val capacity = 103
+    val fits = "/" + "a".repeat(capacity - 1 - "/$SOCKET_FILE".length)
+    assertTrue(TerminalServerClient.socketFits(fits, capacity))
+    assertFalse(TerminalServerClient.socketFits(fits + "a", capacity))
+    // Counted in bytes, as the address holds them.
+    assertFalse(TerminalServerClient.socketFits(fits.dropLast(1) + "é", capacity))
   }
 
   @Test

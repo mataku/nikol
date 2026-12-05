@@ -50,6 +50,10 @@ class RemoteProcess(
   private var socket = -1
   private var live: String? = null
   private var attachedEarly = false
+
+  // Set by leave: a socket that arrives after it belongs to no tab.
+  private var left = false
+
   private var listener: TerminalProcess.Listener? = null
   private var outputEnded = false
   private var exitCode: Int? = null
@@ -130,15 +134,29 @@ class RemoteProcess(
 
   /** Lets go of an attached terminal that was never started, without ending its program, which the server keeps for a later app. */
   fun leave() {
-    val (id, leftover) = synchronized(lock) { id to socket.also { socket = -1 } }
+    val (id, leftover) = synchronized(lock) {
+      left = true
+      id to socket.also { socket = -1 }
+    }
     client.forget(id)
     if (leftover >= 0) Libc.close.invoke(leftover) as Int
   }
 
-  private fun connected(pid: Int, socket: Int, live: String) = synchronized(lock) {
-    this.pid = pid
-    this.socket = socket
-    this.live = live
+  /**
+   * Takes the terminal's [socket], unless [leave] came first, as when an attach timed out just before its answer arrived:
+   * then the socket is closed at once, which the server takes as the app leaving the terminal, and its program runs on.
+   */
+  internal fun connected(pid: Int, socket: Int, live: String): Boolean {
+    val taken = synchronized(lock) {
+      if (!left) {
+        this.pid = pid
+        this.socket = socket
+        this.live = live
+      }
+      !left
+    }
+    if (!taken) Libc.close.invoke(socket) as Int
+    return taken
   }
 
   private fun startThreads() {

@@ -58,6 +58,7 @@ class AgentRunEndToEndTest {
     state = { store.state.value },
     run = { command -> storeThread.execute { store.run(command) } },
     probe = host::probe,
+    shellOf = host::shellProcessId,
     parentOf = ProcessPlatform.current::parent,
     clock = MonotonicClock::millis,
   )

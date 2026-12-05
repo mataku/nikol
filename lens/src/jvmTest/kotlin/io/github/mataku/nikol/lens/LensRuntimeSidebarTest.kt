@@ -2,6 +2,7 @@ package io.github.mataku.nikol.lens
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
@@ -21,7 +22,8 @@ class LensRuntimeSidebarTest {
   private val home: Path = root.resolve("home").createDirectories()
   private val lenses: Path = root.resolve("lenses").createDirectories()
   private val bundled: Path = root.resolve("bundled").createDirectories()
-  private val states = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val stateFlow = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val states = stateFlow.map(::SharedLensState)
   private val logged = mutableListOf<String>()
   private val userCommands = mutableListOf<Pair<String, String>>()
   private val commands = mutableListOf<Pair<String, String>>()
@@ -185,7 +187,7 @@ class LensRuntimeSidebarTest {
     awaitPanel { it.text() == "work" }
     sidebar.click("workspace:1")
     awaitPanel { it?.tree is LensNode.TextField }
-    states.value = LensState(emptyList(), focused = false)
+    stateFlow.value = LensState(emptyList(), focused = false)
     // A StateFlow takes distinctUntilChanged and conflate without a coroutine of their own, so its new value is queued before this call's job.
     sidebar.awaitQueued()
     assertTrue(sidebar.panel.value?.tree is LensNode.TextField, "${sidebar.panel.value}")

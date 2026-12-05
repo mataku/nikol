@@ -112,7 +112,8 @@ static void watchClicks(void) {
 
 static void onMain(dispatch_block_t block) { dispatch_async(dispatch_get_main_queue(), block); }
 
-void *nikol_webview_create(void *hostView) {
+// inspectable lets Safari's Web Inspector attach to the page; the app passes it only when started for development.
+void *nikol_webview_create(void *hostView, int32_t inspectable) {
   NikolWebViewBox *box = [NikolWebViewBox new];
   NSView *host = (__bridge NSView *)hostView;
   box.host = host;
@@ -126,7 +127,7 @@ void *nikol_webview_create(void *hostView) {
     view.host = host;
     view.navigationDelegate = box;
     view.UIDelegate = box;
-    view.inspectable = YES;
+    view.inspectable = inspectable != 0;
     view.hidden = YES;
     box.webView = view;
     [host addSubview:view];

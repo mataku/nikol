@@ -21,6 +21,10 @@ Anyone who can reach the socket gets every tab's input and output, so the server
 - is sandboxed, by its audit token (`sandbox_check_by_audit_token`, looked up at run time; the server refuses everyone when it is missing). A coding agent's sandbox is what keeps it from the other tabs, and a sandboxed agent that could connect would leave it.
 - descends from a program in one of its terminals, which would otherwise get every other tab. The walk follows each process's current parent, so a program that leaves its tab by forking twice, or runs inside tmux, is reparented to launchd and is not caught. That is accepted: such a program is not sandboxed, so it already has the user's own rights (it could read the user's files or start an agent itself), and a sandboxed one is refused by the check above. A check by the peer's executable or code signature would not close it either, since an unsandboxed program can run the app's own executable with code of its own loaded.
 
+A peer that is admitted but closes before it says `Hello`, or does not say it within a second, sooner than an app gives up on a busy server, changes nothing: it frees the slot for the next app and leaves `Keep` and every terminal as they were, so that a stray connection while no app is open can neither end the programs kept after a Quit nor keep the next app from them.
+
+The socket's path must fit `sun_path`. When the folder's path is too long for it, the app does not start a server and runs its terminals itself, and a server that could not listen ignores `Keep`, since no app could reach the programs it kept.
+
 The default Codex sandbox cannot connect to any Unix socket, but Nikol's Codex workers run with network access, which can; the audit token tells both apart from the app.
 
 ## Connecting again

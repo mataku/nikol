@@ -40,7 +40,7 @@ import platform.posix.write
 
 private const val READ_BUFFER = 65536
 private const val KILL_AFTER_MICROS = 2_000_000u
-private const val SPAWN_FAILED = 127
+internal const val SPAWN_FAILED = 127
 private const val TTY_NAME_BUFFER = 128
 private const val WRITER_WAIT_MICROS = 1_000_000u
 private const val WRITER_POLL_MICROS = 10_000u
@@ -93,15 +93,26 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     colors: TerminalColors,
     announce: (appSocket: Int, pid: Int) -> Unit,
   ) {
-    engine = VtEngine(size, colors, queue::reply, ::recordStatus, recorder::prompt)
-    val tty = openPty(size)
-    if (tty == null) {
+    // Any failure ends as an exit: a terminal left without a program would never end, and the server would wait for it for ever.
+    val started = try {
+      engine = VtEngine(size, colors, queue::reply, ::recordStatus, recorder::prompt)
+      val tty = openPty(size)
+      // Not spawned on the caller, the thread that reads the app's messages: a chdir into a folder on a mount that stopped answering would hold every other terminal's resize, close and open until the mount times out.
+      tty != null && startThread { spawnAndRun(argv, environment, tty, directory, fallbackDirectory, announce) }
+    } catch (e: Throwable) {
+      println("nikol-terminal-server: cannot start a terminal: $e")
+      false
+    }
+    if (!started) {
+      monitor.locked {
+        if (slave >= 0) close(slave)
+        if (master >= 0) close(master)
+        slave = -1
+        master = -1
+      }
       engine?.close()
       events.exited(SPAWN_FAILED)
-      return
     }
-    // Not spawned on the caller, the thread that reads the app's messages: a chdir into a folder on a mount that stopped answering would hold every other terminal's resize, close and open until the mount times out.
-    startThread { spawnAndRun(argv, environment, tty, directory, fallbackDirectory, announce) }
   }
 
   private fun spawnAndRun(
@@ -126,14 +137,25 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       events.exited(SPAWN_FAILED)
       return
     }
-    if (!attach(withSnapshot = false) { socket, _, _ -> announce(socket, started) }) monitor.locked { signal(SIGKILL) }
-    startThread { writeLoop() }
-    startThread {
+    try {
+      if (!attach(withSnapshot = false) { socket, _, _ -> announce(socket, started) }) monitor.locked { signal(SIGKILL) }
+      // Without a writer the program would never get its input, so it is ended rather than left waiting.
+      if (!startThread { writeLoop() }) {
+        monitor.locked {
+          writerEnded = true
+          signal(SIGKILL)
+        }
+      }
+      // A close that came while the program was starting found no program to end.
+      if (monitor.locked { closedWhileStarting }) endProgram()
+      // On this thread rather than one of its own, which could fail to start and leave the program never reaped.
       outputLoop()
-      finish()
+    } catch (e: Throwable) {
+      // Ended rather than left running: with nothing reading its output it would stop at its next write, and finish would wait on it for good.
+      println("nikol-terminal-server: a terminal failed: $e")
+      monitor.locked { signal(SIGKILL) }
     }
-    // A close that came while the program was starting found no program to end.
-    if (monitor.locked { closedWhileStarting }) endProgram()
+    finish()
   }
 
   /**
@@ -160,11 +182,17 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       monitor.locked { closeSent() }
       return@locked false
     }
-    link = attached
-    startThread {
+    // Started before the link is set: the link has two users, and whichever releases it last closes it, so the input thread may end first.
+    val reading = startThread {
       inputLoop(attached.socket)
       release(attached)
     }
+    if (!reading) {
+      close(attached.socket)
+      monitor.locked { closeSent() }
+      return@locked false
+    }
+    link = attached
     true
   }
 
@@ -218,10 +246,12 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
 
   private fun endProgram() {
     monitor.locked { signal(SIGHUP) }
-    startThread {
+    val timed = startThread {
       usleep(KILL_AFTER_MICROS)
       monitor.locked { signal(SIGKILL) }
     }
+    // Without the timer, a program that ignores SIGHUP would keep the server running for ever.
+    if (!timed) monitor.locked { signal(SIGKILL) }
   }
 
   fun foreground(): Pair<Int, Boolean>? = monitor.locked {

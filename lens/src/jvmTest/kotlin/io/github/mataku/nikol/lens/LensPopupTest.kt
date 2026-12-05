@@ -3,6 +3,7 @@ package io.github.mataku.nikol.lens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -24,7 +25,8 @@ class LensPopupTest {
   private val lenses: Path = root.resolve("lenses").createDirectories()
   private val commands = mutableListOf<String>()
   private val logged = mutableListOf<String>()
-  private val states = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val stateFlow = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val states = stateFlow.map(::SharedLensState)
   private val selected = MutableStateFlow<String?>(null)
   private val runtimes = mutableListOf<LensRuntime>()
   private var tick = 1_000_000L

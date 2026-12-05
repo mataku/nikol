@@ -296,7 +296,7 @@ private class Input(private val bytes: ByteArray) {
     return readInt(bytes, at).also { at += 4 }
   }
 
-  fun size() = WindowSize(int(), int(), int(), int())
+  fun size() = WindowSize(int(), int(), int(), int()).bounded()
 
   fun colors() = TerminalColors(int(), int(), int(), IntArray(TerminalColors.PALETTE_SIZE) { int() })
 

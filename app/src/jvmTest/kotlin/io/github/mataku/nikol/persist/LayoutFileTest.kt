@@ -82,4 +82,18 @@ class LayoutFileTest {
   fun aMissingFileLoadsAsMissing() {
     assertEquals(LayoutLoad.Missing, loadLayout(path))
   }
+
+  @Test
+  fun aFileLargerThanTheLimitIsUnusable() {
+    Files.createDirectories(path.parent)
+    path.writeText("{}" + " ".repeat(MAX_LAYOUT_BYTES.toInt()))
+    assertEquals(LayoutLoad.Unusable, loadLayout(path))
+  }
+
+  @Test
+  fun aNamedPipeIsUnusableRatherThanWaitedOn() {
+    Files.createDirectories(path.parent)
+    ProcessBuilder("mkfifo", path.toString()).start().waitFor()
+    assertEquals(LayoutLoad.Unusable, loadLayout(path))
+  }
 }

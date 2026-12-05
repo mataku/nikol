@@ -138,7 +138,7 @@ fun main() {
     onSettings = { run(Command.OpenSettings()) },
   )
   val home = Path.of(System.getProperty("user.home"))
-  PanePlaceWatch(store.state, hostName, home.toString()) { places -> SwingUtilities.invokeLater { run(Command.TerminalPlaces(places)) } }
+  PanePlaceWatch(store.state, hostName, home.toString(), host::directory) { places -> SwingUtilities.invokeLater { run(Command.TerminalPlaces(places)) } }
   val lensLog = LensLog(defaultLensLogPath())
   keyMap(settings.settings.keys).problems.forEach { lensLog.write("settings.json keys: $it") }
   val appLenses = AppLenses(store.state, { host.probe(it)?.foreground }, agentSessions, home, lensLog, run)
@@ -174,7 +174,7 @@ fun main() {
         webViewOverlay = webViewOverlay,
       )
     }
-    val menuNames = remember(state) { state.workspaces.map(state::workspaceName) }
+    val menuNames = remember(state) { state.workspaces.mapIndexed { index, workspace -> state.workspaceName(workspace, index) } }
     val menuBar = remember(keys, menuNames) { MenuBarContent(appMenuBar(keys, menuNames), run, ::keyShortcutOf) }
     CompositionLocalProvider(LocalMenuBar provides menuBar) {
       AppWindow(state, keys, popupLenses, appLenses, windowHost, run)
@@ -210,6 +210,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
     state = { store.state.value },
     run = { command -> SwingUtilities.invokeLater { run(command) } },
     probe = host::probe,
+    shellOf = host::shellProcessId,
     parentOf = ProcessPlatform.current::parent,
     clock = MonotonicClock::millis,
   )
@@ -219,17 +220,20 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
     // Opened once the tabs are back: a call that came before would find no tab for its caller and fail, while one that cannot connect waits and is sent again.
     while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) Thread.sleep(CONTROL_START_POLL_MILLIS)
     try {
-      // Only the nikol that answers nikol agent: another one's runs are not in this state, and one open for over a week may still wait for a report.
       if (server.start()) {
         answers.set(true)
-        service.removeOldRunFolders()
-        defaultResumeScriptFolder().removeOld()
-        defaultStartScriptFolder().removeOld()
       } else {
         System.err.println("nikol: another Nikol answers on $socket; nikol agent goes to that one")
       }
     } catch (e: IOException) {
       System.err.println("nikol: cannot open the socket for nikol agent: ${e.message}")
+    }
+    // Only the nikol that answers nikol agent: another one's runs are not in this state, and one open for over a week may still wait for a report.
+    // Outside the socket's try, and each catching its own failures, so that one cleanup failing leaves the others to run and is not taken for the socket failing to open.
+    if (answers.get()) {
+      service.removeOldRunFolders()
+      defaultResumeScriptFolder().removeOld()
+      defaultStartScriptFolder().removeOld()
     }
   }
   return server

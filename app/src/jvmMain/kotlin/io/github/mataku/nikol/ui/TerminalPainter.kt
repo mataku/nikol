@@ -150,9 +150,10 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
     if (row == null) return
     canvas.save()
     canvas.clipRect(box)
-    for ((blob, _) in row.texts) canvas.drawTextBlob(blob, 0f, top, colored(opaque(theme.cursorText)))
+    val text = opaque(theme.cursorText)
+    for ((blob, _) in row.texts) canvas.drawTextBlob(blob, 0f, top, colored(text))
     for (cluster in row.clusters) {
-      canvas.drawTextLine(cluster.line, cluster.x * glyphs.cellWidth, top + glyphs.ascent, paint)
+      canvas.drawTextLine(cluster.line, cluster.x * glyphs.cellWidth, top + glyphs.ascent, colored(text))
     }
     canvas.restore()
   }

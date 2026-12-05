@@ -51,12 +51,12 @@ fun lensState(
   val runs = state.workers.values.flatten().associateBy { it.tab }
   val shownTabs = state.shownTabs()
   return LensState(
-    workspaces = state.workspaces.map { workspace ->
+    workspaces = state.workspaces.mapIndexed { index, workspace ->
       val groups = state.barItems(workspace).flatMap { item -> item.panes.map { it to item.panes.first().value } }.toMap()
       val shown = if (workspace.id == state.activeWorkspace) shownTabs else emptySet()
       LensWorkspace(
         id = workspace.id.value,
-        name = state.workspaceName(workspace),
+        name = state.workspaceName(workspace, index),
         active = workspace.id == state.activeWorkspace,
         tabs = workspace.tabs.map { tab ->
           val info = state.terminals[tab.terminal]

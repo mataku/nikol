@@ -57,6 +57,14 @@ class FileAgentSessionsTest {
   }
 
   @Test
+  fun aClaudeRecordThatIsALinkIsNotFollowed() {
+    val elsewhere = home.resolve("elsewhere.json")
+    elsewhere.writeText("""{"pid":53101,"sessionId":"$claudeId","cwd":"/Users/me/nikol","startedAt":1000500,"kind":"interactive"}""")
+    Files.createSymbolicLink(home.resolve(".claude/sessions").createDirectories().resolve("53101.json"), elsewhere)
+    assertNull(sessions().find(AgentApp.CLAUDE_CODE, 53101))
+  }
+
+  @Test
   fun claudeWithoutARecordHasNoSession() {
     assertNull(sessions().find(AgentApp.CLAUDE_CODE, 53101))
   }

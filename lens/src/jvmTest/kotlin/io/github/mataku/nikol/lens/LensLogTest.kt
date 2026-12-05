@@ -36,4 +36,12 @@ class LensLogTest {
     assertTrue(path.resolveSibling("lenses.log.1").exists())
     assertTrue(path.readLines().single().endsWith("Timeline: second"))
   }
+
+  // Console lines and names come from lenses: an escape sequence would run in a terminal that shows the log, and a line break or carriage return would forge an entry.
+  @Test
+  fun controlAndInvisibleCharactersDoNotReachTheFile() {
+    LensLog(path).write("Note: console: a\u001b[31mred\u0007\r\u0085x\u202e\tend")
+    val line = path.readLines().single()
+    assertTrue(line.endsWith("Note: console: a [31mred   x end"), line)
+  }
 }

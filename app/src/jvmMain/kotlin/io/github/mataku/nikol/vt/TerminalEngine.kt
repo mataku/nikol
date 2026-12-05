@@ -21,6 +21,7 @@ import java.lang.foreign.ValueLayout.JAVA_FLOAT
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.foreign.ValueLayout.JAVA_SHORT
+import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.util.concurrent.locks.ReentrantLock
@@ -63,6 +64,11 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
 
   private val feedBuffer = arena.allocate(FEED_BUFFER.toLong())
   private val out = arena.allocate(16, 8)
+
+  // Used only under frameLock, which readFrame holds without lock, so other threads writing out under lock cannot change it mid-read.
+  private val frameOut = arena.allocate(16, 8)
+  private val snapshotPointer = arena.allocate(ADDRESS)
+  private val snapshotLength = arena.allocate(JAVA_LONG)
   private val styleOut = arena.allocate(16, 8)
   private val viewOut = arena.allocate(16, 8)
   private val colorsOut = arena.allocate(COLORS_SIZE, 8)
@@ -145,7 +151,7 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   private var cellWidth = 1
   private var cellHeight = 1
   private val iteratorRef = arena.allocate(ADDRESS)
-  private val images = KittyImages(arena)
+  private val images: KittyImages
   private val cellsRef = arena.allocate(ADDRESS)
 
   // Filled by callbacks under the lock, delivered by feed and resize after they release it.
@@ -156,54 +162,61 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   internal val isLockedByCurrentThread: Boolean get() = lock.isHeldByCurrentThread
 
   init {
-    CellLayout.verify()
-    Layouts.verify()
-    // A snapshot that does not decode ends the engine before it exists, so nothing would close the arena, its callbacks and its feed buffer.
-    terminal = try {
-      if (snapshot == null) newTerminal() else restore(snapshot)
-    } catch (e: RuntimeException) {
-      arena.close()
+    // What a step creates is freed if a later one throws, since nothing could close an engine that never finished building.
+    val undo = ArrayList<() -> Unit>()
+    undo += { arena.close() }
+    try {
+      CellLayout.verify()
+      Layouts.verify()
+      images = KittyImages(arena).also { undo += { it.close() } }
+      terminal = (if (snapshot == null) newTerminal() else restore(snapshot)).also { undo += { Vt.terminalFree.invoke(it) } }
+      set(Vt.OPT_SCROLLBACK_MAX_BYTES, arena.allocateFrom(JAVA_LONG, EngineSettings.SCROLLBACK_BYTES))
+      set(Vt.OPT_KITTY_IMAGE_STORAGE_LIMIT, arena.allocateFrom(JAVA_LONG, EngineSettings.IMAGE_STORAGE_BYTES))
+      setThemeColors(theme)
+      set(Vt.OPT_WRITE_PTY, upcall("onWritePty", ADDRESS, ADDRESS, ADDRESS, JAVA_LONG))
+      set(Vt.OPT_TITLE_CHANGED, upcall("onTitleChanged", ADDRESS, ADDRESS))
+      // Without it libghostty-vt answers neither size queries (CSI 14/16/18 t) nor the report a program waits for when it turns on in-band size reports (mode 2048).
+      set(Vt.OPT_SIZE, sizeReporter)
+      // Without it libghostty-vt leaves CSI ? 996 n unanswered, and a program that asks cannot pick its colors for the theme's shade.
+      set(Vt.OPT_COLOR_SCHEME, colorSchemeReporter)
+      set(Vt.OPT_PWD_CHANGED, upcall("onPwdChanged", ADDRESS, ADDRESS))
+      set(Vt.OPT_SEMANTIC_PROMPT, upcall("onSemanticPrompt", ADDRESS, ADDRESS, ADDRESS))
+      // Without this callback libghostty-vt does not answer OSC 7501 queries, and programs treat it as unsupported.
+      set(Vt.OPT_PROGRAM_STATUS, upcall("onProgramStatus", ADDRESS, ADDRESS, ADDRESS))
+      state = created(Vt.stateNew, "render_state_new", undo) { Vt.stateFree.invoke(it) }
+      rowIterator = created(Vt.rowIteratorNew, "row_iterator_new", undo) { Vt.rowIteratorFree.invoke(it) }
+      cells = created(Vt.cellsNew, "row_cells_new", undo) { Vt.cellsFree.invoke(it) }
+      encoder = created(Vt.encoderNew, "key_encoder_new", undo) { Vt.encoderFree.invoke(it) }
+      keyEvent = created(Vt.eventNew, "key_event_new", undo) { Vt.eventFree.invoke(it) }
+      mouseEncoder = created(Vt.mouseEncoderNew, "mouse_encoder_new", undo) { Vt.mouseEncoderFree.invoke(it) }
+      mouseEvent = created(Vt.mouseEventNew, "mouse_event_new", undo) { Vt.mouseEventFree.invoke(it) }
+      valueOut.set(JAVA_BOOLEAN, 0, true)
+      checkOk(Vt.mouseEncoderSet.invoke(mouseEncoder, Vt.MOUSE_ENCODER_OPT_TRACK_LAST_CELL, valueOut) as Int, "mouse_track_last_cell")
+      val selecting = terminal
+      gesture = created(Vt.gestureNew, "gesture_new", undo) { Vt.gestureFree.invoke(it, selecting) }
+      pressEvent = gestureEvent(Vt.GESTURE_PRESS, undo)
+      valueOut.set(JAVA_LONG, 0, REPEAT_INTERVAL_NANOS)
+      checkOk(Vt.gestureEventSet.invoke(pressEvent, Vt.GESTURE_OPT_REPEAT_INTERVAL_NS, valueOut) as Int, "gesture_interval")
+      releaseEvent = gestureEvent(Vt.GESTURE_RELEASE, undo)
+      dragEvent = gestureEvent(Vt.GESTURE_DRAG, undo)
+      autoscrollEvent = gestureEvent(Vt.GESTURE_AUTOSCROLL_TICK, undo)
+      iteratorRef.set(ADDRESS, 0, rowIterator)
+      cellsRef.set(ADDRESS, 0, cells)
+    } catch (e: Throwable) {
+      for (step in undo.asReversed()) {
+        try {
+          step()
+        } catch (failed: Throwable) {
+          e.addSuppressed(failed)
+        }
+      }
       throw e
     }
-    set(Vt.OPT_SCROLLBACK_MAX_BYTES, arena.allocateFrom(JAVA_LONG, EngineSettings.SCROLLBACK_BYTES))
-    set(Vt.OPT_KITTY_IMAGE_STORAGE_LIMIT, arena.allocateFrom(JAVA_LONG, EngineSettings.IMAGE_STORAGE_BYTES))
-    setThemeColors(theme)
-    set(Vt.OPT_WRITE_PTY, upcall("onWritePty", ADDRESS, ADDRESS, ADDRESS, JAVA_LONG))
-    set(Vt.OPT_TITLE_CHANGED, upcall("onTitleChanged", ADDRESS, ADDRESS))
-    // Without it libghostty-vt answers neither size queries (CSI 14/16/18 t) nor the report a program waits for when it turns on in-band size reports (mode 2048).
-    set(Vt.OPT_SIZE, sizeReporter)
-    // Without it libghostty-vt leaves CSI ? 996 n unanswered, and a program that asks cannot pick its colors for the theme's shade.
-    set(Vt.OPT_COLOR_SCHEME, colorSchemeReporter)
-    set(Vt.OPT_PWD_CHANGED, upcall("onPwdChanged", ADDRESS, ADDRESS))
-    set(Vt.OPT_SEMANTIC_PROMPT, upcall("onSemanticPrompt", ADDRESS, ADDRESS, ADDRESS))
-    // Without this callback libghostty-vt does not answer OSC 7501 queries, and programs treat it as unsupported.
-    set(Vt.OPT_PROGRAM_STATUS, upcall("onProgramStatus", ADDRESS, ADDRESS, ADDRESS))
-    checkOk(Vt.stateNew.invoke(MemorySegment.NULL, out) as Int, "render_state_new")
-    state = out.get(ADDRESS, 0)
-    checkOk(Vt.rowIteratorNew.invoke(MemorySegment.NULL, out) as Int, "row_iterator_new")
-    rowIterator = out.get(ADDRESS, 0)
-    checkOk(Vt.cellsNew.invoke(MemorySegment.NULL, out) as Int, "row_cells_new")
-    cells = out.get(ADDRESS, 0)
-    checkOk(Vt.encoderNew.invoke(MemorySegment.NULL, out) as Int, "key_encoder_new")
-    encoder = out.get(ADDRESS, 0)
-    checkOk(Vt.eventNew.invoke(MemorySegment.NULL, out) as Int, "key_event_new")
-    keyEvent = out.get(ADDRESS, 0)
-    checkOk(Vt.mouseEncoderNew.invoke(MemorySegment.NULL, out) as Int, "mouse_encoder_new")
-    mouseEncoder = out.get(ADDRESS, 0)
-    checkOk(Vt.mouseEventNew.invoke(MemorySegment.NULL, out) as Int, "mouse_event_new")
-    mouseEvent = out.get(ADDRESS, 0)
-    valueOut.set(JAVA_BOOLEAN, 0, true)
-    checkOk(Vt.mouseEncoderSet.invoke(mouseEncoder, Vt.MOUSE_ENCODER_OPT_TRACK_LAST_CELL, valueOut) as Int, "mouse_track_last_cell")
-    checkOk(Vt.gestureNew.invoke(MemorySegment.NULL, out) as Int, "gesture_new")
-    gesture = out.get(ADDRESS, 0)
-    pressEvent = gestureEvent(Vt.GESTURE_PRESS)
-    valueOut.set(JAVA_LONG, 0, REPEAT_INTERVAL_NANOS)
-    checkOk(Vt.gestureEventSet.invoke(pressEvent, Vt.GESTURE_OPT_REPEAT_INTERVAL_NS, valueOut) as Int, "gesture_interval")
-    releaseEvent = gestureEvent(Vt.GESTURE_RELEASE)
-    dragEvent = gestureEvent(Vt.GESTURE_DRAG)
-    autoscrollEvent = gestureEvent(Vt.GESTURE_AUTOSCROLL_TICK)
-    iteratorRef.set(ADDRESS, 0, rowIterator)
-    cellsRef.set(ADDRESS, 0, cells)
+  }
+
+  private fun created(new: MethodHandle, what: String, undo: MutableList<() -> Unit>, free: (MemorySegment) -> Unit): MemorySegment {
+    checkOk(new.invoke(MemorySegment.NULL, out) as Int, what)
+    return out.get(ADDRESS, 0).also { undo += { free(it) } }
   }
 
   private fun newTerminal(): MemorySegment {
@@ -242,14 +255,17 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     title to string(titleOut, 0)
   }
 
-  internal fun trackContinuation(maxBytes: Long) = locked { set(Vt.OPT_CONTINUATION_MAX_BYTES, arena.allocateFrom(JAVA_LONG, maxBytes)) }
+  internal fun trackContinuation(maxBytes: Long) = locked {
+    valueOut.set(JAVA_LONG, 0, maxBytes)
+    set(Vt.OPT_CONTINUATION_MAX_BYTES, valueOut)
+  }
 
+  /** Empty once closed. */
   internal fun snapshot(): ByteArray = lock.withLock {
-    val pointer = arena.allocate(ADDRESS)
-    val length = arena.allocate(JAVA_LONG)
-    checkOk(Vt.snapshotEncodeAlloc.invoke(terminal, MemorySegment.NULL, pointer, length) as Int, "snapshot_encode")
-    val size = length.get(JAVA_LONG, 0)
-    val data = pointer.get(ADDRESS, 0).reinterpret(size)
+    if (closed) return ByteArray(0)
+    checkOk(Vt.snapshotEncodeAlloc.invoke(terminal, MemorySegment.NULL, snapshotPointer, snapshotLength) as Int, "snapshot_encode")
+    val size = snapshotLength.get(JAVA_LONG, 0)
+    val data = snapshotPointer.get(ADDRESS, 0).reinterpret(size)
     try {
       data.toArray(JAVA_BYTE)
     } finally {
@@ -516,12 +532,13 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     readColors()
     checkOk(Vt.stateGet.invoke(state, Vt.STATE_ROW_ITERATOR, iteratorRef) as Int, "row_iterator")
     var next = 0
-    while (if (readAll) Vt.rowNext.invoke(rowIterator) as Boolean else Vt.rowNextDirty.invoke(rowIterator, out) as Boolean) {
-      val y = if (readAll) next++ else out.get(JAVA_SHORT, 0).toInt() and 0xFFFF
+    while (if (readAll) Vt.rowNext.invoke(rowIterator) as Boolean else Vt.rowNextDirty.invoke(rowIterator, frameOut) as Boolean) {
+      val y = if (readAll) next++ else frameOut.get(JAVA_SHORT, 0).toInt() and 0xFFFF
       onRow(y, readRow())
     }
     val placed = images.placements(state)
-    val copied = if (placed.isEmpty()) images.pixels(terminal, placed, readAll) else lock.withLock { if (closed) emptyList() else images.pixels(terminal, placed, readAll) }
+    // The caller's all, not readAll: a selection or theme change leaves the pixels as they were, and copying every image again would hold the lock for up to the image storage limit.
+    val copied = if (placed.isEmpty()) images.pixels(terminal, placed, all) else lock.withLock { if (closed) emptyList() else images.pixels(terminal, placed, all) }
     // Widened after the lock is released: an image of millions of pixels would otherwise hold the output reader for the whole loop.
     val pixels = copied.map { it.toPixels() }
     checkOk(Vt.stateClean.invoke(state) as Int, "clean")
@@ -625,14 +642,15 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
 
   @Suppress("unused", "UNUSED_PARAMETER")
   fun onTitleChanged(terminal: MemorySegment, userdata: MemorySegment) {
-    checkOk(Vt.terminalGet.invoke(this.terminal, Vt.DATA_TITLE, titleOut) as Int, "title")
+    // An exception thrown out of an upcall ends the JVM, so a failed read drops the change.
+    if (Vt.terminalGet.invoke(this.terminal, Vt.DATA_TITLE, titleOut) as Int != Vt.RESULT_SUCCESS) return
     val title = string(titleOut, 0)
     queued += { events.onTitle(title) }
   }
 
   @Suppress("unused", "UNUSED_PARAMETER")
   fun onPwdChanged(terminal: MemorySegment, userdata: MemorySegment) {
-    checkOk(Vt.terminalGet.invoke(this.terminal, Vt.DATA_PWD, titleOut) as Int, "pwd")
+    if (Vt.terminalGet.invoke(this.terminal, Vt.DATA_PWD, titleOut) as Int != Vt.RESULT_SUCCESS) return
     val reported = string(titleOut, 0)
     queued += { events.onDirectory(reported) }
   }
@@ -717,9 +735,9 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     return String(linkUri.asSlice(0, valueOut.get(JAVA_LONG, 0)).toArray(JAVA_BYTE), Charsets.UTF_8)
   }
 
-  private fun gestureEvent(type: Int): MemorySegment {
+  private fun gestureEvent(type: Int, undo: MutableList<() -> Unit>): MemorySegment {
     checkOk(Vt.gestureEventNew.invoke(MemorySegment.NULL, out, type) as Int, "gesture_event_new")
-    return out.get(ADDRESS, 0)
+    return out.get(ADDRESS, 0).also { event -> undo += { Vt.gestureEventFree.invoke(event) } }
   }
 
   private fun setRef(event: MemorySegment, at: GridPoint) {
@@ -889,8 +907,8 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   }
 
   private fun stateShort(data: Int): Int {
-    checkOk(Vt.stateGet.invoke(state, data, out) as Int, "state_get $data")
-    return out.get(JAVA_SHORT, 0).toInt() and 0xFFFF
+    checkOk(Vt.stateGet.invoke(state, data, frameOut) as Int, "state_get $data")
+    return frameOut.get(JAVA_SHORT, 0).toInt() and 0xFFFF
   }
 
   private fun rgb(segment: MemorySegment, offset: Long): Int =

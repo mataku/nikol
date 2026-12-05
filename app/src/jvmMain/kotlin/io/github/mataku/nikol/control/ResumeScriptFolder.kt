@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.control
 
 import io.github.mataku.nikol.delegation.ResumeScripts
+import io.github.mataku.nikol.delegation.typesQuoted
 import java.io.IOException
 import java.io.UncheckedIOException
 import java.nio.file.Files
@@ -29,6 +30,8 @@ class ResumeScriptFolder(private val runs: Path, val folder: Path, private val w
 
   override fun write(run: Int, script: String): String? {
     val name = "$run.sh"
+    // Refused before anything is written: the path is typed into the worker's tab, where it could not be read as written.
+    if (!typesQuoted(folder.resolve(name).toString())) return null
     // A folder that is a link is refused, as for the role templates: the script would be written, and run, wherever it points.
     if (Files.isSymbolicLink(folder)) return null
     return if (writeReplacingLinks(folder, mapOf(name to script))) folder.resolve(name).toString() else null

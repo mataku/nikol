@@ -64,3 +64,11 @@ data class LensState(val workspaces: List<LensWorkspace>, val focused: Boolean, 
 private val STATE_JSON = Json { encodeDefaults = true }
 
 fun lensStateJson(state: LensState): String = STATE_JSON.encodeToString(serializer<LensState>(), state)
+
+/**
+ * A state shared by every lens runtime, with its JSON made at most once for all of them: the state changes several times a second while agents work,
+ * and each runtime encoding it again would multiply that by the number of slots. Made only when a runtime with a lens loaded needs it.
+ */
+class SharedLensState(val state: LensState) {
+  val json: String by lazy { lensStateJson(state) }
+}

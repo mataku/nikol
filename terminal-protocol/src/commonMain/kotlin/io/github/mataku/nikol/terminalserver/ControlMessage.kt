@@ -2,7 +2,16 @@ package io.github.mataku.nikol.terminalserver
 
 import kotlin.math.pow
 
-data class WindowSize(val cols: Int, val rows: Int, val cellWidth: Int, val cellHeight: Int)
+data class WindowSize(val cols: Int, val rows: Int, val cellWidth: Int, val cellHeight: Int) {
+  // Applied where the server decodes a size: a PTY takes 16 bits a side, and libghostty-vt would allocate a grid of whatever it is given.
+  fun bounded(): WindowSize =
+    WindowSize(cols.coerceIn(1, MAX_CELLS), rows.coerceIn(1, MAX_CELLS), cellWidth.coerceIn(0, MAX_CELL_PIXELS), cellHeight.coerceIn(0, MAX_CELL_PIXELS))
+
+  companion object {
+    const val MAX_CELLS = 4096
+    const val MAX_CELL_PIXELS = 1024
+  }
+}
 
 class TerminalColors(val foreground: Int, val background: Int, val cursor: Int, val palette: IntArray) {
   init {

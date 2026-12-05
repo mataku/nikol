@@ -82,6 +82,13 @@ class TerminalPainterTest {
     assertEquals(setOf(theme.background), image.cell(2, 0))
   }
 
+  // A combining mark makes the cell a cluster, which is drawn apart from the row's plain text.
+  @Test
+  fun aClusterUnderTheCursorIsDrawnInTheCursorTextColor() {
+    val image = render("e\u0301\u001b[1;1H")
+    assertTrue(theme.cursorText in image.cell(0, 0))
+  }
+
   @Test
   fun theCursorIsHollowWithoutFocus() {
     val image = render("", focused = false)
