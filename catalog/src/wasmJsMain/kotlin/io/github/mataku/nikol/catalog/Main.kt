@@ -23,6 +23,8 @@ private fun attach(bootstrap: String, exports: String, started: (String) -> Unit
 
 private fun dispatch(message: String): String = js("globalThis.nikolCatalog.dispatch(message)")
 
+private fun prefersLight(): Boolean = js("window.matchMedia('(prefers-color-scheme: light)').matches")
+
 private val WEIGHTS = listOf(FontWeight.Normal to "Regular", FontWeight.SemiBold to "SemiBold", FontWeight.Bold to "Bold")
 
 private suspend fun bundledFont(): FontFamily = FontFamily(
@@ -38,6 +40,7 @@ fun main() {
     val font = bundledFont()
     val session = CatalogSession(::dispatch)
     attach(MOD_BOOTSTRAP, NIKOL_EXPORTS, session::restart, session::fail, session::timer)
-    ComposeViewport("preview") { Catalog(session, font) }
+    val light = prefersLight()
+    ComposeViewport("preview") { Catalog(session, font, light) }
   }
 }

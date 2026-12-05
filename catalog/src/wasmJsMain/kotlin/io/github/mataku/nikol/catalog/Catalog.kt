@@ -34,8 +34,8 @@ private val THEME_NAMES = THEMES.map { it.first }
 
 /** The preview: the mod's panel as nikol draws it, in the theme chosen above it. */
 @Composable
-fun Catalog(session: CatalogSession, font: FontFamily) {
-  var themeIndex by remember { mutableIntStateOf(0) }
+fun Catalog(session: CatalogSession, font: FontFamily, light: Boolean) {
+  var themeIndex by remember { mutableIntStateOf(if (light) 1 else 0) }
   val theme = THEMES[themeIndex].second
   val colors = remember(theme) { MacColors.from(theme) }
   val text = remember(font) { InterfaceText(font, InterfaceType(DEFAULT_INTERFACE_FONT_SIZE)) }

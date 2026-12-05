@@ -1,11 +1,12 @@
 :root {
   color-scheme: light dark;
-  --bg: #f6f6f7;
-  --fg: #1d1d1f;
-  --dim: #6e6e73;
-  --line: #d9d9de;
-  --accent: #007aff;
-  --code-bg: #ffffff;
+  /* nikol's Light theme: its chrome behind the page and its background behind the code, rather than a glaring white. */
+  --bg: #eaeef2;
+  --fg: #1f2328;
+  --dim: #59636e;
+  --line: #d1d9e0;
+  --accent: #0969da;
+  --code-bg: #f6f8fa;
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
