@@ -40,8 +40,6 @@ jobs:
         with:
           path: native/vt
           key: ${{ steps.vt-cache.outputs.cache-primary-key }}
-      - if: github.event_name == 'pull_request'
-        run: ./gradlew lintMain jvmTest macosArm64Test createDistributable
-      # A push to develop is not dropped: it is the only run that writes the caches pull requests read, so it still builds and compiles the tests without running them.
-      - if: github.event_name == 'push'
-        run: ./gradlew lintMain jvmTestClasses linkDebugTestMacosArm64 createDistributable
+      - run: echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GiB"
+      # A push to develop runs the tests too: it is the only run that writes the build cache pull requests read, and a test result it does not write is one every pull request runs again.
+      - run: ./gradlew lintMain jvmTest macosArm64Test createDistributable
