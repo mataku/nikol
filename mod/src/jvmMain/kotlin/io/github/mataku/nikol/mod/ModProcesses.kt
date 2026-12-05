@@ -105,7 +105,7 @@ class ModProcesses(
       if (owner != generation) return giveUp(input) {}
       if (executable == null) return giveUp(input) { onDone(failure(name, "not-found")) }
       val process = try {
-        processBuilder(executable, args, piped = input != null, variables).start()
+        startProcess(executable, args, piped = input != null, variables)
       } catch (e: IOException) {
         return giveUp(input) { onDone(failure(name, e.message ?: "could not start $program")) }
       }
@@ -129,7 +129,9 @@ class ModProcesses(
     return null
   }
 
-  private fun processBuilder(executable: Path, args: List<String>, piped: Boolean, variables: Map<String, String>): ProcessBuilder =
+  // Not moved to the platform code: this is nikol.exec itself, and what it runs is the mod's choice, not one that differs by OS.
+  @Suppress("PlatformApi")
+  private fun startProcess(executable: Path, args: List<String>, piped: Boolean, variables: Map<String, String>): Process =
     ProcessBuilder(listOf(executable.toString()) + args)
       .directory(home.toFile())
       // Not a pipe for every program: one that reads its input, as many tools do when given no file, would wait on it forever.
@@ -138,6 +140,7 @@ class ModProcesses(
         builder.environment().clear()
         builder.environment().putAll(variables)
       }
+      .start()
 
   fun write(id: String, text: String) {
     val name = id.take(MAX_ID_CHARS)

@@ -29,8 +29,10 @@ import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
  * segment of a pattern, so that a broken classpath fails the check instead of passing it with nothing resolved.
  * A use that must stay, such as the JFrame under a Compose window, takes `@Suppress("ForbiddenApi")` at that place.
  */
-class ForbiddenApi(config: Config) :
-  Rule(config, "Use nikol's own component for this instead of the toolkit's."),
+class ForbiddenApi(config: Config) : ForbiddenReferences(config, "Use nikol's own component for this instead of the toolkit's.")
+
+abstract class ForbiddenReferences(config: Config, description: String) :
+  Rule(config, description),
   RequiresAnalysisApi {
 
   private val forbidden: List<Forbidden> by config(valuesWithReason()) { list ->
@@ -62,7 +64,7 @@ class ForbiddenApi(config: Config) :
 private fun String?.suffix() = if (this == null) "" else ": $this"
 
 // The symbol's own full name first, then the classes it belongs to.
-private fun namesOf(symbol: KaSymbol?): List<String> = when (symbol) {
+internal fun namesOf(symbol: KaSymbol?): List<String> = when (symbol) {
   is KaConstructorSymbol -> listOfNotNull(symbol.containingClassId?.asSingleFqName()?.asString())
   is KaCallableSymbol -> {
     val id = symbol.callableId ?: return emptyList()

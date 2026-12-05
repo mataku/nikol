@@ -66,6 +66,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   private var slave = -1
   private var engine: VtEngine? = null
   private var closing = false
+  private var closedWhileStarting = false
 
   // The server's copy of the end last handed to an app, kept until the app has it; guarded by monitor rather than output, so that an app's Received never waits behind output the app is slow to read.
   private var sent = -1
@@ -80,7 +81,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   val processId: Int get() = monitor.locked { pid }
 
   /**
-   * Starts the program and returns its pid, or null when it could not start; [exited] comes either way.
+   * Starts the program; [exited] comes whether it starts or not.
    * [announce] gets the app's socket and the pid, and the app is attached before any output is read, so that it misses none.
    */
   fun start(
@@ -91,25 +92,39 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     size: WindowSize,
     colors: TerminalColors,
     announce: (appSocket: Int, pid: Int) -> Unit,
-  ): Int? {
+  ) {
     engine = VtEngine(size, colors, queue::reply, ::recordStatus, recorder::prompt)
     val tty = openPty(size)
     if (tty == null) {
       engine?.close()
       events.exited(SPAWN_FAILED)
-      return null
+      return
     }
-    // The directory was checked by the app, but it can be removed before the shell starts, and a failed chdir fails the whole spawn.
+    // Not spawned on the caller, the thread that reads the app's messages: a chdir into a folder on a mount that stopped answering would hold every other terminal's resize, close and open until the mount times out.
+    startThread { spawnAndRun(argv, environment, tty, directory, fallbackDirectory, announce) }
+  }
+
+  private fun spawnAndRun(
+    argv: List<String>,
+    environment: List<String>,
+    tty: String,
+    directory: String?,
+    fallbackDirectory: String?,
+    announce: (appSocket: Int, pid: Int) -> Unit,
+  ) {
+    // The directory was not checked by the app, and a failed chdir fails the whole spawn.
     var started = spawn(argv, environment, tty, directory)
     if (started == null && fallbackDirectory != null && directory != fallbackDirectory) started = spawn(argv, environment, tty, fallbackDirectory)
     // Held open until the program has the terminal: once the last slave descriptor closes, macOS resets its window size.
     close(slave)
     if (started == null) {
-      close(master)
-      master = -1
+      monitor.locked {
+        close(master)
+        master = -1
+      }
       engine?.close()
       events.exited(SPAWN_FAILED)
-      return null
+      return
     }
     if (!attach(withSnapshot = false) { socket, _, _ -> announce(socket, started) }) monitor.locked { signal(SIGKILL) }
     startThread { writeLoop() }
@@ -117,7 +132,8 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       outputLoop()
       finish()
     }
-    return started
+    // A close that came while the program was starting found no program to end.
+    if (monitor.locked { closedWhileStarting }) endProgram()
   }
 
   /**
@@ -192,11 +208,16 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   // The master must stay open here: on macOS close() blocks while another thread is reading it.
   // Ending the program makes the read return, and the reader then closes it.
   fun close() {
-    monitor.locked {
-      if (closing || pid < 0) return
+    val started = monitor.locked {
+      if (closing) return
       closing = true
-      signal(SIGHUP)
+      pid >= 0
     }
+    if (started) endProgram()
+  }
+
+  private fun endProgram() {
+    monitor.locked { signal(SIGHUP) }
     startThread {
       usleep(KILL_AFTER_MICROS)
       monitor.locked { signal(SIGKILL) }
@@ -226,7 +247,10 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     val pidOut = alloc<IntVar>()
     val result = nikol_spawn(helper, arguments, variables, tty, directory, pidOut.ptr)
     if (result != 0) return null
-    monitor.locked { pid = pidOut.value }
+    monitor.locked {
+      pid = pidOut.value
+      closedWhileStarting = closing
+    }
     pidOut.value
   }
 

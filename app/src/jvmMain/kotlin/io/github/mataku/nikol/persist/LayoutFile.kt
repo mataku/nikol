@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.persist
 
+import io.github.mataku.nikol.files.nikolSupportFolder
 import io.github.mataku.nikol.process.TerminalServers
 
 import io.github.mataku.nikol.state.LayoutSaver
@@ -13,7 +14,6 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
-import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -25,7 +25,7 @@ private val OWNER_ONLY = PosixFilePermissions.fromString("rw-------")
 
 // A copy other than the installed app keeps its own: its tabs would not find the installed app's kept programs, and would resume their agents a second time.
 fun defaultLayoutPath(): Path =
-  Path(System.getProperty("user.home"), "Library", "Application Support", "nikol", TerminalServers.copyTag()?.let { "workspaces-$it.json" } ?: "workspaces.json")
+  nikolSupportFolder().resolve(TerminalServers.copyTag()?.let { "workspaces-$it.json" } ?: "workspaces.json")
 
 fun loadLayout(path: Path): LayoutLoad = try {
   LayoutCodec.load(path.readText())

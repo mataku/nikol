@@ -23,6 +23,7 @@ import io.github.mataku.nikol.persist.LayoutFile
 import io.github.mataku.nikol.persist.LayoutLoad
 import io.github.mataku.nikol.persist.defaultLayoutPath
 import io.github.mataku.nikol.persist.loadLayout
+import io.github.mataku.nikol.process.DeferredProcess
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.process.RemoteProcess
 import io.github.mataku.nikol.process.TerminalServers
@@ -31,6 +32,7 @@ import io.github.mataku.nikol.process.localHostName
 import io.github.mataku.nikol.session.FileAgentSessions
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
+import io.github.mataku.nikol.ui.mac.AppMenuHandlers
 import io.github.mataku.nikol.ui.mac.QuitMenu
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
@@ -66,12 +68,12 @@ import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.control.CliLink
 import io.github.mataku.nikol.control.defaultRunsFolder
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.delegation.MonotonicClock
-import java.awt.Desktop
 import java.io.IOException
 import kotlin.concurrent.thread
 import java.nio.file.Path
@@ -86,6 +88,8 @@ fun main() {
   val command = System.getenv("NIKOL_COMMAND")
   val host = SessionHost(Theme.DEFAULT, TerminalServers) { directory -> newShell(command, directory) }
   host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
+  // Looked for off the UI thread before the first tab: restoring asks the server which programs it kept, and a server busy after a quit that kept them is waited for.
+  val serverLooked = CompletableFuture.runAsync({ TerminalServers.current() }, { thread(name = "terminal-server-look", isDaemon = true) { it.run() } })
   val settingsFile = SettingsFile(defaultSettingsPath())
   val settings = loadSettings(settingsFile)
   val saver = SettingsSaver(settingsFile, settings.load)
@@ -128,7 +132,11 @@ fun main() {
     if (command == Command.OpenAbout && store.state.value.overlays.showingAbout) aboutFrontRequests.intValue++
     store.run(command)
   }
-  routeAppMenuToCommands(run)
+  AppMenuHandlers.install(
+    onQuit = { otherWay -> run(if (otherWay) Command.QuitTheOtherWay else Command.Quit) },
+    onAbout = { run(Command.OpenAbout) },
+    onSettings = { run(Command.OpenSettings()) },
+  )
   val home = Path.of(System.getProperty("user.home"))
   PanePlaceWatch(store.state, hostName, home.toString()) { places -> SwingUtilities.invokeLater { run(Command.TerminalPlaces(places)) } }
   val modLog = ModLog(defaultModLogPath())
@@ -156,7 +164,11 @@ fun main() {
       AppWindowHost(
         terminals = host::session,
         agentIconFiles = agentIconFolder::read,
-        onFirstSize = { size -> run(if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size)) },
+        onFirstSize = { size ->
+          val first = if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size)
+          // Also when looking threw, or the window would stay empty for good.
+          serverLooked.whenComplete { _, _ -> SwingUtilities.invokeLater { run(first) } }
+        },
         probe = probe,
         alwaysOnTop = probe != null || command != null,
         webViewOverlay = webViewOverlay,
@@ -188,25 +200,6 @@ private fun loadSettings(file: SettingsFile): LoadedSettings = try {
 } catch (e: IOException) {
   System.err.println("nikol: could not read ${file.path}: $e")
   LoadedSettings(Settings(), SettingsLoad.UNREADABLE)
-}
-
-// Without a quit handler, Cmd+Q and the app menu may end the JVM directly and skip app.quit, which closes the shells first.
-private fun routeAppMenuToCommands(run: (Command) -> Unit) {
-  if (!Desktop.isDesktopSupported()) return
-  val desktop = Desktop.getDesktop()
-  if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
-    desktop.setQuitHandler { _, response ->
-      response.cancelQuit()
-      val otherWay = QuitMenu.optionHeld()
-      SwingUtilities.invokeLater { run(if (otherWay) Command.QuitTheOtherWay else Command.Quit) }
-    }
-  }
-  if (desktop.isSupported(Desktop.Action.APP_ABOUT)) {
-    desktop.setAboutHandler { SwingUtilities.invokeLater { run(Command.OpenAbout) } }
-  }
-  if (desktop.isSupported(Desktop.Action.APP_PREFERENCES)) {
-    desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings()) } }
-  }
 }
 
 // Left to the first window only: a throwaway window for a benchmark or a test command must not take the socket of the one in use.
@@ -249,6 +242,8 @@ private fun newShell(command: String?, directory: String?): TerminalProcess {
   val argv = if (command != null) listOf("/bin/zsh", "-f", "-c", command) else listOf(shell, "-l")
   val home = System.getProperty("user.home")
   val environment = shellEnvironment(System.getenv(), shell)
-  val server = TerminalServers.current() ?: return PtyProcess(argv, environment, directory ?: home, fallbackDirectory = home)
-  return RemoteProcess(server, argv, environment, directory ?: home, fallbackDirectory = home)
+  return DeferredProcess {
+    val server = TerminalServers.current() ?: return@DeferredProcess PtyProcess(argv, environment, directory ?: home, fallbackDirectory = home)
+    RemoteProcess(server, argv, environment, directory ?: home, fallbackDirectory = home)
+  }
 }

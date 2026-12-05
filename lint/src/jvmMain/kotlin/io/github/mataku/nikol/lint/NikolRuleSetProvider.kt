@@ -8,5 +8,12 @@ import dev.detekt.api.RuleSetProvider
 class NikolRuleSetProvider : RuleSetProvider {
   override val ruleSetId = RuleSetId("nikol")
 
-  override fun instance() = RuleSet(ruleSetId, mapOf(RuleName("ForbiddenApi") to ::ForbiddenApi))
+  override fun instance() = RuleSet(
+    ruleSetId,
+    mapOf(
+      RuleName("ForbiddenApi") to ::ForbiddenApi,
+      RuleName("PlatformApi") to ::PlatformApi,
+      RuleName("PlatformPath") to ::PlatformPath,
+    ),
+  )
 }

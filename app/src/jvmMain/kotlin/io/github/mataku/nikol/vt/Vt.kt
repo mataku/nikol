@@ -16,6 +16,8 @@ import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.foreign.ValueLayout.JAVA_SHORT
 
 internal object Vt {
+  // Not moved to the platform code: the library is libghostty-vt, which nikol ships, not the OS's.
+  @Suppress("PlatformApi")
   private val library = SymbolLookup.libraryLookup(nativeFile("libghostty-vt.1.dylib").toPath(), Arena.global())
 
   @JvmField val string: MemoryLayout = MemoryLayout.structLayout(ADDRESS, JAVA_LONG)
@@ -37,6 +39,7 @@ internal object Vt {
   @JvmField val terminalSet = library.function("ghostty_terminal_set", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val terminalGet = library.function("ghostty_terminal_get", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS)
   @JvmField val terminalResize = library.function("ghostty_terminal_resize", JAVA_INT, ADDRESS, JAVA_SHORT, JAVA_SHORT, JAVA_INT, JAVA_INT)
+  @JvmField val colorSchemeReportEncode = library.function("ghostty_color_scheme_report_encode", JAVA_INT, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS)
   @JvmField val terminalScrollViewport = library.function("ghostty_terminal_scroll_viewport", JAVA_INT, ADDRESS, scrollViewport)
   @JvmField val terminalGridRef = library.function("ghostty_terminal_grid_ref", JAVA_INT, ADDRESS, point, ADDRESS)
   @JvmField val gridRefCell = library.function("ghostty_grid_ref_cell", JAVA_INT, ADDRESS, ADDRESS)
@@ -124,6 +127,7 @@ internal object Vt {
   const val OPT_WRITE_PTY = 2
   const val OPT_TITLE_CHANGED = 6
   const val OPT_SIZE = 7
+  const val OPT_COLOR_SCHEME = 8
   const val OPT_FOREGROUND = 12
   const val OPT_BACKGROUND = 13
   const val OPT_CURSOR = 14
@@ -147,6 +151,9 @@ internal object Vt {
   const val SCREEN_ALTERNATE = 1
   const val MODE_ALTERNATE_SCROLL = 1007
   const val MODE_SYNCHRONIZED_OUTPUT = 2026
+  const val MODE_REPORT_COLOR_SCHEME = 2031
+  const val COLOR_SCHEME_LIGHT = 0
+  const val COLOR_SCHEME_DARK = 1
   const val MOUSE_ENCODER_OPT_SIZE = 3
   const val MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED = 4
   const val MOUSE_ENCODER_OPT_TRACK_LAST_CELL = 5

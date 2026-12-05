@@ -124,4 +124,34 @@ class ServerRepliesTest {
     assertTrue("706173746564" in expected, expected)
     assertEquals(expected, reached)
   }
+
+  @Test
+  fun theColorSchemeQueryIsAnsweredOnceWithTheThemesShade() {
+    assertEquals(DARK_REPORT to DARK_REPORT, bothAnswers("\\033[?996n", Theme.DARK))
+    assertEquals(LIGHT_REPORT to LIGHT_REPORT, bothAnswers("\\033[?996n", Theme.LIGHT))
+  }
+
+  @Test
+  fun aProgramThatAskedHearsOnceWhenTheShadeChanges() {
+    val local = CompletableFuture.supplyAsync { reportAfterThemeChange(local) }
+    assertEquals(LIGHT_REPORT, reportAfterThemeChange(remote))
+    assertEquals(LIGHT_REPORT, local.get(20, TimeUnit.SECONDS))
+  }
+
+  private fun reportAfterThemeChange(process: (List<String>) -> TerminalProcess): String {
+    val tee = Tee(process(listOf("/bin/zsh", "-f", "-c", script("\\033[?2031hready"))))
+    val session = TerminalSession(tee, GridSize(80, 24), Theme.DARK) {}.also { synchronized(sessions) { sessions += it } }
+    session.start()
+    val deadline = System.nanoTime() + 10_000_000_000
+    while ("ready" !in tee.text && System.nanoTime() < deadline) Thread.sleep(10)
+    session.setTheme(Theme.LIGHT)
+    while (":END" !in tee.text && System.nanoTime() < deadline) Thread.sleep(10)
+    if (":END" !in tee.text) fail("no reply in ${tee.text}")
+    return tee.text.substringAfter("REPLY:").substringBefore(":END")
+  }
+
+  private companion object {
+    const val DARK_REPORT = "1b5b3f3939373b316e"
+    const val LIGHT_REPORT = "1b5b3f3939373b326e"
+  }
 }

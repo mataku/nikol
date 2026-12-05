@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.process
 
+import io.github.mataku.nikol.files.nikolSupportFolder
 import io.github.mataku.nikol.ffi.nativeFile
 import io.github.mataku.nikol.session.KeptServer
 import io.github.mataku.nikol.state.KeptTerminals
@@ -75,12 +76,13 @@ object TerminalServers : KeptServer {
 
   // One folder per copy of the app: a development build must never reach the terminals of the copy the user works in.
   fun folder(executable: File): File =
-    File(System.getProperty("user.home"), "Library/Application Support/nikol/" + (copyTag(executable)?.let { "server-$it" } ?: "server"))
+    nikolSupportFolder().resolve(copyTag(executable)?.let { "server-$it" } ?: "server").toFile()
 
   /** Null for the app in /Applications, and otherwise a tag of this copy's place, for the files that must not be shared with it. */
   fun copyTag(executable: File? = executable() ?: System.getProperty("user.dir")?.let(::File)): String? {
     val path = executable?.canonicalPath ?: return "unknown"
-    if (path.startsWith("/Applications/nikol.app/")) return null
+    // Case ignored: the app was installed as nikol.app before it became Nikol.app, and a copy left under the old name must keep the same workspaces and kept programs.
+    if (path.startsWith("/Applications/Nikol.app/", ignoreCase = true)) return null
     return MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
   }
 

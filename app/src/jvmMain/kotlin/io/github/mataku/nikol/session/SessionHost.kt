@@ -33,7 +33,7 @@ class SessionHost(
   override fun create(id: TerminalId, size: GridSize?, directory: String?, input: String?, live: String?, events: (TerminalEvent) -> Unit) {
     val gridSize = size ?: lastSize ?: GridSize.DEFAULT
     if (live != null && reattach(id, gridSize, live, events)) return
-    val process = newProcess(directory?.takeIf(::isDirectory))
+    val process = newProcess(directory?.takeIf { File(it).isAbsolute })
     val session = TerminalSession(process, gridSize, theme, onResized = { lastSize = it }, events = events)
     sessions[id] = session
     session.start()
@@ -143,10 +143,5 @@ class SessionHost(
     const val ATTACH_THREADS = 4
 
     val attaching = Executors.newFixedThreadPool(ATTACH_THREADS) { Thread(it, "terminal-attach").apply { isDaemon = true } }
-  }
-
-  private fun isDirectory(path: String): Boolean {
-    val file = File(path)
-    return file.isAbsolute && file.isDirectory
   }
 }

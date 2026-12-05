@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.files.nikolSupportFolder
 import java.io.IOException
 import java.nio.file.Path
-import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -11,7 +11,7 @@ import kotlin.io.path.writeText
 /** The mods shipped in the app's resources under `mods/`, by folder name, with their files. */
 val BUNDLED_MODS: Map<String, List<String>> = mapOf("footer" to listOf("manifest.json", "main.js"), "sidebar" to listOf("manifest.json", "main.js"))
 
-fun defaultBundledModsPath(): Path = Path(System.getProperty("user.home"), "Library", "Application Support", "nikol", "bundled-mods")
+fun defaultBundledModsPath(): Path = nikolSupportFolder().resolve("bundled-mods")
 
 // Written out rather than read from the jar, so that ModRuntime loads them as it loads any mod folder.
 // A file is written only when its text differs: a new modified time alone would make the running mod load again.

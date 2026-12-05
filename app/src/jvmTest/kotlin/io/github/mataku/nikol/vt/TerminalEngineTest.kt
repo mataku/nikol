@@ -761,4 +761,35 @@ class TerminalEngineTest {
     assertEquals(30, result.count.total)
     assertEquals((0 until 5).toList(), result.matches.map { it.start.row }.sorted())
   }
+
+  @Test
+  fun theColorSchemeQueryIsAnsweredWithTheThemesShade() {
+    feed("\u001b[?996n")
+    assertEquals("\u001b[?997;1n", events.replies.toString())
+    events.replies.clear()
+    engine.setTheme(Theme.LIGHT)
+    feed("\u001b[?996n")
+    assertEquals("\u001b[?997;2n", events.replies.toString())
+  }
+
+  @Test
+  fun aProgramThatAskedHearsWhenTheShadeChanges() {
+    feed("\u001b[?2031h")
+    engine.setTheme(Theme.LIGHT)
+    assertEquals("\u001b[?997;2n", events.replies.toString())
+    events.replies.clear()
+    engine.setTheme(Theme.LIGHT)
+    assertEquals("", events.replies.toString())
+    engine.setTheme(Theme.DARK)
+    assertEquals("\u001b[?997;1n", events.replies.toString())
+    assertFalse(events.lockedDuringEvent)
+  }
+
+  @Test
+  fun aProgramThatDidNotAskHearsNothingWhenTheShadeChanges() {
+    engine.setTheme(Theme.LIGHT)
+    feed("\u001b[?2031h\u001b[?2031l")
+    engine.setTheme(Theme.DARK)
+    assertEquals("", events.replies.toString())
+  }
 }
