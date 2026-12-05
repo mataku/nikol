@@ -101,6 +101,7 @@ class AppStore(
     handle(command)
     floatingAfter(previous, state.value).let { after -> if (after != state.value.overlays.floating) mutableState.update { it.withOverlays { it.copy(floating = after) } } }
     if (findAfter(previous, state.value) == null) closeFind()
+    if (findRefocused(previous, state.value)) mutableState.update { it.withOverlays { it.copy(find = it.find?.let { find -> find.copy(focusRequest = find.focusRequest + 1) }) } }
     markActiveSeen()
     if (savesLayout() && (!saved || layoutChanged(previous, state.value))) layoutSaver.changed()
   }

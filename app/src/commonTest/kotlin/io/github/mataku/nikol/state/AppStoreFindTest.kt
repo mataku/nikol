@@ -54,6 +54,30 @@ class AppStoreFindTest {
   }
 
   @Test
+  fun theFieldIsAskedForFocusAgainWhenWhatOpenedOverItCloses() {
+    create()
+    store.run(Command.OpenFind)
+    store.run(Command.TogglePopup("containers"))
+    assertEquals(0, find?.focusRequest)
+    store.run(Command.ClosePopup)
+    assertEquals(1, find?.focusRequest)
+    store.run(Command.ToggleShortcuts)
+    store.run(Command.TogglePopup("containers"))
+    assertEquals(1, find?.focusRequest)
+    store.run(Command.TogglePopup("containers"))
+    assertEquals(2, find?.focusRequest)
+  }
+
+  @Test
+  fun theFieldIsAskedForFocusAgainWhenAModsFieldLetsGo() {
+    create()
+    store.run(Command.OpenFind)
+    store.run(Command.SetModFieldFocused("name", true))
+    store.run(Command.SetModFieldFocused("name", false))
+    assertEquals(1, find?.focusRequest)
+  }
+
+  @Test
   fun stepsGoToTheTerminalOnlyWithAQuery() {
     val terminal = create()
     store.run(Command.FindNext)
