@@ -1,21 +1,11 @@
-// The host a mod calls through nikol.* when it runs in a page rather than in nikol: nothing reaches a file, a program or a command, and each call is written to the page's log instead.
+// The host a mod calls through nikol.* when it runs in a page rather than in nikol: nothing reaches a file, a program or a command.
+// What nikol would have done goes to the browser's console, not the page: a line such as "run tab.create" on the page reads as if the browser should open a tab.
 globalThis.nikolCatalog = (() => {
-  const MAX_LOG_LINES = 50;
   const MAX_TIMERS = 64;
   const MIN_TIMER_MILLIS = 125;
   const MAX_TIMER_MILLIS = 2147483647;
-  const logLines = [];
-  const log = (line) => {
-    logLines.unshift(String(line));
-    logLines.length = Math.min(logLines.length, MAX_LOG_LINES);
-    const element = document.getElementById("log");
-    if (element) element.textContent = logLines.join("\n");
-  };
-  const clearLog = () => {
-    logLines.length = 0;
-    const element = document.getElementById("log");
-    if (element) element.textContent = "";
-  };
+  const log = (line) => console.log(`[mod] ${line}`);
+  const would = (what, raw) => console.info(`[nikol] would ${what} ${raw}`);
   const timers = new Map();
   const clearTimers = () => {
     for (const handle of timers.values()) clearTimeout(handle);
@@ -30,7 +20,7 @@ globalThis.nikolCatalog = (() => {
     place: () => null,
     readTextFile: () => null,
     listFolder: () => null,
-    watchFolder: (path) => log("watchFolder " + path),
+    watchFolder: (path) => would("watch the folder", path),
     timerAfter: (raw) => {
       const { millis, id } = JSON.parse(raw);
       if (!timers.has(id) && timers.size >= MAX_TIMERS) return;
@@ -39,12 +29,12 @@ globalThis.nikolCatalog = (() => {
       const delay = Number.isFinite(millis) ? Math.min(Math.max(MIN_TIMER_MILLIS, millis), MAX_TIMER_MILLIS) : MIN_TIMER_MILLIS;
       timers.set(id, setTimeout(() => { timers.delete(id); view.timer(id); }, delay));
     },
-    exec: (raw) => log("exec " + raw),
-    writeExec: (raw) => log("exec.write " + raw),
-    stopExec: (id) => log("exec.stop " + id),
+    exec: (raw) => would("run the program", raw),
+    writeExec: (raw) => would("write to the program", raw),
+    stopExec: (id) => would("stop the program", id),
     readData: () => null,
     writeData: () => false,
-    run: (raw) => log("run " + raw),
+    run: (raw) => would("run the command", raw),
   };
 
   // A mod's main file imports "nikol"; the page has no module of that name, so the import is pointed at one made from the same exports.
@@ -70,11 +60,10 @@ globalThis.nikolCatalog = (() => {
   let latest = 0;
 
   return {
-    log,
     ready,
     // The page's Kotlin side hands over the bootstrap and what to call when a mod starts or a timer fires.
-    attach(bootstrap, exports, started, timer) {
-      view = { bootstrap, exports, started, timer };
+    attach(bootstrap, exports, started, failed, timer) {
+      view = { bootstrap, exports, started, failed, timer };
       attached();
     },
     show(name, source) {
@@ -82,12 +71,11 @@ globalThis.nikolCatalog = (() => {
       queue = queue.then(async () => {
         if (turn !== latest) return;
         clearTimers();
-        clearLog();
         try {
           await load(source);
           view.started(name);
         } catch (e) {
-          log("the mod did not load: " + e);
+          view.failed(name, String(e));
         }
       });
       return queue;

@@ -54,10 +54,8 @@ a { color: var(--accent); }
 .example { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; margin-top: 16px; }
 #preview { width: 360px; height: 560px; flex: none; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
 .side { flex: 1; min-width: 320px; }
-.side h2 { font-size: 12px; color: var(--dim); margin: 16px 0 4px; font-weight: 600; }
 pre { margin: 0; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; overflow: auto; font: 12px/1.5 ui-monospace, Menlo, monospace; }
-#code { max-height: 360px; }
-#log { height: 96px; color: var(--dim); }
+#code { max-height: 560px; }
 .note { color: var(--dim); font-size: 12px; max-width: 720px; }
 
 body.licenses { display: block; }

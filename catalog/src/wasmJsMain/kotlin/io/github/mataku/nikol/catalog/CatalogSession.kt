@@ -23,6 +23,11 @@ class CatalogSession(private val dispatch: (String) -> String) {
     send("""{"start":true,"state":{}}""")
   }
 
+  /** Shows why the mod named [name] did not load, under an empty panel, as nikol shows a mod's error. */
+  fun fail(name: String, message: String) {
+    panel = ModPanel(name, tree = null, error = message)
+  }
+
   fun click(id: String) = send(modEvent("click", "id" to JsonPrimitive(id)))
 
   fun select(id: String, item: String) = send(modEvent("select", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item)))

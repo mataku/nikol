@@ -18,8 +18,8 @@ private fun byteAt(array: JsAny, index: Int): Byte = js("array[index]")
 
 private fun lengthOf(array: JsAny): Int = js("array.length")
 
-private fun attach(bootstrap: String, exports: String, started: (String) -> Unit, timer: (String) -> Unit): Unit =
-  js("globalThis.nikolCatalog.attach(bootstrap, exports, started, timer)")
+private fun attach(bootstrap: String, exports: String, started: (String) -> Unit, failed: (String, String) -> Unit, timer: (String) -> Unit): Unit =
+  js("globalThis.nikolCatalog.attach(bootstrap, exports, started, failed, timer)")
 
 private fun dispatch(message: String): String = js("globalThis.nikolCatalog.dispatch(message)")
 
@@ -37,7 +37,7 @@ fun main() {
   MainScope().launch {
     val font = bundledFont()
     val session = CatalogSession(::dispatch)
-    attach(MOD_BOOTSTRAP, NIKOL_EXPORTS, session::restart, session::timer)
+    attach(MOD_BOOTSTRAP, NIKOL_EXPORTS, session::restart, session::fail, session::timer)
     ComposeViewport("preview") { Catalog(session, font) }
   }
 }
