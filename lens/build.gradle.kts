@@ -30,6 +30,7 @@ kotlin {
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
       implementation(compose.desktop.currentOs)
+      implementation(libs.roborazzi.compose.desktop)
     }
   }
 }
@@ -52,3 +53,33 @@ tasks.withType<Test>().configureEach {
   }
   inputs.file(rootDir.resolve("app/src/jvmMain/resources/icon/nikol.png")).withPropertyName("appIcon").withPathSensitivity(PathSensitivity.NONE)
 }
+
+// Golden tests run in a task of their own, so that CI runs them in a job of their own, and compare unless asked to record, so that they fail on a changed look rather than pass without looking.
+// The paths are relative to the tests' working folder, the repository's root, so that the system properties, part of the build cache key, are the same in every checkout.
+val goldenPackage = "io.github.mataku.nikol.ui.golden.*"
+val recordGoldens = providers.gradleProperty("roborazzi.test.record").map { it.toBoolean() }.orElse(false)
+val jvmTest = tasks.named<Test>("jvmTest") {
+  filter.excludeTestsMatching(goldenPackage)
+}
+val goldenTest = tasks.register<Test>("goldenTest") {
+  description = "Compares the lens components with their pictures in src/jvmTest/snapshots, or records them with -Proborazzi.test.record=true."
+  group = "verification"
+  testClassesDirs = jvmTest.get().testClassesDirs
+  classpath = jvmTest.get().classpath
+  filter.includeTestsMatching(goldenPackage)
+  val record = recordGoldens.get()
+  val module = projectDir.relativeTo(rootDir).path
+  systemProperty("roborazzi.test.record", record)
+  systemProperty("roborazzi.test.verify", !record)
+  systemProperty("nikol.goldens", "$module/src/jvmTest/snapshots")
+  systemProperty("roborazzi.output.dir", "$module/build/outputs/roborazzi")
+  systemProperty("roborazzi.compare.output.dir", "$module/build/outputs/roborazzi")
+  systemProperty("roborazzi.result.dir", "$module/build/test-results/roborazzi")
+  if (record) {
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("records the goldens, which are not its outputs") { true }
+  } else {
+    inputs.dir("src/jvmTest/snapshots").withPropertyName("goldens").withPathSensitivity(PathSensitivity.RELATIVE)
+  }
+}
+tasks.named("check") { dependsOn(goldenTest) }
