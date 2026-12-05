@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.terminalserver
 
+import kotlin.math.pow
+
 data class WindowSize(val cols: Int, val rows: Int, val cellWidth: Int, val cellHeight: Int)
 
 class TerminalColors(val foreground: Int, val background: Int, val cursor: Int, val palette: IntArray) {
@@ -12,8 +14,13 @@ class TerminalColors(val foreground: Int, val background: Int, val cursor: Int, 
 
   override fun hashCode(): Int = ((foreground * 31 + background) * 31 + cursor) * 31 + palette.contentHashCode()
 
+  // Not a field the app sends: a new field would change the protocol's version, and an updated app would then leave a server that still runs programs kept from before.
+  // The same rule as Theme.isDark in settings-core, which this module cannot reach; a test in the app checks the two agree.
+  val isDark: Boolean get() = luminance(background) < DARK_BELOW
+
   companion object {
     const val PALETTE_SIZE = 256
+    private const val DARK_BELOW = 0.5
   }
 }
 
@@ -72,3 +79,11 @@ sealed interface ControlMessage {
 }
 
 class ProtocolException(message: String) : Exception(message)
+
+private fun luminance(rgb: Int): Double {
+  fun linear(shift: Int): Double {
+    val c = ((rgb shr shift) and 0xFF) / 255.0
+    return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+  }
+  return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+}

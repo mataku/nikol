@@ -13,6 +13,9 @@ import io.github.mataku.nikol.server.vt.nikol_status_progress
 import io.github.mataku.nikol.server.vt.nikol_status_state
 import io.github.mataku.nikol.server.vt.nikol_status_text
 import io.github.mataku.nikol.server.vt.nikol_vt_new
+import io.github.mataku.nikol.server.vt.nikol_reports_scheme
+import io.github.mataku.nikol.server.vt.nikol_scheme_report
+import io.github.mataku.nikol.server.vt.nikol_set_scheme
 import kotlinx.cinterop.useContents
 import io.github.mataku.nikol.server.vt.nikol_vt_snapshot
 import kotlinx.cinterop.ULongVar
@@ -36,6 +39,7 @@ import kotlinx.cinterop.usePinned
 
 // Room for an unfinished sequence as large as the largest image a program may send: a snapshot taken inside one needs all of it.
 private const val SEMANTIC_PROMPT_START = 1
+private const val SCHEME_REPORT_BYTES = 16
 
 // Far longer than any status a program means to show; the rest is dropped, since a program could otherwise fill the server's log with one report.
 private const val MAX_TEXT_BYTES = 4096
@@ -62,6 +66,7 @@ class VtEngine(
   private var cellWidth = size.cellWidth.coerceAtLeast(1)
   private var cellHeight = size.cellHeight.coerceAtLeast(1)
   private var closed = false
+  private var dark = colors.isDark
 
   private val terminal = checkNotNull(
     nikol_vt_new(
@@ -93,6 +98,10 @@ class VtEngine(
       staticCFunction { _, userdata, event ->
         if (nikol_prompt_kind(event) == SEMANTIC_PROMPT_START) userdata!!.asStableRef<VtEngine>().get().promptStarted()
       },
+      staticCFunction { _, userdata, out ->
+        nikol_set_scheme(out, userdata!!.asStableRef<VtEngine>().get().dark)
+        true
+      },
     ),
   ) { "cannot create a terminal" }
 
@@ -114,11 +123,23 @@ class VtEngine(
     ghostty_terminal_resize(terminal, cols.convert(), rows.convert(), cellWidth.convert(), cellHeight.convert())
   }
 
-  fun setColors(colors: TerminalColors) = monitor.locked {
-    if (closed) return@locked
-    colors.palette.toUIntArray().usePinned { palette ->
-      nikol_vt_colors(terminal, colors.foreground.toUInt(), colors.background.toUInt(), colors.cursor.toUInt(), palette.addressOf(0))
+  fun setColors(colors: TerminalColors) {
+    val report = monitor.locked {
+      if (closed) return@locked null
+      colors.palette.toUIntArray().usePinned { palette ->
+        nikol_vt_colors(terminal, colors.foreground.toUInt(), colors.background.toUInt(), colors.cursor.toUInt(), palette.addressOf(0))
+      }
+      val changed = dark != colors.isDark
+      dark = colors.isDark
+      if (changed && nikol_reports_scheme(terminal)) schemeReport() else null
     }
+    report?.let(reply)
+  }
+
+  private fun schemeReport(): ByteArray? {
+    val buffer = UByteArray(SCHEME_REPORT_BYTES)
+    val length = buffer.usePinned { nikol_scheme_report(dark, it.addressOf(0), buffer.size.convert()) }.toInt()
+    return if (length == 0) null else buffer.asByteArray().copyOf(length)
   }
 
   fun snapshot(): ByteArray? = monitor.locked {

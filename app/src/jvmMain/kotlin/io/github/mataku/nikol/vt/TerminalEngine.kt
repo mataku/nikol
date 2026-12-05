@@ -110,6 +110,20 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     arena,
   )
 
+  private val colorSchemeReporter: MemorySegment = linker.upcallStub(
+    MethodHandles.lookup().bind(
+      this,
+      "onColorScheme",
+      MethodType.methodType(Boolean::class.javaPrimitiveType, MemorySegment::class.java, MemorySegment::class.java, MemorySegment::class.java),
+    ),
+    FunctionDescriptor.of(JAVA_BOOLEAN, ADDRESS, ADDRESS, ADDRESS),
+    arena,
+  )
+
+  private var dark = theme.isDark
+  private val schemeReport = arena.allocate(COLOR_SCHEME_REPORT_BYTES)
+  private val schemeReportLength = arena.allocate(JAVA_LONG)
+
   // Set only for the duration of a ghostty_terminal_paste call, which reads it through onReadMime.
   private var pasteText: ByteArray? = null
 
@@ -158,6 +172,8 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     set(Vt.OPT_TITLE_CHANGED, upcall("onTitleChanged", ADDRESS, ADDRESS))
     // Without it libghostty-vt answers neither size queries (CSI 14/16/18 t) nor the report a program waits for when it turns on in-band size reports (mode 2048).
     set(Vt.OPT_SIZE, sizeReporter)
+    // Without it libghostty-vt leaves CSI ? 996 n unanswered, and a program that asks cannot pick its colors for the theme's shade.
+    set(Vt.OPT_COLOR_SCHEME, colorSchemeReporter)
     set(Vt.OPT_PWD_CHANGED, upcall("onPwdChanged", ADDRESS, ADDRESS))
     set(Vt.OPT_SEMANTIC_PROMPT, upcall("onSemanticPrompt", ADDRESS, ADDRESS, ADDRESS))
     // Without this callback libghostty-vt does not answer OSC 7501 queries, and programs treat it as unsupported.
@@ -513,10 +529,30 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
   }
 
   // Not a new terminal per theme: libghostty-vt keeps the colors a program set (OSC 4, 10 and 11) apart from these defaults, so setting them again keeps those.
-  fun setTheme(theme: Theme): Unit = lock.withLock {
-    if (closed) return
-    setThemeColors(theme)
-    themeChanged = true
+  fun setTheme(theme: Theme) {
+    val report = lock.withLock {
+      if (closed) return
+      setThemeColors(theme)
+      themeChanged = true
+      val changed = dark != theme.isDark
+      dark = theme.isDark
+      if (changed && mode(Vt.MODE_REPORT_COLOR_SCHEME)) colorSchemeReport() else null
+    }
+    report?.let(events::onReply)
+  }
+
+  // Call with lock held.
+  private fun mode(number: Int): Boolean {
+    modeOut.set(JAVA_SHORT, 0, number.toShort())
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_MODE, modeOut) as Int, "mode")
+    return modeOut.get(JAVA_BOOLEAN, 2)
+  }
+
+  // Call with lock held.
+  private fun colorSchemeReport(): ByteArray {
+    val scheme = if (dark) Vt.COLOR_SCHEME_DARK else Vt.COLOR_SCHEME_LIGHT
+    checkOk(Vt.colorSchemeReportEncode.invoke(scheme, schemeReport, COLOR_SCHEME_REPORT_BYTES, schemeReportLength) as Int, "color_scheme_report_encode")
+    return schemeReport.asSlice(0, schemeReportLength.get(JAVA_LONG, 0)).toArray(JAVA_BYTE)
   }
 
   private fun setThemeColors(theme: Theme) {
@@ -578,6 +614,12 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     report.set(JAVA_SHORT, 2, size.cols.toShort())
     report.set(JAVA_INT, 4, cellWidth)
     report.set(JAVA_INT, 8, cellHeight)
+    return true
+  }
+
+  @Suppress("unused", "UNUSED_PARAMETER")
+  fun onColorScheme(terminal: MemorySegment, userdata: MemorySegment, out: MemorySegment): Boolean {
+    out.reinterpret(Int.SIZE_BYTES.toLong()).set(JAVA_INT, 0, if (dark) Vt.COLOR_SCHEME_DARK else Vt.COLOR_SCHEME_LIGHT)
     return true
   }
 
@@ -879,5 +921,6 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     const val REPEAT_INTERVAL_NANOS = 500_000_000L
     const val SELECTION_SIZE = 40L
     const val SIZE_REPORT_SIZE = 12L
+    const val COLOR_SCHEME_REPORT_BYTES = 16L
   }
 }
