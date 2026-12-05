@@ -2,5 +2,12 @@ package io.github.mataku.nikol.state
 
 fun togglePopup(open: String?, id: String): String? = if (open == id) null else id
 
-// A popup belongs to the tab on screen, so another tab coming on screen takes it away.
-fun popupAfter(before: AppState, after: AppState): String? = after.overlays.popupMod?.takeIf { before.active == after.active }
+/** [floating] opened in place of what was open, or closed when it was what was open. */
+fun toggleFloating(open: Floating?, floating: Floating): Floating? = if (open == floating) null else floating
+
+/** What stays open after closing what [matches]: something else that opened since stays. */
+inline fun closeFloating(open: Floating?, matches: (Floating) -> Boolean): Floating? = open?.takeUnless(matches)
+
+// A popup belongs to the tab on screen, so another tab coming on screen takes it away; the shortcut list and the new tab menu belong to the window.
+fun floatingAfter(before: AppState, after: AppState): Floating? =
+  after.overlays.floating?.takeUnless { it is Floating.Popup && before.active != after.active }

@@ -179,11 +179,11 @@ fun main() {
     CompositionLocalProvider(LocalMenuBar provides menuBar) {
       AppWindow(state, keys, popupMods, appMods, windowHost, run)
       if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
-      if (state.overlays.showingSettings) {
+      state.overlays.settingsWindow?.let { page ->
         val sidebarLayout by appMods.sidebar.layout.collectAsState()
         SettingsWindow(
           state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder,
-          state.themeProblem, agentIconFolder.folder, agentFolders, state.overlays.settingsPage, sidebarOverride(sidebarLayout),
+          state.themeProblem, agentIconFolder.folder, agentFolders, page, sidebarOverride(sidebarLayout),
         )
       }
     }

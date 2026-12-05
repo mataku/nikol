@@ -114,7 +114,7 @@ class AppStoreTest {
     store.run(Command.CreateTab(NewTab.Orchestrator))
     assertEquals(1, store.state.value.currentWorkspace!!.tabs.size)
     assertTrue(store.state.value.overlays.showingNewTabMenu)
-    assertEquals("nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.overlays.orchestratorSummary)
+    assertEquals("nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.overlays.floating.let { it as? Floating.NewTabMenu }?.orchestratorSummary)
   }
 
   @Test
@@ -125,7 +125,7 @@ class AppStoreTest {
     store.run(Command.CreateTab(NewTab.Orchestrator))
     assertEquals(1, state.currentWorkspace!!.tabs.size)
     assertTrue(state.overlays.showingNewTabMenu)
-    assertEquals(orchestratorSummary(orchestrator), state.overlays.orchestratorSummary)
+    assertEquals(orchestratorSummary(orchestrator), state.overlays.floating.let { it as? Floating.NewTabMenu }?.orchestratorSummary)
   }
 
   @Test
@@ -141,7 +141,7 @@ class AppStoreTest {
     orchestrator = Role(ORCHESTRATOR_ROLE, "codex", null, null, null, "")
     create()
     store.run(Command.OpenNewTabMenu)
-    assertEquals("Codex hands work to other agents in new tabs", state.overlays.orchestratorSummary)
+    assertEquals("Codex hands work to other agents in new tabs", state.overlays.floating.let { it as? Floating.NewTabMenu }?.orchestratorSummary)
   }
 
   @Test
@@ -344,6 +344,40 @@ class AppStoreTest {
     store.run(Command.TogglePopup("containers"))
     store.run(Command.ClosePopup)
     assertNull(state.overlays.popupMod)
+  }
+
+  @Test
+  fun onlyOneOfTheShortcutListTheNewTabMenuAndAPopupShows() {
+    create()
+    store.run(Command.ToggleShortcuts)
+    store.run(Command.TogglePopup("containers"))
+    assertEquals(Floating.Popup("containers"), state.overlays.floating)
+    store.run(Command.ToggleShortcuts)
+    assertEquals(Floating.Shortcuts, state.overlays.floating)
+    store.run(Command.OpenNewTabMenu)
+    assertTrue(state.overlays.showingNewTabMenu)
+    assertFalse(state.overlays.showingShortcuts)
+  }
+
+  @Test
+  fun closingOneLeavesAnotherThatOpenedSince() {
+    create()
+    store.run(Command.TogglePopup("containers"))
+    store.run(Command.HideShortcuts)
+    store.run(Command.CloseNewTabMenu)
+    assertEquals("containers", state.overlays.popupMod)
+    store.run(Command.ToggleShortcuts)
+    store.run(Command.ClosePopup)
+    assertTrue(state.overlays.showingShortcuts)
+  }
+
+  @Test
+  fun theShortcutListStaysWhenTheTabOnScreenChanges() {
+    val first = create()
+    createTab()
+    store.run(Command.ToggleShortcuts)
+    store.run(Command.SelectTab(tabOf(first)))
+    assertTrue(state.overlays.showingShortcuts)
   }
 
   @Test
@@ -1191,9 +1225,9 @@ class AppStoreTest {
   fun openingTheSettingsOnAPageShowsThatPage() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
     store.run(Command.OpenSettings(SettingsPage.ORCHESTRATION))
-    assertEquals(SettingsPage.ORCHESTRATION, store.state.value.overlays.settingsPage)
+    assertEquals(SettingsPage.ORCHESTRATION, store.state.value.overlays.settingsWindow)
     store.run(Command.OpenSettings())
-    assertEquals(SettingsPage.GENERAL, store.state.value.overlays.settingsPage)
+    assertEquals(SettingsPage.GENERAL, store.state.value.overlays.settingsWindow)
   }
 
   @Test

@@ -4,7 +4,7 @@ import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TabLabel
 import io.github.mataku.nikol.state.barItems
-import io.github.mataku.nikol.state.orchestratorSummary
+import io.github.mataku.nikol.state.Floating
 import io.github.mataku.nikol.state.tabLabel
 
 data class TabBarModel(val tabs: List<BarTab>, val newTabMenu: NewTabMenuModel?)
@@ -24,6 +24,6 @@ fun AppState.tabBarModel(): TabBarModel? {
       val label = tabs[item.focused]?.let { tabLabel(workspace, it) } ?: TabLabel.Program("")
       BarTab(item.focused, label, index == active, index > 0 && index - 1 != active && index != active, item.panes.first())
     },
-    newTabMenu = if (overlays.showingNewTabMenu) NewTabMenuModel(overlays.orchestratorSummary ?: orchestratorSummary(null)) else null,
+    newTabMenu = (overlays.floating as? Floating.NewTabMenu)?.let { NewTabMenuModel(it.orchestratorSummary) },
   )
 }

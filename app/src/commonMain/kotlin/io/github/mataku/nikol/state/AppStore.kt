@@ -99,7 +99,7 @@ class AppStore(
     val saved = savesLayout()
     val previous = state.value
     handle(command)
-    popupAfter(previous, state.value).let { popup -> if (popup != state.value.overlays.popupMod) mutableState.update { it.withOverlays { it.copy(popupMod = popup) } } }
+    floatingAfter(previous, state.value).let { after -> if (after != state.value.overlays.floating) mutableState.update { it.withOverlays { it.copy(floating = after) } } }
     if (findAfter(previous, state.value) == null) closeFind()
     markActiveSeen()
     if (savesLayout() && (!saved || layoutChanged(previous, state.value))) layoutSaver.changed()
@@ -127,9 +127,9 @@ class AppStore(
       is Command.OpenNewTabMenu -> {
         // Read outside update, which may run its block again when it races.
         val summary = orchestratorSummary(orchestratorFiles.read())
-        mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = true, orchestratorSummary = summary) } }
+        mutableState.update { it.withOverlays { it.copy(floating = Floating.NewTabMenu(summary)) } }
       }
-      is Command.CloseNewTabMenu -> mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = false) } }
+      is Command.CloseNewTabMenu -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.NewTabMenu }) } }
       is Command.SelectTab -> selectTab(command.id)
       is Command.NextTab -> stepTab(1)
       is Command.PreviousTab -> stepTab(-1)
@@ -160,14 +160,14 @@ class AppStore(
       is Command.CloseTerminal -> if (command.id in state.value.terminals) host.close(command.id)
       is Command.Quit -> quit(keep = state.value.settings.keepProgramsOnQuit)
       is Command.QuitTheOtherWay -> quit(keep = !state.value.settings.keepProgramsOnQuit)
-      is Command.ToggleShortcuts -> mutableState.update { it.withOverlays { it.copy(showingShortcuts = !it.showingShortcuts) } }
-      is Command.HideShortcuts -> mutableState.update { it.withOverlays { it.copy(showingShortcuts = false) } }
-      is Command.OpenSettings -> mutableState.update { it.withOverlays { it.copy(showingSettings = true, settingsPage = command.page) } }
-      is Command.CloseSettings -> mutableState.update { it.withOverlays { it.copy(showingSettings = false) } }
+      is Command.ToggleShortcuts -> mutableState.update { it.withOverlays { it.copy(floating = toggleFloating(it.floating, Floating.Shortcuts)) } }
+      is Command.HideShortcuts -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open == Floating.Shortcuts }) } }
+      is Command.OpenSettings -> mutableState.update { it.withOverlays { it.copy(settingsWindow = command.page) } }
+      is Command.CloseSettings -> mutableState.update { it.withOverlays { it.copy(settingsWindow = null) } }
       is Command.OpenAbout -> mutableState.update { it.withOverlays { it.copy(showingAbout = true) } }
       is Command.CloseAbout -> mutableState.update { it.withOverlays { it.copy(showingAbout = false) } }
-      is Command.TogglePopup -> mutableState.update { it.withOverlays { it.copy(popupMod = togglePopup(it.popupMod, command.id)) } }
-      is Command.ClosePopup -> mutableState.update { it.withOverlays { it.copy(popupMod = null) } }
+      is Command.TogglePopup -> mutableState.update { it.withOverlays { it.copy(floating = toggleFloating(it.floating, Floating.Popup(command.id))) } }
+      is Command.ClosePopup -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.Popup }) } }
       is Command.TogglePanel -> mutableState.update { it.copy(panelHidden = !it.panelHidden) }
       is Command.WriteClipboard -> clipboard.write(command.text)
       is Command.ToggleSide -> mutableState.update { it.copy(sideMod = togglePopup(it.sideMod, command.id)) }
@@ -331,7 +331,7 @@ class AppStore(
   )
 
   private fun createTab(launch: NewTab) {
-    mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = false) } }
+    mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.NewTabMenu }) } }
     val workspace = state.value.currentWorkspace ?: return
     val shown = workspace.activeTerminal
     val directory = state.value.terminals[shown]?.let { tabDirectory(it, host.probe(shown), hostName) }
@@ -361,7 +361,7 @@ class AppStore(
       is OrchestratorPlan.Ready -> if (orchestratorFiles.write(plan.launch.files)) return plan.launch.input else
         "nikol could not write the orchestrator's files in ${orchestratorFiles.folder}"
     }
-    mutableState.update { it.withOverlays { it.copy(showingNewTabMenu = true, orchestratorSummary = reason) } }
+    mutableState.update { it.withOverlays { it.copy(floating = Floating.NewTabMenu(reason)) } }
     return null
   }
 
