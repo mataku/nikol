@@ -60,6 +60,8 @@ val goldenPackage = "io.github.mataku.nikol.ui.golden.*"
 val recordGoldens = providers.gradleProperty("roborazzi.test.record").map { it.toBoolean() }.orElse(false)
 val jvmTest = tasks.named<Test>("jvmTest") {
   filter.excludeTestsMatching(goldenPackage)
+  // One fork locally, as in app, where the app and agents share the machine.
+  maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
 }
 val goldenTest = tasks.register<Test>("goldenTest") {
   description = "Compares the lens components with their pictures in src/jvmTest/snapshots, or records them with -Proborazzi.test.record=true."
