@@ -17,11 +17,16 @@ import kotlin.test.assertTrue
 class TerminalServersTest {
   @Test
   fun onlyTheInstalledAppUsesTheSharedFiles() {
-    assertNull(TerminalServers.copyTag(File("/Applications/nikol.app/Contents/app/resources/nikol-terminal-server")))
-    val build = TerminalServers.copyTag(File("/src/nikol/build/compose/binaries/main/app/nikol.app/Contents/app/resources/nikol-terminal-server"))
-    val other = TerminalServers.copyTag(File("/src/other/build/compose/binaries/main/app/nikol.app/Contents/app/resources/nikol-terminal-server"))
+    assertNull(TerminalServers.copyTag(File("/Applications/Nikol.app/Contents/app/resources/nikol-terminal-server")))
+    val build = TerminalServers.copyTag(File("/src/nikol/build/compose/binaries/main/app/Nikol.app/Contents/app/resources/nikol-terminal-server"))
+    val other = TerminalServers.copyTag(File("/src/other/build/compose/binaries/main/app/Nikol.app/Contents/app/resources/nikol-terminal-server"))
     assertNotNull(build)
     assertNotEquals(build, other)
+  }
+
+  @Test
+  fun theAppInstalledUnderItsOldNameStillUsesTheSharedFiles() {
+    assertNull(TerminalServers.copyTag(File("/Applications/nikol.app/Contents/app/resources/nikol-terminal-server")))
   }
 
   @Test

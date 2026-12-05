@@ -60,7 +60,7 @@ scripts/build-native.sh
 make install
 ```
 
-`scripts/build-native.sh` downloads the pinned libghostty-vt release, checks its SHA-256, and builds the native files nikol loads. `make install` builds nikol.app, puts it in `/Applications`, and links the `nikol` command inside it into `~/.local/bin`. Gradle downloads the JetBrains Runtime it builds with.
+`scripts/build-native.sh` downloads the pinned libghostty-vt release, checks its SHA-256, and builds the native files nikol loads. `make install` builds Nikol.app, puts it in `/Applications`, and links the `nikol` command inside it into `~/.local/bin`. Gradle downloads the JetBrains Runtime it builds with.
 
 ## The `nikol` command
 

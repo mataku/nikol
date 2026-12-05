@@ -23,7 +23,7 @@ For now the entry is Claude Code or Codex, and only their sessions come back aft
 Agents reach nikol through the `nikol` command. Link it to the one inside the app, so that it is updated with the app:
 
 ```sh
-ln -sf /Applications/nikol.app/Contents/app/resources/nikol ~/.local/bin/nikol
+ln -sf /Applications/Nikol.app/Contents/app/resources/nikol ~/.local/bin/nikol
 ```
 
 `make install` does this for you when you build nikol yourself. Any folder on your `PATH` works in place of `~/.local/bin`.

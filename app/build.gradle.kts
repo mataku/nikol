@@ -139,7 +139,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
 
 // Compose copies app resources without their mode bits.
 tasks.matching { it.name in setOf("createDistributable", "createReleaseDistributable") }.configureEach {
-  val resources = layout.buildDirectory.dir("compose/binaries/main${if (name.startsWith("createRelease")) "-release" else ""}/app/nikol.app/Contents/app/resources")
+  val resources = layout.buildDirectory.dir("compose/binaries/main${if (name.startsWith("createRelease")) "-release" else ""}/app/Nikol.app/Contents/app/resources")
   doLast { listOf("nikol", "nikol-terminal-server").forEach { resources.get().file(it).asFile.setExecutable(true, false) } }
 }
 
@@ -149,24 +149,15 @@ compose.desktop {
     javaHome = javaToolchains.launcherFor { useJbr() }.get().metadata.installationPath.asFile.absolutePath
     jvmArgs(*nativeArgs(nativeDir).toTypedArray(), "-Xdock:name=Nikol")
     nativeDistributions {
-      // Not the project's name, app, which the bundle, its ID and its paths would otherwise take.
-      packageName = "nikol"
+      // Not the project's name, app, which the bundle would otherwise take.
+      // Capitalized, since launchers such as Raycast list an app by its bundle's file name rather than by CFBundleName.
+      packageName = "Nikol"
       appResourcesRootDir.set(layout.buildDirectory.dir("cli-resources"))
       macOS {
-        // Only the name people see is capitalized; packageName, the bundle ID and file paths stay "nikol".
-        dockName = "Nikol"
+        // Kept lowercase as before, so that macOS keeps the permissions it gave the app.
+        bundleID = "io.github.mataku.nikol"
         minimumSystemVersion = "26.0"
         iconFile.set(rootProject.file("packaging/nikol.icns"))
-        infoPlist {
-          // Compose already writes CFBundleName from packageName, and the menu bar shows CFBundleName, not CFBundleDisplayName.
-          // The second CFBundleName here wins, since macOS keeps the last of duplicate keys; changing packageName instead would rename the bundle and its paths.
-          extraKeysRawXml = """
-            |  <key>CFBundleName</key>
-            |  <string>Nikol</string>
-            |  <key>CFBundleDisplayName</key>
-            |  <string>Nikol</string>
-          """.trimMargin()
-        }
       }
     }
   }
@@ -175,7 +166,7 @@ compose.desktop {
 // The Dock labels a bare java process "java", shows the Java icon and ignores -Xdock:name, so run starts the JBR through a symlink inside a minimal .app.
 // macOS then reads that bundle's Info.plist for the name and the icon, while the real JBR still runs.
 // A renamed copy of java would not help, because the launcher re-execs JAVA_HOME/bin/java; runDistributable would, but it runs jpackage on every launch.
-val runBundle = layout.buildDirectory.dir("run-bundle/nikol.app")
+val runBundle = layout.buildDirectory.dir("run-bundle/Nikol.app")
 val prepareRunBundle = tasks.register("prepareRunBundle") {
   val javaExecutable = javaToolchains.launcherFor { useJbr() }.get().executablePath.asFile.absolutePath
   val iconFile = rootProject.file("packaging/nikol.icns")

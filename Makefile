@@ -1,7 +1,7 @@
 APPDIR ?= /Applications
 BINDIR ?= $(HOME)/.local/bin
 
-APP := nikol.app
+APP := Nikol.app
 BUILT_APP := app/build/compose/binaries/main/app/$(APP)
 
 # The installed bundle is removed first: ditto merges into an existing directory, so files a newer build no longer ships would survive.
