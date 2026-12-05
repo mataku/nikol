@@ -44,14 +44,13 @@ import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
 import io.github.mataku.nikol.chrome.PANEL_MOD_DEFAULT_WIDTH
+import io.github.mataku.nikol.chrome.PaneAreaModel
 import io.github.mataku.nikol.chrome.PaneWants
+import io.github.mataku.nikol.chrome.paneAreaModel
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.chrome.agentIconSvgs
-import io.github.mataku.nikol.chrome.findBarModel
-import io.github.mataku.nikol.chrome.splitModel
 import io.github.mataku.nikol.chrome.TabBarModel
 import io.github.mataku.nikol.chrome.tabBarModel
-import io.github.mataku.nikol.chrome.terminalTakesFocus
 import io.github.mataku.nikol.chrome.windowTitle
 import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.mod.ListedMod
@@ -67,7 +66,6 @@ import io.github.mataku.nikol.state.SplitNode
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.closeAsk
-import io.github.mataku.nikol.state.workerTitle
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.AppName
@@ -150,6 +148,8 @@ class AppWindowHost(
 )
 
 /** The main window: the parts that need the AWT window, around [AppContent]. */
+// Takes the whole state as the window's root: it builds the models the composables under it take, which is where AppState stops.
+@Suppress("ComposableParameterType")
 @Composable
 fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: AppMods, host: AppWindowHost, run: (Command) -> Unit) {
   val theme = state.theme
@@ -209,6 +209,8 @@ private val MOD_AGENT_ICON: @Composable (String, Modifier) -> Unit = { app, modi
 class AppChrome(val titleBar: Dp, val trafficLightsWidth: Dp, val webView: @Composable (ModNode.WebView, Modifier) -> Unit)
 
 /** Everything inside the main window: the sidebar, the tabs and their panes, the mods, and what shows over them. */
+// Takes the whole state for the same reason as AppWindow: the models of the sidebar, the tab bar and the panes are built here.
+@Suppress("ComposableParameterType")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: AppMods, host: AppWindowHost, run: (Command) -> Unit, chrome: AppChrome) {
@@ -219,6 +221,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
   val popupPanel by mods.popups.panel.collectAsState()
   val sideMods by mods.sides.views.collectAsState()
   val tabBar = remember(state) { state.tabBarModel() }
+  val paneArea = remember(state) { state.paneAreaModel() }
   val titleBar = chrome.titleBar
   var popupBounds by remember { mutableStateOf<Rect?>(null) }
   var popupButtons by remember { mutableStateOf(emptyMap<String, Rect>()) }
@@ -240,7 +243,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
           }
           Row(Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
-              PaneArea(state, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
+              PaneArea(paneArea, theme, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
               footerPanel?.let { panel -> CompositionLocalProvider(LocalModInput provides mods.footer.input) { FooterView(panel, theme, mods.footer::click) } }
             }
             sideMods.firstOrNull { it.id == state.sideMod }?.let { side -> SideMod(side, mods, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth) }
@@ -263,7 +266,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
         onPanelWidth = { run(Command.SetPanelModWidth(it)) },
       )
       if (sidebarShown) AppName(titleBar, chrome.trafficLightsWidth, theme)
-      PopupAndShortcuts(state, popupPanel, mods, keys, run, titleBar) { popupBounds = it }
+      PopupAndShortcuts(state.overlays.popupMod, state.overlays.showingShortcuts, theme, popupPanel, mods, keys, run, titleBar) { popupBounds = it }
     }
   }
 }
@@ -311,12 +314,10 @@ private fun AppTabBar(
 
 /** The panes of the tab on screen, with the worker shown over its caller, the find bar and the notices; tells [AppWindowHost.onFirstSize] the grid it first has room for. */
 @Composable
-private fun PaneArea(state: AppState, keys: KeyMap, host: AppWindowHost, run: (Command) -> Unit, glyphs: Glyphs, modifier: Modifier) {
-  val theme = state.theme
+private fun PaneArea(model: PaneAreaModel, theme: Theme, keys: KeyMap, host: AppWindowHost, run: (Command) -> Unit, glyphs: Glyphs, modifier: Modifier) {
   val inset = terminalInset()
   val density = LocalDensity.current
   var started by remember { mutableStateOf(false) }
-  val findBar = remember(state) { findBarModel(state) }
   Box(
     modifier.onSizeChanged {
       if (!started) {
@@ -325,15 +326,12 @@ private fun PaneArea(state: AppState, keys: KeyMap, host: AppWindowHost, run: (C
       }
     },
   ) {
-    val workspace = state.currentWorkspace
-    val worker = state.shownWorkerTab
-    val takesFocus = terminalTakesFocus(state)
+    val worker = model.worker
+    val takesFocus = model.takesFocus
     val paneTakesFocus = takesFocus && worker == null
-    val splitModel = state.splitModel()
-    // The pane lambda below captures only these values, not state: a lambda that captured state would be new on every change of it, and
-    // SplitView would then recompose and lay out every pane each time an agent's title turns.
-    val workerTitle = worker?.let { shown -> workspace?.let { state.workerTitle(it, shown) } }
-    val findTerminal = state.overlays.find?.terminal
+    val splitModel = model.split
+    val findBar = model.findBar
+    val findTerminal = model.findTerminal
     if (splitModel != null) {
       val split = splitModel.root is SplitNode.Branch
       val cells = glyphs.cells(inset)
@@ -348,21 +346,21 @@ private fun PaneArea(state: AppState, keys: KeyMap, host: AppWindowHost, run: (C
         Pane(PaneShown(tab, terminal, header, focusedPane, split), host, glyphs, theme, keys, run, paneModifier, paneTakesFocus) {
           if (focusedPane) {
             val workerSession = worker?.terminal?.let(host.terminals)
-            if (workerTitle != null && workerSession != null) {
-              WorkerPopup(workerTitle, theme, run) { popup ->
+            if (worker != null && workerSession != null) {
+              WorkerPopup(worker.title, theme, run) { popup ->
                 key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys) }
               }
             }
-            findBar?.let { model ->
+            findBar?.let { bar ->
               key(findTerminal) {
-                FindBar(model, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (model.overWorker) FIND_OVER_WORKER else FIND_INSET))
+                FindBar(bar, theme, keys, run, Modifier.align(Alignment.TopEnd).padding(if (bar.overWorker) FIND_OVER_WORKER else FIND_INSET))
               }
             }
           }
         }
       }
     }
-    NoticeStack(state.notices, state.modNotices, state.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
+    NoticeStack(model.notices, model.modNotices, model.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
   }
 }
 
@@ -395,13 +393,23 @@ private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Th
 
 /** The popup mod that is open and the shortcut list, over everything else in the window. */
 @Composable
-private fun PopupAndShortcuts(state: AppState, popupPanel: ModPanel?, mods: AppMods, keys: KeyMap, run: (Command) -> Unit, titleBar: Dp, onPopupBounds: (Rect?) -> Unit) {
-  state.overlays.popupMod?.let { id ->
+private fun PopupAndShortcuts(
+  popupMod: String?,
+  showingShortcuts: Boolean,
+  theme: Theme,
+  popupPanel: ModPanel?,
+  mods: AppMods,
+  keys: KeyMap,
+  run: (Command) -> Unit,
+  titleBar: Dp,
+  onPopupBounds: (Rect?) -> Unit,
+) {
+  popupMod?.let { id ->
     CompositionLocalProvider(LocalModInput provides mods.popups.input) {
-      ModPopupView(id, popupPanel?.takeIf { it.id == id }, state.theme, keys, run, mods.popups::click, mods.popups::key, mods.popups::change, onPopupBounds, titleBar)
+      ModPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, mods.popups::click, mods.popups::key, mods.popups::change, onPopupBounds, titleBar)
     }
   }
-  if (state.overlays.showingShortcuts) ShortcutList(keys, state.theme, run)
+  if (showingShortcuts) ShortcutList(keys, theme, run)
 }
 
 /** A side mod beside the terminal, with the terminals and web pages it shows. */

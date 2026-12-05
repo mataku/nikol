@@ -11,6 +11,7 @@ class NikolRuleSetProvider : RuleSetProvider {
   override fun instance() = RuleSet(
     ruleSetId,
     mapOf(
+      RuleName("ComposableParameterType") to ::ComposableParameterType,
       RuleName("ForbiddenApi") to ::ForbiddenApi,
       RuleName("PlatformApi") to ::PlatformApi,
       RuleName("PlatformPath") to ::PlatformPath,
