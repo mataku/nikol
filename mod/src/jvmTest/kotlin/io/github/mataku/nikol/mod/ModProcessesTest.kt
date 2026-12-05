@@ -6,6 +6,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -47,13 +48,20 @@ class ModProcessesTest {
   // Waiting for the child to close the output would hold the program's place among the four until the child ends.
   @Test
   fun aChildLeftRunningInTheBackgroundDoesNotHoldTheResult() {
-    val before = System.nanoTime()
-    run("a", "sh", "-c", "echo started; sleep 5 &", timeout = 0)
-    val result = next()
-    assertTrue(System.nanoTime() - before < 3_000_000_000)
-    assertEquals(0, result["code"]?.jsonPrimitive?.intOrNull)
-    assertEquals("started\n", result.text("stdout"))
-    assertTrue(processes.isIdle)
+    // A grace long enough that starting sh on a busy machine stays well inside it, while a grace waited once per output (3 s) does not.
+    val graceful = ModProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, outputGraceMillis = 1_500)
+    try {
+      val before = System.nanoTime()
+      graceful.start("a", "sh", listOf("-c", "echo started; sleep 5 &"), timeout = 0) { results += it }
+      val result = next()
+      val waited = (System.nanoTime() - before) / 1_000_000
+      assertTrue(waited < 2_500, "waited $waited ms, more than the one grace of 1500 ms the two outputs share")
+      assertEquals(0, result["code"]?.jsonPrimitive?.intOrNull)
+      assertEquals("started\n", result.text("stdout"))
+      assertTrue(graceful.isIdle)
+    } finally {
+      graceful.close()
+    }
   }
 
   @Test
@@ -75,12 +83,15 @@ class ModProcessesTest {
   // The environment can come from a login shell that takes seconds, and a mod writes to its program right after starting it.
   @Test
   fun aWriteBeforeTheProgramHasStartedStillReachesIt() {
-    val slow = ModProcesses(home, environment = { Thread.sleep(500); mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 5_000, outputGraceMillis = 500)
+    val environmentRead = CountDownLatch(1)
+    val slow = ModProcesses(home, environment = { environmentRead.await(5, TimeUnit.SECONDS); mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 5_000, outputGraceMillis = 500)
     try {
       slow.start("a", "head", listOf("-c", "5"), timeout = null, input = true) { results += it }
       slow.write("a", "hello")
+      environmentRead.countDown()
       assertEquals("hello", next().text("stdout"))
     } finally {
+      environmentRead.countDown()
       slow.close()
     }
   }
@@ -154,25 +165,30 @@ class ModProcessesTest {
   // The mod's call that asks for a program has a time limit, and reading the login shell's PATH can take seconds.
   @Test
   fun aSlowEnvironmentDoesNotHoldTheCaller() {
-    val slow = ModProcesses(home, environment = { Thread.sleep(600); mapOf("PATH" to "/bin") })
+    val environmentRead = CountDownLatch(1)
+    val slow = ModProcesses(home, environment = { environmentRead.await(5, TimeUnit.SECONDS); mapOf("PATH" to "/bin") })
     try {
       val started = System.nanoTime()
       slow.start("a", "echo", listOf("late"), null) { results += it }
       assertTrue(System.nanoTime() - started < 300_000_000, "start waited for the environment")
+      environmentRead.countDown()
       assertEquals("late\n", next().text("stdout"))
     } finally {
+      environmentRead.countDown()
       slow.close()
     }
   }
 
   @Test
   fun programsStillStartingCountTowardsTheLimit() {
-    val slow = ModProcesses(home, environment = { Thread.sleep(500); mapOf("PATH" to "/bin") })
+    val environmentRead = CountDownLatch(1)
+    val slow = ModProcesses(home, environment = { environmentRead.await(5, TimeUnit.SECONDS); mapOf("PATH" to "/bin") })
     try {
       repeat(4) { slow.start("slow$it", "sleep", listOf("5"), null) { results += it } }
       slow.start("fifth", "echo", listOf("hi"), null) { results += it }
       assertEquals("busy", next().text("error"))
     } finally {
+      environmentRead.countDown()
       slow.close()
     }
   }
@@ -189,10 +205,15 @@ class ModProcessesTest {
 
   @Test
   fun aTimeoutOfZeroLetsTheProgramRunPastEveryLimit() {
-    run("a", "sleep", "1.3", timeout = 0)
-    val result = next()
-    assertEquals(0, result["code"]?.jsonPrimitive?.intOrNull)
-    assertNull(result.text("error"))
+    val quick = ModProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = ModProcesses.MIN_TIMEOUT_MILLIS)
+    try {
+      quick.start("a", "sleep", listOf("0.3"), timeout = 0) { results += it }
+      val result = next()
+      assertEquals(0, result["code"]?.jsonPrimitive?.intOrNull)
+      assertNull(result.text("error"))
+    } finally {
+      quick.close()
+    }
   }
 
   @Test
