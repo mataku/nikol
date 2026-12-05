@@ -74,6 +74,65 @@ class AppStoreKeptTest {
   }
 
   @Test
+  fun tabsComeBackOnlyOnceTheirKeptTerminalsHaveConnected() {
+    host.kept = KeptTerminals(setOf(a), emptyMap())
+    host.holdPrepared = true
+    restore(SavedTab("/src/app", agent, live = a), SavedTab("/src/app", agent))
+    assertTrue(state.workspaces.isEmpty())
+    assertTrue(host.created.isEmpty())
+    host.finishPrepared()
+    flush()
+    assertEquals(listOf(a, null), terminals().map { host.lives[it] })
+  }
+
+  @Test
+  fun nothingIsSavedWhileTheKeptTerminalsConnect() {
+    host.kept = KeptTerminals(setOf(a), emptyMap())
+    host.holdPrepared = true
+    restore(SavedTab(live = a))
+    store.run(Command.CreateTab())
+    store.run(Command.NextWorkspace)
+    assertEquals(0, saver.changes)
+    assertTrue(state.workspaces.isEmpty())
+  }
+
+  // A workspace made meanwhile would open the socket for nikol agent before the restored runs and their ids are back, and be saved alone over the layout.
+  @Test
+  fun aWorkspaceAskedForWhileTheKeptTerminalsConnectOpensAfterTheRestoredOnes() {
+    host.kept = KeptTerminals(setOf(a), emptyMap())
+    host.holdPrepared = true
+    restore(SavedTab(live = a))
+    store.run(Command.CreateWorkspace())
+    store.run(Command.ResumeAgent(agent, "/src/app", null, "history"))
+    assertTrue(state.workspaces.isEmpty())
+    assertEquals(0, saver.changes)
+    host.finishPrepared()
+    flush()
+    assertEquals(3, state.workspaces.size)
+    assertEquals(a, host.lives[state.workspaces.first().tabs.single().terminal])
+  }
+
+  @Test
+  fun aQuitWhileTheKeptTerminalsConnectMakesNoTabs() {
+    host.kept = KeptTerminals(setOf(a), emptyMap())
+    host.holdPrepared = true
+    restore(SavedTab(live = a))
+    store.run(Command.Quit)
+    host.finishPrepared()
+    flush()
+    assertTrue(state.workspaces.isEmpty())
+    assertTrue(host.created.isEmpty())
+    assertTrue(saver.saved.isEmpty())
+  }
+
+  @Test
+  fun withNothingToConnectTheTabsComeBackAtOnce() {
+    host.holdPrepared = true
+    restore(SavedTab("/src/app", agent))
+    assertEquals(1, terminals().size)
+  }
+
+  @Test
   fun aTabWhoseProgramEndedWhileNikolWasClosedDoesNotComeBack() {
     host.kept = KeptTerminals(setOf(a), mapOf(b to 0))
     restore(SavedTab(live = a), SavedTab(live = b))

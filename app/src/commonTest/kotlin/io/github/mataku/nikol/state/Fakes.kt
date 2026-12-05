@@ -44,9 +44,16 @@ internal class FakeHost : TerminalHost {
 
   val prepared = HashSet<String>()
 
-  override fun prepare(lives: Set<String>, size: GridSize?) {
+  /** While true, prepared attaches stay unfinished until [finishPrepared]. */
+  var holdPrepared = false
+  private val unfinished = ArrayList<() -> Unit>()
+
+  override fun prepare(lives: Set<String>, size: GridSize?, ready: () -> Unit) {
     prepared += lives
+    if (holdPrepared) unfinished += ready else ready()
   }
+
+  fun finishPrepared() = unfinished.toList().also { unfinished.clear() }.forEach { it() }
 
   override fun discard(lives: Set<String>) {
     discarded += lives

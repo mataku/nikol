@@ -21,6 +21,7 @@ import io.github.mataku.nikol.persist.SavedRun
 import io.github.mataku.nikol.persist.activeOrCaller
 import io.github.mataku.nikol.persist.SavedTab
 import io.github.mataku.nikol.persist.normalized
+import io.github.mataku.nikol.persist.RestorePlan
 import io.github.mataku.nikol.persist.RestoredTab
 import io.github.mataku.nikol.persist.TabStart
 import io.github.mataku.nikol.persist.restorePlan
@@ -89,6 +90,10 @@ class AppStore(
   @Volatile
   private var hasOpened = false
 
+  // Held while the kept terminals connect: a workspace made meanwhile would open the socket for nikol agent before the restored runs and their ids are back, and be saved alone over the layout.
+  private var restoring = false
+  private val waitingForRestore = ArrayList<Command>()
+
   val state: StateFlow<AppState> = mutableState.asStateFlow()
 
   init {
@@ -110,9 +115,14 @@ class AppStore(
   fun snapshot(): SavedLayout? = if (savesLayout()) currentLayout() else null
 
   private fun handle(command: Command) {
+    if (restoring && (command is Command.CreateWorkspace || command is Command.ResumeAgent)) {
+      waitingForRestore += command
+      return
+    }
     when (command) {
       is Command.CreateWorkspace -> createWorkspace(command.size)
       is Command.RestoreWorkspaces -> restore(command.layout, command.size)
+      is Command.RestoreTabs -> restoreTabs(command.plan, command.size)
       is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
       is Command.SetPanelLensWidth -> mutableState.update { it.copy(panelLensWidth = command.width.coerceIn(PANEL_LENS_WIDTHS)) }
       is Command.SetSideLensWidth -> mutableState.update { it.copy(sideLensWidths = it.sideLensWidths + (command.id to command.width.coerceIn(SIDE_LENS_WIDTHS))) }
@@ -279,8 +289,24 @@ class AppStore(
     val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
     val plan = restorePlan(normalized, normalized.keptTabs(host.kept()), claimed, resumeScripts::isRunFolder) { workerResumeInput(it, agents, resumeScripts) }
     host.discard(plan.discard)
-    host.prepare(plan.reattach, size)
+    if (plan.reattach.isEmpty()) return restoreTabs(plan, size)
+    // Tabs are made once every attach has ended rather than each waiting for its own here, on the UI thread, where a slow server would hold the window.
+    restoring = true
+    host.prepare(plan.reattach, size) { post { run(Command.RestoreTabs(plan, size)) } }
+  }
+
+  private fun restoreTabs(plan: RestorePlan, size: GridSize?) {
+    restoring = false
+    val waiting = waitingForRestore.toList().also { waitingForRestore.clear() }
+    // A quit while the attaches ran leaves the kept programs and the saved layout for the next launch.
+    if (state.value.quitting) return
+    openRestoredTabs(plan, size)
+    waiting.forEach(::handle)
+  }
+
+  private fun openRestoredTabs(plan: RestorePlan, size: GridSize?) {
     if (plan.layout.workspaces.isEmpty()) return createWorkspace(size)
+    val agents = state.value.settings.workerAgents()
     val runs = ArrayList<AgentRun>()
     val workspaces = plan.layout.workspaces.zip(plan.tabs) { workspace, planned ->
       val tabs = planned.map { Tab(TabId(nextTab++), restoredTerminal(it, size)) }

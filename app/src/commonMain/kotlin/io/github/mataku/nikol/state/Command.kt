@@ -5,6 +5,7 @@ import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.persist.SavedAgent
+import io.github.mataku.nikol.persist.RestorePlan
 import io.github.mataku.nikol.persist.SavedLayout
 import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.settings.SidebarLayout
@@ -220,6 +221,8 @@ sealed class Command(val name: String) {
   internal data class TerminalPlaces(val places: Map<TerminalId, PanePlace?>) : Command("terminal.places")
 
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
+
+  internal data class RestoreTabs(val plan: RestorePlan, val size: GridSize?) : Command("workspace.restoreTabs")
 
   internal data class TerminalReplay(val id: TerminalId, val events: List<PastEvent>) : Command("terminal.replay")
 

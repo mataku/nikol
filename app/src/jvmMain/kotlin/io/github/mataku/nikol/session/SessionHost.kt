@@ -41,9 +41,9 @@ class SessionHost(
   }
 
   // False when the server cannot be reached, and the tab then starts a new shell; a terminal the server no longer has ends the tab, as its exit would have.
+  // A live not prepared is taken as out of reach rather than attached here: this runs on the UI thread, and an attach waits for the server's snapshot.
   private fun reattach(id: TerminalId, size: GridSize, live: String, events: (TerminalEvent) -> Unit): Boolean {
-    val found = prepared.remove(live)?.join() ?: keptServer.attach(live, size, theme)
-    when (found) {
+    when (val found = prepared.remove(live)?.join()) {
       null -> return false
       is KeptServer.Reattached.Ended -> events(TerminalEvent.Exited(found.code))
       is KeptServer.Reattached.Running -> {
@@ -68,12 +68,19 @@ class SessionHost(
 
   override fun kept(): KeptTerminals = keptServer.kept()
 
-  override fun prepare(lives: Set<String>, size: GridSize?) {
+  override fun prepare(lives: Set<String>, size: GridSize?, ready: () -> Unit) {
     val gridSize = size ?: lastSize ?: GridSize.DEFAULT
     val theme = theme
-    lives.forEach { live ->
-      prepared[live] = CompletableFuture.supplyAsync({ keptServer.attach(live, gridSize, theme) }, attaching)
+    val attaches = lives.map { live ->
+      CompletableFuture.supplyAsync({ keptServer.attach(live, gridSize, theme) }, attaching)
+        .exceptionally { e ->
+          // Taken as out of reach: join() would rethrow it on the UI thread, halfway through building the restored tabs.
+          System.err.println("nikol: cannot attach a kept terminal: ${e.message}")
+          null
+        }
+        .also { prepared[live] = it }
     }
+    CompletableFuture.allOf(*attaches.toTypedArray()).whenComplete { _, _ -> ready() }
   }
 
   override fun keepOnQuit() = keptServer.keepOnQuit()

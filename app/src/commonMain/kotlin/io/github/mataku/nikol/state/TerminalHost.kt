@@ -21,8 +21,11 @@ interface TerminalHost {
   /** Leaves the programs running when nikol quits, for the next launch to connect to. */
   fun keepOnQuit() = Unit
 
-  /** Starts connecting to the kept terminals [lives] all at once, for the tabs about to be created with them. */
-  fun prepare(lives: Set<String>, size: GridSize?) = Unit
+  /**
+   * Starts connecting to the kept terminals [lives] all at once, for the tabs to be created with them once [ready] is called.
+   * [ready] is called once every connection has finished or failed, from any thread; only a [create] with a [live] prepared here connects to it.
+   */
+  fun prepare(lives: Set<String>, size: GridSize?, ready: () -> Unit) = ready()
 
   /** Ends kept terminals that no tab comes back to. */
   fun discard(lives: Set<String>) = Unit

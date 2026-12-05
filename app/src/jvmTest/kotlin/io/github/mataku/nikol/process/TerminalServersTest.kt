@@ -7,6 +7,8 @@ import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.Theme
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -47,10 +49,63 @@ class TerminalServersTest {
       started = true
       RemoteProcess(startServer(), listOf("/bin/sh", "-c", "sleep 1"), emptyMap())
     }
+    val ready = CountDownLatch(1)
+    host.prepare(setOf("a".repeat(32)), GridSize(80, 24)) { ready.countDown() }
+    assertTrue(ready.await(10, TimeUnit.SECONDS))
     host.create(TerminalId(1), GridSize(80, 24), null, null, "a".repeat(32)) {}
     assertTrue(left)
     assertTrue(started)
     assertEquals(true, host.session(TerminalId(1)) != null)
+    host.close(TerminalId(1))
+  }
+
+  @Test
+  fun aTabWhoseTerminalWasNotPreparedStartsAShellWithoutAttaching() {
+    var attaches = 0
+    var started = false
+    val kept = object : KeptServer {
+      override fun kept() = KeptTerminals.NONE
+
+      override fun attach(live: String, size: GridSize, theme: Theme): KeptServer.Reattached? {
+        attaches++
+        return null
+      }
+
+      override fun keepOnQuit() = Unit
+
+      override fun discard(lives: Set<String>) = Unit
+    }
+    val host = SessionHost(Theme.DEFAULT, kept) {
+      started = true
+      RemoteProcess(startServer(), listOf("/bin/sh", "-c", "sleep 1"), emptyMap())
+    }
+    host.create(TerminalId(1), GridSize(80, 24), null, null, "a".repeat(32)) {}
+    assertEquals(0, attaches)
+    assertTrue(started)
+    host.close(TerminalId(1))
+  }
+
+  @Test
+  fun anAttachThatThrowsStartsAShell() {
+    var started = false
+    val kept = object : KeptServer {
+      override fun kept() = KeptTerminals.NONE
+
+      override fun attach(live: String, size: GridSize, theme: Theme): KeptServer.Reattached? = throw IllegalArgumentException("unexpected")
+
+      override fun keepOnQuit() = Unit
+
+      override fun discard(lives: Set<String>) = Unit
+    }
+    val host = SessionHost(Theme.DEFAULT, kept) {
+      started = true
+      RemoteProcess(startServer(), listOf("/bin/sh", "-c", "sleep 1"), emptyMap())
+    }
+    val ready = CountDownLatch(1)
+    host.prepare(setOf("a".repeat(32)), GridSize(80, 24)) { ready.countDown() }
+    assertTrue(ready.await(10, TimeUnit.SECONDS))
+    host.create(TerminalId(1), GridSize(80, 24), null, null, "a".repeat(32)) {}
+    assertTrue(started)
     host.close(TerminalId(1))
   }
 }
