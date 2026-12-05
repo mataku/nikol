@@ -37,6 +37,13 @@ class SettingsCodecTest {
   }
 
   @Test
+  fun theModsCountsShowOnTheDockUnlessTurnedOff() {
+    assertTrue(SettingsCodec.load("{}").settings.dockBadge.mods)
+    val off = Settings(dockBadge = DockBadgeSettings(mods = false))
+    assertEquals(LoadedSettings(off, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(off)))
+  }
+
+  @Test
   fun theSidebarIsSplitUnlessSetToNested() {
     assertEquals(SidebarLayout.SPLIT, SettingsCodec.load("{}").settings.sidebar.layout)
     val nested = Settings(sidebar = SidebarSettings(SidebarLayout.NESTED))

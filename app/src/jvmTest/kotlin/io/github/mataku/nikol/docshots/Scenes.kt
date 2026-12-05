@@ -9,6 +9,7 @@ import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.settings.SidebarSettings
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Axis
+import io.github.mataku.nikol.state.Floating
 import io.github.mataku.nikol.state.Overlays
 import io.github.mataku.nikol.state.Split
 import io.github.mataku.nikol.state.SplitNode
@@ -104,7 +105,7 @@ private fun orchestration(): Scene {
 }
 
 private fun mods() = scene(
-  AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1), overlays = Overlays(popupMod = "containers"), sideMod = MARKDOWN, sideModWidths = mapOf(MARKDOWN to MARKDOWN_WIDTH)),
+  AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1), overlays = Overlays(floating = Floating.Popup("containers")), sideMod = MARKDOWN, sideModWidths = mapOf(MARKDOWN to MARKDOWN_WIDTH)),
   panes,
   mods = setOf(FOOTER, MARKDOWN, "containers", "preview"),
 )

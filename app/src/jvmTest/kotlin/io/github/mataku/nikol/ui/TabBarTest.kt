@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.mod.ModButton
 import io.github.mataku.nikol.persist.AgentApp
+import io.github.mataku.nikol.state.Floating
 import io.github.mataku.nikol.state.NewTab
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.orchestratorSummary
 import io.github.mataku.nikol.state.withOverlays
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.state.Command
@@ -112,7 +114,7 @@ class TabBarTest {
   fun anItemOfTheOpenMenuOpensATabForIt() = runComposeUiTest {
     setContent {
       CompositionLocalProvider(LocalTitleBarRegions provides regions) {
-        TabBar(tabs(2).withOverlays { it.copy(showingNewTabMenu = true) }.tabBarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxWidth().height(40.dp))
+        TabBar(tabs(2).withOverlays { it.copy(floating = Floating.NewTabMenu(orchestratorSummary(null))) }.tabBarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxWidth().height(40.dp))
       }
     }
     onNodeWithTag("new-tab-item-codex").performClick()

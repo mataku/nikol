@@ -1,7 +1,9 @@
 package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.chrome.FindBarModel
+import io.github.mataku.nikol.chrome.PaneAreaModel
 import io.github.mataku.nikol.chrome.PaneHeaderModel
+import io.github.mataku.nikol.chrome.ShownWorkerModel
 import io.github.mataku.nikol.chrome.SplitModel
 import io.github.mataku.nikol.chrome.TabBarModel
 import io.github.mataku.nikol.input.KeyAction
@@ -27,7 +29,7 @@ class ChromeStabilityTest {
 
   @Test
   fun whatTheSidebarAndTheTabBarTakeIsStable() {
-    listOf(TabBarModel::class, HeaderButton::class, FindBarModel::class, SplitModel::class, PaneHeaderModel::class).forEach { assertEquals(0, stability(it), "${it.simpleName} is not stable") }
+    listOf(TabBarModel::class, HeaderButton::class, FindBarModel::class, SplitModel::class, PaneHeaderModel::class, PaneAreaModel::class, ShownWorkerModel::class).forEach { assertEquals(0, stability(it), "${it.simpleName} is not stable") }
   }
 
   // Classes from mod-core and settings-core carry no stability of their own, so one compiled here that holds them shows what compose-stability.conf makes of them.

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.webview
 
+import io.github.mataku.nikol.state.Floating
 import io.github.mataku.nikol.state.Overlays
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,9 +53,9 @@ class WebViewRulesTest {
   @Test
   fun popupsOverThePanelCoverWebViews() {
     assertFalse(Overlays().coverWebViews())
-    assertTrue(Overlays(showingShortcuts = true).coverWebViews())
-    assertTrue(Overlays(showingNewTabMenu = true).coverWebViews())
-    assertTrue(Overlays(popupMod = "containers").coverWebViews())
+    assertTrue(Overlays(floating = Floating.Shortcuts).coverWebViews())
+    assertTrue(Overlays(floating = Floating.NewTabMenu("")).coverWebViews())
+    assertTrue(Overlays(floating = Floating.Popup("containers")).coverWebViews())
   }
 
   @Test

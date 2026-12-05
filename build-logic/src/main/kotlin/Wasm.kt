@@ -10,6 +10,9 @@ fun KotlinMultiplatformExtension.browserWasm(configure: KotlinWasmJsTargetDsl.()
     browser {
       testTask { enabled = false }
     }
+    // Off with the browser tests above: the Compose plugin fails `check` on a library without an executable, a setup only its browser
+    // tests need. Adding binaries.executable() to ui-core and mod instead would bundle both with webpack for tests that never run.
+    project.tasks.matching { it.name == "checkComposeUiTestConfigurationForWasmJs" }.configureEach { enabled = false }
     configure()
   }
 }

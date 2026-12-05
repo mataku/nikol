@@ -75,7 +75,7 @@ fun ModPopupView(
   var fieldComposing by remember { mutableStateOf(false) }
   val change by rememberUpdatedState(onChange)
   val field = remember {
-    ModTextFieldHost(submit = { _, _, _ -> }, cancel = {}, focused = { fieldFocused = it }, change = { field, text -> change(field, text) }, composing = { fieldComposing = it })
+    ModTextFieldHost(submit = { _, _, _ -> }, cancel = {}, focused = { _, focused -> fieldFocused = focused }, change = { field, text -> change(field, text) }, composing = { fieldComposing = it })
   }
   BoxWithConstraints(Modifier.fillMaxSize().padding(top = topInset + POPUP_TOP), contentAlignment = Alignment.TopCenter) {
     val width = minOf(size.width.dp, maxWidth - POPUP_MARGIN * 2)

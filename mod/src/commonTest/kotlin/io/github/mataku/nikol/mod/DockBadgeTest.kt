@@ -31,4 +31,10 @@ class DockBadgeTest {
   fun hugeCountsDoNotOverflow() {
     assertEquals("999+", dockBadgeLabel(listOf(Int.MAX_VALUE, Int.MAX_VALUE)))
   }
+
+  @Test
+  fun theModsCountsAreLeftOutWhenTurnedOff() {
+    assertEquals(listOf(2, 3, 1), dockBadgeCounts(listOf(2, 3), waiting = 1, showMods = true))
+    assertEquals(listOf(1), dockBadgeCounts(listOf(2, 3), waiting = 1, showMods = false))
+  }
 }

@@ -59,10 +59,10 @@ internal fun TextFieldView(node: ModNode.TextField, host: ModTextFieldHost, styl
     if (searching || ended) return
     ended = true
     if (submit) current.submit(node.id, field.text.toString().take(MAX_SUBMITTED), byUser) else current.cancel(node.id)
-    current.focused(false)
+    current.focused(node.id, false)
   }
   LaunchedEffect(Unit) {
-    current.focused(true)
+    current.focused(node.id, true)
     focusRequester.requestFocus()
   }
   if (searching) {
@@ -85,7 +85,7 @@ internal fun TextFieldView(node: ModNode.TextField, host: ModTextFieldHost, styl
         .focusRequester(focusRequester)
         .onFocusChanged {
           if (focused && !it.isFocused) end(submit = true)
-          if (searching && focused != it.isFocused) current.focused(it.isFocused)
+          if (searching && focused != it.isFocused) current.focused(node.id, it.isFocused)
           focused = it.isFocused
         }
         .onPreviewKeyEvent { event ->
@@ -123,7 +123,7 @@ private fun SearchFieldEffects(id: String, field: TextFieldState, host: ModTextF
   DisposableEffect(Unit) {
     onDispose {
       current.composing(false)
-      current.focused(false)
+      current.focused(id, false)
     }
   }
 }

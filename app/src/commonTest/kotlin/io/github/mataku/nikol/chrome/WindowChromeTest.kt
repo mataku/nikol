@@ -3,6 +3,7 @@ package io.github.mataku.nikol.chrome
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.FindBar
+import io.github.mataku.nikol.state.Floating
 import io.github.mataku.nikol.state.Overlays
 import io.github.mataku.nikol.state.Tab
 import io.github.mataku.nikol.state.TabId
@@ -42,11 +43,11 @@ class WindowChromeTest {
   fun theTerminalTakesTheKeyboardOnlyWhileNothingTypedIntoIsOpen() {
     assertTrue(terminalTakesFocus(state()))
     listOf(
-      Overlays(showingShortcuts = true),
-      Overlays(showingNewTabMenu = true),
-      Overlays(popupMod = "inbox"),
+      Overlays(floating = Floating.Shortcuts),
+      Overlays(floating = Floating.NewTabMenu("")),
+      Overlays(floating = Floating.Popup("inbox")),
       Overlays(find = FindBar(id)),
-      Overlays(modFieldFocused = true),
+      Overlays(focusedModFields = setOf("name")),
     ).forEach { assertFalse(terminalTakesFocus(state(overlays = it)), "$it") }
   }
 

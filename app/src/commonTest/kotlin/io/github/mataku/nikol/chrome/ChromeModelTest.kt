@@ -3,6 +3,7 @@ package io.github.mataku.nikol.chrome
 import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.settings.Settings
 import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.Floating
 import io.github.mataku.nikol.state.Tab
 import io.github.mataku.nikol.state.TabId
 import io.github.mataku.nikol.state.TabLabel
@@ -77,7 +78,7 @@ class ChromeModelTest {
   @Test
   fun theNewTabMenuIsInTheModelOnlyWhileOpen() {
     assertNull(state.tabBarModel()!!.newTabMenu)
-    assertEquals("why", state.withOverlays { it.copy(showingNewTabMenu = true, orchestratorSummary = "why") }.tabBarModel()!!.newTabMenu?.orchestratorSummary)
+    assertEquals("why", state.withOverlays { it.copy(floating = Floating.NewTabMenu("why")) }.tabBarModel()!!.newTabMenu?.orchestratorSummary)
   }
 
   @Test

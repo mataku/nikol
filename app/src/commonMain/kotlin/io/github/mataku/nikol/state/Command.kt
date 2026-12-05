@@ -36,7 +36,7 @@ sealed class Command(val name: String) {
 
   data class SetSideModWidth(val id: String, val width: Int) : Command("mod.side.width.set")
 
-  data class SetModFieldFocused(val focused: Boolean) : Command("mod.field.focus")
+  data class SetModFieldFocused(val field: String, val focused: Boolean) : Command("mod.field.focus")
 
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
 
@@ -159,6 +159,7 @@ sealed class Command(val name: String) {
   data class SetKeepProgramsOnQuit(val on: Boolean) : Command("settings.keepProgramsOnQuit.set")
 
   data class SetDockBadgeWaitingAgents(val on: Boolean) : Command("settings.dockBadge.waitingAgents.set")
+  data class SetDockBadgeMods(val on: Boolean) : Command("settings.dockBadge.mods.set")
 
   data class SetSidebarLayout(val layout: SidebarLayout) : Command("settings.sidebarLayout.set")
 

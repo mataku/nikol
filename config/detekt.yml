@@ -1,6 +1,11 @@
 # Only the rules below run (buildUponDefaultConfig = false in build.gradle.kts).
 nikol:
   active: true
+  # A composable given all of AppState runs again on every change of it, several times a second while agents work (AGENTS.md). The rule is in lint/.
+  ComposableParameterType:
+    active: true
+    types:
+      - 'io.github.mataku.nikol.state.AppState'
   # nikol's own components live in ui/mac, in the ui-core module; outside it, the toolkit's ready-made ones are not used. The rule is in lint/.
   ForbiddenApi:
     active: true

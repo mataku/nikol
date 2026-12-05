@@ -129,22 +129,36 @@ data class AppState(
   val workerTabs: Set<TabId> by lazy { workers.values.flatMapTo(HashSet()) { runs -> runs.map { it.tab } } }
 }
 
-// Not one sealed value for whichever shows: the settings and About windows stay open beside the main window, and the paste and close alerts are not checked to never meet.
+/** What shows over the main window and closes when another opens; one at a time, so that one is never left drawn under the next. */
+sealed interface Floating {
+  data object Shortcuts : Floating
+
+  // Made when the menu opens, for the line under Orchestrate with Agents; the role itself is not kept, since its instructions may be long.
+  data class NewTabMenu(val orchestratorSummary: String) : Floating
+
+  data class Popup(val mod: String) : Floating
+}
+
+// Not everything in Floating: the settings and About windows stay open beside the main window, the find bar stays while a popup is
+// open, and the paste and close alerts can both wait when keys reach nikol before the first alert shows (NativeAlerts asks them in turn).
 data class Overlays(
   val pendingPaste: PendingPaste? = null,
   val pendingClose: PendingClose? = null,
-  val showingShortcuts: Boolean = false,
-  val showingNewTabMenu: Boolean = false,
-  // Made when the menu opens, for the line under Orchestrate with Agents; the role itself is not kept, since its instructions may be long.
-  val orchestratorSummary: String? = null,
-  val showingSettings: Boolean = false,
-  val settingsPage: SettingsPage = SettingsPage.GENERAL,
+  val floating: Floating? = null,
+  /** The page of the settings window, or null while it is closed. */
+  val settingsWindow: SettingsPage? = null,
   val showingAbout: Boolean = false,
-  val popupMod: String? = null,
   val find: FindBar? = null,
-  /** Whether a mod's text field, such as the sidebar's for a workspace name, has the keyboard. */
-  val modFieldFocused: Boolean = false,
-)
+  /** The ids of the mods' text fields, such as the sidebar's for a workspace name, that took the keyboard and have not let go of it. */
+  // A set rather than one flag: the field that takes the keyboard says so before the one that loses it lets go.
+  val focusedModFields: Set<String> = emptySet(),
+) {
+  val modFieldFocused: Boolean get() = focusedModFields.isNotEmpty()
+  val showingShortcuts: Boolean get() = floating == Floating.Shortcuts
+  val showingNewTabMenu: Boolean get() = floating is Floating.NewTabMenu
+  val popupMod: String? get() = (floating as? Floating.Popup)?.mod
+  val showingSettings: Boolean get() = settingsWindow != null
+}
 
 fun AppState.withOverlays(change: (Overlays) -> Overlays): AppState = copy(overlays = change(overlays))
 

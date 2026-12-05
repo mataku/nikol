@@ -6,6 +6,7 @@ import io.github.mataku.nikol.mod.ModFiles
 import io.github.mataku.nikol.mod.ModLog
 import io.github.mataku.nikol.mod.ModRuntime
 import io.github.mataku.nikol.mod.ModSlot
+import io.github.mataku.nikol.mod.dockBadgeCounts
 import io.github.mataku.nikol.mod.SideMods
 import io.github.mataku.nikol.mod.defaultBundledModsPath
 import io.github.mataku.nikol.mod.defaultModDataPath
@@ -120,8 +121,8 @@ class AppMods(
   val sidebar = runtime(ModSlot.SIDEBAR).apply { start() }
   val sides: SideMods = SideMods(right.sideMods) { id -> runtime(ModSlot.SIDE, only = id, shown = state.map { it.sideMod == id }) }
   private val dockBadges = DockBadges(
-    combine(right.dockBadge, popups.dockBadge, combine(footer.dockBadge, sidebar.dockBadge) { foot, bar -> foot + bar }, sides.dockBadges, state.map { it.waitingDockCount }.distinctUntilChanged()) { right, popup, foot, side, waiting ->
-      listOf(right, popup, foot, waiting) + side
+    combine(right.dockBadge, popups.dockBadge, combine(footer.dockBadge, sidebar.dockBadge) { foot, bar -> foot + bar }, sides.dockBadges, state.map { it.waitingDockCount to it.settings.dockBadge.mods }.distinctUntilChanged()) { right, popup, foot, side, (waiting, showMods) ->
+      dockBadgeCounts(listOf(right, popup, foot) + side, waiting, showMods)
     },
     taskbarDockBadge(),
   )

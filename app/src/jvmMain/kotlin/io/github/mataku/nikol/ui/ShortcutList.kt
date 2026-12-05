@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.input.shortcutListCommands
 import io.github.mataku.nikol.ui.mac.blocksTaps
 import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.background
@@ -53,7 +54,7 @@ fun ShortcutList(keys: KeyMap, theme: Theme, onCommand: (Command) -> Unit) {
       .onKeyEvent { event ->
         when {
           event.type == KeyEventType.KeyDown && event.key == Key.Escape -> onCommand(Command.HideShortcuts)
-          else -> event.awtEventOrNull?.let { shortcut(it, keys) }?.let(onCommand) ?: return@onKeyEvent false
+          else -> event.awtEventOrNull?.let { shortcut(it, keys) }?.let { shortcutListCommands(it).forEach(onCommand) } ?: return@onKeyEvent false
         }
         true
       },

@@ -114,7 +114,7 @@ class AppStoreTest {
     store.run(Command.CreateTab(NewTab.Orchestrator))
     assertEquals(1, store.state.value.currentWorkspace!!.tabs.size)
     assertTrue(store.state.value.overlays.showingNewTabMenu)
-    assertEquals("nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.overlays.orchestratorSummary)
+    assertEquals("nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.overlays.floating.let { it as? Floating.NewTabMenu }?.orchestratorSummary)
   }
 
   @Test
@@ -125,7 +125,7 @@ class AppStoreTest {
     store.run(Command.CreateTab(NewTab.Orchestrator))
     assertEquals(1, state.currentWorkspace!!.tabs.size)
     assertTrue(state.overlays.showingNewTabMenu)
-    assertEquals(orchestratorSummary(orchestrator), state.overlays.orchestratorSummary)
+    assertEquals(orchestratorSummary(orchestrator), state.overlays.floating.let { it as? Floating.NewTabMenu }?.orchestratorSummary)
   }
 
   @Test
@@ -141,7 +141,7 @@ class AppStoreTest {
     orchestrator = Role(ORCHESTRATOR_ROLE, "codex", null, null, null, "")
     create()
     store.run(Command.OpenNewTabMenu)
-    assertEquals("Codex hands work to other agents in new tabs", state.overlays.orchestratorSummary)
+    assertEquals("Codex hands work to other agents in new tabs", state.overlays.floating.let { it as? Floating.NewTabMenu }?.orchestratorSummary)
   }
 
   @Test
@@ -344,6 +344,40 @@ class AppStoreTest {
     store.run(Command.TogglePopup("containers"))
     store.run(Command.ClosePopup)
     assertNull(state.overlays.popupMod)
+  }
+
+  @Test
+  fun onlyOneOfTheShortcutListTheNewTabMenuAndAPopupShows() {
+    create()
+    store.run(Command.ToggleShortcuts)
+    store.run(Command.TogglePopup("containers"))
+    assertEquals(Floating.Popup("containers"), state.overlays.floating)
+    store.run(Command.ToggleShortcuts)
+    assertEquals(Floating.Shortcuts, state.overlays.floating)
+    store.run(Command.OpenNewTabMenu)
+    assertTrue(state.overlays.showingNewTabMenu)
+    assertFalse(state.overlays.showingShortcuts)
+  }
+
+  @Test
+  fun closingOneLeavesAnotherThatOpenedSince() {
+    create()
+    store.run(Command.TogglePopup("containers"))
+    store.run(Command.HideShortcuts)
+    store.run(Command.CloseNewTabMenu)
+    assertEquals("containers", state.overlays.popupMod)
+    store.run(Command.ToggleShortcuts)
+    store.run(Command.ClosePopup)
+    assertTrue(state.overlays.showingShortcuts)
+  }
+
+  @Test
+  fun theShortcutListStaysWhenTheTabOnScreenChanges() {
+    val first = create()
+    createTab()
+    store.run(Command.ToggleShortcuts)
+    store.run(Command.SelectTab(tabOf(first)))
+    assertTrue(state.overlays.showingShortcuts)
   }
 
   @Test
@@ -965,7 +999,7 @@ class AppStoreTest {
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
-        Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetModFieldFocused(true),
+        Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetModFieldFocused("name", true),
         Command.SetSidebarWidth(240), Command.SetPanelModWidth(280), Command.SetSideModWidth("inbox", 360),
         Command.SetInterfaceLetterSpacing(0),
       ).map { it.name },
@@ -1000,9 +1034,19 @@ class AppStoreTest {
 
   @Test
   fun aModsFieldHoldsTheKeyboardUntilItSaysItLetGo() {
-    store.run(Command.SetModFieldFocused(true))
+    store.run(Command.SetModFieldFocused("name", true))
     assertTrue(state.overlays.modFieldFocused)
-    store.run(Command.SetModFieldFocused(false))
+    store.run(Command.SetModFieldFocused("name", false))
+    assertFalse(state.overlays.modFieldFocused)
+  }
+
+  @Test
+  fun aFieldLettingGoLeavesTheKeyboardWithAFieldThatTookIt() {
+    store.run(Command.SetModFieldFocused("first", true))
+    store.run(Command.SetModFieldFocused("second", true))
+    store.run(Command.SetModFieldFocused("first", false))
+    assertTrue(state.overlays.modFieldFocused)
+    store.run(Command.SetModFieldFocused("second", false))
     assertFalse(state.overlays.modFieldFocused)
   }
 
@@ -1060,6 +1104,18 @@ class AppStoreTest {
   }
 
   @Test
+  fun aPasteWhileOneWaitsForConfirmationIsIgnored() {
+    val id = create()
+    host.unsafe = true
+    clipboard.text = "rm -rf ~\n"
+    store.run(Command.Paste)
+    clipboard.text = "ls\n"
+    store.run(Command.Paste)
+    assertEquals(PendingPaste(id, "rm -rf ~\n"), state.overlays.pendingPaste)
+    assertTrue(host.pasted.isEmpty())
+  }
+
+  @Test
   fun aCancelledPasteSendsNothing() {
     create()
     host.unsafe = true
@@ -1099,6 +1155,14 @@ class AppStoreTest {
     val expected = Settings("Cica", 16, true)
     assertEquals(expected, store.state.value.settings)
     assertEquals(listOf(Settings(fontSize = 16), Settings("Cica", 16), expected), saved)
+  }
+
+  @Test
+  fun turningOffTheModsCountsOnTheDockIsSaved() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetDockBadgeMods(false))
+    assertEquals(Settings(dockBadge = DockBadgeSettings(mods = false)), store.state.value.settings)
+    assertEquals(store.state.value.settings, saved.last())
   }
 
   @Test
@@ -1183,9 +1247,9 @@ class AppStoreTest {
   fun openingTheSettingsOnAPageShowsThatPage() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
     store.run(Command.OpenSettings(SettingsPage.ORCHESTRATION))
-    assertEquals(SettingsPage.ORCHESTRATION, store.state.value.overlays.settingsPage)
+    assertEquals(SettingsPage.ORCHESTRATION, store.state.value.overlays.settingsWindow)
     store.run(Command.OpenSettings())
-    assertEquals(SettingsPage.GENERAL, store.state.value.overlays.settingsPage)
+    assertEquals(SettingsPage.GENERAL, store.state.value.overlays.settingsWindow)
   }
 
   @Test

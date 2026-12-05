@@ -79,8 +79,11 @@ data class NotificationInputs(val sounds: SoundChoices? = null, val soundFolder:
 internal fun NotificationsPane(settings: Settings, inputs: NotificationInputs, onCommand: (Command) -> Unit) {
   Section(null) {
     NoticeRows(settings.notices, inputs.sounds, inputs.soundFolder.path, onCommand, inputs.soundFolder.onReveal)
-    SettingRow("Show waiting agents on the Dock icon", "Count tabs whose agent waits for your answer, added to the mods' count") {
+    SettingRow("Show waiting agents on the Dock icon", "Count tabs whose agent waits for your answer") {
       MacSwitch(settings.dockBadge.waitingAgents, { onCommand(Command.SetDockBadgeWaitingAgents(it)) }, Modifier.testTag("dock-badge-waiting"))
+    }
+    SettingRow("Show mods' counts on the Dock icon", "Add the counts mods show, such as unread items") {
+      MacSwitch(settings.dockBadge.mods, { onCommand(Command.SetDockBadgeMods(it)) }, Modifier.testTag("dock-badge-mods"))
     }
   }
 }

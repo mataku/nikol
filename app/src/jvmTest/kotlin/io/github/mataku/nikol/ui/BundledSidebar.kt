@@ -98,7 +98,7 @@ class BundledSidebar(state: AppState, private val onCommand: (Command) -> Unit =
   fun View(theme: Theme = Theme.DEFAULT, modifier: Modifier = Modifier.fillMaxSize(), focused: (Boolean) -> Unit = {}) {
     CompositionLocalProvider(
       LocalModMenu provides ::menu,
-      LocalModTextField provides ModTextFieldHost(::submit, ::cancel, focused),
+      LocalModTextField provides ModTextFieldHost(::submit, ::cancel, { _, focus -> focused(focus) }),
       LocalModAgentIcon provides { app, iconModifier -> AgentIconView(app, iconModifier) },
     ) {
       SidebarView(panel, theme, ::click, modifier)

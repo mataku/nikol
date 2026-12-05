@@ -40,7 +40,7 @@ private const val HANDED_KEY_MILLIS = 100L
 fun handedByPage(eventMillis: Long, handedMillis: Long): Boolean = eventMillis - handedMillis in 0..HANDED_KEY_MILLIS
 
 /** Whether one of nikol's popups that can sit over a side or right panel is open. */
-fun Overlays.coverWebViews(): Boolean = showingShortcuts || showingNewTabMenu || popupMod != null
+fun Overlays.coverWebViews(): Boolean = floating != null
 
 /**
  * Whether the native page is taken off the window: before nikol has placed it, and while a popup is open in a mode that gives way.
