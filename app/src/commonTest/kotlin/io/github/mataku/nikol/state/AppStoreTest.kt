@@ -1094,6 +1094,18 @@ class AppStoreTest {
   }
 
   @Test
+  fun aPasteWhileOneWaitsForConfirmationIsIgnored() {
+    val id = create()
+    host.unsafe = true
+    clipboard.text = "rm -rf ~\n"
+    store.run(Command.Paste)
+    clipboard.text = "ls\n"
+    store.run(Command.Paste)
+    assertEquals(PendingPaste(id, "rm -rf ~\n"), state.overlays.pendingPaste)
+    assertTrue(host.pasted.isEmpty())
+  }
+
+  @Test
   fun aCancelledPasteSendsNothing() {
     create()
     host.unsafe = true

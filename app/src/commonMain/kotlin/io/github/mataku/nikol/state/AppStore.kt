@@ -679,7 +679,10 @@ class AppStore(
     state.value.active?.let(host::selectedText)?.takeIf { it.isNotBlank() }?.let(clipboard::write)
   }
 
+  // Ignored while one waits, as a close is: the alert shows a moment after the key, and a paste in between would replace the one
+  // the first alert answers for.
   private fun paste() {
+    if (state.value.overlays.pendingPaste != null) return
     val id = state.value.active ?: return
     val text = clipboard.read()?.takeIf { it.isNotEmpty() } ?: return
     if (host.paste(id, text, allowUnsafe = false) == PasteResult.REJECTED) {
