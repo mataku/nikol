@@ -6,6 +6,8 @@
 
 Nikol groups your terminals into workspaces, shows at a glance which coding agent is working, done or waiting for you, and lets an agent hand work to other agents in tabs next to it. It is written in Kotlin with Compose Desktop on top of [libghostty-vt](https://github.com/ghostty-org/ghostty). The name comes from the Nicol prism, which splits one beam of light into two, spelled with the k of Kotlin.
 
+Nikol is a personal project, built for my own use.
+
 ![The Nikol window: agents under their workspaces in the sidebar, a Claude Code pane beside a shell in one tab, and the footer](docs/images/hero.png)
 
 ## Features
