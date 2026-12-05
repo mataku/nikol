@@ -32,6 +32,7 @@ import io.github.mataku.nikol.process.localHostName
 import io.github.mataku.nikol.session.FileAgentSessions
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
+import io.github.mataku.nikol.ui.mac.AppMenuHandlers
 import io.github.mataku.nikol.ui.mac.QuitMenu
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
@@ -73,7 +74,6 @@ import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
 import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.delegation.MonotonicClock
-import java.awt.Desktop
 import java.io.IOException
 import kotlin.concurrent.thread
 import java.nio.file.Path
@@ -132,7 +132,11 @@ fun main() {
     if (command == Command.OpenAbout && store.state.value.overlays.showingAbout) aboutFrontRequests.intValue++
     store.run(command)
   }
-  routeAppMenuToCommands(run)
+  AppMenuHandlers.install(
+    onQuit = { otherWay -> run(if (otherWay) Command.QuitTheOtherWay else Command.Quit) },
+    onAbout = { run(Command.OpenAbout) },
+    onSettings = { run(Command.OpenSettings()) },
+  )
   val home = Path.of(System.getProperty("user.home"))
   PanePlaceWatch(store.state, hostName, home.toString()) { places -> SwingUtilities.invokeLater { run(Command.TerminalPlaces(places)) } }
   val modLog = ModLog(defaultModLogPath())
@@ -196,25 +200,6 @@ private fun loadSettings(file: SettingsFile): LoadedSettings = try {
 } catch (e: IOException) {
   System.err.println("nikol: could not read ${file.path}: $e")
   LoadedSettings(Settings(), SettingsLoad.UNREADABLE)
-}
-
-// Without a quit handler, Cmd+Q and the app menu may end the JVM directly and skip app.quit, which closes the shells first.
-private fun routeAppMenuToCommands(run: (Command) -> Unit) {
-  if (!Desktop.isDesktopSupported()) return
-  val desktop = Desktop.getDesktop()
-  if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
-    desktop.setQuitHandler { _, response ->
-      response.cancelQuit()
-      val otherWay = QuitMenu.optionHeld()
-      SwingUtilities.invokeLater { run(if (otherWay) Command.QuitTheOtherWay else Command.Quit) }
-    }
-  }
-  if (desktop.isSupported(Desktop.Action.APP_ABOUT)) {
-    desktop.setAboutHandler { SwingUtilities.invokeLater { run(Command.OpenAbout) } }
-  }
-  if (desktop.isSupported(Desktop.Action.APP_PREFERENCES)) {
-    desktop.setPreferencesHandler { SwingUtilities.invokeLater { run(Command.OpenSettings()) } }
-  }
 }
 
 // Left to the first window only: a throwaway window for a benchmark or a test command must not take the socket of the one in use.

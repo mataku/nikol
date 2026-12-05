@@ -26,12 +26,13 @@ import io.github.mataku.nikol.sound.SoundChoices
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.SettingsPage
+import io.github.mataku.nikol.ui.mac.openFolder
 import io.github.mataku.nikol.ui.mac.openLink
+import io.github.mataku.nikol.ui.mac.revealInFinder
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.mataku.nikol.input.KeyMap
-import java.awt.Desktop
 import java.io.IOException
 import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RoleTemplates
@@ -44,8 +45,6 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import io.github.mataku.nikol.delegation.RoleFields
 import java.nio.file.Path
-import kotlin.io.path.createDirectories
-import kotlin.io.path.exists
 
 @Composable
 fun SettingsWindow(
@@ -130,24 +129,10 @@ fun SettingsWindow(
   }
 }
 
-private fun openFolder(folder: Path) {
-  Desktop.getDesktop().open(folder.createDirectories().toFile())
-}
-
 private fun displayPath(path: Path): String {
   val home = System.getProperty("user.home")
   val text = path.toString()
   return if (text.startsWith("$home/")) "~" + text.removePrefix(home) else text
-}
-
-// The folder is opened instead when the file does not exist yet, which is the case until a setting is first changed.
-private fun revealInFinder(path: Path) {
-  val desktop = Desktop.getDesktop()
-  if (path.exists() && desktop.isSupported(Desktop.Action.BROWSE_FILE_DIR)) {
-    desktop.browseFileDirectory(path.toFile())
-  } else {
-    desktop.open(path.toAbsolutePath().parent.createDirectories().toFile())
-  }
 }
 
 private class RoleFileEditor(private val files: RoleFiles, private val templates: RoleTemplates) : RoleEditor {

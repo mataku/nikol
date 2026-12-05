@@ -1,16 +1,16 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.files.nikolSupportFolder
 import io.github.mataku.nikol.files.readAtMost
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.isRegularFile
 
-fun defaultModDataPath(): Path = Path(System.getProperty("user.home"), "Library", "Application Support", "nikol", "mod-data")
+fun defaultModDataPath(): Path = nikolSupportFolder().resolve("mod-data")
 
 class ModData(private val root: Path, private val maxBytes: Long = 1024 * 1024) {
   fun read(id: String, path: String): String? {

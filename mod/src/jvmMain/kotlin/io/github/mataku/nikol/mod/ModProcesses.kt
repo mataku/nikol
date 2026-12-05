@@ -83,6 +83,8 @@ class ModProcesses(
     }
   }
 
+  // Not moved to the platform code: this is nikol.exec itself, and what it runs is the mod's choice, not one that differs by OS.
+  @Suppress("PlatformApi")
   private fun launch(name: String, program: String, args: List<String>, input: Boolean, isUnlimited: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
     val variables = environment()
     val executable = resolve(program, variables["PATH"].orEmpty())

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.mod
 
+import io.github.mataku.nikol.files.nikolLogFolder
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -8,11 +9,10 @@ import java.nio.file.StandardOpenOption.APPEND
 import java.nio.file.StandardOpenOption.CREATE
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 
-fun defaultModLogPath(): Path = Path(System.getProperty("user.home"), "Library", "Logs", "nikol", "mods.log")
+fun defaultModLogPath(): Path = nikolLogFolder().resolve("mods.log")
 
 /**
  * Mod errors, one line each, since an app opened from the Dock or Finder has no visible stderr and a mod that fails before it draws

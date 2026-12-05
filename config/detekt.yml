@@ -51,6 +51,34 @@ nikol:
         reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
       - value: 'androidx.compose.ui.text.LinkAnnotation.Url'
         reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+  # What differs by OS is reached only from the platform code, so that another OS means new platform classes rather than a search of the whole code.
+  # System.getenv is left out: the variables nikol reads have the same names on every OS.
+  PlatformApi:
+    active: true
+    excludes: &platform
+      - '**/io/github/mataku/nikol/control/*Platform.kt'
+      - '**/io/github/mataku/nikol/control/CliLink.kt'
+      - '**/io/github/mataku/nikol/ffi/**'
+      - '**/io/github/mataku/nikol/files/*Platform.kt'
+      - '**/io/github/mataku/nikol/process/**'
+      - '**/io/github/mataku/nikol/sound/**'
+      - '**/io/github/mataku/nikol/ui/mac/**'
+      - '**/io/github/mataku/nikol/webview/*Platform.kt'
+      - '**/cli/src/macosArm64Main/**'
+    forbidden:
+      - value: 'java.lang.ProcessBuilder'
+        reason: 'Run commands from the platform code, such as process/.'
+      - value: 'java.lang.Runtime.exec'
+        reason: 'Run commands from the platform code, such as process/.'
+      - value: 'java.awt.Desktop'
+        reason: 'Use or add a function in ui/mac, such as openFolder, revealInFinder and openLink.'
+      - value: 'java.lang.foreign.SymbolLookup'
+        reason: 'Load system libraries in the platform code, such as ffi/ and ui/mac.'
+      - value: 'java.lang.foreign.Linker.nativeLinker'
+        reason: 'Use the linker in ffi/.'
+  PlatformPath:
+    active: true
+    excludes: *platform
 complexity:
   active: true
   CyclomaticComplexMethod:

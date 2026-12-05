@@ -16,6 +16,8 @@ import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.foreign.ValueLayout.JAVA_SHORT
 
 internal object Vt {
+  // Not moved to the platform code: the library is libghostty-vt, which nikol ships, not the OS's.
+  @Suppress("PlatformApi")
   private val library = SymbolLookup.libraryLookup(nativeFile("libghostty-vt.1.dylib").toPath(), Arena.global())
 
   @JvmField val string: MemoryLayout = MemoryLayout.structLayout(ADDRESS, JAVA_LONG)
