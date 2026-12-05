@@ -159,6 +159,7 @@ sealed class Command(val name: String) {
   data class SetKeepProgramsOnQuit(val on: Boolean) : Command("settings.keepProgramsOnQuit.set")
 
   data class SetDockBadgeWaitingAgents(val on: Boolean) : Command("settings.dockBadge.waitingAgents.set")
+  data class SetDockBadgeMods(val on: Boolean) : Command("settings.dockBadge.mods.set")
 
   data class SetSidebarLayout(val layout: SidebarLayout) : Command("settings.sidebarLayout.set")
 

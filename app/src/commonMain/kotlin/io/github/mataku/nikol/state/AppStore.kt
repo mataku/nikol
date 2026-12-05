@@ -187,6 +187,7 @@ class AppStore(
       }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
       is Command.SetDockBadgeWaitingAgents -> changeSettings { it.copy(dockBadge = it.dockBadge.copy(waitingAgents = command.on)) }
+      is Command.SetDockBadgeMods -> changeSettings { it.copy(dockBadge = it.dockBadge.copy(mods = command.on)) }
       is Command.SetSidebarLayout -> changeSettings { it.copy(sidebar = it.sidebar.copy(layout = command.layout)) }
       is Command.SetWorkerPermission -> changeSettings { it.copy(workerPermissions = it.workerPermissions.orEmpty() + (command.agent to command.permission)) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)

@@ -1102,6 +1102,14 @@ class AppStoreTest {
   }
 
   @Test
+  fun turningOffTheModsCountsOnTheDockIsSaved() {
+    val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
+    store.run(Command.SetDockBadgeMods(false))
+    assertEquals(Settings(dockBadge = DockBadgeSettings(mods = false)), store.state.value.settings)
+    assertEquals(store.state.value.settings, saved.last())
+  }
+
+  @Test
   fun turningOffWaitingAgentsOnTheDockIsSaved() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
     store.run(Command.SetDockBadgeWaitingAgents(false))

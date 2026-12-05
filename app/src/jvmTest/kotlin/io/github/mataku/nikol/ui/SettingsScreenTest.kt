@@ -415,6 +415,15 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theSwitchTurnsOffTheModsCountsOnTheDock() = runComposeUiTest {
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, initialPane = SettingsPage.NOTIFICATIONS)
+    }
+    onNodeWithTag("dock-badge-mods").performScrollTo().performClick()
+    assertEquals(listOf<Command>(Command.SetDockBadgeMods(false)), commands)
+  }
+
+  @Test
   fun theSwitchTogglesCopyOnSelect() = runComposeUiTest {
     var settings by mutableStateOf(Settings())
     setContent {

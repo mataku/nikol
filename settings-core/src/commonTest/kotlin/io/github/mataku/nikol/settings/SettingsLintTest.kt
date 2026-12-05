@@ -39,7 +39,7 @@ class SettingsLintTest {
       keys = listOf(KeyBinding("cmd+shift+t", "tab.create")),
       theme = "Dark",
       workerPermissions = mapOf("claude" to "manual"),
-      dockBadge = DockBadgeSettings(waitingAgents = false),
+      dockBadge = DockBadgeSettings(waitingAgents = false, mods = false),
       notices = NoticeSettings(workerDone = false),
       workers = WorkerSettings(saveHistory = true, idleLimit = null),
       sidebar = SidebarSettings(SidebarLayout.NESTED),
