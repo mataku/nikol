@@ -35,31 +35,41 @@ composeCompiler {
   stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
 }
 
-// What the page ships besides the libraries licensee finds: Skia inside skiko's wasm, the bundled font and the sources of the built-in themes' colors.
-// Taken from the app's list by name rather than written again here, so that a version updated there is updated on the page too.
-val shippedNative = listOf("Skia", "Figtree", "Primer Primitives", "GitHub VS Code Theme", "iTerm2-Color-Schemes")
+// What the page ships besides the libraries licensee finds, in two lists.
+// Shared with the app, and taken from its list by name so that a version updated there is updated on the page too: the libraries inside skiko's wasm that the app's skiko has as well, the bundled font and the sources of the built-in themes' colors.
+// The page's own list (catalog/acknowledgements/native.json) holds what only the wasm build of skiko carries, such as FreeType and Emscripten's runtime.
+val sharedNative = listOf(
+  "Skia", "ICU", "HarfBuzz", "libjpeg-turbo", "libpng", "Expat", "zlib", "libwebp", "Wuffs (Skia)",
+  "Figtree", "Primer Primitives", "GitHub VS Code Theme", "iTerm2-Color-Schemes",
+)
 val appAcknowledgements = rootProject.layout.projectDirectory.dir("app/src/jvmMain/resources/acknowledgements")
+val pageAcknowledgements = layout.projectDirectory.dir("acknowledgements")
 val licenseeReport = layout.buildDirectory.file("reports/licensee/wasmJs/artifacts.json")
 val acknowledgements = layout.buildDirectory.dir("acknowledgements")
 
 val catalogAcknowledgements = tasks.register("catalogAcknowledgements") {
   dependsOn("licenseeWasmJs")
   inputs.dir(appAcknowledgements)
+  inputs.dir(pageAcknowledgements)
   inputs.file(licenseeReport)
   outputs.dir(acknowledgements)
-  val names = shippedNative
+  val names = sharedNative
   doLast {
-    val from = appAcknowledgements.asFile
+    val app = appAcknowledgements.asFile
+    val page = pageAcknowledgements.asFile
     val into = acknowledgements.get().asFile
     into.deleteRecursively()
     @Suppress("UNCHECKED_CAST")
-    val native = (JsonSlurper().parse(from.resolve("native.json")) as List<Map<String, Any>>).filter { it["name"] in names }
-    check(native.size == names.size) { "The app's native.json lacks one of $names" }
-    into.resolve("native.json").apply { parentFile.mkdirs() }.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(native)))
+    fun entries(folder: File) = JsonSlurper().parse(folder.resolve("native.json")) as List<Map<String, Any>>
+    val shared = entries(app).filter { it["name"] in names }
+    check(shared.size == names.size) { "The app's native.json lacks one of $names" }
+    val own = entries(page)
+    into.resolve("native.json").apply { parentFile.mkdirs() }.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(shared + own)))
     licenseeReport.get().asFile.copyTo(into.resolve("artifacts.json"))
     @Suppress("UNCHECKED_CAST")
-    val texts = native.flatMap { it["texts"] as List<String> } + "texts/Apache-2.0.txt"
-    for (text in texts.distinct()) from.resolve(text).copyTo(into.resolve(text))
+    fun texts(list: List<Map<String, Any>>) = list.flatMap { it["texts"] as List<String> }.distinct()
+    for (text in texts(shared) + "texts/Apache-2.0.txt") app.resolve(text).copyTo(into.resolve(text))
+    for (text in texts(own)) page.resolve(text).copyTo(into.resolve(text))
   }
 }
 

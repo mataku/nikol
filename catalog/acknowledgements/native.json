@@ -1,0 +1,51 @@
+[
+  {
+    "name": "FreeType",
+    "version": "2.14.2",
+    "url": "https://freetype.org",
+    "licenses": ["FreeType Project License"],
+    "texts": ["native/freetype-credit.txt", "native/freetype.txt"]
+  },
+  {
+    "name": "Brotli",
+    "version": "1.0.9",
+    "url": "https://github.com/google/brotli",
+    "licenses": ["MIT License"],
+    "texts": ["native/brotli.txt"]
+  },
+  {
+    "name": "musl",
+    "version": "1.2.5",
+    "url": "https://musl.libc.org",
+    "licenses": ["MIT License"],
+    "texts": ["native/musl.txt"]
+  },
+  {
+    "name": "Emscripten",
+    "version": "4.0.7",
+    "url": "https://emscripten.org",
+    "licenses": ["MIT License", "University of Illinois/NCSA Open Source License"],
+    "texts": ["native/emscripten.txt"]
+  },
+  {
+    "name": "libc++",
+    "version": "19.1.6",
+    "url": "https://libcxx.llvm.org",
+    "licenses": ["Apache License 2.0 with LLVM Exception"],
+    "texts": ["native/libcxx.txt"]
+  },
+  {
+    "name": "libc++abi",
+    "version": "19.1.6",
+    "url": "https://libcxx.llvm.org",
+    "licenses": ["Apache License 2.0 with LLVM Exception"],
+    "texts": ["native/libcxxabi.txt"]
+  },
+  {
+    "name": "compiler-rt",
+    "version": "19.1.6",
+    "url": "https://compiler-rt.llvm.org",
+    "licenses": ["Apache License 2.0 with LLVM Exception"],
+    "texts": ["native/compiler-rt.txt"]
+  }
+]
