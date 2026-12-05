@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.mod
 
 import io.github.mataku.nikol.files.FolderWatcher
+import io.github.mataku.nikol.ui.ModInput
 import io.github.mataku.nikol.files.readAtMost
 import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.coroutines.CoroutineScope
@@ -129,6 +130,8 @@ class ModRuntime(
   /** The id of the text field in the tree shown, which a tree may keep while it answers anything else. */
   private var shownField: String? = null
   private val pendingChange = AtomicReference<Pair<String, String>?>(null)
+  // By slider, so that a value left waiting on one is not lost when another moves before it is sent; a tree holds a bounded number of sliders.
+  private val pendingSlides = LinkedHashMap<String, Int>()
 
   // One notice per click or key: a mod looping over notice.show in one event would otherwise queue a state change for each call.
   private var noticeShown = false
@@ -253,6 +256,21 @@ class ModRuntime(
   /** Sends the "menu" event for [item] of the menu of the button [id]. */
   fun menu(id: String, item: String) {
     scope.launch { loaded?.let { sendInput(it, event("menu", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item))) } }
+  }
+
+  val input = ModInput(::select, ::slide)
+
+  fun select(id: String, item: String) {
+    scope.launch { loaded?.let { sendInput(it, event("select", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item))) } }
+  }
+
+  fun slide(id: String, value: Int) {
+    val first = synchronized(pendingSlides) { pendingSlides.isEmpty().also { pendingSlides[id] = value } }
+    if (!first) return
+    scope.launch {
+      val waiting = synchronized(pendingSlides) { pendingSlides.toList().also { pendingSlides.clear() } }
+      for ((slider, at) in waiting) loaded?.let { sendInput(it, event("change", "id" to JsonPrimitive(slider), "value" to JsonPrimitive(at))) }
+    }
   }
 
   /**
@@ -589,7 +607,7 @@ class ModRuntime(
     if (loaded !== target || target.engine.isStopped) return
     val name = target.manifest.name
     when (val result = target.engine.dispatch(message, millis)) {
-      is ModResult.Reply -> mutablePanel.value = when (val tree = fieldsAllowed(modTree(result.json, textFields = slot == ModSlot.SIDEBAR || slot == ModSlot.POPUP, svg = target::svg)).also { keepTerminals(target, it) }) {
+      is ModResult.Reply -> mutablePanel.value = when (val tree = fieldsAllowed(modTree(result.json, slot = slot, svg = target::svg)).also { keepTerminals(target, it) }) {
         ModTree.Hidden -> panel(name, null, null)
         ModTree.Unchanged -> mutablePanel.value?.copy(error = null)
         is ModTree.Shown -> panel(name, tree.node, null)

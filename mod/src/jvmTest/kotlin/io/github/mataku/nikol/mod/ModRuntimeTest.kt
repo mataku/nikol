@@ -155,6 +155,63 @@ class ModRuntimeTest {
   }
 
   @Test
+  fun tabsAreChangedByTheModOnTheirSelectEvent() {
+    mod(
+      """
+        let shown = "all";
+        nikol.register({
+          event(name, payload) { if (name === "select" && payload.id === "filter") shown = payload.item; },
+          render() { return nikol.ui.tabs("filter", shown, [{ id: "all", label: "All" }, { id: "unread", label: "Unread" }]); },
+        });
+      """,
+    )
+    runtime.start()
+
+    val items = listOf(ModNode.Choice("all", "All"), ModNode.Choice("unread", "Unread"))
+    awaitPanel { it?.tree == ModNode.Tabs("filter", "all", items) }
+    runtime.input.select("filter", "unread")
+    awaitPanel { it?.tree == ModNode.Tabs("filter", "unread", items) }
+  }
+
+  @Test
+  fun aSliderTellsTheModItsValueAsAChange() {
+    mod(
+      """
+        let value = 0;
+        nikol.register({
+          event(name, payload) { if (name === "change" && payload.id === "size") value = payload.value; },
+          render() { return nikol.ui.slider("size", value, { min: 0, max: 50, step: 5 }); },
+        });
+      """,
+    )
+    runtime.start()
+
+    awaitPanel { it?.tree == ModNode.Slider("size", 0, min = 0, max = 50, step = 5) }
+    runtime.input.change("size", 10)
+    runtime.input.change("size", 35)
+    awaitPanel { it?.tree == ModNode.Slider("size", 35, min = 0, max = 50, step = 5) }
+  }
+
+  @Test
+  fun aValueLeftWaitingOnOneSliderReachesTheModWhenAnotherMoves() {
+    mod(
+      """
+        const values = { a: 0, b: 0 };
+        nikol.register({
+          event(name, payload) { if (name === "change") values[payload.id] = payload.value; },
+          render() { return nikol.ui.column([nikol.ui.slider("a", values.a), nikol.ui.slider("b", values.b)]); },
+        });
+      """,
+    )
+    runtime.start()
+
+    awaitPanel { it?.tree == ModNode.Column(listOf(ModNode.Slider("a", 0), ModNode.Slider("b", 0))) }
+    runtime.input.change("a", 10)
+    runtime.input.change("b", 20)
+    awaitPanel { it?.tree == ModNode.Column(listOf(ModNode.Slider("a", 10), ModNode.Slider("b", 20))) }
+  }
+
+  @Test
   fun aPanelCarriesItsHeaderAndBody() {
     mod("""nikol.register({ render() { return nikol.ui.panel({ header: [nikol.ui.switch("sound", true)], body: nikol.ui.text("x") }); } });""")
     runtime.start()

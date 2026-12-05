@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -18,12 +19,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun <T> ChoicePicker(selected: T, choices: List<T>, label: (T) -> String, tag: String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, width: Dp = 160.dp, enabled: Boolean = true) {
+fun <T> ChoicePicker(
+  selected: T,
+  choices: List<T>,
+  label: (T) -> String,
+  tag: String,
+  onSelect: (T) -> Unit,
+  modifier: Modifier = Modifier,
+  width: Dp = 160.dp,
+  enabled: Boolean = true,
+  takesFocus: Boolean = true,
+) {
   var open by remember { mutableStateOf(false) }
   Box(modifier) {
-    MacPopupButton(label(selected), onClick = { open = true }, modifier = Modifier.width(width).testTag(tag), enabled = enabled)
+    val button = Modifier.width(width).testTag(tag).then(if (takesFocus) Modifier else Modifier.focusProperties { canFocus = false })
+    MacPopupButton(label(selected), onClick = { open = true }, modifier = button, enabled = enabled)
     if (open) {
-      MacPopup(onDismiss = { open = false }) {
+      MacPopup(onDismiss = { open = false }, focusable = takesFocus) {
         val colors = LocalMacColors.current
         val text = TextStyle(color = colors.text, fontSize = 13.sp)
         Column(

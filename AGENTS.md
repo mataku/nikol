@@ -79,6 +79,7 @@ nikol is meant to be shaped by the person who uses it, so prefer letting the use
 - **What nikol draws with mods, a user's mod can draw too.** nikol's own mods use only the components and options documented for every mod, so that copying one into the mods folder and changing it is always enough to change that part of nikol.
 - **An option is bounded.** Clamp it to a range that cannot break the window, as `gap` is to 0 to 16 dp, and keep each option to what it names, so that a wrong value spoils at most the part that uses it.
 - **Customization does not widen what nikol reaches.** An option never lets a mod or a setting do what "Using the user's agents and files" and "Untrusted input" rule out, and a choice that changes how the user's agents run is offered in the settings, not made a default.
+- **Names a mod sees are the common words of web and mobile UI, not Compose's.** Before adding or renaming a part, an option or an event of the mod API, read `docs/development/mod-api.md`.
 - **Some things stay fixed on purpose**, such as Cmd+Q and Cmd+1 to Cmd+9, which the settings cannot rebind. When a change leaves something fixed, write why where it is decided, so that the next change does not open it up by accident.
 
 ## Using the user's agents and files

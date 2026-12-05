@@ -11,6 +11,7 @@ import io.github.mataku.nikol.mod.ModHost
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModPanel
 import io.github.mataku.nikol.mod.ModResult
+import io.github.mataku.nikol.mod.ModSlot
 import io.github.mataku.nikol.mod.ModTree
 import io.github.mataku.nikol.mod.QuickJsEngine
 import io.github.mataku.nikol.mod.app.modCommand
@@ -83,7 +84,7 @@ class BundledSidebar(state: AppState, private val onCommand: (Command) -> Unit =
   private fun reply(message: String) {
     val reply = engine.dispatch(message, null)
     check(reply is ModResult.Reply) { "the sidebar failed: $reply" }
-    when (val tree = modTree(reply.json, textFields = true)) {
+    when (val tree = modTree(reply.json, slot = ModSlot.SIDEBAR)) {
       is ModTree.Shown -> panel = ModPanel("Sidebar", tree.node, null)
       ModTree.Unchanged -> Unit
       else -> error("the sidebar drew $tree")

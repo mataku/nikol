@@ -80,6 +80,8 @@ import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.LocalAgentIcons
 import io.github.mataku.nikol.ui.LocalModAgentIcon
 import io.github.mataku.nikol.ui.LocalModMenu
+import io.github.mataku.nikol.ui.LocalModInput
+import io.github.mataku.nikol.ui.ModInput
 import io.github.mataku.nikol.ui.AgentIconView
 import io.github.mataku.nikol.ui.LocalInterfaceText
 import io.github.mataku.nikol.ui.LocalModTerminal
@@ -239,13 +241,13 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
           Row(Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
               PaneArea(state, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
-              footerPanel?.let { panel -> FooterView(panel, theme, mods.footer::click) }
+              footerPanel?.let { panel -> CompositionLocalProvider(LocalModInput provides mods.footer.input) { FooterView(panel, theme, mods.footer::click) } }
             }
             sideMods.firstOrNull { it.id == state.sideMod }?.let { side -> SideMod(side, mods, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth) }
           }
         }
         shownPanel?.let { panel ->
-          CompositionLocalProvider(LocalModWebView provides chrome.webView, LocalModShowsMarkdown provides true, LocalModMenu provides mods.right::menu) {
+          CompositionLocalProvider(LocalModWebView provides chrome.webView, LocalModShowsMarkdown provides true, LocalModMenu provides mods.right::menu, LocalModInput provides mods.right.input) {
             ModPanelView(panel, theme, mods.right::click, Modifier.widthDp(paneDrag.panelWidth).fillMaxHeight(), topInset = titleBar)
           }
         }
@@ -279,7 +281,7 @@ private fun paneWants(state: AppState, sidebarShown: Boolean, side: SideModView?
 private fun AppSidebar(mods: AppMods, theme: Theme, run: (Command) -> Unit, width: () -> Int, titleBar: Dp) {
   val panel by mods.sidebar.panel.collectAsState()
   val field = remember(mods, run) { ModTextFieldHost(mods.sidebar::submit, mods.sidebar::cancel, focused = { run(Command.SetModFieldFocused(it)) }) }
-  CompositionLocalProvider(LocalModMenu provides mods.sidebar::menu, LocalModTextField provides field) {
+  CompositionLocalProvider(LocalModMenu provides mods.sidebar::menu, LocalModTextField provides field, LocalModInput provides mods.sidebar.input) {
     SidebarView(panel, theme, mods.sidebar::click, Modifier.widthDp(width).fillMaxHeight(), topInset = titleBar)
   }
 }
@@ -395,7 +397,9 @@ private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Th
 @Composable
 private fun PopupAndShortcuts(state: AppState, popupPanel: ModPanel?, mods: AppMods, keys: KeyMap, run: (Command) -> Unit, titleBar: Dp, onPopupBounds: (Rect?) -> Unit) {
   state.overlays.popupMod?.let { id ->
-    ModPopupView(id, popupPanel?.takeIf { it.id == id }, state.theme, keys, run, mods.popups::click, mods.popups::key, mods.popups::change, onPopupBounds, titleBar)
+    CompositionLocalProvider(LocalModInput provides mods.popups.input) {
+      ModPopupView(id, popupPanel?.takeIf { it.id == id }, state.theme, keys, run, mods.popups::click, mods.popups::key, mods.popups::change, onPopupBounds, titleBar)
+    }
   }
   if (state.overlays.showingShortcuts) ShortcutList(keys, state.theme, run)
 }
@@ -412,7 +416,14 @@ private fun SideMod(side: SideModView, mods: AppMods, theme: Theme, glyphs: Glyp
   // Keyed by the mod, so that the next side mod shown never takes over the page of the one before.
   key(side.id) {
     val menu: (String, String) -> Unit = remember(side.id) { { button, item -> mods.sides.menu(side.id, button, item) } }
-    CompositionLocalProvider(LocalModTerminal provides terminal, LocalModWebView provides webView, LocalModShowsMarkdown provides true, LocalModMenu provides menu) {
+    val input = remember(side.id) { ModInput({ part, item -> mods.sides.select(side.id, part, item) }, { slider, value -> mods.sides.slide(side.id, slider, value) }) }
+    CompositionLocalProvider(
+      LocalModTerminal provides terminal,
+      LocalModWebView provides webView,
+      LocalModShowsMarkdown provides true,
+      LocalModMenu provides menu,
+      LocalModInput provides input,
+    ) {
       ModPanelView(panel, theme, { id -> mods.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = { run(Command.ToggleSide(side.id)) })
     }
   }
