@@ -29,8 +29,8 @@ kotlin {
       implementation(libs.kotlinx.coroutines.core)
       implementation(libs.kotlinx.serialization.json)
       implementation(project(":protocol"))
-      implementation(project(":mod-core"))
-      implementation(project(":mod"))
+      implementation(project(":lens-core"))
+      implementation(project(":lens"))
       implementation(project(":settings-core"))
       implementation(project(":terminal-protocol"))
       implementation(project(":ui-core"))
@@ -104,9 +104,9 @@ tasks.named<Test>("jvmTest") {
   inputs.file(cliForTests).withPropertyName("cli").withPathSensitivity(PathSensitivity.NONE)
   inputs.file(terminalServerForTests).withPropertyName("terminalServer").withPathSensitivity(PathSensitivity.NONE)
   maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
-  // Some tests run the example mods, which sit in the repository's root.
+  // Some tests run the example lenses, which sit in the repository's root.
   workingDir = rootDir
-  inputs.dir(rootDir.resolve("examples/mods")).withPropertyName("examples/mods").withPathSensitivity(PathSensitivity.RELATIVE)
+  inputs.dir(rootDir.resolve("examples/lenses")).withPropertyName("examples/lenses").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.withType<Test>().configureEach {
@@ -227,7 +227,7 @@ tasks.register<JavaExec>("runDocShots") {
   mainClass.set("io.github.mataku.nikol.docshots.DocShotsKt")
   jvmArgs(nativeArgs(nativeDir))
   javaLauncher.set(runBundleLauncher)
-  // The example mods sit in the repository's root.
+  // The example lenses sit in the repository's root.
   workingDir = rootDir
 }
 

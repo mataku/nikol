@@ -1,6 +1,6 @@
 // The page around the preview: the list of examples, the one shown, its code and its link to the guide.
 (async () => {
-  const GUIDE = "https://github.com/mataku/nikol/blob/develop/docs/mods/README.md";
+  const GUIDE = "https://github.com/mataku/nikol/blob/develop/docs/lenses/README.md";
   const element = (tag, attributes = {}, text) => {
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
@@ -46,7 +46,7 @@
     const source = await (await fetch(`examples/${example.id}.js`)).text();
     if (turn !== latest) return;
     document.getElementById("code").textContent = source;
-    document.title = `${example.title} · nikol mod catalog`;
+    document.title = `${example.title} · nikol lens catalog`;
     await nikolCatalog.show(example.title, source);
   };
   window.addEventListener("hashchange", show);

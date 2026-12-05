@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.settings
 
-import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.input.PopupLens
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -19,12 +19,12 @@ class SettingsLintTest {
 
   private val files = FakeFiles()
 
-  private fun lint(settings: String?, popups: List<PopupMod>? = null): List<SettingsProblem> {
+  private fun lint(settings: String?, popups: List<PopupLens>? = null): List<SettingsProblem> {
     settings?.let { files.texts["/config/settings.json"] = it }
     return lintSettings("/config", files, popups)
   }
 
-  private fun messages(settings: String, popups: List<PopupMod>? = null) = lint(settings, popups).map { it.message }
+  private fun messages(settings: String, popups: List<PopupLens>? = null) = lint(settings, popups).map { it.message }
 
   @Test
   fun noSettingsFileIsNikolsDefaults() {
@@ -39,7 +39,7 @@ class SettingsLintTest {
       keys = listOf(KeyBinding("cmd+shift+t", "tab.create")),
       theme = "Dark",
       workerPermissions = mapOf("claude" to "manual"),
-      dockBadge = DockBadgeSettings(waitingAgents = false, mods = false),
+      dockBadge = DockBadgeSettings(waitingAgents = false, lenses = false),
       notices = NoticeSettings(workerDone = false),
       workers = WorkerSettings(saveHistory = true, idleLimit = null),
       sidebar = SidebarSettings(SidebarLayout.NESTED),
@@ -105,11 +105,11 @@ class SettingsLintTest {
   }
 
   @Test
-  fun reportsAShortcutToAPopupModThatIsNotThere() {
-    val settings = """{"keys":[{"key":"cmd+shift+e","command":"mod.popup.toggle","args":{"id":"containres"}},{"key":"cmd+shift+i","command":"mod.popup.toggle","args":{"id":"inbox"}}]}"""
+  fun reportsAShortcutToAPopupLensThatIsNotThere() {
+    val settings = """{"keys":[{"key":"cmd+shift+e","command":"lens.popup.toggle","args":{"id":"containres"}},{"key":"cmd+shift+i","command":"lens.popup.toggle","args":{"id":"inbox"}}]}"""
     assertEquals(
-      listOf("\"keys\": mod.popup.toggle names \"containres\", but no enabled popup mod is in a folder of that name"),
-      messages(settings, listOf(PopupMod("inbox", "Inbox"), PopupMod("containers", "Containers"))),
+      listOf("\"keys\": lens.popup.toggle names \"containres\", but no enabled popup lens is in a folder of that name"),
+      messages(settings, listOf(PopupLens("inbox", "Inbox"), PopupLens("containers", "Containers"))),
     )
     assertEquals(emptyList(), messages(settings))
   }

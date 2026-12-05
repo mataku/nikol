@@ -69,11 +69,11 @@ class AppStoreFindTest {
   }
 
   @Test
-  fun theFieldIsAskedForFocusAgainWhenAModsFieldLetsGo() {
+  fun theFieldIsAskedForFocusAgainWhenALensFieldLetsGo() {
     create()
     store.run(Command.OpenFind)
-    store.run(Command.SetModFieldFocused("name", true))
-    store.run(Command.SetModFieldFocused("name", false))
+    store.run(Command.SetLensFieldFocused("name", true))
+    store.run(Command.SetLensFieldFocused("name", false))
     assertEquals(1, find?.focusRequest)
   }
 

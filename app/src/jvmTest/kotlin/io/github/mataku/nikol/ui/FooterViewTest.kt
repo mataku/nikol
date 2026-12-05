@@ -13,9 +13,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import io.github.mataku.nikol.mod.ModNode
-import io.github.mataku.nikol.mod.ModPanel
-import io.github.mataku.nikol.mod.TextStyle
+import io.github.mataku.nikol.lens.LensNode
+import io.github.mataku.nikol.lens.LensPanel
+import io.github.mataku.nikol.lens.TextStyle
 import io.github.mataku.nikol.terminal.Theme
 import java.io.File
 import kotlin.test.Test
@@ -24,11 +24,11 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class FooterViewTest {
-  private val tree = ModNode.Row(
+  private val tree = LensNode.Row(
     listOf(
-      ModNode.Row(listOf(ModNode.Icon("branch", size = 12, color = "dim"), ModNode.Text("develop", style = TextStyle.DIM, grow = false)), gap = 4, height = 16),
-      ModNode.Fill,
-      ModNode.Button("tab.create", listOf(ModNode.Row(listOf(ModNode.Text("⌘T", style = TextStyle.DIM, grow = false), ModNode.Text("New tab", style = TextStyle.DIM, grow = false)), gap = 4, height = 16))),
+      LensNode.Row(listOf(LensNode.Icon("branch", size = 12, color = "dim"), LensNode.Text("develop", style = TextStyle.DIM, grow = false)), gap = 4, height = 16),
+      LensNode.Fill,
+      LensNode.Button("tab.create", listOf(LensNode.Row(listOf(LensNode.Text("⌘T", style = TextStyle.DIM, grow = false), LensNode.Text("New tab", style = TextStyle.DIM, grow = false)), gap = 4, height = 16))),
     ),
     gap = 12,
     height = 16,
@@ -37,7 +37,7 @@ class FooterViewTest {
   @Test
   fun theBarIsOneLineHighWithTheBranchLeftAndTheShortcutRight() = runComposeUiTest {
     val clicks = mutableListOf<String>()
-    setContent { Box(Modifier.width(600.dp)) { FooterView(ModPanel("Footer", tree, null), Theme.DEFAULT, { clicks += it }) } }
+    setContent { Box(Modifier.width(600.dp)) { FooterView(LensPanel("Footer", tree, null), Theme.DEFAULT, { clicks += it }) } }
     onNodeWithTag("footer").assertHeightIsEqualTo(FOOTER_HEIGHT)
     val branch = onNodeWithText("develop").getBoundsInRoot()
     val shortcut = onNodeWithText("New tab").getBoundsInRoot()
@@ -48,8 +48,8 @@ class FooterViewTest {
   }
 
   @Test
-  fun theBarStaysWhenTheModDrawsNothing() = runComposeUiTest {
-    setContent { FooterView(ModPanel("Footer", null, null), Theme.DEFAULT, {}) }
+  fun theBarStaysWhenTheLensDrawsNothing() = runComposeUiTest {
+    setContent { FooterView(LensPanel("Footer", null, null), Theme.DEFAULT, {}) }
     onNodeWithTag("footer").assertHeightIsEqualTo(FOOTER_HEIGHT)
   }
 
@@ -57,7 +57,7 @@ class FooterViewTest {
   fun drawsTheFooterForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
     for ((name, theme) in listOf("footer" to Theme.DEFAULT, "footer-light" to Theme.LIGHT)) {
-      val shot = ImageComposeScene(1200, 64, Density(2f)) { FooterView(ModPanel("Footer", tree, null), theme, {}) }
+      val shot = ImageComposeScene(1200, 64, Density(2f)) { FooterView(LensPanel("Footer", tree, null), theme, {}) }
       try {
         File(directory, "$name.png").writeBytes(shot.render().encodeToData()!!.bytes)
       } finally {

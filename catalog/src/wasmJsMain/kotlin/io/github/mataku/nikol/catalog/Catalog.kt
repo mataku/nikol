@@ -19,10 +19,10 @@ import io.github.mataku.nikol.settings.InterfaceType
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.InterfaceText
 import io.github.mataku.nikol.ui.LocalInterfaceText
-import io.github.mataku.nikol.ui.LocalModInput
-import io.github.mataku.nikol.ui.LocalModShowsMarkdown
-import io.github.mataku.nikol.ui.ModInput
-import io.github.mataku.nikol.ui.ModPanelView
+import io.github.mataku.nikol.ui.LocalLensInput
+import io.github.mataku.nikol.ui.LocalLensShowsMarkdown
+import io.github.mataku.nikol.ui.LensInput
+import io.github.mataku.nikol.ui.LensPanelView
 import io.github.mataku.nikol.ui.Spacing
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacColors
@@ -32,23 +32,23 @@ private val THEMES = listOf("Dark" to Theme.DEFAULT, "Light" to Theme.LIGHT)
 
 private val THEME_NAMES = THEMES.map { it.first }
 
-/** The preview: the mod's panel as nikol draws it, in the theme chosen above it. */
+/** The preview: the lens's panel as nikol draws it, in the theme chosen above it. */
 @Composable
 fun Catalog(session: CatalogSession, font: FontFamily, light: Boolean) {
   var themeIndex by remember { mutableIntStateOf(if (light) 1 else 0) }
   val theme = THEMES[themeIndex].second
   val colors = remember(theme) { MacColors.from(theme) }
   val text = remember(font) { InterfaceText(font, InterfaceType(DEFAULT_INTERFACE_FONT_SIZE)) }
-  val input = remember(session) { ModInput(session::select, session::change) }
+  val input = remember(session) { LensInput(session::select, session::change) }
   CompositionLocalProvider(
     LocalInterfaceText provides text,
     LocalMacColors provides colors,
-    LocalModInput provides input,
-    LocalModShowsMarkdown provides true,
+    LocalLensInput provides input,
+    LocalLensShowsMarkdown provides true,
   ) {
     Column(Modifier.fillMaxSize().background(Color(0xFF000000.toInt() or theme.background))) {
       MacSegmentedControl(THEME_NAMES, themeIndex, { themeIndex = it }, text.style(text.type.body, colors.text), Modifier.padding(Spacing.s))
-      ModPanelView(session.panel, theme, session::click, Modifier.fillMaxWidth().weight(1f))
+      LensPanelView(session.panel, theme, session::click, Modifier.fillMaxWidth().weight(1f))
     }
   }
 }

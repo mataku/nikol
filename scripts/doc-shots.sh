@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 scenes=("$@")
-all=(hero orchestration mods)
+all=(hero orchestration lenses)
 if [ ${#scenes[@]} -eq 0 ]; then scenes=("${all[@]}"); fi
 for scene in "${scenes[@]}"; do
   known=0

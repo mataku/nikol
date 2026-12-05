@@ -1,6 +1,6 @@
 # Themes
 
-A theme sets the colors of the terminal (its default background and text, the 16 ANSI colors and the cursor) and of nikol's own parts: the sidebar, the tabs, mod panels and popups, notices and dialogs. Pick one under Appearance in Settings (⌘,).
+A theme sets the colors of the terminal (its default background and text, the 16 ANSI colors and the cursor) and of nikol's own parts: the sidebar, the tabs, lens panels and popups, notices and dialogs. Pick one under Appearance in Settings (⌘,).
 
 | Theme | Colors |
 |---|---|

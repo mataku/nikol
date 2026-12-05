@@ -10,7 +10,7 @@ sealed interface KeyAction {
   data class Popup(val id: String) : KeyAction
 }
 
-data class PopupMod(val id: String, val name: String)
+data class PopupLens(val id: String, val name: String)
 
 data class KeyRow(
   val action: KeyAction,
@@ -58,7 +58,7 @@ private val DEFAULTS = listOf(
   Default("app.quit", "Quit", chords("cmd+q"), fixed = true),
 )
 
-private const val POPUP_COMMAND = "mod.popup.toggle"
+private const val POPUP_COMMAND = "lens.popup.toggle"
 
 internal fun actionOf(binding: KeyBinding): KeyAction? = when (binding.command) {
   POPUP_COMMAND -> ((binding.args?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content)?.ifBlank { null }?.let(KeyAction::Popup)
@@ -71,7 +71,7 @@ class KeyLayout(val rows: List<KeyRow>, val problems: List<String>, val chords: 
 /** The names of the built-in commands a shortcut can run. */
 val KEY_COMMANDS: List<String> = DEFAULTS.map { it.command }
 
-fun keyLayout(bindings: List<KeyBinding>, popups: List<PopupMod> = emptyList()): KeyLayout {
+fun keyLayout(bindings: List<KeyBinding>, popups: List<PopupLens> = emptyList()): KeyLayout {
   val problems = mutableListOf<String>()
   val overrides = overridesOf(bindings, problems)
   val names = popups.associate { it.id to it.name }
@@ -94,7 +94,7 @@ private fun overridesOf(bindings: List<KeyBinding>, problems: MutableList<String
     val action = actionOf(binding)
     val default = (action as? KeyAction.Builtin)?.let { defaultOf(it.command) }
     when {
-      action == null && binding.command == POPUP_COMMAND -> problems += "$POPUP_COMMAND needs the popup mod's folder name as args.id"
+      action == null && binding.command == POPUP_COMMAND -> problems += "$POPUP_COMMAND needs the popup lens's folder name as args.id"
       action == null -> problems += "${binding.command.ifBlank { "(no command)" }} cannot have a shortcut"
       default?.fixed == true -> problems += "${default.description} cannot be changed"
       else -> {

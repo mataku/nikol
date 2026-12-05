@@ -13,7 +13,7 @@ import io.github.mataku.nikol.ui.mac.macTap
 private val CLOSE_SIZE = Spacing.l
 private val CLOSE_ARM = 3.5.dp
 
-/** The cross that closes a pane or a side mod. */
+/** The cross that closes a pane or a side lens. */
 // Taps go through macTap rather than macClickable: a clickable is focusable and could keep the focus away from the terminal.
 @Composable
 fun CloseCross(color: Color, onClose: () -> Unit, modifier: Modifier = Modifier) {

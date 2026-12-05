@@ -15,7 +15,7 @@ import kotlin.concurrent.thread
  * On the JetBrains Runtime the watch service is backed by FSEvents (`sun.nio.fs.MacOSXWatchService`); the JDK's own macOS service
  * polls every few seconds instead, which only matters for tests run on another JDK.
  */
-class FolderWatcher(name: String = "nikol-mod-watch", private val accepts: (Path) -> Boolean = { true }, private val onChange: () -> Unit) : AutoCloseable {
+class FolderWatcher(name: String = "nikol-lens-watch", private val accepts: (Path) -> Boolean = { true }, private val onChange: () -> Unit) : AutoCloseable {
   private val service = FileSystems.getDefault().newWatchService()
   private val keys = mutableMapOf<Path, WatchKey>()
 

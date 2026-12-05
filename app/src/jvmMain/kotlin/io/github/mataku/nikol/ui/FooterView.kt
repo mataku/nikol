@@ -14,16 +14,16 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import io.github.mataku.nikol.mod.ModPanel
+import io.github.mataku.nikol.lens.LensPanel
 import io.github.mataku.nikol.terminal.Theme
 
 val FOOTER_HEIGHT = Spacing.grid(8)
 
-// The bar stays while the mod draws nothing, since each time it came and went the terminal would lose or gain rows and its program would redraw.
-// A mod's errors go to the log only: under a bar one line high they would cover what the mod drew.
+// The bar stays while the lens draws nothing, since each time it came and went the terminal would lose or gain rows and its program would redraw.
+// A lens's errors go to the log only: under a bar one line high they would cover what the lens drew.
 @Composable
-fun FooterView(panel: ModPanel?, theme: Theme, onClick: (String) -> Unit, modifier: Modifier = Modifier) {
-  val colors = remember(theme) { ModColors(theme) }
+fun FooterView(panel: LensPanel?, theme: Theme, onClick: (String) -> Unit, modifier: Modifier = Modifier) {
+  val colors = remember(theme) { LensColors(theme) }
   val type = LocalInterfaceText.current
   val body = type.style(type.type.small, colors.of("fg"))
   Box(modifier.fillMaxWidth().height(FOOTER_HEIGHT).background(Color(opaque(theme.chrome))).testTag("footer")) {

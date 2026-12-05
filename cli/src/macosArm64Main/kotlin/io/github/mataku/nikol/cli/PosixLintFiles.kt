@@ -2,9 +2,9 @@
 
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.mod.FileInfo
-import io.github.mataku.nikol.mod.FileState
-import io.github.mataku.nikol.mod.ModLintFiles
+import io.github.mataku.nikol.lens.FileInfo
+import io.github.mataku.nikol.lens.FileState
+import io.github.mataku.nikol.lens.LensLintFiles
 import io.github.mataku.nikol.settings.SettingsLintFiles
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -25,7 +25,7 @@ import platform.posix.opendir
 import platform.posix.readdir
 import platform.posix.stat
 
-object PosixLintFiles : ModLintFiles, SettingsLintFiles {
+object PosixLintFiles : LensLintFiles, SettingsLintFiles {
   private class Stat(val mode: Int, val size: Long)
 
   private fun stat(path: String, follow: Boolean = true): Stat? = memScoped {

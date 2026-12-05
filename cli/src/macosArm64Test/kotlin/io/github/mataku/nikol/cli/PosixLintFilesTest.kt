@@ -2,10 +2,10 @@
 
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.mod.FileInfo
-import io.github.mataku.nikol.mod.FileState
-import io.github.mataku.nikol.mod.LintProblem
-import io.github.mataku.nikol.mod.lintMods
+import io.github.mataku.nikol.lens.FileInfo
+import io.github.mataku.nikol.lens.FileState
+import io.github.mataku.nikol.lens.LintProblem
+import io.github.mataku.nikol.lens.lintLenses
 import io.github.mataku.nikol.settings.lintSettings
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
@@ -44,31 +44,31 @@ class PosixLintFilesTest {
 
   @Test
   fun tellsFilesFoldersLinksOutAndMissingOnesApart() {
-    folder("mods")
-    folder("mods/inbox")
-    file("mods/inbox/main.js", "register()")
+    folder("lenses")
+    folder("lenses/inbox")
+    file("lenses/inbox/main.js", "register()")
     file("secret.js")
-    symlink("$root/secret.js", "$root/mods/inbox/out.js")
-    symlink("$root/mods/inbox/main.js", "$root/mods/inbox/in.js")
-    symlink("$root/nowhere", "$root/mods/inbox/dangling.js")
-    val inbox = "$root/mods/inbox"
+    symlink("$root/secret.js", "$root/lenses/inbox/out.js")
+    symlink("$root/lenses/inbox/main.js", "$root/lenses/inbox/in.js")
+    symlink("$root/nowhere", "$root/lenses/inbox/dangling.js")
+    val inbox = "$root/lenses/inbox"
     assertEquals(FileInfo(FileState.REGULAR, 10), PosixLintFiles.info("$inbox/main.js", inbox))
     assertEquals(FileInfo(FileState.REGULAR, 10), PosixLintFiles.info("$inbox/in.js", inbox))
     assertEquals(FileState.OUTSIDE, PosixLintFiles.info("$inbox/out.js", inbox).state)
     assertEquals(FileState.MISSING, PosixLintFiles.info("$inbox/none.js", inbox).state)
     assertEquals(FileState.NOT_A_FILE, PosixLintFiles.info("$inbox/dangling.js", inbox).state)
-    assertEquals(FileState.NOT_A_FILE, PosixLintFiles.info("$root/mods/inbox", "$root/mods").state)
+    assertEquals(FileState.NOT_A_FILE, PosixLintFiles.info("$root/lenses/inbox", "$root/lenses").state)
   }
 
   @Test
   fun listsFoldersAndLinksToFoldersOnly() {
-    folder("mods")
-    folder("mods/a")
-    folder("dotfiles-mod")
-    symlink("$root/dotfiles-mod", "$root/mods/b")
-    file("mods/README.md")
-    assertEquals(listOf("a", "b"), PosixLintFiles.folders("$root/mods")?.sorted())
-    assertNull(PosixLintFiles.folders("$root/mods/README.md"))
+    folder("lenses")
+    folder("lenses/a")
+    folder("dotfiles-lens")
+    symlink("$root/dotfiles-lens", "$root/lenses/b")
+    file("lenses/README.md")
+    assertEquals(listOf("a", "b"), PosixLintFiles.folders("$root/lenses")?.sorted())
+    assertNull(PosixLintFiles.folders("$root/lenses/README.md"))
     assertNull(PosixLintFiles.folders("$root/none"))
   }
 
@@ -82,13 +82,13 @@ class PosixLintFilesTest {
   }
 
   @Test
-  fun lintsAModLinkedInFromElsewhere() {
-    folder("mods")
-    folder("dotfiles-mod")
-    file("dotfiles-mod/manifest.json", """{"button":{"icon":"inbox.svg"}}""")
-    file("dotfiles-mod/main.js")
-    symlink("$root/dotfiles-mod", "$root/mods/inbox")
-    assertEquals(listOf(LintProblem("inbox/inbox.svg", "does not exist")), lintMods("$root/mods", PosixLintFiles))
+  fun lintsALensLinkedInFromElsewhere() {
+    folder("lenses")
+    folder("dotfiles-lens")
+    file("dotfiles-lens/manifest.json", """{"button":{"icon":"inbox.svg"}}""")
+    file("dotfiles-lens/main.js")
+    symlink("$root/dotfiles-lens", "$root/lenses/inbox")
+    assertEquals(listOf(LintProblem("inbox/inbox.svg", "does not exist")), lintLenses("$root/lenses", PosixLintFiles))
   }
 
   @Test

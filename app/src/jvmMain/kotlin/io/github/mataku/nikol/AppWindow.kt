@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
-import io.github.mataku.nikol.chrome.PANEL_MOD_DEFAULT_WIDTH
+import io.github.mataku.nikol.chrome.PANEL_LENS_DEFAULT_WIDTH
 import io.github.mataku.nikol.chrome.PaneAreaModel
 import io.github.mataku.nikol.chrome.PaneWants
 import io.github.mataku.nikol.chrome.paneAreaModel
@@ -53,11 +53,11 @@ import io.github.mataku.nikol.chrome.TabBarModel
 import io.github.mataku.nikol.chrome.tabBarModel
 import io.github.mataku.nikol.chrome.windowTitle
 import io.github.mataku.nikol.input.KeyMap
-import io.github.mataku.nikol.mod.ListedMod
-import io.github.mataku.nikol.mod.ModNode
-import io.github.mataku.nikol.mod.ModPanel
-import io.github.mataku.nikol.mod.SideModView
-import io.github.mataku.nikol.mod.app.AppMods
+import io.github.mataku.nikol.lens.ListedLens
+import io.github.mataku.nikol.lens.LensNode
+import io.github.mataku.nikol.lens.LensPanel
+import io.github.mataku.nikol.lens.SideLensView
+import io.github.mataku.nikol.lens.app.AppLenses
 import io.github.mataku.nikol.session.TerminalSession
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
@@ -76,18 +76,18 @@ import io.github.mataku.nikol.ui.Glyphs
 import io.github.mataku.nikol.ui.HeaderButton
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.LocalAgentIcons
-import io.github.mataku.nikol.ui.LocalModAgentIcon
-import io.github.mataku.nikol.ui.LocalModMenu
-import io.github.mataku.nikol.ui.LocalModInput
-import io.github.mataku.nikol.ui.ModInput
+import io.github.mataku.nikol.ui.LocalLensAgentIcon
+import io.github.mataku.nikol.ui.LocalLensMenu
+import io.github.mataku.nikol.ui.LocalLensInput
+import io.github.mataku.nikol.ui.LensInput
 import io.github.mataku.nikol.ui.AgentIconView
 import io.github.mataku.nikol.ui.LocalInterfaceText
-import io.github.mataku.nikol.ui.LocalModTerminal
-import io.github.mataku.nikol.ui.LocalModShowsMarkdown
-import io.github.mataku.nikol.ui.LocalModWebView
+import io.github.mataku.nikol.ui.LocalLensTerminal
+import io.github.mataku.nikol.ui.LocalLensShowsMarkdown
+import io.github.mataku.nikol.ui.LocalLensWebView
 import io.github.mataku.nikol.ui.LocalTitleBarRegions
-import io.github.mataku.nikol.ui.ModPanelView
-import io.github.mataku.nikol.ui.ModPopupView
+import io.github.mataku.nikol.ui.LensPanelView
+import io.github.mataku.nikol.ui.LensPopupView
 import io.github.mataku.nikol.ui.NoticeStack
 import io.github.mataku.nikol.ui.PANE_HEADER_HEIGHT
 import io.github.mataku.nikol.ui.PaneHandles
@@ -97,8 +97,8 @@ import io.github.mataku.nikol.ui.PaneMinimum
 import io.github.mataku.nikol.ui.PasteConfirmation
 import io.github.mataku.nikol.ui.ShortcutList
 import io.github.mataku.nikol.ui.SidebarView
-import io.github.mataku.nikol.ui.LocalModTextField
-import io.github.mataku.nikol.ui.ModTextFieldHost
+import io.github.mataku.nikol.ui.LocalLensTextField
+import io.github.mataku.nikol.ui.LensTextFieldHost
 import io.github.mataku.nikol.ui.Spacing
 import io.github.mataku.nikol.ui.SplitView
 import io.github.mataku.nikol.ui.TITLE_BAR_HEIGHT
@@ -151,7 +151,7 @@ class AppWindowHost(
 // Takes the whole state as the window's root: it builds the models the composables under it take, which is where AppState stops.
 @Suppress("ComposableParameterType")
 @Composable
-fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: AppMods, host: AppWindowHost, run: (Command) -> Unit) {
+fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, lenses: AppLenses, host: AppWindowHost, run: (Command) -> Unit) {
   val theme = state.theme
   Window(
     onCloseRequest = { run(Command.Quit) },
@@ -163,7 +163,7 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<Li
     val installed = remember { installTitleBar(window) }
     val webViewsCovered = state.overlays.coverWebViews()
     // Kept while the cover does not change, so that a new lambda does not recompose the panels on every change of the state.
-    val webView: @Composable (ModNode.WebView, Modifier) -> Unit = remember(window, webViewsCovered) {
+    val webView: @Composable (LensNode.WebView, Modifier) -> Unit = remember(window, webViewsCovered) {
       { node, modifier -> MacWebView(window, node.url, node.colorScheme, webViewsCovered, host.webViewOverlay, modifier) }
     }
     WindowAppearance(window, theme)
@@ -193,33 +193,33 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupMods: List<Li
       LocalTitleBarRegions provides installed.regions,
       LocalInterfaceText provides rememberInterfaceText(state.settings),
       LocalAgentIcons provides rememberAgentIcons(agentIconSvgs),
-      LocalModAgentIcon provides MOD_AGENT_ICON,
+      LocalLensAgentIcon provides LENS_AGENT_ICON,
     ) {
-      AppContent(state, keys, popupMods, mods, host, run, AppChrome(installed.height, trafficLightsWidth, webView))
+      AppContent(state, keys, popupLenses, lenses, host, run, AppChrome(installed.height, trafficLightsWidth, webView))
     }
     state.overlays.pendingPaste?.let { PasteConfirmation(it, run) }
     state.overlays.pendingClose?.let(state::closeAsk)?.let { CloseConfirmation(it.tab, closeQuestion(it), run) }
   }
 }
 
-// One value for the whole app rather than a lambda made in the composition, which would differ on each recomposition and redraw every mod view under it.
-private val MOD_AGENT_ICON: @Composable (String, Modifier) -> Unit = { app, modifier -> AgentIconView(app, modifier) }
+// One value for the whole app rather than a lambda made in the composition, which would differ on each recomposition and redraw every lens view under it.
+private val LENS_AGENT_ICON: @Composable (String, Modifier) -> Unit = { app, modifier -> AgentIconView(app, modifier) }
 
 /** What the window around [AppContent] gives it: the height of the title bar it draws under, the width the traffic lights take, and how a web page is drawn. */
-class AppChrome(val titleBar: Dp, val trafficLightsWidth: Dp, val webView: @Composable (ModNode.WebView, Modifier) -> Unit)
+class AppChrome(val titleBar: Dp, val trafficLightsWidth: Dp, val webView: @Composable (LensNode.WebView, Modifier) -> Unit)
 
-/** Everything inside the main window: the sidebar, the tabs and their panes, the mods, and what shows over them. */
+/** Everything inside the main window: the sidebar, the tabs and their panes, the lenses, and what shows over them. */
 // Takes the whole state for the same reason as AppWindow: the models of the sidebar, the tab bar and the panes are built here.
 @Suppress("ComposableParameterType")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: AppMods, host: AppWindowHost, run: (Command) -> Unit, chrome: AppChrome) {
+fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, lenses: AppLenses, host: AppWindowHost, run: (Command) -> Unit, chrome: AppChrome) {
   val theme = state.theme
-  val modPanel by mods.right.panel.collectAsState()
-  val footerPanel by mods.footer.panel.collectAsState()
-  val sidebarShown by mods.sidebar.present.collectAsState()
-  val popupPanel by mods.popups.panel.collectAsState()
-  val sideMods by mods.sides.views.collectAsState()
+  val lensPanel by lenses.right.panel.collectAsState()
+  val footerPanel by lenses.footer.panel.collectAsState()
+  val sidebarShown by lenses.sidebar.present.collectAsState()
+  val popupPanel by lenses.popups.panel.collectAsState()
+  val sideLenses by lenses.sides.views.collectAsState()
   val tabBar = remember(state) { state.tabBarModel() }
   val paneArea = remember(state) { state.paneAreaModel() }
   val titleBar = chrome.titleBar
@@ -228,30 +228,30 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
   val glyphs = rememberGlyphs(state.settings)
   val contextMenu = remember(theme) { MacContextMenuRepresentation(MacColors.from(theme)) }
   val density = LocalDensity.current
-  val shownSide = sideMods.firstOrNull { it.id == state.sideMod }?.takeIf { it.panel?.isShown == true }
-  val shownPanel = modPanel?.takeIf { it.isShown && !state.panelHidden }
+  val shownSide = sideLenses.firstOrNull { it.id == state.sideLens }?.takeIf { it.panel?.isShown == true }
+  val shownPanel = lensPanel?.takeIf { it.isShown && !state.panelHidden }
   val paneDrag = rememberPaneDrag(paneWants(state, sidebarShown, shownSide, shownPanel), shownSide?.id, shownPanel != null)
   val shownSideId by rememberUpdatedState(shownSide?.id)
   CompositionLocalProvider(LocalContextMenuRepresentation provides contextMenu) {
-    Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupMod != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupLens != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
       Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
-        if (sidebarShown) AppSidebar(mods, theme, run, paneDrag.sidebarWidth, titleBar)
+        if (sidebarShown) AppSidebar(lenses, theme, run, paneDrag.sidebarWidth, titleBar)
         Column(Modifier.weight(1f).fillMaxHeight()) {
           // Without the sidebar under them, the window's traffic lights sit over the tab bar's start.
-          AppTabBar(tabBar, theme, run, start = if (sidebarShown) 0.dp else chrome.trafficLightsWidth, titleBar, headerButtons(popupMods, modPanel, sideMods, state)) { id, rect ->
+          AppTabBar(tabBar, theme, run, start = if (sidebarShown) 0.dp else chrome.trafficLightsWidth, titleBar, headerButtons(popupLenses, lensPanel, sideLenses, state)) { id, rect ->
             popupButtons = if (rect == null) popupButtons - id else popupButtons + (id to rect)
           }
           Row(Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
               PaneArea(paneArea, theme, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
-              footerPanel?.let { panel -> CompositionLocalProvider(LocalModInput provides mods.footer.input) { FooterView(panel, theme, mods.footer::click) } }
+              footerPanel?.let { panel -> CompositionLocalProvider(LocalLensInput provides lenses.footer.input) { FooterView(panel, theme, lenses.footer::click) } }
             }
-            sideMods.firstOrNull { it.id == state.sideMod }?.let { side -> SideMod(side, mods, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth) }
+            sideLenses.firstOrNull { it.id == state.sideLens }?.let { side -> SideLens(side, lenses, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth) }
           }
         }
         shownPanel?.let { panel ->
-          CompositionLocalProvider(LocalModWebView provides chrome.webView, LocalModShowsMarkdown provides true, LocalModMenu provides mods.right::menu, LocalModInput provides mods.right.input) {
-            ModPanelView(panel, theme, mods.right::click, Modifier.widthDp(paneDrag.panelWidth).fillMaxHeight(), topInset = titleBar)
+          CompositionLocalProvider(LocalLensWebView provides chrome.webView, LocalLensShowsMarkdown provides true, LocalLensMenu provides lenses.right::menu, LocalLensInput provides lenses.right.input) {
+            LensPanelView(panel, theme, lenses.right::click, Modifier.widthDp(paneDrag.panelWidth).fillMaxHeight(), topInset = titleBar)
           }
         }
       }
@@ -262,30 +262,30 @@ fun AppContent(state: AppState, keys: KeyMap, popupMods: List<ListedMod>, mods: 
         sideShown = shownSide != null,
         panelShown = shownPanel != null,
         onSidebarWidth = { run(Command.SetSidebarWidth(it)) },
-        onSideWidth = { width -> shownSideId?.let { run(Command.SetSideModWidth(it, width)) } },
-        onPanelWidth = { run(Command.SetPanelModWidth(it)) },
+        onSideWidth = { width -> shownSideId?.let { run(Command.SetSideLensWidth(it, width)) } },
+        onPanelWidth = { run(Command.SetPanelLensWidth(it)) },
       )
       if (sidebarShown) AppName(titleBar, chrome.trafficLightsWidth, theme)
-      PopupAndShortcuts(state.overlays.popupMod, state.overlays.showingShortcuts, theme, popupPanel, mods, keys, run, titleBar) { popupBounds = it }
+      PopupAndShortcuts(state.overlays.popupLens, state.overlays.showingShortcuts, theme, popupPanel, lenses, keys, run, titleBar) { popupBounds = it }
     }
   }
 }
 
 /** The widths the columns on screen ask for; a column not shown asks for none. */
-private fun paneWants(state: AppState, sidebarShown: Boolean, side: SideModView?, panel: ModPanel?) = PaneWants(
+private fun paneWants(state: AppState, sidebarShown: Boolean, side: SideLensView?, panel: LensPanel?) = PaneWants(
   state.sidebarWidth.takeIf { sidebarShown },
-  side?.let { state.sideModWidths[it.id] ?: it.width },
-  panel?.let { state.panelModWidth ?: PANEL_MOD_DEFAULT_WIDTH },
+  side?.let { state.sideLensWidths[it.id] ?: it.width },
+  panel?.let { state.panelLensWidth ?: PANEL_LENS_DEFAULT_WIDTH },
 )
 
-/** The sidebar mod's column, with the menus and the text field the sidebar alone gets. */
+/** The sidebar lens's column, with the menus and the text field the sidebar alone gets. */
 // Takes the width as a function rather than a sized Modifier: widthDp makes a new Modifier on every call, which would redraw the sidebar on every change of the state.
 @Composable
-private fun AppSidebar(mods: AppMods, theme: Theme, run: (Command) -> Unit, width: () -> Int, titleBar: Dp) {
-  val panel by mods.sidebar.panel.collectAsState()
-  val field = remember(mods, run) { ModTextFieldHost(mods.sidebar::submit, mods.sidebar::cancel, focused = { field, focused -> run(Command.SetModFieldFocused(field, focused)) }) }
-  CompositionLocalProvider(LocalModMenu provides mods.sidebar::menu, LocalModTextField provides field, LocalModInput provides mods.sidebar.input) {
-    SidebarView(panel, theme, mods.sidebar::click, Modifier.widthDp(width).fillMaxHeight(), topInset = titleBar)
+private fun AppSidebar(lenses: AppLenses, theme: Theme, run: (Command) -> Unit, width: () -> Int, titleBar: Dp) {
+  val panel by lenses.sidebar.panel.collectAsState()
+  val field = remember(lenses, run) { LensTextFieldHost(lenses.sidebar::submit, lenses.sidebar::cancel, focused = { field, focused -> run(Command.SetLensFieldFocused(field, focused)) }) }
+  CompositionLocalProvider(LocalLensMenu provides lenses.sidebar::menu, LocalLensTextField provides field, LocalLensInput provides lenses.sidebar.input) {
+    SidebarView(panel, theme, lenses.sidebar::click, Modifier.widthDp(width).fillMaxHeight(), topInset = titleBar)
   }
 }
 
@@ -360,7 +360,7 @@ private fun PaneArea(model: PaneAreaModel, theme: Theme, keys: KeyMap, host: App
         }
       }
     }
-    NoticeStack(model.notices, model.modNotices, model.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
+    NoticeStack(model.notices, model.lensNotices, model.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
   }
 }
 
@@ -391,48 +391,48 @@ private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Th
   }
 }
 
-/** The popup mod that is open and the shortcut list, over everything else in the window. */
+/** The popup lens that is open and the shortcut list, over everything else in the window. */
 @Composable
 private fun PopupAndShortcuts(
-  popupMod: String?,
+  popupLens: String?,
   showingShortcuts: Boolean,
   theme: Theme,
-  popupPanel: ModPanel?,
-  mods: AppMods,
+  popupPanel: LensPanel?,
+  lenses: AppLenses,
   keys: KeyMap,
   run: (Command) -> Unit,
   titleBar: Dp,
   onPopupBounds: (Rect?) -> Unit,
 ) {
-  popupMod?.let { id ->
-    CompositionLocalProvider(LocalModInput provides mods.popups.input) {
-      ModPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, mods.popups::click, mods.popups::key, mods.popups::change, onPopupBounds, titleBar)
+  popupLens?.let { id ->
+    CompositionLocalProvider(LocalLensInput provides lenses.popups.input) {
+      LensPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, lenses.popups::click, lenses.popups::key, lenses.popups::change, onPopupBounds, titleBar)
     }
   }
   if (showingShortcuts) ShortcutList(keys, theme, run)
 }
 
-/** A side mod beside the terminal, with the terminals and web pages it shows. */
+/** A side lens beside the terminal, with the terminals and web pages it shows. */
 @Composable
-private fun SideMod(side: SideModView, mods: AppMods, theme: Theme, glyphs: Glyphs, keys: KeyMap, run: (Command) -> Unit, webView: @Composable (ModNode.WebView, Modifier) -> Unit, width: () -> Int) {
+private fun SideLens(side: SideLensView, lenses: AppLenses, theme: Theme, glyphs: Glyphs, keys: KeyMap, run: (Command) -> Unit, webView: @Composable (LensNode.WebView, Modifier) -> Unit, width: () -> Int) {
   val panel = side.panel?.takeIf { it.isShown } ?: return
   val terminal: @Composable (String, Modifier) -> Unit = { id, modifier ->
-    mods.terminals.session(side.id, id)?.let { session ->
+    lenses.terminals.session(side.id, id)?.let { session ->
       key(session) { TerminalView(session, glyphs, theme, null, run, modifier, takesFocus = false, keyMap = keys) }
     }
   }
-  // Keyed by the mod, so that the next side mod shown never takes over the page of the one before.
+  // Keyed by the lens, so that the next side lens shown never takes over the page of the one before.
   key(side.id) {
-    val menu: (String, String) -> Unit = remember(side.id) { { button, item -> mods.sides.menu(side.id, button, item) } }
-    val input = remember(side.id) { ModInput({ part, item -> mods.sides.select(side.id, part, item) }, { slider, value -> mods.sides.slide(side.id, slider, value) }) }
+    val menu: (String, String) -> Unit = remember(side.id) { { button, item -> lenses.sides.menu(side.id, button, item) } }
+    val input = remember(side.id) { LensInput({ part, item -> lenses.sides.select(side.id, part, item) }, { slider, value -> lenses.sides.slide(side.id, slider, value) }) }
     CompositionLocalProvider(
-      LocalModTerminal provides terminal,
-      LocalModWebView provides webView,
-      LocalModShowsMarkdown provides true,
-      LocalModMenu provides menu,
-      LocalModInput provides input,
+      LocalLensTerminal provides terminal,
+      LocalLensWebView provides webView,
+      LocalLensShowsMarkdown provides true,
+      LocalLensMenu provides menu,
+      LocalLensInput provides input,
     ) {
-      ModPanelView(panel, theme, { id -> mods.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = { run(Command.ToggleSide(side.id)) })
+      LensPanelView(panel, theme, { id -> lenses.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = { run(Command.ToggleSide(side.id)) })
     }
   }
 }
@@ -450,9 +450,9 @@ private fun Modifier.closesPopupOnClickOutside(open: Boolean, bounds: () -> List
     }
   }
 
-// Ordered by the mods' folder names, as the mods folder lists them.
-private fun headerButtons(popups: List<ListedMod>, panel: ModPanel?, sides: List<SideModView>, state: AppState): List<HeaderButton> = buildList {
-  popups.forEach { mod -> mod.button?.let { add(HeaderButton(mod.id, it, state.overlays.popupMod == mod.id, Command.TogglePopup(mod.id), isPopup = true)) } }
+// Ordered by the lenses' folder names, as the lenses folder lists them.
+private fun headerButtons(popups: List<ListedLens>, panel: LensPanel?, sides: List<SideLensView>, state: AppState): List<HeaderButton> = buildList {
+  popups.forEach { lens -> lens.button?.let { add(HeaderButton(lens.id, it, state.overlays.popupLens == lens.id, Command.TogglePopup(lens.id), isPopup = true)) } }
   panel?.takeIf { it.id.isNotEmpty() }?.button?.let { add(HeaderButton(panel.id, it, !state.panelHidden && panel.isShown, Command.TogglePanel, isPopup = false)) }
-  sides.forEach { side -> side.button?.let { add(HeaderButton(side.id, it, state.sideMod == side.id, Command.ToggleSide(side.id), isPopup = false, badge = side.badge)) } }
+  sides.forEach { side -> side.button?.let { add(HeaderButton(side.id, it, state.sideLens == side.id, Command.ToggleSide(side.id), isPopup = false, badge = side.badge)) } }
 }.sortedBy { it.id }

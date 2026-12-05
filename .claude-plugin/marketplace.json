@@ -5,7 +5,7 @@
     {
       "name": "nikol",
       "source": "./plugins/nikol",
-      "description": "Write mods for nikol with a coding agent"
+      "description": "Write lenses for nikol with a coding agent"
     }
   ]
 }

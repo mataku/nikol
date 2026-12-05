@@ -20,7 +20,7 @@ kotlin {
     all { languageSettings.optIn("kotlin.js.ExperimentalWasmJsInterop") }
     wasmJsMain.dependencies {
       implementation(project(":ui-core"))
-      implementation(project(":mod"))
+      implementation(project(":lens"))
       implementation(libs.kotlinx.coroutines.core)
     }
   }

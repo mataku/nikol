@@ -10,11 +10,11 @@ import androidx.compose.ui.window.application
 import io.github.mataku.nikol.AppWindow
 import io.github.mataku.nikol.AppWindowHost
 import io.github.mataku.nikol.DEFAULT_WINDOW_SIZE
-import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.input.PopupLens
 import io.github.mataku.nikol.input.keyMap
-import io.github.mataku.nikol.mod.ModLog
-import io.github.mataku.nikol.mod.app.AppMods
-import io.github.mataku.nikol.mod.app.ModFolders
+import io.github.mataku.nikol.lens.LensLog
+import io.github.mataku.nikol.lens.app.AppLenses
+import io.github.mataku.nikol.lens.app.LensFolders
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.session.TerminalSession
 import io.github.mataku.nikol.settings.Settings
@@ -38,16 +38,16 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.system.exitProcess
 
-private const val MOD_WAIT_MILLIS = 20_000L
+private const val LENS_WAIT_MILLIS = 20_000L
 private const val SETTLE_MILLIS = 1_500L
 private const val DONE_WAIT_MILLIS = 120_000L
 private const val DONE_POLL_MILLIS = 100L
 private const val SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 
-// Wider than a new window by enough that the popup in the middle of the mods picture clears the side panel; every picture takes it, so that the README shows their text at one size.
+// Wider than a new window by enough that the popup in the middle of the lenses picture clears the side panel; every picture takes it, so that the README shows their text at one size.
 val DOC_SHOTS_WINDOW_SIZE = DpSize(DEFAULT_WINDOW_SIZE.width + 60.dp, DEFAULT_WINDOW_SIZE.height)
 
-/** What the fake `docker` prints for `docker ps`, so that the containers mod shows the same list on every machine, Docker or not. */
+/** What the fake `docker` prints for `docker ps`, so that the containers lens shows the same list on every machine, Docker or not. */
 private val CONTAINERS = listOf(
   """{"ID":"a1","Names":"shop-web-1","Image":"node:22","State":"running","Status":"Up 2 hours","Ports":"0.0.0.0:3000->3000/tcp","Labels":"com.docker.compose.project=shop"}""",
   """{"ID":"a2","Names":"shop-api-1","Image":"shop-api:dev","State":"running","Status":"Up 2 hours","Ports":"0.0.0.0:8080->8080/tcp","Labels":"com.docker.compose.project=shop"}""",
@@ -60,7 +60,7 @@ private val CONTAINERS = listOf(
 
 /**
  * Opens one scene of [SCENES] in a real window for `scripts/doc-shots.sh` to capture, then waits for the file it is given before it quits.
- * It reads nothing of the user's: no settings, no saved workspaces, no mods but the examples, and no shell, not even the login shell mods take their PATH from; the mods' home is an empty folder.
+ * It reads nothing of the user's: no settings, no saved workspaces, no lenses but the examples, and no shell, not even the login shell lenses take their PATH from; the lenses' home is an empty folder.
  */
 fun main(args: Array<String>) {
   val name = args.getOrNull(0)
@@ -74,8 +74,8 @@ fun main(args: Array<String>) {
   Runtime.getRuntime().addShutdownHook(Thread { work.toFile().deleteRecursively() })
   val home = work.resolve("home").createDirectories().toRealPath()
   val bin = fakeDocker(work)
-  val folders = ModFolders(exampleMods(work.resolve("mods"), scene.mods - FOOTER), work.resolve("bundled-mods"), work.resolve("mod-data"))
-  if (MARKDOWN in scene.mods) openedMarkdown(home, folders.data)
+  val folders = LensFolders(exampleLenses(work.resolve("lenses"), scene.lenses - FOOTER), work.resolve("bundled-lenses"), work.resolve("lens-data"))
+  if (MARKDOWN in scene.lenses) openedMarkdown(home, folders.data)
   val state = MutableStateFlow(scene.state)
   val sessions = scene.screens.mapValues { (_, screen) ->
     TerminalSession(ScriptedProcess(screen.program, screen.directory, screen.draw), GridSize.DEFAULT, scene.state.theme) {}.also { it.start() }
@@ -85,16 +85,16 @@ fun main(args: Array<String>) {
       waitForDone(done)
       exitApplication()
     }
-    val mods = remember { AppMods(state, { null }, AgentSessions.NONE, home, ModLog(work.resolve("mods.log")), {}, folders, execPath = { "$bin:$SYSTEM_PATH" }) }
-    val popupMods by mods.popups.popupMods.collectAsState()
-    val keys = remember(popupMods) { keyMap(Settings().keys, popupMods.map { PopupMod(it.id, it.name) }) }
+    val lenses = remember { AppLenses(state, { null }, AgentSessions.NONE, home, LensLog(work.resolve("lenses.log")), {}, folders, execPath = { "$bin:$SYSTEM_PATH" }) }
+    val popupLenses by lenses.popups.popupLenses.collectAsState()
+    val keys = remember(popupLenses) { keyMap(Settings().keys, popupLenses.map { PopupLens(it.id, it.name) }) }
     val host = remember { AppWindowHost(terminals = sessions::get, agentIconFiles = { emptyMap() }, onFirstSize = {}, windowSize = DOC_SHOTS_WINDOW_SIZE) }
-    AppWindow(scene.state, keys, popupMods, mods, host) {}
-    LaunchedEffect(Unit) { announceReady(mods, scene) }
+    AppWindow(scene.state, keys, popupLenses, lenses, host) {}
+    LaunchedEffect(Unit) { announceReady(lenses, scene) }
   }
 }
 
-/** A folder with a `docker` that prints [CONTAINERS] for `docker ps` and does nothing else, to put first on the mods' PATH. */
+/** A folder with a `docker` that prints [CONTAINERS] for `docker ps` and does nothing else, to put first on the lenses' PATH. */
 fun fakeDocker(work: Path): Path {
   val bin = work.resolve("bin").createDirectories()
   val docker = bin.resolve("docker")
@@ -103,12 +103,12 @@ fun fakeDocker(work: Path): Path {
   return bin
 }
 
-/** The find bar's notes in the fake home, as the file the Markdown mod opened last, so that its panel shows them from the start. */
-fun openedMarkdown(home: Path, modData: Path): Path {
+/** The find bar's notes in the fake home, as the file the Markdown lens opened last, so that its panel shows them from the start. */
+fun openedMarkdown(home: Path, lensData: Path): Path {
   val notes = home.resolve("src/nikol/docs/find-bar.md")
   notes.parent.createDirectories()
   notes.writeText(FIND_BAR_NOTES)
-  modData.resolve(MARKDOWN).createDirectories().resolve("last.txt").writeText(notes.toString())
+  lensData.resolve(MARKDOWN).createDirectories().resolve("last.txt").writeText(notes.toString())
   return notes
 }
 
@@ -132,29 +132,29 @@ private val FIND_BAR_NOTES = """
   ```
 """.trimIndent() + "\n"
 
-/** Copies the example mods named in [ids] into [target] and turns them on, since every example ships turned off. */
+/** Copies the example lenses named in [ids] into [target] and turns them on, since every example ships turned off. */
 @OptIn(ExperimentalPathApi::class)
-private fun exampleMods(target: Path, ids: Set<String>): Path {
+private fun exampleLenses(target: Path, ids: Set<String>): Path {
   target.createDirectories()
   for (id in ids) {
     val copy = target.resolve(id)
-    Path("examples/mods", id).copyToRecursively(copy, followLinks = false, overwrite = true)
+    Path("examples/lenses", id).copyToRecursively(copy, followLinks = false, overwrite = true)
     val manifest = copy.resolve("manifest.json")
     manifest.writeText(manifest.readText().replace("\"enabled\": false", "\"enabled\": true"))
   }
   return target
 }
 
-private suspend fun announceReady(mods: AppMods, scene: Scene) {
+private suspend fun announceReady(lenses: AppLenses, scene: Scene) {
   val waits = buildList<Flow<Any?>> {
-    add(mods.footer.panel)
-    add(mods.sidebar.panel)
-    if ("agents" in scene.mods) add(mods.right.panel)
-    if (scene.state.overlays.popupMod != null) add(mods.popups.panel)
-    scene.state.sideMod?.let { id -> add(mods.sides.views.map { views -> views.firstOrNull { it.id == id }?.panel }) }
+    add(lenses.footer.panel)
+    add(lenses.sidebar.panel)
+    if ("agents" in scene.lenses) add(lenses.right.panel)
+    if (scene.state.overlays.popupLens != null) add(lenses.popups.panel)
+    scene.state.sideLens?.let { id -> add(lenses.sides.views.map { views -> views.firstOrNull { it.id == id }?.panel }) }
   }
-  val loaded = withTimeoutOrNull(MOD_WAIT_MILLIS) { waits.forEach { flow -> flow.first { it != null } } }
-  if (loaded == null) System.err.println("doc-shots: a mod did not draw within ${MOD_WAIT_MILLIS / 1000} s; the picture may lack it")
+  val loaded = withTimeoutOrNull(LENS_WAIT_MILLIS) { waits.forEach { flow -> flow.first { it != null } } }
+  if (loaded == null) System.err.println("doc-shots: a lens did not draw within ${LENS_WAIT_MILLIS / 1000} s; the picture may lack it")
   delay(SETTLE_MILLIS)
   println("nikol-doc-shots ready ${ProcessHandle.current().pid()}")
   System.out.flush()

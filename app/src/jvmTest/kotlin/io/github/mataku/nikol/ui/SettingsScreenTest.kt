@@ -32,7 +32,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.input.KeyMap
-import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.input.PopupLens
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.delegation.AgentDefinition
@@ -105,15 +105,15 @@ class SettingsScreenTest {
     assertEquals(listOf<Command>(Command.SetSidebarLayout(SidebarLayout.NESTED)), commands)
   }
 
-  // Said whether or not a sidebar mod runs, so that the user knows before writing one that its manifest wins.
+  // Said whether or not a sidebar lens runs, so that the user knows before writing one that its manifest wins.
   @Test
-  fun theSidebarLayoutSaysASidebarModsManifestOverridesIt() = runComposeUiTest {
+  fun theSidebarLayoutSaysASidebarLensManifestOverridesIt() = runComposeUiTest {
     setContent(screen(Settings(), pane = SettingsPage.APPEARANCE))
     onNodeWithText(SIDEBAR_LAYOUT_NOTE).performScrollTo().assertExists()
   }
 
   @Test
-  fun aSidebarModThatSetsItsLayoutTakesTheChoiceAndIsNamed() = runComposeUiTest {
+  fun aSidebarLensThatSetsItsLayoutTakesTheChoiceAndIsNamed() = runComposeUiTest {
     setContent {
       SettingsScreen(
         Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {},
@@ -350,7 +350,7 @@ class SettingsScreenTest {
     setContent {
       SettingsScreen(Settings(interfaceFontFamily = "System"), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, appearance = AppearanceInputs(usedInterfaceFamily = "System"), initialPane = SettingsPage.APPEARANCE)
     }
-    onNodeWithText("Font used in the sidebar, tabs, mod panels and notices").assertExists()
+    onNodeWithText("Font used in the sidebar, tabs, lens panels and notices").assertExists()
   }
 
   private fun keyScreen(keys: KeyMap): @Composable () -> Unit = {
@@ -358,8 +358,8 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun everyShortcutAndPopupModIsListedWithItsKey() = runComposeUiTest {
-    setContent(keyScreen(keyMap(emptyList(), listOf(PopupMod("containers", "Containers")))))
+  fun everyShortcutAndPopupLensIsListedWithItsKey() = runComposeUiTest {
+    setContent(keyScreen(keyMap(emptyList(), listOf(PopupLens("containers", "Containers")))))
     onNodeWithTag("shortcut-New tab").assertTextEquals("⌘T")
     onNodeWithTag("shortcut-Go to workspace 1 – 9").assertTextEquals("⌘1 – ⌘9")
     onNodeWithTag("shortcut-Open Containers").assertTextEquals("None")
@@ -367,7 +367,7 @@ class SettingsScreenTest {
 
   @Test
   fun aRecordedKeyIsSetAndAKeyInUseIsRefused() = runComposeUiTest {
-    setContent(keyScreen(keyMap(emptyList(), listOf(PopupMod("containers", "Containers")))))
+    setContent(keyScreen(keyMap(emptyList(), listOf(PopupLens("containers", "Containers")))))
     onNodeWithTag("shortcut-Open Containers").performScrollTo().performClick()
     onNodeWithTag("shortcut-Open Containers").performKeyInput { withKeyDown(Key.MetaLeft) { pressKey(Key.T) } }
     onNodeWithText("⌘T is used by New tab").assertExists()
@@ -415,12 +415,12 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theSwitchTurnsOffTheModsCountsOnTheDock() = runComposeUiTest {
+  fun theSwitchTurnsOffTheLensesCountsOnTheDock() = runComposeUiTest {
     setContent {
       SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "", Theme.DEFAULT, { commands += it }, {}, initialPane = SettingsPage.NOTIFICATIONS)
     }
-    onNodeWithTag("dock-badge-mods").performScrollTo().performClick()
-    assertEquals(listOf<Command>(Command.SetDockBadgeMods(false)), commands)
+    onNodeWithTag("dock-badge-lenses").performScrollTo().performClick()
+    assertEquals(listOf<Command>(Command.SetDockBadgeLenses(false)), commands)
   }
 
   @Test

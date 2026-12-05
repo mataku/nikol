@@ -52,7 +52,7 @@ class KeyMap internal constructor(val rows: List<KeyRow>, val problems: List<Str
   }
 }
 
-fun keyMap(bindings: List<KeyBinding>, popups: List<PopupMod> = emptyList()): KeyMap {
+fun keyMap(bindings: List<KeyBinding>, popups: List<PopupLens> = emptyList()): KeyMap {
   val layout = keyLayout(bindings, popups)
   return KeyMap(layout.rows, layout.problems, commandsOf(layout.chords))
 }

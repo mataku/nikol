@@ -13,18 +13,18 @@ class PaneWidthsTest {
 
   @Test
   fun panesKeepWhatTheyWantWhenTheWindowHasRoom() {
-    assertEquals(listOf(240, 360, 280), fitPanes(listOf(sidebar, Pane(360, 280..640), Pane(280, PANEL_MOD_WIDTHS)), window = 2000))
+    assertEquals(listOf(240, 360, 280), fitPanes(listOf(sidebar, Pane(360, 280..640), Pane(280, PANEL_LENS_WIDTHS)), window = 2000))
   }
 
   @Test
   fun aNarrowWindowNarrowsTheRightmostPaneFirstToLeaveTheTerminalItsMinimum() {
     val window = 240 + 300 + 280 + TERMINAL_MIN_WIDTH
-    assertEquals(listOf(240, 300, 200), fitPanes(listOf(sidebar, Pane(300, 280..640), Pane(280, PANEL_MOD_WIDTHS)), window = window - 80))
+    assertEquals(listOf(240, 300, 200), fitPanes(listOf(sidebar, Pane(300, 280..640), Pane(280, PANEL_LENS_WIDTHS)), window = window - 80))
   }
 
   @Test
   fun aWindowTooNarrowForAllKeepsEachPaneAtItsMinimum() {
-    assertEquals(listOf(180, 200), fitPanes(listOf(sidebar, Pane(280, PANEL_MOD_WIDTHS)), window = 100))
+    assertEquals(listOf(180, 200), fitPanes(listOf(sidebar, Pane(280, PANEL_LENS_WIDTHS)), window = 100))
   }
 
   @Test
@@ -40,19 +40,19 @@ class PaneWidthsTest {
   }
 
   @Test
-  fun aModPaneNotOnScreenTakesNoWidth() {
+  fun aLensPaneNotOnScreenTakesNoWidth() {
     assertEquals(PaneSizes(240, 0, 280), PaneWants(240, side = null, panel = 280).sizes(window = 2000))
     assertEquals(PaneSizes(240, 360, 0), PaneWants(240, side = 360, panel = null).sizes(window = 2000))
   }
 
-  // The user turned the sidebar mod off, so its column is gone and the terminal takes the width.
+  // The user turned the sidebar lens off, so its column is gone and the terminal takes the width.
   @Test
   fun noSidebarTakesNoWidth() {
     assertEquals(PaneSizes(0, 0, 280), PaneWants(null, side = null, panel = 280).sizes(window = 2000))
   }
 
   @Test
-  fun theSideModGivesWayBeforeTheSidebarButAfterThePanel() {
+  fun theSideLensGivesWayBeforeTheSidebarButAfterThePanel() {
     assertEquals(PaneSizes(240, 300, 200), PaneWants(240, side = 320, panel = 280).sizes(window = 240 + 300 + 200 + TERMINAL_MIN_WIDTH))
   }
 }

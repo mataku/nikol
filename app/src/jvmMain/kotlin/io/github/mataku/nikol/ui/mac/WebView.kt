@@ -22,7 +22,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
-import io.github.mataku.nikol.mod.ColorScheme
+import io.github.mataku.nikol.lens.ColorScheme
 import io.github.mataku.nikol.webview.WebViewHandle
 import io.github.mataku.nikol.webview.WebViewOverlay
 import io.github.mataku.nikol.webview.WebViewPlatform

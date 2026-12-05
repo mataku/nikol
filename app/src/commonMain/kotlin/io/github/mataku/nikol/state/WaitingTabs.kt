@@ -4,6 +4,6 @@ package io.github.mataku.nikol.state
 val AppState.waitingTabCount: Int
   get() = workspaces.sumOf { workspace -> workspace.tabs.count { tab -> terminals[tab.terminal]?.agent?.isBlocked == true } }
 
-/** What nikol adds to the mods' counts on the Dock badge. */
+/** What nikol adds to the lenses' counts on the Dock badge. */
 val AppState.waitingDockCount: Int
   get() = if (settings.dockBadge.waitingAgents) waitingTabCount else 0

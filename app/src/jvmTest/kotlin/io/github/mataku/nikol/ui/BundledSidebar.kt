@@ -7,17 +7,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import io.github.mataku.nikol.mod.ModHost
-import io.github.mataku.nikol.mod.ModNode
-import io.github.mataku.nikol.mod.ModPanel
-import io.github.mataku.nikol.mod.ModResult
-import io.github.mataku.nikol.mod.ModSlot
-import io.github.mataku.nikol.mod.ModTree
-import io.github.mataku.nikol.mod.QuickJsEngine
-import io.github.mataku.nikol.mod.app.modCommand
-import io.github.mataku.nikol.mod.app.modState
-import io.github.mataku.nikol.mod.modStateJson
-import io.github.mataku.nikol.mod.modTree
+import io.github.mataku.nikol.lens.LensHost
+import io.github.mataku.nikol.lens.LensNode
+import io.github.mataku.nikol.lens.LensPanel
+import io.github.mataku.nikol.lens.LensResult
+import io.github.mataku.nikol.lens.LensSlot
+import io.github.mataku.nikol.lens.LensTree
+import io.github.mataku.nikol.lens.QuickJsEngine
+import io.github.mataku.nikol.lens.app.lensCommand
+import io.github.mataku.nikol.lens.app.lensState
+import io.github.mataku.nikol.lens.lensStateJson
+import io.github.mataku.nikol.lens.lensTree
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
@@ -25,13 +25,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * nikol's own sidebar, the bundled sidebar mod, run for a test as the app runs it: from the state nikol gives mods,
+ * nikol's own sidebar, the bundled sidebar lens, run for a test as the app runs it: from the state nikol gives lenses,
  * with the commands it asks for while it answers a click, a menu item or a field turned into nikol's commands.
  */
 class BundledSidebar(state: AppState, private val onCommand: (Command) -> Unit = {}) : AutoCloseable {
   private var answering = false
   private val engine = QuickJsEngine(
-    object : ModHost {
+    object : LensHost {
       override fun readTextFile(path: String): String? = null
 
       override fun listFolder(path: String): String? = null
@@ -41,27 +41,27 @@ class BundledSidebar(state: AppState, private val onCommand: (Command) -> Unit =
       override fun timerAfter(millis: Long, id: String) {}
 
       override fun run(name: String, argsJson: String) {
-        modCommand(name, argsJson, byUser = answering)?.let(onCommand)
+        lensCommand(name, argsJson, byUser = answering)?.let(onCommand)
       }
     },
   )
 
-  var panel by mutableStateOf<ModPanel?>(null)
+  var panel by mutableStateOf<LensPanel?>(null)
     private set
 
   init {
-    val source = BundledSidebar::class.java.classLoader.getResourceAsStream("mods/sidebar/main.js")!!.use { it.readBytes().decodeToString() }
-    check(engine.load(source) { null } is ModResult.Reply)
-    reply("""{"start":true,"state":${modStateJson(modState(state))}}""")
+    val source = BundledSidebar::class.java.classLoader.getResourceAsStream("lenses/sidebar/main.js")!!.use { it.readBytes().decodeToString() }
+    check(engine.load(source) { null } is LensResult.Reply)
+    reply("""{"start":true,"state":${lensStateJson(lensState(state))}}""")
   }
 
   var state: AppState = state
     set(value) {
       field = value
-      reply("""{"state":${modStateJson(modState(value))}}""")
+      reply("""{"state":${lensStateJson(lensState(value))}}""")
     }
 
-  val tree: ModNode? get() = panel?.tree
+  val tree: LensNode? get() = panel?.tree
 
   fun click(id: String) = event("click", "id" to id)
 
@@ -83,10 +83,10 @@ class BundledSidebar(state: AppState, private val onCommand: (Command) -> Unit =
 
   private fun reply(message: String) {
     val reply = engine.dispatch(message, null)
-    check(reply is ModResult.Reply) { "the sidebar failed: $reply" }
-    when (val tree = modTree(reply.json, slot = ModSlot.SIDEBAR)) {
-      is ModTree.Shown -> panel = ModPanel("Sidebar", tree.node, null)
-      ModTree.Unchanged -> Unit
+    check(reply is LensResult.Reply) { "the sidebar failed: $reply" }
+    when (val tree = lensTree(reply.json, slot = LensSlot.SIDEBAR)) {
+      is LensTree.Shown -> panel = LensPanel("Sidebar", tree.node, null)
+      LensTree.Unchanged -> Unit
       else -> error("the sidebar drew $tree")
     }
   }
@@ -97,9 +97,9 @@ class BundledSidebar(state: AppState, private val onCommand: (Command) -> Unit =
   @Composable
   fun View(theme: Theme = Theme.DEFAULT, modifier: Modifier = Modifier.fillMaxSize(), focused: (Boolean) -> Unit = {}) {
     CompositionLocalProvider(
-      LocalModMenu provides ::menu,
-      LocalModTextField provides ModTextFieldHost(::submit, ::cancel, { _, focus -> focused(focus) }),
-      LocalModAgentIcon provides { app, iconModifier -> AgentIconView(app, iconModifier) },
+      LocalLensMenu provides ::menu,
+      LocalLensTextField provides LensTextFieldHost(::submit, ::cancel, { _, focus -> focused(focus) }),
+      LocalLensAgentIcon provides { app, iconModifier -> AgentIconView(app, iconModifier) },
     ) {
       SidebarView(panel, theme, ::click, modifier)
     }

@@ -31,8 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.mataku.nikol.mod.ModButton
-import io.github.mataku.nikol.mod.ModNode
+import io.github.mataku.nikol.lens.LensButton
+import io.github.mataku.nikol.lens.LensNode
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
 
@@ -40,7 +40,7 @@ private val BUTTON_HEIGHT = Spacing.grid(6)
 private const val ICON_SIZE = 14
 private val BADGE_SIZE = 6.dp
 
-data class HeaderButton(val id: String, val button: ModButton, val selected: Boolean, val command: Command, val isPopup: Boolean, val badge: Boolean = false)
+data class HeaderButton(val id: String, val button: LensButton, val selected: Boolean, val command: Command, val isPopup: Boolean, val badge: Boolean = false)
 
 @Composable
 fun HeaderButtons(
@@ -61,9 +61,9 @@ fun HeaderButtons(
 
 @Composable
 private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle, onCommand: (Command) -> Unit, onBounds: (String, Rect?) -> Unit) {
-  val colors = remember(theme) { ModColors(theme) }
+  val colors = remember(theme) { LensColors(theme) }
   val hover = remember { MutableInteractionSource() }
-  val icon = remember(button.button) { button.button.icon?.let { ModNode.Icon(it, size = ICON_SIZE, color = "dim", svg = button.button.svg) } }
+  val icon = remember(button.button) { button.button.icon?.let { LensNode.Icon(it, size = ICON_SIZE, color = "dim", svg = button.button.svg) } }
   val hovered by hover.collectIsHoveredAsState()
   val fill = colors.of("fg").copy(alpha = if (button.selected) 0.12f else if (hovered) 0.06f else 0f)
   DisposableEffect(button.id) { onDispose { onBounds(button.id, null) } }

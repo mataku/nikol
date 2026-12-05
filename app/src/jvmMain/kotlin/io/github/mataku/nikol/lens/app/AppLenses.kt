@@ -1,0 +1,144 @@
+package io.github.mataku.nikol.lens.app
+
+import io.github.mataku.nikol.input.PopupLens
+import io.github.mataku.nikol.lens.LensData
+import io.github.mataku.nikol.lens.LensFiles
+import io.github.mataku.nikol.lens.LensLog
+import io.github.mataku.nikol.lens.LensRuntime
+import io.github.mataku.nikol.lens.LensSlot
+import io.github.mataku.nikol.lens.dockBadgeCounts
+import io.github.mataku.nikol.lens.SideLenses
+import io.github.mataku.nikol.lens.defaultBundledLensesPath
+import io.github.mataku.nikol.lens.defaultLensDataPath
+import io.github.mataku.nikol.lens.installBundledLenses
+import io.github.mataku.nikol.input.keyMap
+import io.github.mataku.nikol.persist.AgentSessions
+import io.github.mataku.nikol.process.loginPath
+import io.github.mataku.nikol.process.loginShell
+import io.github.mataku.nikol.settings.defaultConfigDirectory
+import io.github.mataku.nikol.state.AppState
+import io.github.mataku.nikol.state.Command
+import io.github.mataku.nikol.state.TerminalId
+import io.github.mataku.nikol.state.waitingDockCount
+import io.github.mataku.nikol.terminal.Foreground
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+import java.io.File
+import java.nio.file.Path
+import java.util.concurrent.Executors
+import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
+
+/** Where the app's lenses come from and keep their data. */
+data class LensFolders(val lenses: Path, val bundled: Path, val data: Path) {
+  companion object {
+    fun default() = LensFolders(defaultConfigDirectory().resolve("lenses"), defaultBundledLensesPath(), defaultLensDataPath())
+  }
+}
+
+/** The app's lenses: the right panel, popups, the footer, the sidebar and side lenses, the terminals they open and their dock badges, started together and closed together. */
+class AppLenses(
+  state: StateFlow<AppState>,
+  foregroundOf: (TerminalId) -> Foreground?,
+  agentSessions: AgentSessions,
+  private val home: Path,
+  private val log: LensLog,
+  private val run: (Command) -> Unit,
+  private val folders: LensFolders = LensFolders.default(),
+  private val execPath: (onFallback: (String) -> Unit) -> String = { onFallback -> loginPath(loginShell(), System.getenv("PATH").orEmpty(), onFallback = onFallback) },
+) : AutoCloseable {
+  // One copy of the state for every lens, since finding agents' sessions keeps a cache that is not shared across threads.
+  private val stateThread = Executors.newSingleThreadExecutor { Thread(it, "nikol-lens-state").apply { isDaemon = true } }
+  private val stateScope = CoroutineScope(stateThread.asCoroutineDispatcher())
+
+  // Filled once the popup runtime exists, which itself reads these states.
+  private val popupList = MutableStateFlow<List<PopupLens>>(emptyList())
+
+  // Filled from the sidebar runtime, which itself reads these states, so that every lens sees the layout the sidebar shows.
+  private val sidebarLayout = MutableStateFlow<String?>(null)
+
+  // Built apart from the state, which changes with every turn of a title spinner while the keys rarely do.
+  private val lensKeys = combine(state.map { it.settings.keys }.distinctUntilChanged(), popupList) { keys, popupLenses -> keyMap(keys, popupLenses) }
+  private val lensStates = LensSessions(foregroundOf, agentSessions).let { sessions ->
+    combine(state, lensKeys, sidebarLayout) { state, keys, layout ->
+      sessions.retain(state.terminals.keys)
+      lensState(state, keys, layout, sessions::sessionOf)
+    }
+  }.shareIn(stateScope, SharingStarted.Eagerly, replay = 1)
+  private val execEnvironment by lazy {
+    System.getenv() + ("PATH" to execPath { log.write("exec: $it") })
+  }
+
+  init {
+    // Read ahead of the first popup, whose first program would otherwise wait on the login shell.
+    thread(name = "nikol-login-path", isDaemon = true) { execEnvironment }
+  }
+
+  private val bundledLenses = folders.bundled.also { installBundledLenses(it, log::write) }
+  private val data = LensData(folders.data)
+  val terminals = LensTerminals { state.value.theme }
+
+  private fun runtime(slot: LensSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null): LensRuntime = LensRuntime(
+    lensesDir = folders.lenses,
+    files = LensFiles(home),
+    states = lensStates,
+    runCommand = { name, args -> lensCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
+    runUserCommand = { name, args, lens ->
+      lensCommand(name, args, byUser = true, lens = lens)?.let { command ->
+        // Checked here, on the lens's thread, rather than in the store: a folder under a network mount that stopped answering would hold the window until the mount timed out.
+        val refusal = (command as? Command.ResumeAgent)?.let { resume -> resumeRefusal(resume, lensStates.replayCache.lastOrNull()) { File(it).isDirectory } }
+        SwingUtilities.invokeLater { run(if (refusal == null) command else Command.ShowLensNotice(lens, refusal)) }
+      }
+    },
+    log = log::write,
+    slot = slot,
+    selected = selected,
+    execEnvironment = { execEnvironment },
+    bundledDir = bundledLenses,
+    only = only,
+    data = data,
+    shown = shown,
+    terminals = terminals,
+    showSide = { id, props ->
+      sides.open(id, props)
+      SwingUtilities.invokeLater { run(Command.ShowSide(id)) }
+    },
+    showNotice = { name, text -> SwingUtilities.invokeLater { run(Command.ShowLensNotice(name, text)) } },
+  )
+
+  val right = runtime(LensSlot.RIGHT).apply { start() }
+  val popups = runtime(LensSlot.POPUP, state.map { it.overlays.popupLens }).apply { start() }
+  val footer = runtime(LensSlot.FOOTER).apply { start() }
+  val sidebar = runtime(LensSlot.SIDEBAR).apply { start() }
+  val sides: SideLenses = SideLenses(right.sideLenses) { id -> runtime(LensSlot.SIDE, only = id, shown = state.map { it.sideLens == id }) }
+  private val dockBadges = DockBadges(
+    combine(right.dockBadge, popups.dockBadge, combine(footer.dockBadge, sidebar.dockBadge) { foot, bar -> foot + bar }, sides.dockBadges, state.map { it.waitingDockCount to it.settings.dockBadge.lenses }.distinctUntilChanged()) { right, popup, foot, side, (waiting, showLenses) ->
+      dockBadgeCounts(listOf(right, popup, foot) + side, waiting, showLenses)
+    },
+    taskbarDockBadge(),
+  )
+
+  init {
+    stateScope.launch { popups.popupLenses.collect { listed -> popupList.value = listed.map { PopupLens(it.id, it.name) } } }
+    stateScope.launch { sidebar.layout.collect { sidebarLayout.value = it?.layout } }
+  }
+
+  override fun close() {
+    right.close()
+    popups.close()
+    footer.close()
+    sidebar.close()
+    sides.close()
+    dockBadges.close()
+    terminals.close()
+  }
+}

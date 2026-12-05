@@ -1,12 +1,12 @@
 package io.github.mataku.nikol.chrome
 
-import io.github.mataku.nikol.mod.SIDE_WIDTHS
+import io.github.mataku.nikol.lens.SIDE_WIDTHS
 
 val SIDEBAR_WIDTHS = 180..400
 const val SIDEBAR_DEFAULT_WIDTH = 240
-val PANEL_MOD_WIDTHS = 200..480
-const val PANEL_MOD_DEFAULT_WIDTH = 280
-val SIDE_MOD_WIDTHS = SIDE_WIDTHS
+val PANEL_LENS_WIDTHS = 200..480
+const val PANEL_LENS_DEFAULT_WIDTH = 280
+val SIDE_LENS_WIDTHS = SIDE_WIDTHS
 const val TERMINAL_MIN_WIDTH = 320
 
 /** A pane beside the terminal: the width it asks for in dp and the limits it is kept within. */
@@ -38,14 +38,14 @@ fun draggedWidth(wanted: Int, limits: IntRange, window: Int?, others: Int): Int 
   return kept.coerceAtMost(window - others - TERMINAL_MIN_WIDTH).coerceAtLeast(limits.first)
 }
 
-/** The widths the sidebar, the side mod and the panel mod ask for; null for a pane not on screen. */
+/** The widths the sidebar, the side lens and the panel lens ask for; null for a pane not on screen. */
 data class PaneWants(val sidebar: Int?, val side: Int?, val panel: Int?)
 
 /** The widths drawn, 0 for a pane not on screen. */
 data class PaneSizes(val sidebar: Int, val side: Int, val panel: Int)
 
 fun PaneWants.sizes(window: Int?): PaneSizes {
-  val panes = listOfNotNull(sidebar?.let { Pane(it, SIDEBAR_WIDTHS) }, side?.let { Pane(it, SIDE_MOD_WIDTHS) }, panel?.let { Pane(it, PANEL_MOD_WIDTHS) })
+  val panes = listOfNotNull(sidebar?.let { Pane(it, SIDEBAR_WIDTHS) }, side?.let { Pane(it, SIDE_LENS_WIDTHS) }, panel?.let { Pane(it, PANEL_LENS_WIDTHS) })
   val widths = fitPanes(panes, window).iterator()
   return PaneSizes(if (sidebar != null) widths.next() else 0, if (side != null) widths.next() else 0, if (panel != null) widths.next() else 0)
 }

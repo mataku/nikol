@@ -6,18 +6,18 @@ How nikol's code is split into Gradle modules, what each one may depend on, and 
 
 | Module | Holds | Depends on |
 |---|---|---|
-| `app` | The window, the UI, `AppState` and its commands, terminals, agents, and what ties the modules below to them | `protocol`, `mod-core`, `settings-core`, `terminal-protocol`, `os-bridge`, `ui-core` and `mod`; it builds `cli` and `terminal-server` and ships them in the app |
+| `app` | The window, the UI, `AppState` and its commands, terminals, agents, and what ties the modules below to them | `protocol`, `lens-core`, `settings-core`, `terminal-protocol`, `os-bridge`, `ui-core` and `lens`; it builds `cli` and `terminal-server` and ships them in the app |
 | `ui-core` | The components, spacing, corners, colors and interface font that the UI shares, and the title bar's client regions | `settings-core`, `os-bridge` |
 | `protocol` | The shapes of the `nikol agent` socket, shared with the `nikol` command | — |
-| `mod-core` | The mod manifest, the bootstrap script and import rules a mod is loaded with, and `nikol mod lint`'s checks, shared with the command | — |
+| `lens-core` | The lens manifest, the bootstrap script and import rules a lens is loaded with, and `nikol lens lint`'s checks, shared with the command | — |
 | `settings-core` | The settings, themes, sounds and shortcut rules with `nikol settings lint`'s checks, shared with the command | — |
 | `os-bridge` | The layer that connects nikol to the OS | — |
-| `mod` | The mod feature: the machinery, the bundled mods, and the views that draw a mod's tree | `mod-core`, `os-bridge`, `ui-core` |
-| `cli` | The `nikol` command (Kotlin/Native) | `protocol`, `mod-core`, `settings-core` |
+| `lens` | The lens feature: the machinery, the bundled lenses, and the views that draw a lens's tree | `lens-core`, `os-bridge`, `ui-core` |
+| `cli` | The `nikol` command (Kotlin/Native) | `protocol`, `lens-core`, `settings-core` |
 | `terminal-protocol` | The shapes the app and the terminal server speak; see `terminal-server.md` | — |
 | `terminal-server` | `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY; see `terminal-server.md` | `terminal-protocol` |
 | `lint` | nikol's own detekt rules | — |
-| `catalog` | A web page that runs a mod in the browser and draws it with `mod`'s views, for a catalogue of the mod components; not part of the app | `ui-core`, `mod` |
+| `catalog` | A web page that runs a lens in the browser and draws it with `lens`'s views, for a catalogue of the lens components; not part of the app | `ui-core`, `lens` |
 
 ### os-bridge
 
@@ -29,15 +29,15 @@ The components in `ui/mac` (`Alert`, `MacPopup`, `MacSwitch`, `macClickable`, `o
 
 Its code that uses no JVM API sits in `composeMain`, a source set the JVM and the browser (`wasmJs`) share, so that `catalog` draws with the same components as the app; see "Code for the browser" below. What needs the desktop toolkit or the OS stays in `jvmMain`: `Alerts.kt`, `ContextMenu.kt`, the menu bar, the font lookups and the interface fonts' files (`InterfaceFonts.kt`). `MacTooltip` is declared in `composeMain` and made by each side, with `TooltipArea` on the JVM and the content alone in the browser.
 
-### mod
+### lens
 
-Everything of the mod feature that the `nikol` command does not share: the machinery that loads mods into QuickJS, runs their calls and builds the trees they draw, the bundled mods in its resources, and the views that draw those trees (`ui/ModPanelView.kt`, and `ui/MarkdownView.kt` with the Markdown rules in `markdown/`). It depends only on `mod-core`, `os-bridge` and `ui-core`, so that it cannot reach the app: a reach into the app does not compile. What ties it to the app, such as the terminals and web views a mod shows and the Dock badge, is in the app's `mod/app` and `AppWindow.kt`, which hand the machinery its parts through interfaces such as `mod.TerminalHost` and the views theirs through composition locals such as `LocalModTerminal` and `LocalModWebView`. `ModPopupView`, `FooterView` and `HeaderButtons` draw mods too but stay in the app, since they use the app's keys and commands; they draw a tree with `NodeView` and `ModColors` from here. The views are in `composeMain`, compiled for the JVM and the browser but not for Kotlin/Native, so `commonMain` still builds there; the machinery stays in `jvmMain`. The two things the views need from the platform, opening a link and a button's menu, are `expect` declarations in `ui/ModPlatform.kt`.
+Everything of the lens feature that the `nikol` command does not share: the machinery that loads lenses into QuickJS, runs their calls and builds the trees they draw, the bundled lenses in its resources, and the views that draw those trees (`ui/LensPanelView.kt`, and `ui/MarkdownView.kt` with the Markdown rules in `markdown/`). It depends only on `lens-core`, `os-bridge` and `ui-core`, so that it cannot reach the app: a reach into the app does not compile. What ties it to the app, such as the terminals and web views a lens shows and the Dock badge, is in the app's `lens/app` and `AppWindow.kt`, which hand the machinery its parts through interfaces such as `lens.TerminalHost` and the views theirs through composition locals such as `LocalLensTerminal` and `LocalLensWebView`. `LensPopupView`, `FooterView` and `HeaderButtons` draw lenses too but stay in the app, since they use the app's keys and commands; they draw a tree with `NodeView` and `LensColors` from here. The views are in `composeMain`, compiled for the JVM and the browser but not for Kotlin/Native, so `commonMain` still builds there; the machinery stays in `jvmMain`. The two things the views need from the platform, opening a link and a button's menu, are `expect` declarations in `ui/LensPlatform.kt`.
 
 ### catalog
 
-A page that runs a mod in the browser, for a catalogue of the mod components that a reader can use rather than only look at. The browser's own JavaScript engine evaluates `MOD_BOOTSTRAP` and the mod in place of QuickJS; `modTree` reads the replies and `ModPanelView` draws them, as in the app. The host it hands the mod (`host.js`) reaches no file, program or command: only `timer.after` answers, and what nikol would have done for the other calls, such as running a command, goes to the browser's console rather than the page, where a line such as `run tab.create` would read as if the browser should open a tab. An example that needs such a call says in its summary what it does in nikol. The mod itself is not sandboxed, though: it runs with the page's rights and can use the browser's own APIs, so the page loads only the mods it ships. `./gradlew :catalog:wasmJsBrowserDistribution` builds the page into `catalog/build/dist/wasmJs/productionExecutable/`; serve that folder over HTTP to open it, since the browser does not load WebAssembly from a file.
+A page that runs a lens in the browser, for a catalogue of the lens components that a reader can use rather than only look at. The browser's own JavaScript engine evaluates `LENS_BOOTSTRAP` and the lens in place of QuickJS; `lensTree` reads the replies and `LensPanelView` draws them, as in the app. The host it hands the lens (`host.js`) reaches no file, program or command: only `timer.after` answers, and what nikol would have done for the other calls, such as running a command, goes to the browser's console rather than the page, where a line such as `run tab.create` would read as if the browser should open a tab. An example that needs such a call says in its summary what it does in nikol. The lens itself is not sandboxed, though: it runs with the page's rights and can use the browser's own APIs, so the page loads only the lenses it ships. `./gradlew :catalog:wasmJsBrowserDistribution` builds the page into `catalog/build/dist/wasmJs/productionExecutable/`; serve that folder over HTTP to open it, since the browser does not load WebAssembly from a file.
 
-The page lists one example per component, each a mod of its own in `resources/examples/<id>.js`, named in `examples/index.json` with its group and a line about it; the options stay in `docs/mods/README.md`, which the page links to, so that they are written in one place. The list, the description and the code are HTML (`index.html`, `page.js`, `catalog.css`), so that the code is shown in the browser's own monospace font and can be selected and copied; only the preview is drawn by Compose, in the `#preview` element. The URL's hash picks the example, and only ids in the index are accepted, so that a link cannot make the page fetch a path of its choosing. Showing another example loads the bootstrap and the mod again, so no state carries over.
+The page lists one example per component, each a lens of its own in `resources/examples/<id>.js`, named in `examples/index.json` with its group and a line about it; the options stay in `docs/lenses/README.md`, which the page links to, so that they are written in one place. The list, the description and the code are HTML (`index.html`, `page.js`, `catalog.css`), so that the code is shown in the browser's own monospace font and can be selected and copied; only the preview is drawn by Compose, in the `#preview` element. The URL's hash picks the example, and only ids in the index are accepted, so that a link cannot make the page fetch a path of its choosing. Showing another example loads the bootstrap and the lens again, so no state carries over.
 
 `.github/workflows/pages.yml` builds the page and publishes it to GitHub Pages. It runs only when started by hand, since Pages cannot publish from the repository while it is private. The page ships compiled libraries, Skia, the Figtree font and the built-in themes' colors, so `licenses.html` lists them with their texts, as the About window does for the app; see `licenses.md`.
 
@@ -45,8 +45,8 @@ The page lists one example per component, each a mod of its own in `resources/ex
 
 A module's name tells roughly what goes in it, and this doc tells exactly.
 
-- `<area>-core` is the common layer of an area, which several modules depend on and which features of that area build on. `mod-core` is what the app, the `nikol` command and `mod` share about mods; `settings-core` is what the app and the command share about settings.
-- A feature module, which holds one feature whole, from its rules to its views, is named by the feature: `mod` holds the mod feature.
+- `<area>-core` is the common layer of an area, which several modules depend on and which features of that area build on. `lens-core` is what the app, the `nikol` command and `lens` share about lenses; `settings-core` is what the app and the command share about settings.
+- A feature module, which holds one feature whole, from its rules to its views, is named by the feature: `lens` holds the lens feature.
 - Any other module is named by its role: `os-bridge` connects nikol to the OS.
 
 For example, the components and spacing that features share are in `ui-core`. `ui-components` would read as the place for all of the UI, and `design-system` as the place for the terminal's themes too, which are in `settings-core`.
@@ -55,13 +55,13 @@ For example, the components and spacing that features share are in `ui-core`. `u
 
 Split code into a module when at least one of these holds, not only to make the layers look tidy:
 
-- It has a boundary worth enforcing, such as the mod machinery not knowing the app.
+- It has a boundary worth enforcing, such as the lens machinery not knowing the app.
 - It has a second user, such as the `nikol` command sharing the settings rules.
 - It is large enough that building and testing it alone pays off: Gradle caches each module's build and tests, so a change to the app does not run the module's tests again.
 
 Each module costs its own Gradle setup, detekt baseline and test settings, which is the reason for the rule above.
 
-Dependencies point from the app down to the modules. A module does not depend on the app, and feature modules such as `mod` do not depend on each other; they build on the `-core` modules. The code that ties a module to the app lives in the app, as `mod/app` does for mods, and reaches the module through its public API and interfaces it defines.
+Dependencies point from the app down to the modules. A module does not depend on the app, and feature modules such as `lens` do not depend on each other; they build on the `-core` modules. The code that ties a module to the app lives in the app, as `lens/app` does for lenses, and reaches the module through its public API and interfaces it defines.
 
 A feature that uses the app's state or its UI components, such as the settings window, cannot be split off before those are modules of their own, since a module cannot depend on the app.
 
@@ -69,8 +69,8 @@ A feature that uses the app's state or its UI components, such as the settings w
 
 - **Targets.** A module applies `nikol.multiplatform` and declares its targets. Logic that does not need the JVM goes to `commonMain`, with a `macosArm64` target so that a JVM API there fails to build, as in the app.
 - **Code for the browser.** A module with Compose code that the browser should draw too calls `browserWasm()` and `composeMain()` from `build-logic` and puts the code in `composeMain`. A file there that uses a JVM API fails the `wasmJs` compile (`./gradlew compileKotlinWasmJs`), which plays the part the `macosArm64` target plays for `commonMain`. The browser's tests do not run: `commonTest` already runs on the JVM and Kotlin/Native, and the browser's would need Karma and Chrome.
-- **Visibility.** Kotlin's `internal` ends at the module. What the app uses becomes public; test hooks, such as `ModRuntime.checks`, stay internal and their tests move with the module. A test that needs both a module and the app stays in the app.
-- **Compose stability.** The Compose compiler does not see a module it is not applied to, so a type from there passed to a composable is unstable unless `config/compose-stability.conf` names it. Name the types, check them with a test such as `ModStabilityTest`, and compare `./gradlew compileKotlinJvm -PcomposeReports --rerun` before and after the move.
+- **Visibility.** Kotlin's `internal` ends at the module. What the app uses becomes public; test hooks, such as `LensRuntime.checks`, stay internal and their tests move with the module. A test that needs both a module and the app stays in the app.
+- **Compose stability.** The Compose compiler does not see a module it is not applied to, so a type from there passed to a composable is unstable unless `config/compose-stability.conf` names it. Name the types, check them with a test such as `LensStabilityTest`, and compare `./gradlew compileKotlinJvm -PcomposeReports --rerun` before and after the move.
 - **Tests.** A module's tests run in the module's folder, and the app's test settings do not reach them. Give the tests what they need in the module's build, such as `--enable-native-access=ALL-UNNAMED` for FFM or the repository's root as the working directory for tests that read `docs/` or `examples/`.
 - **Lint.** A module has its own detekt baseline at `config/detekt-baseline-main.xml`; move the entries of the moved files there.
 - **Packaging.** After `./gradlew createDistributable`, check that the module's jar and its resources are in the app, and that `app/build/reports/licensee/jvm/artifacts.json` still lists the libraries the module brought, since the About window shows them.

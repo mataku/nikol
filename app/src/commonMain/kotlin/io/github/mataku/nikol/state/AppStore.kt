@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.state
 
-import io.github.mataku.nikol.chrome.PANEL_MOD_WIDTHS
-import io.github.mataku.nikol.chrome.SIDE_MOD_WIDTHS
+import io.github.mataku.nikol.chrome.PANEL_LENS_WIDTHS
+import io.github.mataku.nikol.chrome.SIDE_LENS_WIDTHS
 import io.github.mataku.nikol.chrome.sidebarWidth
 import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.input.resetKey
@@ -82,7 +82,7 @@ class AppStore(
   private var nextTab = 1
   private var nextReport = 0L
   private var nextNotice = 1
-  private var nextModNotice = 1
+  private var nextLensNotice = 1
   private var appliedTheme: Theme? = null
 
   // Before the first workspace opens there is nothing to save, and saving then would write an empty layout over the one about to be restored.
@@ -114,15 +114,15 @@ class AppStore(
       is Command.CreateWorkspace -> createWorkspace(command.size)
       is Command.RestoreWorkspaces -> restore(command.layout, command.size)
       is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
-      is Command.SetPanelModWidth -> mutableState.update { it.copy(panelModWidth = command.width.coerceIn(PANEL_MOD_WIDTHS)) }
-      is Command.SetSideModWidth -> mutableState.update { it.copy(sideModWidths = it.sideModWidths + (command.id to command.width.coerceIn(SIDE_MOD_WIDTHS))) }
+      is Command.SetPanelLensWidth -> mutableState.update { it.copy(panelLensWidth = command.width.coerceIn(PANEL_LENS_WIDTHS)) }
+      is Command.SetSideLensWidth -> mutableState.update { it.copy(sideLensWidths = it.sideLensWidths + (command.id to command.width.coerceIn(SIDE_LENS_WIDTHS))) }
       is Command.SelectWorkspace -> select(command.id)
       is Command.SelectWorkspaceAt -> state.value.workspaces.getOrNull(command.index)?.let { select(it.id) }
       is Command.NextWorkspace -> stepWorkspace(1)
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
       is Command.RenameWorkspace -> mutableState.update { it.withWorkspaceRenamed(command.id, command.text) }
-      is Command.SetModFieldFocused -> mutableState.update { it.withOverlays { it.copy(focusedModFields = if (command.focused) it.focusedModFields + command.field else it.focusedModFields - command.field) } }
+      is Command.SetLensFieldFocused -> mutableState.update { it.withOverlays { it.copy(focusedLensFields = if (command.focused) it.focusedLensFields + command.field else it.focusedLensFields - command.field) } }
       is Command.CreateTab -> createTab(command.tab)
       is Command.ResumeAgent -> resumeAgent(command)
       is Command.OpenNewTabMenu -> {
@@ -171,8 +171,8 @@ class AppStore(
       is Command.ClosePopup -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.Popup }) } }
       is Command.TogglePanel -> mutableState.update { it.copy(panelHidden = !it.panelHidden) }
       is Command.WriteClipboard -> clipboard.write(command.text)
-      is Command.ToggleSide -> mutableState.update { it.copy(sideMod = togglePopup(it.sideMod, command.id)) }
-      is Command.ShowSide -> mutableState.update { it.copy(sideMod = command.id) }
+      is Command.ToggleSide -> mutableState.update { it.copy(sideLens = togglePopup(it.sideLens, command.id)) }
+      is Command.ShowSide -> mutableState.update { it.copy(sideLens = command.id) }
       is Command.SetFontFamily -> changeSettings { it.copy(fontFamily = command.family) }
       is Command.SetFontSize -> changeSettings { it.copy(fontSize = command.size) }
       is Command.SetInterfaceFontFamily -> changeSettings { it.copy(interfaceFontFamily = command.family) }
@@ -188,7 +188,7 @@ class AppStore(
       }
       is Command.SetCopyOnSelect -> changeSettings { it.copy(copyOnSelect = command.on) }
       is Command.SetDockBadgeWaitingAgents -> changeSettings { it.copy(dockBadge = it.dockBadge.copy(waitingAgents = command.on)) }
-      is Command.SetDockBadgeMods -> changeSettings { it.copy(dockBadge = it.dockBadge.copy(mods = command.on)) }
+      is Command.SetDockBadgeLenses -> changeSettings { it.copy(dockBadge = it.dockBadge.copy(lenses = command.on)) }
       is Command.SetSidebarLayout -> changeSettings { it.copy(sidebar = it.sidebar.copy(layout = command.layout)) }
       is Command.SetWorkerPermission -> changeSettings { it.copy(workerPermissions = it.workerPermissions.orEmpty() + (command.agent to command.permission)) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
@@ -207,11 +207,11 @@ class AppStore(
         command.sound?.let(sounds::play)
       }
       is Command.DismissNotice -> mutableState.update { state -> state.copy(notices = state.notices.filterNot { it.id == command.id }) }
-      is Command.ShowModNotice -> {
-        val notice = ModNotice(NoticeId(nextModNotice++), command.mod, command.text)
-        mutableState.update { it.copy(modNotices = (it.modNotices + notice).takeLast(MAX_NOTICES)) }
+      is Command.ShowLensNotice -> {
+        val notice = LensNotice(NoticeId(nextLensNotice++), command.lens, command.text)
+        mutableState.update { it.copy(lensNotices = (it.lensNotices + notice).takeLast(MAX_NOTICES)) }
       }
-      is Command.DismissModNotice -> mutableState.update { state -> state.copy(modNotices = state.modNotices.filterNot { it.id == command.id }) }
+      is Command.DismissLensNotice -> mutableState.update { state -> state.copy(lensNotices = state.lensNotices.filterNot { it.id == command.id }) }
       is Command.OpenNotice -> state.value.notices.firstOrNull { it.id == command.id }?.let { notice ->
         mutableState.update { state -> state.copy(notices = state.notices - notice) }
         selectTab(notice.tab)

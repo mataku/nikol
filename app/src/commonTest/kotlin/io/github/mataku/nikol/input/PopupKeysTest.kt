@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class PopupKeysTest {
-  private val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))))
+  private val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "lens.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))))
 
   private fun press(text: String) = popupKey(keys, "containers", keyChord(text) ?: KeyChord(text))
 
@@ -34,9 +34,9 @@ class PopupKeysTest {
   fun escapeClosesThePopupFromTheField() = assertEquals(PopupKey.Run(listOf(Command.ClosePopup)), typed("escape"))
 
   @Test
-  fun keysThatMoveThroughTheListGoToTheModFromTheField() {
+  fun keysThatMoveThroughTheListGoToTheLensFromTheField() {
     listOf("up", "down", "pageup", "pagedown", "enter", "tab", "shift+tab", "shift+enter").forEach {
-      assertEquals(PopupKey.ToMod(keyChord(it) ?: KeyChord(it)), typed(it), it)
+      assertEquals(PopupKey.ToLens(keyChord(it) ?: KeyChord(it)), typed(it), it)
     }
   }
 
@@ -71,16 +71,16 @@ class PopupKeysTest {
   }
 
   @Test
-  fun otherChordsGoToTheModFromTheField() {
-    assertEquals(PopupKey.ToMod(KeyChord("o", ctrl = true)), typed("ctrl+o"))
-    assertEquals(PopupKey.ToMod(KeyChord("k", cmd = true)), typed("cmd+k"))
+  fun otherChordsGoToTheLensFromTheField() {
+    assertEquals(PopupKey.ToLens(KeyChord("o", ctrl = true)), typed("ctrl+o"))
+    assertEquals(PopupKey.ToLens(KeyChord("k", cmd = true)), typed("cmd+k"))
   }
 
   @Test
-  fun otherKeysGoToTheMod() {
-    assertEquals(PopupKey.ToMod(KeyChord("down")), press("down"))
-    assertEquals(PopupKey.ToMod(KeyChord("r", shift = true)), press("shift+r"))
-    assertEquals(PopupKey.ToMod(KeyChord("k", cmd = true)), press("cmd+k"))
-    assertEquals(PopupKey.ToMod(KeyChord("escape", shift = true)), press("shift+escape"))
+  fun otherKeysGoToTheLens() {
+    assertEquals(PopupKey.ToLens(KeyChord("down")), press("down"))
+    assertEquals(PopupKey.ToLens(KeyChord("r", shift = true)), press("shift+r"))
+    assertEquals(PopupKey.ToLens(KeyChord("k", cmd = true)), press("cmd+k"))
+    assertEquals(PopupKey.ToLens(KeyChord("escape", shift = true)), press("shift+escape"))
   }
 }

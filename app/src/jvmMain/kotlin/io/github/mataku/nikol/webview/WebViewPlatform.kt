@@ -3,7 +3,7 @@ package io.github.mataku.nikol.webview
 import io.github.mataku.nikol.ffi.function
 import io.github.mataku.nikol.ffi.linker
 import io.github.mataku.nikol.ffi.nativeFile
-import io.github.mataku.nikol.mod.ColorScheme
+import io.github.mataku.nikol.lens.ColorScheme
 import java.awt.Window
 import java.awt.event.KeyEvent
 import java.lang.foreign.Arena

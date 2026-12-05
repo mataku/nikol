@@ -160,7 +160,7 @@ class TerminalPainterTest {
     File(directory, "painter-light-review.png").writeBytes(surface.makeImageSnapshot().encodeToData()!!.bytes)
   }
 
-  // A solid image sent as the simulators mod's viewer sends a frame: raw RGB, placed at the cursor.
+  // A solid image sent as the simulators lens's viewer sends a frame: raw RGB, placed at the cursor.
   private fun image(id: Int, cols: Int, rows: Int, rgb: Int): String {
     val width = cols * glyphs.cellWidth.toInt()
     val height = rows * glyphs.cellHeight.toInt()

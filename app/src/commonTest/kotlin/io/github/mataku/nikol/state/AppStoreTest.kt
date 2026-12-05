@@ -326,7 +326,7 @@ class AppStoreTest {
     val store = AppStore(host, clipboard, saveSettings = { saved += it }) { posted += it }
     val chord = KeyChord("c", cmd = true, shift = true)
     store.run(Command.SetKey(KeyAction.Popup("containers"), chord))
-    assertEquals(listOf(KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))), store.state.value.settings.keys)
+    assertEquals(listOf(KeyBinding("cmd+shift+c", "lens.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))), store.state.value.settings.keys)
     store.run(Command.ResetKey(KeyAction.Popup("containers")))
     assertEquals(emptyList(), store.state.value.settings.keys)
     assertEquals(2, saved.size)
@@ -336,14 +336,14 @@ class AppStoreTest {
   fun aPopupOpensClosesAndGivesWayToAnother() {
     create()
     store.run(Command.TogglePopup("containers"))
-    assertEquals("containers", state.overlays.popupMod)
+    assertEquals("containers", state.overlays.popupLens)
     store.run(Command.TogglePopup("launcher"))
-    assertEquals("launcher", state.overlays.popupMod)
+    assertEquals("launcher", state.overlays.popupLens)
     store.run(Command.TogglePopup("launcher"))
-    assertNull(state.overlays.popupMod)
+    assertNull(state.overlays.popupLens)
     store.run(Command.TogglePopup("containers"))
     store.run(Command.ClosePopup)
-    assertNull(state.overlays.popupMod)
+    assertNull(state.overlays.popupLens)
   }
 
   @Test
@@ -365,7 +365,7 @@ class AppStoreTest {
     store.run(Command.TogglePopup("containers"))
     store.run(Command.HideShortcuts)
     store.run(Command.CloseNewTabMenu)
-    assertEquals("containers", state.overlays.popupMod)
+    assertEquals("containers", state.overlays.popupLens)
     store.run(Command.ToggleShortcuts)
     store.run(Command.ClosePopup)
     assertTrue(state.overlays.showingShortcuts)
@@ -387,25 +387,25 @@ class AppStoreTest {
   }
 
   @Test
-  fun aSideModShowsGivesWayToAnotherAndHidesOnItsOwnButton() {
+  fun aSideLensShowsGivesWayToAnotherAndHidesOnItsOwnButton() {
     create()
     store.run(Command.ToggleSide("inbox"))
-    assertEquals("inbox", state.sideMod)
+    assertEquals("inbox", state.sideLens)
     store.run(Command.ToggleSide("simulators"))
-    assertEquals("simulators", state.sideMod)
+    assertEquals("simulators", state.sideLens)
     createTab()
-    assertEquals("simulators", state.sideMod)
+    assertEquals("simulators", state.sideLens)
     store.run(Command.ToggleSide("simulators"))
-    assertNull(state.sideMod)
+    assertNull(state.sideLens)
   }
 
   @Test
-  fun showingASideModLeavesItShown() {
+  fun showingASideLensLeavesItShown() {
     create()
     store.run(Command.ShowSide("markdown"))
-    assertEquals("markdown", state.sideMod)
+    assertEquals("markdown", state.sideLens)
     store.run(Command.ShowSide("markdown"))
-    assertEquals("markdown", state.sideMod)
+    assertEquals("markdown", state.sideLens)
   }
 
   @Test
@@ -413,21 +413,21 @@ class AppStoreTest {
     val first = create()
     store.run(Command.TogglePopup("containers"))
     createTab()
-    assertNull(state.overlays.popupMod)
+    assertNull(state.overlays.popupLens)
 
     store.run(Command.TogglePopup("containers"))
     store.run(Command.SelectTab(tabOf(first)))
-    assertNull(state.overlays.popupMod)
+    assertNull(state.overlays.popupLens)
 
     val other = create()
     store.run(Command.TogglePopup("containers"))
     store.run(Command.SelectWorkspace(workspaceOf(first)))
-    assertNull(state.overlays.popupMod)
+    assertNull(state.overlays.popupLens)
     store.run(Command.SelectWorkspace(workspaceOf(other)))
 
     store.run(Command.TogglePopup("containers"))
     store.run(Command.CloseWorkspace(workspaceOf(other)))
-    assertNull(state.overlays.popupMod)
+    assertNull(state.overlays.popupLens)
   }
 
   @Test
@@ -437,7 +437,7 @@ class AppStoreTest {
     send(id, TerminalEvent.TitleChanged("vim"))
     store.run(Command.WindowFocus(false))
     store.run(Command.SelectTab(tabOf(id)))
-    assertEquals("containers", state.overlays.popupMod)
+    assertEquals("containers", state.overlays.popupLens)
   }
 
   @Test
@@ -984,10 +984,10 @@ class AppStoreTest {
         "app.settings.open", "app.settings.close", "settings.fontFamily.set", "settings.fontSize.set", "settings.copyOnSelect.set",
         "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.nextWaiting", "tab.close", "tab.close.confirm",
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
-        "mod.popup.toggle", "mod.popup.close", "settings.keys.set", "settings.keys.reset",
+        "lens.popup.toggle", "lens.popup.close", "settings.keys.set", "settings.keys.reset",
         "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
-        "workspace.rename", "mod.field.focus", "sidebar.width.set",
-        "mod.panel.width.set", "mod.side.width.set", "settings.interfaceLetterSpacing.set",
+        "workspace.rename", "lens.field.focus", "sidebar.width.set",
+        "lens.panel.width.set", "lens.side.width.set", "settings.interfaceLetterSpacing.set",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -999,8 +999,8 @@ class AppStoreTest {
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
-        Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetModFieldFocused("name", true),
-        Command.SetSidebarWidth(240), Command.SetPanelModWidth(280), Command.SetSideModWidth("inbox", 360),
+        Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetLensFieldFocused("name", true),
+        Command.SetSidebarWidth(240), Command.SetPanelLensWidth(280), Command.SetSideLensWidth("inbox", 360),
         Command.SetInterfaceLetterSpacing(0),
       ).map { it.name },
     )
@@ -1017,12 +1017,12 @@ class AppStoreTest {
 
   @Test
   fun rightPaneWidthsAreKeptWithinTheirLimitsForTheSession() {
-    assertEquals(null, state.panelModWidth)
-    store.run(Command.SetPanelModWidth(1000))
-    store.run(Command.SetSideModWidth("inbox", 100))
-    store.run(Command.SetSideModWidth("todo", 500))
-    assertEquals(480, state.panelModWidth)
-    assertEquals(mapOf("inbox" to 280, "todo" to 500), state.sideModWidths)
+    assertEquals(null, state.panelLensWidth)
+    store.run(Command.SetPanelLensWidth(1000))
+    store.run(Command.SetSideLensWidth("inbox", 100))
+    store.run(Command.SetSideLensWidth("todo", 500))
+    assertEquals(480, state.panelLensWidth)
+    assertEquals(mapOf("inbox" to 280, "todo" to 500), state.sideLensWidths)
   }
 
   @Test
@@ -1033,21 +1033,21 @@ class AppStoreTest {
   }
 
   @Test
-  fun aModsFieldHoldsTheKeyboardUntilItSaysItLetGo() {
-    store.run(Command.SetModFieldFocused("name", true))
-    assertTrue(state.overlays.modFieldFocused)
-    store.run(Command.SetModFieldFocused("name", false))
-    assertFalse(state.overlays.modFieldFocused)
+  fun aLensFieldHoldsTheKeyboardUntilItSaysItLetGo() {
+    store.run(Command.SetLensFieldFocused("name", true))
+    assertTrue(state.overlays.lensFieldFocused)
+    store.run(Command.SetLensFieldFocused("name", false))
+    assertFalse(state.overlays.lensFieldFocused)
   }
 
   @Test
   fun aFieldLettingGoLeavesTheKeyboardWithAFieldThatTookIt() {
-    store.run(Command.SetModFieldFocused("first", true))
-    store.run(Command.SetModFieldFocused("second", true))
-    store.run(Command.SetModFieldFocused("first", false))
-    assertTrue(state.overlays.modFieldFocused)
-    store.run(Command.SetModFieldFocused("second", false))
-    assertFalse(state.overlays.modFieldFocused)
+    store.run(Command.SetLensFieldFocused("first", true))
+    store.run(Command.SetLensFieldFocused("second", true))
+    store.run(Command.SetLensFieldFocused("first", false))
+    assertTrue(state.overlays.lensFieldFocused)
+    store.run(Command.SetLensFieldFocused("second", false))
+    assertFalse(state.overlays.lensFieldFocused)
   }
 
   @Test
@@ -1158,10 +1158,10 @@ class AppStoreTest {
   }
 
   @Test
-  fun turningOffTheModsCountsOnTheDockIsSaved() {
+  fun turningOffTheLensesCountsOnTheDockIsSaved() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
-    store.run(Command.SetDockBadgeMods(false))
-    assertEquals(Settings(dockBadge = DockBadgeSettings(mods = false)), store.state.value.settings)
+    store.run(Command.SetDockBadgeLenses(false))
+    assertEquals(Settings(dockBadge = DockBadgeSettings(lenses = false)), store.state.value.settings)
     assertEquals(store.state.value.settings, saved.last())
   }
 

@@ -1,10 +1,10 @@
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.mod.ModLintFiles
-import io.github.mataku.nikol.mod.ModLoader
-import io.github.mataku.nikol.mod.lintMods
-import io.github.mataku.nikol.mod.modManifests
-import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.lens.LensLintFiles
+import io.github.mataku.nikol.lens.LensLoader
+import io.github.mataku.nikol.lens.lintLenses
+import io.github.mataku.nikol.lens.lensManifests
+import io.github.mataku.nikol.input.PopupLens
 import io.github.mataku.nikol.settings.SettingsLintFiles
 import io.github.mataku.nikol.settings.lintSettings
 import io.github.mataku.nikol.protocol.AnswerParams
@@ -53,9 +53,9 @@ interface CliPlatform {
 
   fun sleep(millis: Long)
 
-  val modFiles: ModLintFiles
+  val lensFiles: LensLintFiles
 
-  val modLoader: ModLoader
+  val lensLoader: LensLoader
 
   val settingsFiles: SettingsLintFiles
 }
@@ -110,7 +110,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       "--help", "-h", "help" -> 0.also { out(USAGE) }
       "agent-guide" -> 0.also { out(guide()) }
       "agent" -> agent(args.drop(1))
-      "mod" -> mod(args.drop(1))
+      "lens" -> lens(args.drop(1))
       "settings" -> settings(args.drop(1))
       else -> throw UsageException("unknown command '$command'")
     }
@@ -131,15 +131,15 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     }
   }
 
-  private fun mod(args: List<String>): Int = when (val command = args.firstOrNull()) {
+  private fun lens(args: List<String>): Int = when (val command = args.firstOrNull()) {
     "lint" -> lint(Options.parse(args.drop(1)))
-    else -> throw UsageException(if (command == null) "no mod command" else "unknown mod command '$command'")
+    else -> throw UsageException(if (command == null) "no lens command" else "unknown lens command '$command'")
   }
 
   private fun lint(options: Options): Int {
     val given = lintFolder(options)
-    val folder = given?.let(::absolute) ?: "${configFolder()}/mods"
-    val problems = lintMods(folder, platform.modFiles, platform.modLoader) ?: throw CliException("no folder at ${given ?: folder}")
+    val folder = given?.let(::absolute) ?: "${configFolder()}/lenses"
+    val problems = lintLenses(folder, platform.lensFiles, platform.lensLoader) ?: throw CliException("no folder at ${given ?: folder}")
     return report(given, folder, problems.map { it.path to it.message })
   }
 
@@ -152,7 +152,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val given = lintFolder(options)
     val folder = given?.let(::absolute) ?: configFolder()
     if (platform.realpath(folder) == null) throw CliException("no folder at ${given ?: folder}")
-    val popups = modManifests("$folder/mods", platform.modFiles).filter { (_, manifest) -> manifest.enabled && manifest.popup != null }.map { (id, manifest) -> PopupMod(id, manifest.name) }
+    val popups = lensManifests("$folder/lenses", platform.lensFiles).filter { (_, manifest) -> manifest.enabled && manifest.popup != null }.map { (id, manifest) -> PopupLens(id, manifest.name) }
     return report(given, folder, lintSettings(folder, platform.settingsFiles, popups).map { it.path to it.message })
   }
 

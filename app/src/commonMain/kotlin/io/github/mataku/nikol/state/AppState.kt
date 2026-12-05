@@ -30,8 +30,8 @@ value class NoticeId(val value: Int)
 // The names are taken when the notice is made, so that its text stays whole after the tab closes or the agent clears.
 data class Notice(val id: NoticeId, val kind: NoticeKind, val tab: TabId, val agent: String, val workspace: String)
 
-/** A notice a mod showed with `notice.show`; it belongs to no tab, so it only goes away. Its ids are counted apart from [Notice]'s. */
-data class ModNotice(val id: NoticeId, val mod: String, val text: String)
+/** A notice a lens showed with `notice.show`; it belongs to no tab, so it only goes away. Its ids are counted apart from [Notice]'s. */
+data class LensNotice(val id: NoticeId, val lens: String, val text: String)
 
 data class TerminalInfo(
   val title: String = "",
@@ -86,18 +86,18 @@ data class AppState(
   val settings: Settings = Settings(),
   val settingsLoad: SettingsLoad = SettingsLoad.OK,
   val notices: List<Notice> = emptyList(),
-  val modNotices: List<ModNotice> = emptyList(),
+  val lensNotices: List<LensNotice> = emptyList(),
   // Not false at the start: a report arriving before the window's first focus event would stay unread in the workspace on screen.
   val windowFocused: Boolean = true,
   val theme: Theme = Theme.DEFAULT,
   val sidebarWidth: Int = SIDEBAR_DEFAULT_WIDTH,
   // Kept for the session only, by the user's choice; null and a missing id mean the default and the manifest's width.
-  val panelModWidth: Int? = null,
-  val sideModWidths: Map<String, Int> = emptyMap(),
+  val panelLensWidth: Int? = null,
+  val sideLensWidths: Map<String, Int> = emptyMap(),
   val themeProblem: ThemeProblem? = null,
   val systemDark: Boolean = true,
   val panelHidden: Boolean = false,
-  val sideMod: String? = null,
+  val sideLens: String? = null,
   val runs: Map<RunId, AgentRun> = emptyMap(),
   /** The lowest id a new run may take: restored runs and the saved count keep ids from an earlier launch out of reach. */
   val nextRun: Int = 1,
@@ -136,7 +136,7 @@ sealed interface Floating {
   // Made when the menu opens, for the line under Orchestrate with Agents; the role itself is not kept, since its instructions may be long.
   data class NewTabMenu(val orchestratorSummary: String) : Floating
 
-  data class Popup(val mod: String) : Floating
+  data class Popup(val lens: String) : Floating
 }
 
 // Not everything in Floating: the settings and About windows stay open beside the main window, the find bar stays while a popup is
@@ -149,14 +149,14 @@ data class Overlays(
   val settingsWindow: SettingsPage? = null,
   val showingAbout: Boolean = false,
   val find: FindBar? = null,
-  /** The ids of the mods' text fields, such as the sidebar's for a workspace name, that took the keyboard and have not let go of it. */
+  /** The ids of the lenses' text fields, such as the sidebar's for a workspace name, that took the keyboard and have not let go of it. */
   // A set rather than one flag: the field that takes the keyboard says so before the one that loses it lets go.
-  val focusedModFields: Set<String> = emptySet(),
+  val focusedLensFields: Set<String> = emptySet(),
 ) {
-  val modFieldFocused: Boolean get() = focusedModFields.isNotEmpty()
+  val lensFieldFocused: Boolean get() = focusedLensFields.isNotEmpty()
   val showingShortcuts: Boolean get() = floating == Floating.Shortcuts
   val showingNewTabMenu: Boolean get() = floating is Floating.NewTabMenu
-  val popupMod: String? get() = (floating as? Floating.Popup)?.mod
+  val popupLens: String? get() = (floating as? Floating.Popup)?.lens
   val showingSettings: Boolean get() = settingsWindow != null
 }
 

@@ -51,11 +51,11 @@ class DocShotsTest {
   }
 
   @Test
-  fun everyModASceneTurnsOnIsAnExampleThatShipsTurnedOff() {
+  fun everyLensASceneTurnsOnIsAnExampleThatShipsTurnedOff() {
     for ((name, build) in SCENES) {
-      for (id in build().mods - FOOTER) {
-        val manifest = Path("examples/mods", id, "manifest.json").readText()
-        assertTrue("\"enabled\": false" in manifest, "scene $name: examples/mods/$id cannot be turned on by the scene")
+      for (id in build().lenses - FOOTER) {
+        val manifest = Path("examples/lenses", id, "manifest.json").readText()
+        assertTrue("\"enabled\": false" in manifest, "scene $name: examples/lenses/$id cannot be turned on by the scene")
       }
     }
   }
@@ -95,12 +95,12 @@ class DocShotsTest {
   }
 
   @Test
-  fun theMarkdownModFindsTheNotesAsTheFileItOpenedLast() {
+  fun theMarkdownLensFindsTheNotesAsTheFileItOpenedLast() {
     val work = Files.createTempDirectory("doc-shots-test")
     try {
-      val notes = openedMarkdown(work.resolve("home"), work.resolve("mod-data"))
+      val notes = openedMarkdown(work.resolve("home"), work.resolve("lens-data"))
       assertTrue(notes.readText().startsWith("# Find bar"))
-      assertEquals(notes.toString(), work.resolve("mod-data/markdown/last.txt").readText())
+      assertEquals(notes.toString(), work.resolve("lens-data/markdown/last.txt").readText())
     } finally {
       work.toFile().deleteRecursively()
     }

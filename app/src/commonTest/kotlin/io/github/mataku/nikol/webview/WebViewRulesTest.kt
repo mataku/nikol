@@ -29,7 +29,7 @@ class WebViewRulesTest {
   }
 
   @Test
-  fun loadsOnlyWhenTheModChangesTheUrl() {
+  fun loadsOnlyWhenTheLensChangesTheUrl() {
     assertEquals("http://localhost:5173", urlToLoad(null, "http://localhost:5173"))
     assertNull(urlToLoad("http://localhost:5173", "http://localhost:5173"))
     assertNull(urlToLoad("http://localhost:5173", " http://localhost:5173 "))

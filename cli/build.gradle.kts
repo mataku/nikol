@@ -12,7 +12,7 @@ kotlin {
   sourceSets {
     commonMain.dependencies {
       implementation(project(":protocol"))
-      implementation(project(":mod-core"))
+      implementation(project(":lens-core"))
       implementation(project(":settings-core"))
       implementation(libs.quickjs.kt)
       implementation(libs.kotlinx.coroutines.core)

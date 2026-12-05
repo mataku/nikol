@@ -8,8 +8,8 @@ private val WEB_URL = Regex("^https?://[^\\s/?#]+.*", RegexOption.IGNORE_CASE)
 fun isWebUrl(url: String): Boolean = WEB_URL.matches(url.trim())
 
 /**
- * The address to load when a mod's tree gives [url] after [previous], or null to stay on the page shown.
- * A link followed inside the page must survive the mod returning the same [url] on its next render.
+ * The address to load when a lens's tree gives [url] after [previous], or null to stay on the page shown.
+ * A link followed inside the page must survive the lens returning the same [url] on its next render.
  */
 fun urlToLoad(previous: String?, url: String): String? = url.trim().takeIf { it != previous?.trim() && isWebUrl(it) }
 

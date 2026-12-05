@@ -207,13 +207,13 @@ class AppStoreNoticeTest {
   }
 
   @Test
-  fun aModsNoticesStackUpToTheLimitAndGoWhenDismissed() {
-    (1..MAX_NOTICES + 1).forEach { store.run(Command.ShowModNotice("Inbox", "Copied $it")) }
-    assertEquals((2..MAX_NOTICES + 1).map { "Copied $it" }, state.modNotices.map { it.text })
-    assertEquals(setOf("Inbox"), state.modNotices.map { it.mod }.toSet())
+  fun aLensNoticesStackUpToTheLimitAndGoWhenDismissed() {
+    (1..MAX_NOTICES + 1).forEach { store.run(Command.ShowLensNotice("Inbox", "Copied $it")) }
+    assertEquals((2..MAX_NOTICES + 1).map { "Copied $it" }, state.lensNotices.map { it.text })
+    assertEquals(setOf("Inbox"), state.lensNotices.map { it.lens }.toSet())
     assertTrue(state.notices.isEmpty())
-    val first = state.modNotices.first().id
-    store.run(Command.DismissModNotice(first))
-    assertEquals((3..MAX_NOTICES + 1).map { "Copied $it" }, state.modNotices.map { it.text })
+    val first = state.lensNotices.first().id
+    store.run(Command.DismissLensNotice(first))
+    assertEquals((3..MAX_NOTICES + 1).map { "Copied $it" }, state.lensNotices.map { it.text })
   }
 }

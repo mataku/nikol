@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.agent.AgentRecords
-import io.github.mataku.nikol.mod.ModNode
+import io.github.mataku.nikol.lens.LensNode
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Tab
 import io.github.mataku.nikol.state.TabId
@@ -25,31 +25,31 @@ class SidebarMarkTest {
   }
 
   // The mark ends the agent's row; every mark takes the same 12dp, so that the name and the age do not shift when an agent starts or stops working.
-  private fun markOf(state: State): ModNode = BundledSidebar(withAgent(state)).use { sidebar ->
-    val row = nodes(sidebar.tree!!).filterIsInstance<ModNode.Row>().single { row -> row.children.any { it is ModNode.AgentIcon } }
+  private fun markOf(state: State): LensNode = BundledSidebar(withAgent(state)).use { sidebar ->
+    val row = nodes(sidebar.tree!!).filterIsInstance<LensNode.Row>().single { row -> row.children.any { it is LensNode.AgentIcon } }
     row.children.last()
   }
 
-  private fun nodes(node: ModNode): List<ModNode> = listOf(node) + when (node) {
-    is ModNode.Column -> node.children.flatMap(::nodes)
-    is ModNode.Row -> node.children.flatMap(::nodes)
-    is ModNode.Scroll -> node.children.flatMap(::nodes)
-    is ModNode.Button -> node.children.flatMap(::nodes)
+  private fun nodes(node: LensNode): List<LensNode> = listOf(node) + when (node) {
+    is LensNode.Column -> node.children.flatMap(::nodes)
+    is LensNode.Row -> node.children.flatMap(::nodes)
+    is LensNode.Scroll -> node.children.flatMap(::nodes)
+    is LensNode.Button -> node.children.flatMap(::nodes)
     else -> emptyList()
   }
 
   @Test
   fun theWorkingRingFillsTheSlot() {
-    assertEquals(ModNode.Spinner(12, track = "status.pending", stroke = 0.22), markOf(State.WORKING))
+    assertEquals(LensNode.Spinner(12, track = "status.pending", stroke = 0.22), markOf(State.WORKING))
   }
 
   @Test
   fun aDotKeepsItsSizeInASlotAsWideAsTheRing() {
-    assertEquals(ModNode.Row(listOf(ModNode.Dot("status.blocked", 8)), paddingX = 2), markOf(State.BLOCKED))
+    assertEquals(LensNode.Row(listOf(LensNode.Dot("status.blocked", 8)), paddingX = 2), markOf(State.BLOCKED))
   }
 
   @Test
   fun anIdleAgentLeavesTheSlotEmpty() {
-    assertEquals(ModNode.Spacer(12), markOf(State.IDLE))
+    assertEquals(LensNode.Spacer(12), markOf(State.IDLE))
   }
 }

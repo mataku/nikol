@@ -82,8 +82,8 @@ internal fun NotificationsPane(settings: Settings, inputs: NotificationInputs, o
     SettingRow("Show waiting agents on the Dock icon", "Count tabs whose agent waits for your answer") {
       MacSwitch(settings.dockBadge.waitingAgents, { onCommand(Command.SetDockBadgeWaitingAgents(it)) }, Modifier.testTag("dock-badge-waiting"))
     }
-    SettingRow("Show mods' counts on the Dock icon", "Add the counts mods show, such as unread items") {
-      MacSwitch(settings.dockBadge.mods, { onCommand(Command.SetDockBadgeMods(it)) }, Modifier.testTag("dock-badge-mods"))
+    SettingRow("Show lenses' counts on the Dock icon", "Add the counts lenses show, such as unread items") {
+      MacSwitch(settings.dockBadge.lenses, { onCommand(Command.SetDockBadgeLenses(it)) }, Modifier.testTag("dock-badge-lenses"))
     }
   }
 }

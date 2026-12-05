@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.state.Command
-import io.github.mataku.nikol.state.ModNotice
+import io.github.mataku.nikol.state.LensNotice
 import io.github.mataku.nikol.state.Notice
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
@@ -36,7 +36,7 @@ const val NOTICE_MILLIS = 3000L
 // Taps go through pointerInput rather than clickable: clickable is focusable, and a notice for the tab on screen would keep typing away from its terminal.
 
 @Composable
-fun NoticeStack(notices: List<Notice>, modNotices: List<ModNotice>, windowFocused: Boolean, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
+fun NoticeStack(notices: List<Notice>, lensNotices: List<LensNotice>, windowFocused: Boolean, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
   Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.s), horizontalAlignment = Alignment.End) {
     for (notice in notices) {
       key("agent", notice.id) {
@@ -52,18 +52,18 @@ fun NoticeStack(notices: List<Notice>, modNotices: List<ModNotice>, windowFocuse
         )
       }
     }
-    for (notice in modNotices) {
-      key("mod", notice.id) {
-        DismissAfterAWhile(windowFocused) { onCommand(Command.DismissModNotice(notice.id)) }
+    for (notice in lensNotices) {
+      key("lens", notice.id) {
+        DismissAfterAWhile(windowFocused) { onCommand(Command.DismissLensNotice(notice.id)) }
         NoticeCard(
-          "mod-notice-${notice.id.value}",
-          notice.mod,
+          "lens-notice-${notice.id.value}",
+          notice.lens,
           notice.text,
           mark = null,
           theme,
-          label = "mod",
-          onOpen = { onCommand(Command.DismissModNotice(notice.id)) },
-          onClose = { onCommand(Command.DismissModNotice(notice.id)) },
+          label = "lens",
+          onOpen = { onCommand(Command.DismissLensNotice(notice.id)) },
+          onClose = { onCommand(Command.DismissLensNotice(notice.id)) },
         )
       }
     }
@@ -117,7 +117,7 @@ private fun NoticeCard(
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f, fill = false),
         )
-        // A label of nikol's own that a mod cannot leave out, so that a mod named after an agent does not pass for one.
+        // A label of nikol's own that a lens cannot leave out, so that a lens named after an agent does not pass for one.
         label?.let {
           BasicText(
             it,

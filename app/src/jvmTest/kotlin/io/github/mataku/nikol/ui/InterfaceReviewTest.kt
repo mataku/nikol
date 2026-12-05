@@ -18,9 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.agent.AgentRecords
-import io.github.mataku.nikol.mod.ModNode
-import io.github.mataku.nikol.mod.ModPanel
-import io.github.mataku.nikol.mod.TextStyle
+import io.github.mataku.nikol.lens.LensNode
+import io.github.mataku.nikol.lens.LensPanel
+import io.github.mataku.nikol.lens.TextStyle
 import io.github.mataku.nikol.settings.DEFAULT_INTERFACE_FONT_SIZE
 import io.github.mataku.nikol.settings.InterfaceType
 import io.github.mataku.nikol.state.AppState
@@ -60,12 +60,12 @@ class InterfaceReviewTest {
     activeWorkspace = WorkspaceId(1),
   )
 
-  private val footer = ModNode.Row(
+  private val footer = LensNode.Row(
     listOf(
-      ModNode.Row(listOf(ModNode.Icon("branch", size = 12, color = "dim"), ModNode.Text("feature/header-footer", style = TextStyle.DIM, grow = false)), gap = 4, height = 16),
-      ModNode.Fill,
+      LensNode.Row(listOf(LensNode.Icon("branch", size = 12, color = "dim"), LensNode.Text("feature/header-footer", style = TextStyle.DIM, grow = false)), gap = 4, height = 16),
+      LensNode.Fill,
     ) + listOf("⌘/" to "Shortcuts", "⌘T" to "New tab", "⌘N" to "New workspace", "⌘," to "Settings").map { (key, label) ->
-      ModNode.Button(label, listOf(ModNode.Row(listOf(ModNode.Text(key, style = TextStyle.DIM, grow = false), ModNode.Text(label, style = TextStyle.DIM, grow = false)), gap = 4, height = 16)))
+      LensNode.Button(label, listOf(LensNode.Row(listOf(LensNode.Text(key, style = TextStyle.DIM, grow = false), LensNode.Text(label, style = TextStyle.DIM, grow = false)), gap = 4, height = 16)))
     },
     gap = 12,
     height = 16,
@@ -78,13 +78,13 @@ class InterfaceReviewTest {
       val text = InterfaceText(interfaceFontFamily(family), InterfaceType(DEFAULT_INTERFACE_FONT_SIZE))
       val sidebar = BundledSidebar(state)
       val shot = ImageComposeScene(2400, 760, Density(2f)) {
-        CompositionLocalProvider(LocalInterfaceText provides text, LocalModClock provides { now }) {
+        CompositionLocalProvider(LocalInterfaceText provides text, LocalLensClock provides { now }) {
           Row(Modifier.fillMaxSize()) {
             sidebar.View(modifier = Modifier.width(SIDEBAR_DEFAULT_WIDTH.dp).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight()) {
               TabBar(state.tabBarModel(), Theme.DEFAULT, {}, Modifier.fillMaxWidth().height(TITLE_BAR_HEIGHT))
               Box(Modifier.weight(1f).fillMaxWidth().background(Color(opaque(Theme.DEFAULT.background))))
-              FooterView(ModPanel("Footer", footer, null), Theme.DEFAULT, {})
+              FooterView(LensPanel("Footer", footer, null), Theme.DEFAULT, {})
             }
           }
         }
@@ -104,7 +104,7 @@ class InterfaceReviewTest {
     val scale = 4
     val sidebar = BundledSidebar(state)
     val shot = ImageComposeScene(SIDEBAR_DEFAULT_WIDTH * scale, 380 * scale, Density(scale.toFloat())) {
-      CompositionLocalProvider(LocalModClock provides { now }) { sidebar.View() }
+      CompositionLocalProvider(LocalLensClock provides { now }) { sidebar.View() }
     }
     try {
       File(directory, "sidebar-close-up.png").writeBytes(shot.render().encodeToData()!!.bytes)

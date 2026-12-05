@@ -37,9 +37,9 @@ class SettingsCodecTest {
   }
 
   @Test
-  fun theModsCountsShowOnTheDockUnlessTurnedOff() {
-    assertTrue(SettingsCodec.load("{}").settings.dockBadge.mods)
-    val off = Settings(dockBadge = DockBadgeSettings(mods = false))
+  fun theLensesCountsShowOnTheDockUnlessTurnedOff() {
+    assertTrue(SettingsCodec.load("{}").settings.dockBadge.lenses)
+    val off = Settings(dockBadge = DockBadgeSettings(lenses = false))
     assertEquals(LoadedSettings(off, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(off)))
   }
 
@@ -67,7 +67,7 @@ class SettingsCodecTest {
   @Test
   fun keysSurviveASaveAndLoad() {
     val keys = listOf(
-      KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers")))),
+      KeyBinding("cmd+shift+c", "lens.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers")))),
       KeyBinding(null, "tab.close"),
     )
     val text = SettingsCodec.encode(Settings(keys = keys))

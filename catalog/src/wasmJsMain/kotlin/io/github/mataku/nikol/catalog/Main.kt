@@ -5,8 +5,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.window.ComposeViewport
-import io.github.mataku.nikol.mod.MOD_BOOTSTRAP
-import io.github.mataku.nikol.mod.NIKOL_EXPORTS
+import io.github.mataku.nikol.lens.LENS_BOOTSTRAP
+import io.github.mataku.nikol.lens.NIKOL_EXPORTS
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
@@ -39,7 +39,7 @@ fun main() {
   MainScope().launch {
     val font = bundledFont()
     val session = CatalogSession(::dispatch)
-    attach(MOD_BOOTSTRAP, NIKOL_EXPORTS, session::restart, session::fail, session::timer)
+    attach(LENS_BOOTSTRAP, NIKOL_EXPORTS, session::restart, session::fail, session::timer)
     val light = prefersLight()
     ComposeViewport("preview") { Catalog(session, font, light) }
   }

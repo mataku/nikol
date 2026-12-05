@@ -44,7 +44,7 @@ class ChromeModelTest {
 
   @Test
   fun theModelsStayEqualWhenWhatChangedIsNotShown() {
-    val changed = state.copy(windowFocused = false, settings = Settings(fontSize = 20), panelHidden = true, sideMod = "notes")
+    val changed = state.copy(windowFocused = false, settings = Settings(fontSize = 20), panelHidden = true, sideLens = "notes")
     assertEquals(state.tabBarModel(), changed.tabBarModel())
   }
 

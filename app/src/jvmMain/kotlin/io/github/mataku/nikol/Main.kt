@@ -13,11 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.window.application
 import io.github.mataku.nikol.git.PanePlaceWatch
-import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.input.PopupLens
 import io.github.mataku.nikol.input.keyMap
-import io.github.mataku.nikol.mod.ModLog
-import io.github.mataku.nikol.mod.app.AppMods
-import io.github.mataku.nikol.mod.defaultModLogPath
+import io.github.mataku.nikol.lens.LensLog
+import io.github.mataku.nikol.lens.app.AppLenses
+import io.github.mataku.nikol.lens.defaultLensLogPath
 import io.github.mataku.nikol.webview.WebViewOverlay
 import io.github.mataku.nikol.persist.LayoutFile
 import io.github.mataku.nikol.persist.LayoutLoad
@@ -58,7 +58,7 @@ import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.AgentFolders
 import io.github.mataku.nikol.ui.SettingsWindow
 import io.github.mataku.nikol.ui.SidebarOverride
-import io.github.mataku.nikol.mod.ModLayout
+import io.github.mataku.nikol.lens.LensLayout
 import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.control.AgentRunService
 import io.github.mataku.nikol.control.OrchestratorFolder
@@ -139,19 +139,19 @@ fun main() {
   )
   val home = Path.of(System.getProperty("user.home"))
   PanePlaceWatch(store.state, hostName, home.toString()) { places -> SwingUtilities.invokeLater { run(Command.TerminalPlaces(places)) } }
-  val modLog = ModLog(defaultModLogPath())
-  keyMap(settings.settings.keys).problems.forEach { modLog.write("settings.json keys: $it") }
-  val appMods = AppMods(store.state, { host.probe(it)?.foreground }, agentSessions, home, modLog, run)
-  val popups = appMods.popups
+  val lensLog = LensLog(defaultLensLogPath())
+  keyMap(settings.settings.keys).problems.forEach { lensLog.write("settings.json keys: $it") }
+  val appLenses = AppLenses(store.state, { host.probe(it)?.foreground }, agentSessions, home, lensLog, run)
+  val popups = appLenses.popups
   val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, answersAgents, run) else null
 
   application {
     val state by store.state.collectAsState()
-    val popupMods by popups.popupMods.collectAsState()
-    val keys = remember(state.settings.keys, popupMods) { keyMap(state.settings.keys, popupMods.map { PopupMod(it.id, it.name) }) }
+    val popupLenses by popups.popupLenses.collectAsState()
+    val keys = remember(state.settings.keys, popupLenses) { keyMap(state.settings.keys, popupLenses.map { PopupLens(it.id, it.name) }) }
     if (state.quitting) {
       LaunchedEffect(Unit) {
-        appMods.close()
+        appLenses.close()
         control?.close()
         saver.close()
         layoutFile?.close()
@@ -177,10 +177,10 @@ fun main() {
     val menuNames = remember(state) { state.workspaces.map(state::workspaceName) }
     val menuBar = remember(keys, menuNames) { MenuBarContent(appMenuBar(keys, menuNames), run, ::keyShortcutOf) }
     CompositionLocalProvider(LocalMenuBar provides menuBar) {
-      AppWindow(state, keys, popupMods, appMods, windowHost, run)
+      AppWindow(state, keys, popupLenses, appLenses, windowHost, run)
       if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
       state.overlays.settingsWindow?.let { page ->
-        val sidebarLayout by appMods.sidebar.layout.collectAsState()
+        val sidebarLayout by appLenses.sidebar.layout.collectAsState()
         SettingsWindow(
           state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder,
           state.themeProblem, agentIconFolder.folder, agentFolders, page, sidebarOverride(sidebarLayout),
@@ -190,8 +190,8 @@ fun main() {
   }
 }
 
-private fun sidebarOverride(layout: ModLayout?): SidebarOverride? = layout?.let {
-  SidebarOverride(if (it.layout == "nested") SidebarLayout.NESTED else SidebarLayout.SPLIT, it.modName)
+private fun sidebarOverride(layout: LensLayout?): SidebarOverride? = layout?.let {
+  SidebarOverride(if (it.layout == "nested") SidebarLayout.NESTED else SidebarLayout.SPLIT, it.lensName)
 }
 
 // A file that exists but cannot be read counts as unreadable rather than missing, so that it is never overwritten with the defaults.

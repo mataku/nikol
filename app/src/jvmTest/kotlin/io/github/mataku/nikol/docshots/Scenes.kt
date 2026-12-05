@@ -23,15 +23,15 @@ import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
 
-/** One picture: the state the window shows, the screen of each terminal in it, and the example mods turned on. */
-class Scene(val state: AppState, val screens: Map<TerminalId, Screen>, val mods: Set<String> = setOf(FOOTER))
+/** One picture: the state the window shows, the screen of each terminal in it, and the example lenses turned on. */
+class Scene(val state: AppState, val screens: Map<TerminalId, Screen>, val lenses: Set<String> = setOf(FOOTER))
 
 class Screen(val program: String, val directory: String, val draw: (GridSize) -> String)
 
 const val FOOTER = "footer"
 const val MARKDOWN = "markdown"
 
-// Narrower than the mod's own 560dp, so that the popup over the middle of the window leaves the notes in sight.
+// Narrower than the lens's own 560dp, so that the popup over the middle of the window leaves the notes in sight.
 private const val MARKDOWN_WIDTH = 300
 
 private const val HOME = "/Users/you"
@@ -79,10 +79,10 @@ private fun workspaces(nikolTabs: List<Int> = listOf(1, 2, 3, 4), splits: List<S
   Workspace(WorkspaceId(3), listOf(tab(6)), TabId(6)),
 )
 
-private fun scene(state: AppState, panes: Map<Int, Pane>, mods: Set<String> = setOf(FOOTER), theme: Theme = Theme.NEON): Scene {
+private fun scene(state: AppState, panes: Map<Int, Pane>, lenses: Set<String> = setOf(FOOTER), theme: Theme = Theme.NEON): Scene {
   val terminals = panes.mapKeys { TerminalId(it.key) }
   val settings = state.settings.copy(sidebar = SidebarSettings(SidebarLayout.NESTED))
-  return Scene(state.copy(terminals = terminals.mapValues { it.value.info }, theme = theme, settings = settings), terminals.mapValues { it.value.screen }, mods)
+  return Scene(state.copy(terminals = terminals.mapValues { it.value.info }, theme = theme, settings = settings), terminals.mapValues { it.value.screen }, lenses)
 }
 
 // The agent beside a shell, so that the focused pane shows the prism line, which a tab of one pane does not.
@@ -104,14 +104,14 @@ private fun orchestration(): Scene {
   return scene(state, panes - 3 + mapOf(1 to entry, 8 to implement, 9 to review))
 }
 
-private fun mods() = scene(
-  AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1), overlays = Overlays(floating = Floating.Popup("containers")), sideMod = MARKDOWN, sideModWidths = mapOf(MARKDOWN to MARKDOWN_WIDTH)),
+private fun lenses() = scene(
+  AppState(workspaces = workspaces(), activeWorkspace = WorkspaceId(1), overlays = Overlays(floating = Floating.Popup("containers")), sideLens = MARKDOWN, sideLensWidths = mapOf(MARKDOWN to MARKDOWN_WIDTH)),
   panes,
-  mods = setOf(FOOTER, MARKDOWN, "containers", "preview"),
+  lenses = setOf(FOOTER, MARKDOWN, "containers", "preview"),
 )
 
 val SCENES: Map<String, () -> Scene> = mapOf(
   "hero" to ::hero,
   "orchestration" to ::orchestration,
-  "mods" to ::mods,
+  "lenses" to ::lenses,
 )

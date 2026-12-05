@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.chrome
 
 import io.github.mataku.nikol.state.AppState
-import io.github.mataku.nikol.state.ModNotice
+import io.github.mataku.nikol.state.LensNotice
 import io.github.mataku.nikol.state.Notice
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.workerTitle
@@ -17,7 +17,7 @@ data class PaneAreaModel(
   val findBar: FindBarModel?,
   val findTerminal: TerminalId?,
   val notices: List<Notice>,
-  val modNotices: List<ModNotice>,
+  val lensNotices: List<LensNotice>,
   val windowFocused: Boolean,
 )
 
@@ -30,7 +30,7 @@ fun AppState.paneAreaModel(): PaneAreaModel {
     findBar = findBarModel(this),
     findTerminal = overlays.find?.terminal,
     notices = notices,
-    modNotices = modNotices,
+    lensNotices = lensNotices,
     windowFocused = windowFocused,
   )
 }

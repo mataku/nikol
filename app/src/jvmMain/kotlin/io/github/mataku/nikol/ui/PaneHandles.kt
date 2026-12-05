@@ -19,15 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import io.github.mataku.nikol.chrome.PANEL_MOD_WIDTHS
+import io.github.mataku.nikol.chrome.PANEL_LENS_WIDTHS
 import io.github.mataku.nikol.chrome.PaneSizes
 import io.github.mataku.nikol.chrome.PaneWants
 import io.github.mataku.nikol.chrome.SIDEBAR_WIDTHS
-import io.github.mataku.nikol.chrome.SIDE_MOD_WIDTHS
+import io.github.mataku.nikol.chrome.SIDE_LENS_WIDTHS
 import io.github.mataku.nikol.chrome.draggedWidth
 import io.github.mataku.nikol.chrome.sizes
 
-/** The widths of the sidebar, the side mod and the panel mod as drawn, while one of them may be dragged. */
+/** The widths of the sidebar, the side lens and the panel lens as drawn, while one of them may be dragged. */
 // Read only in layout and in the drag's callbacks, never in composition: a read in composition would recompose the whole window on each frame of a drag or a window resize.
 @Stable
 class PaneDrag internal constructor(private val wants: State<PaneWants>) {
@@ -46,7 +46,7 @@ class PaneDrag internal constructor(private val wants: State<PaneWants>) {
   val panelWidth: () -> Int = { sizes().panel }
 }
 
-/** [sideId] is the side mod on screen and [panelShown] whether the panel mod is. */
+/** [sideId] is the side lens on screen and [panelShown] whether the panel lens is. */
 @Composable
 fun rememberPaneDrag(wants: PaneWants, sideId: String?, panelShown: Boolean): PaneDrag {
   val current = rememberUpdatedState(wants)
@@ -57,7 +57,7 @@ fun rememberPaneDrag(wants: PaneWants, sideId: String?, panelShown: Boolean): Pa
   return drag
 }
 
-/** The handles that resize the sidebar, the side mod and the panel mod; each calls its `on…Width` with the width when the drag ends. */
+/** The handles that resize the sidebar, the side lens and the panel lens; each calls its `on…Width` with the width when the drag ends. */
 @Composable
 fun BoxScope.PaneHandles(
   drag: PaneDrag,
@@ -87,7 +87,7 @@ fun BoxScope.PaneHandles(
     PaneHandle(
       drag.sideWidth,
       growsLeft = true,
-      onResize = { drag.side.value = draggedWidth(it, SIDE_MOD_WIDTHS, drag.windowWidth.value, drag.sizes().let { s -> s.sidebar + s.panel }) },
+      onResize = { drag.side.value = draggedWidth(it, SIDE_LENS_WIDTHS, drag.windowWidth.value, drag.sizes().let { s -> s.sidebar + s.panel }) },
       onRelease = {
         drag.side.value?.let(onSideWidth)
         drag.side.value = null
@@ -99,7 +99,7 @@ fun BoxScope.PaneHandles(
     PaneHandle(
       drag.panelWidth,
       growsLeft = true,
-      onResize = { drag.panel.value = draggedWidth(it, PANEL_MOD_WIDTHS, drag.windowWidth.value, drag.sizes().let { s -> s.sidebar + s.side }) },
+      onResize = { drag.panel.value = draggedWidth(it, PANEL_LENS_WIDTHS, drag.windowWidth.value, drag.sizes().let { s -> s.sidebar + s.side }) },
       onRelease = {
         drag.panel.value?.let(onPanelWidth)
         drag.panel.value = null

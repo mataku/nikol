@@ -32,16 +32,16 @@ sealed class Command(val name: String) {
 
   data class SetSidebarWidth(val width: Int) : Command("sidebar.width.set")
 
-  data class SetPanelModWidth(val width: Int) : Command("mod.panel.width.set")
+  data class SetPanelLensWidth(val width: Int) : Command("lens.panel.width.set")
 
-  data class SetSideModWidth(val id: String, val width: Int) : Command("mod.side.width.set")
+  data class SetSideLensWidth(val id: String, val width: Int) : Command("lens.side.width.set")
 
-  data class SetModFieldFocused(val field: String, val focused: Boolean) : Command("mod.field.focus")
+  data class SetLensFieldFocused(val field: String, val focused: Boolean) : Command("lens.field.focus")
 
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
 
-  /** Opens a tab in [directory] that resumes [agent]'s session, in [workspace] or, without one, in a new workspace; [mod] names the mod that asked, for the notice when the folder has gone. */
-  data class ResumeAgent(val agent: SavedAgent, val directory: String, val workspace: WorkspaceId?, val mod: String) : Command("agent.resume")
+  /** Opens a tab in [directory] that resumes [agent]'s session, in [workspace] or, without one, in a new workspace; [lens] names the lens that asked, for the notice when the folder has gone. */
+  data class ResumeAgent(val agent: SavedAgent, val directory: String, val workspace: WorkspaceId?, val lens: String) : Command("agent.resume")
 
   data object OpenNewTabMenu : Command("tab.menu.open")
 
@@ -125,16 +125,16 @@ sealed class Command(val name: String) {
 
   data class TakeAnswer(val id: RunId, val question: Int) : Command("agent.run.answer.take")
 
-  data class TogglePopup(val id: String) : Command("mod.popup.toggle")
+  data class TogglePopup(val id: String) : Command("lens.popup.toggle")
 
-  data object ClosePopup : Command("mod.popup.close")
+  data object ClosePopup : Command("lens.popup.close")
 
-  data object TogglePanel : Command("mod.panel.toggle")
+  data object TogglePanel : Command("lens.panel.toggle")
 
-  data class ToggleSide(val id: String) : Command("mod.side.toggle")
+  data class ToggleSide(val id: String) : Command("lens.side.toggle")
 
-  /** Shows the side mod [id], leaving it shown when it already is; a side mod runs it for its own side, from its popup. */
-  data class ShowSide(val id: String) : Command("mod.side.show")
+  /** Shows the side lens [id], leaving it shown when it already is; a side lens runs it for its own side, from its popup. */
+  data class ShowSide(val id: String) : Command("lens.side.show")
 
   data class WriteClipboard(val text: String) : Command("clipboard.write")
 
@@ -159,7 +159,7 @@ sealed class Command(val name: String) {
   data class SetKeepProgramsOnQuit(val on: Boolean) : Command("settings.keepProgramsOnQuit.set")
 
   data class SetDockBadgeWaitingAgents(val on: Boolean) : Command("settings.dockBadge.waitingAgents.set")
-  data class SetDockBadgeMods(val on: Boolean) : Command("settings.dockBadge.mods.set")
+  data class SetDockBadgeLenses(val on: Boolean) : Command("settings.dockBadge.lenses.set")
 
   data class SetSidebarLayout(val layout: SidebarLayout) : Command("settings.sidebarLayout.set")
 
@@ -183,10 +183,10 @@ sealed class Command(val name: String) {
 
   data class OpenNotice(val id: NoticeId) : Command("notice.open")
 
-  /** Not among the commands a mod may run by name: the mod runtime builds it, with the mod's own name, only while the mod handles a click or a key. */
-  data class ShowModNotice(val mod: String, val text: String) : Command("mod.notice.show")
+  /** Not among the commands a lens may run by name: the lens runtime builds it, with the lens's own name, only while the lens handles a click or a key. */
+  data class ShowLensNotice(val lens: String, val text: String) : Command("lens.notice.show")
 
-  data class DismissModNotice(val id: NoticeId) : Command("mod.notice.dismiss")
+  data class DismissLensNotice(val id: NoticeId) : Command("lens.notice.dismiss")
 
   data object Copy : Command("terminal.copy")
 

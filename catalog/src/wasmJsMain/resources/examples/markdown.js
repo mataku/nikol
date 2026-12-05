@@ -4,7 +4,7 @@ const text = `# Release notes
 
 Some **bold**, some *emphasis* and some \`code\`.
 
-- [x] Draw mods in the browser
+- [x] Draw lenses in the browser
 - [ ] Publish the catalog
 
 > Text from a file is drawn, never run.

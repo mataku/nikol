@@ -159,8 +159,8 @@ class AppStoreLayoutTest {
   fun rightPaneWidthsAreNotSaved() {
     restore()
     val before = saver.changes
-    store.run(Command.SetPanelModWidth(320))
-    store.run(Command.SetSideModWidth("inbox", 400))
+    store.run(Command.SetPanelLensWidth(320))
+    store.run(Command.SetSideLensWidth("inbox", 400))
     assertEquals(before, saver.changes)
   }
 

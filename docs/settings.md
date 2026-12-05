@@ -1,16 +1,16 @@
 # Settings
 
-nikol keeps its settings in `settings.json` in its config folder: `$XDG_CONFIG_HOME/nikol`, or `~/.config/nikol` without it. Settings writes the file as you change things, and you can edit it by hand or link it from a dotfiles repository; nikol follows the link when it saves. Theme files go in `themes/` next to it (see [Themes](themes.md)), your own notice sounds in `sounds/`, your own agent icons in `icons/`, and mods in `mods/` (see [Mods](mods/README.md)).
+nikol keeps its settings in `settings.json` in its config folder: `$XDG_CONFIG_HOME/nikol`, or `~/.config/nikol` without it. Settings writes the file as you change things, and you can edit it by hand or link it from a dotfiles repository; nikol follows the link when it saves. Theme files go in `themes/` next to it (see [Themes](themes.md)), your own notice sounds in `sounds/`, your own agent icons in `icons/`, and lenses in `lenses/` (see [Lenses](lenses/README.md)).
 
 A key nikol cannot read is left out and its default used, so that one typo does not cost the rest of the file; Settings then says so, and keeps a copy of the file as `settings.json.bak` before it next saves. A file that cannot be read at all, or is larger than 256 KB, leaves every setting at its default, and nikol does not save over it.
 
 ## Interface text
 
-The Interface section sets the font of nikol's own text outside the terminal (the sidebar, the tabs, mod panels and popups, and notices), its size, and its letter spacing. Letter spacing is a percentage of the font size, as design tools such as Figma give it, from -5 to 10, and is saved as `"interfaceLetterSpacing"`; 0, the default, keeps the font's own spacing. The Settings window itself keeps the system's look and does not follow these settings.
+The Interface section sets the font of nikol's own text outside the terminal (the sidebar, the tabs, lens panels and popups, and notices), its size, and its letter spacing. Letter spacing is a percentage of the font size, as design tools such as Figma give it, from -5 to 10, and is saved as `"interfaceLetterSpacing"`; 0, the default, keeps the font's own spacing. The Settings window itself keeps the system's look and does not follow these settings.
 
 ## Sidebar
 
-The Sidebar setting in the Interface section chooses how the sidebar lists agents. Workspaces and agents apart, the default, shows the workspaces at the top and every agent in a list of its own below, under the name of its workspace. Agents under workspaces shows one list of workspaces, each followed by the agents running in it, which start at the same edge as the workspace names, with workers one step further in under the agent that started them; every workspace name is in bold there and the ones not on screen are faded, so that only the agent on screen is filled. It is saved as `"sidebar": { "layout": "split" }` or `"nested"`; another value is left out, as any key nikol cannot read, and the sidebar shows workspaces and agents apart. A sidebar mod that draws only one of the two can fix it in its manifest (see [The sidebar](mods/README.md#the-sidebar)); Settings then shows the choice as set by that mod, and it cannot be changed while the mod runs.
+The Sidebar setting in the Interface section chooses how the sidebar lists agents. Workspaces and agents apart, the default, shows the workspaces at the top and every agent in a list of its own below, under the name of its workspace. Agents under workspaces shows one list of workspaces, each followed by the agents running in it, which start at the same edge as the workspace names, with workers one step further in under the agent that started them; every workspace name is in bold there and the ones not on screen are faded, so that only the agent on screen is filled. It is saved as `"sidebar": { "layout": "split" }` or `"nested"`; another value is left out, as any key nikol cannot read, and the sidebar shows workspaces and agents apart. A sidebar lens that draws only one of the two can fix it in its manifest (see [The sidebar](lenses/README.md#the-sidebar)); Settings then shows the choice as set by that lens, and it cannot be changed while the lens runs.
 
 ## Agent icons
 
@@ -20,7 +20,7 @@ nikol does not ship such files: the agents' logos belong to their makers, whose 
 
 ## Checking settings without nikol
 
-`nikol settings lint` checks `settings.json` in the config folder nikol reads, without nikol running, so it also works on a dotfiles checkout before it is linked. Give it another config folder to check that instead: `nikol settings lint ~/dotfiles/nikol`. Like `nikol mod lint`, it prints one line per problem with the file, and exits with 1 when it finds any. A folder without `settings.json` has nothing to check, since nikol then uses its defaults.
+`nikol settings lint` checks `settings.json` in the config folder nikol reads, without nikol running, so it also works on a dotfiles checkout before it is linked. Give it another config folder to check that instead: `nikol settings lint ~/dotfiles/nikol`. Like `nikol lens lint`, it prints one line per problem with the file, and exits with 1 when it finds any. A folder without `settings.json` has nothing to check, since nikol then uses its defaults.
 
 It reports:
 
@@ -28,7 +28,7 @@ It reports:
 - a key nikol does not know, at any level, such as `"fontsize"` or `"notices.done.enabld"`
 - a value nikol cannot read and leaves out, such as `"copyOnSelect": "yes"`
 - a font size or letter spacing nikol brings into range
-- a shortcut nikol cannot follow: an unknown command, a key it cannot read or without ⌘, ⌥ or ⌃, a shortcut that cannot be changed, a key another shortcut already has, and a popup shortcut whose `args.id` is not an enabled popup mod in `mods/`
+- a shortcut nikol cannot follow: an unknown command, a key it cannot read or without ⌘, ⌥ or ⌃, a shortcut that cannot be changed, a key another shortcut already has, and a popup shortcut whose `args.id` is not an enabled popup lens in `lenses/`
 - a worker permission nikol does not know, a `workers.idleLimit` below 1, and an added agent without a `program`
 - a `theme` that is neither a built-in theme nor the name of a file in `themes/`, and a theme file that is missing or has lines nikol cannot read
 - a notice sound that is not a built-in one or is missing from `sounds/`

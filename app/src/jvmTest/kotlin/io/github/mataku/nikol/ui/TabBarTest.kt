@@ -15,7 +15,7 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import io.github.mataku.nikol.agent.AgentRecords
-import io.github.mataku.nikol.mod.ModButton
+import io.github.mataku.nikol.lens.LensButton
 import io.github.mataku.nikol.persist.AgentApp
 import io.github.mataku.nikol.state.Floating
 import io.github.mataku.nikol.state.NewTab
@@ -258,7 +258,7 @@ class TabBarTest {
 
   @Test
   fun aHeaderButtonSitsAtTheRightEndAndRunsItsCommand() {
-    buttons = listOf(HeaderButton("containers", ModButton(icon = "play", label = "Box"), selected = false, Command.TogglePopup("containers"), isPopup = true))
+    buttons = listOf(HeaderButton("containers", LensButton(icon = "play", label = "Box"), selected = false, Command.TogglePopup("containers"), isPopup = true))
     render()
     click(Offset(570f, 20f))
     assertEquals(listOf<Command>(Command.TogglePopup("containers")), commands)
@@ -269,7 +269,7 @@ class TabBarTest {
 
   @Test
   fun aHeaderButtonIsNotADragOfTheWindow() {
-    buttons = listOf(HeaderButton("timeline", ModButton(label = "Plan"), selected = true, Command.TogglePanel, isPopup = false))
+    buttons = listOf(HeaderButton("timeline", LensButton(label = "Plan"), selected = true, Command.TogglePanel, isPopup = false))
     render()
     assertTrue(regions.isClientArea(570f, 20f))
   }
@@ -277,15 +277,15 @@ class TabBarTest {
   @Test
   fun aHeaderButtonDrawsItsSvgIconBeforeItsLabel() {
     val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="currentColor"/></svg>"""
-    fun inkPerColumn(button: ModButton): List<Int> {
+    fun inkPerColumn(button: LensButton): List<Int> {
       buttons = listOf(HeaderButton("inbox", button, selected = false, Command.TogglePopup("inbox"), isPopup = true))
       time += 16_000_000
       val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(scene.render(time))
       val background = bitmap.getColor(400, 20)
       return (0 until bitmap.width).map { x -> (0 until bitmap.height).count { y -> bitmap.getColor(x, y) != background } }
     }
-    val labelOnly = inkPerColumn(ModButton(label = "Inbox"))
-    val withIcon = inkPerColumn(ModButton(icon = "inbox.svg", label = "Inbox", svg = svg))
+    val labelOnly = inkPerColumn(LensButton(label = "Inbox"))
+    val withIcon = inkPerColumn(LensButton(icon = "inbox.svg", label = "Inbox", svg = svg))
     // Past the tabs and the plus, so that only the button's columns count.
     val iconStart = (300 until withIcon.size).first { withIcon[it] >= 14 }
     val labelStart = (300 until labelOnly.size).first { labelOnly[it] > 0 }
@@ -293,9 +293,9 @@ class TabBarTest {
   }
 
   @Test
-  fun aHeaderButtonShowsTheDotItsModAsksFor() {
+  fun aHeaderButtonShowsTheDotItsLensAsksFor() {
     fun dotted(badge: Boolean): Boolean {
-      buttons = listOf(HeaderButton("inbox", ModButton(label = "Inbox"), selected = false, Command.ToggleSide("inbox"), isPopup = false, badge = badge))
+      buttons = listOf(HeaderButton("inbox", LensButton(label = "Inbox"), selected = false, Command.ToggleSide("inbox"), isPopup = false, badge = badge))
       time += 16_000_000
       val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(scene.render(time))
       val dot = opaque(Theme.DEFAULT.agentMarks.unread)

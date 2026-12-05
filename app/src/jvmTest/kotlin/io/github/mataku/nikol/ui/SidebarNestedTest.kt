@@ -51,7 +51,7 @@ class SidebarNestedTest {
   fun theAgentsShowUnderTheirWorkspaceWithoutAnAgentsList() = runComposeUiTest {
     val commands = ArrayList<Command>()
     val sidebar = BundledSidebar(state) { commands += it }
-    setContent { CompositionLocalProvider(LocalModClock provides { 5 * minute }) { sidebar.View() } }
+    setContent { CompositionLocalProvider(LocalLensClock provides { 5 * minute }) { sidebar.View() } }
     onNodeWithText("Workspaces").assertExists()
     onNodeWithText("Agents").assertDoesNotExist()
     onNodeWithText("website").assertExists()

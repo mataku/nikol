@@ -51,7 +51,7 @@ class ShortcutsTest {
 
   @Test
   fun aKeySetInTheSettingsRunsItsCommand() {
-    val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "mod.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))))
+    val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "lens.popup.toggle", JsonObject(mapOf("id" to JsonPrimitive("containers"))))))
     assertEquals(Command.TogglePopup("containers"), shortcut(press(KeyEvent.VK_C, shiftCmd), keys))
   }
 

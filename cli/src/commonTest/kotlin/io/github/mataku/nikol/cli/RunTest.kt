@@ -1,9 +1,9 @@
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.mod.FileInfo
-import io.github.mataku.nikol.mod.FileState
-import io.github.mataku.nikol.mod.ModLintFiles
-import io.github.mataku.nikol.mod.ModLoader
+import io.github.mataku.nikol.lens.FileInfo
+import io.github.mataku.nikol.lens.FileState
+import io.github.mataku.nikol.lens.LensLintFiles
+import io.github.mataku.nikol.lens.LensLoader
 import io.github.mataku.nikol.settings.SettingsLintFiles
 import io.github.mataku.nikol.protocol.AGENT_GUIDE
 import io.github.mataku.nikol.protocol.AnswerParams
@@ -37,8 +37,8 @@ class RunTest {
     var stdin = ""
     var reachable = true
     val env = HashMap<String, String>()
-    val modTexts = HashMap<String, String>()
-    val modFolders = HashSet<String>()
+    val lensTexts = HashMap<String, String>()
+    val lensFolders = HashSet<String>()
 
     override fun cwd() = "/Users/me/src/app"
 
@@ -46,33 +46,33 @@ class RunTest {
 
     override fun env(name: String): String? = env[name]
 
-    override val modFiles = object : ModLintFiles {
+    override val lensFiles = object : LensLintFiles {
       override fun folders(folder: String): List<String>? =
-        if (folder in modFolders) modFolders.filter { it.substringBeforeLast('/') == folder }.map { it.substringAfterLast('/') } else null
+        if (folder in lensFolders) lensFolders.filter { it.substringBeforeLast('/') == folder }.map { it.substringAfterLast('/') } else null
 
       override fun info(path: String, root: String) =
-        if (path in modTexts) FileInfo(FileState.REGULAR, modTexts.getValue(path).length.toLong()) else FileInfo(FileState.MISSING)
+        if (path in lensTexts) FileInfo(FileState.REGULAR, lensTexts.getValue(path).length.toLong()) else FileInfo(FileState.MISSING)
 
-      override fun read(path: String, maxBytes: Long): String? = modTexts[path]
+      override fun read(path: String, maxBytes: Long): String? = lensTexts[path]
     }
 
     var loadProblem: String? = null
 
-    override val modLoader = ModLoader { _, _ -> loadProblem }
+    override val lensLoader = LensLoader { _, _ -> loadProblem }
 
     override val settingsFiles = object : SettingsLintFiles {
-      override fun size(path: String): Long? = modTexts[path]?.length?.toLong()
+      override fun size(path: String): Long? = lensTexts[path]?.length?.toLong()
 
-      override fun exists(path: String): Boolean = path in modTexts
+      override fun exists(path: String): Boolean = path in lensTexts
 
-      override fun read(path: String, maxBytes: Long): String? = modTexts[path]
+      override fun read(path: String, maxBytes: Long): String? = lensTexts[path]
     }
 
-    fun mod(folder: String, manifest: String, main: Boolean = true) {
-      modFolders += folder.substringBeforeLast('/')
-      modFolders += folder
-      modTexts["$folder/manifest.json"] = manifest
-      if (main) modTexts["$folder/main.js"] = ""
+    fun lens(folder: String, manifest: String, main: Boolean = true) {
+      lensFolders += folder.substringBeforeLast('/')
+      lensFolders += folder
+      lensTexts["$folder/manifest.json"] = manifest
+      if (main) lensTexts["$folder/main.js"] = ""
     }
 
     override fun realpath(path: String): String? = path.takeIf { it.startsWith("/") && it != "/missing" }
@@ -435,32 +435,32 @@ class RunTest {
   }
 
   @Test
-  fun modLintReadsTheModsFolderNikolReadsByDefault() {
-    platform.mod("/Users/me/.config/nikol/mods/inbox", """{"slot":"side"}""", main = false)
-    assertEquals(1, run("mod", "lint"))
-    assertEquals(listOf("/Users/me/.config/nikol/mods/inbox/main.js: does not exist"), out)
+  fun lensLintReadsTheLensesFolderNikolReadsByDefault() {
+    platform.lens("/Users/me/.config/nikol/lenses/inbox", """{"slot":"side"}""", main = false)
+    assertEquals(1, run("lens", "lint"))
+    assertEquals(listOf("/Users/me/.config/nikol/lenses/inbox/main.js: does not exist"), out)
   }
 
   @Test
-  fun modLintFollowsXdgConfigHome() {
+  fun lensLintFollowsXdgConfigHome() {
     platform.env["XDG_CONFIG_HOME"] = "/Users/me/dotfiles"
-    platform.mod("/Users/me/dotfiles/nikol/mods/inbox", "{}")
-    assertEquals(0, run("mod", "lint"))
+    platform.lens("/Users/me/dotfiles/nikol/lenses/inbox", "{}")
+    assertEquals(0, run("lens", "lint"))
     assertEquals(emptyList(), out)
   }
 
   @Test
-  fun modLintShowsPathsAsTheyWereGiven() {
-    platform.mod("/Users/me/src/app/nikol/mods/inbox", """{"slot":"left"}""")
-    assertEquals(1, run("mod", "lint", "nikol/mods/"))
-    assertEquals(listOf("nikol/mods/inbox/manifest.json: \"slot\" must be one of right, side, footer, sidebar, popup"), out)
+  fun lensLintShowsPathsAsTheyWereGiven() {
+    platform.lens("/Users/me/src/app/nikol/lenses/inbox", """{"slot":"left"}""")
+    assertEquals(1, run("lens", "lint", "nikol/lenses/"))
+    assertEquals(listOf("nikol/lenses/inbox/manifest.json: \"slot\" must be one of right, side, footer, sidebar, popup"), out)
   }
 
   @Test
-  fun modLintEscapesWhatWouldActOnTheTerminal() {
-    platform.mod("/Users/me/src/app/mods/a", "{\"\\u001b]0;pwned\\u0007\u202e\":1}")
-    assertEquals(1, run("mod", "lint", "mods"))
-    assertEquals(listOf("mods/a/manifest.json: unknown field \"\\u001b]0;pwned\\u0007\\u202e\""), out)
+  fun lensLintEscapesWhatWouldActOnTheTerminal() {
+    platform.lens("/Users/me/src/app/lenses/a", "{\"\\u001b]0;pwned\\u0007\u202e\":1}")
+    assertEquals(1, run("lens", "lint", "lenses"))
+    assertEquals(listOf("lenses/a/manifest.json: unknown field \"\\u001b]0;pwned\\u0007\\u202e\""), out)
   }
 
   @Test
@@ -469,35 +469,35 @@ class RunTest {
   }
 
   @Test
-  fun modLintOfAFolderThatIsNotThereIsAnError() {
-    assertEquals(1, run("mod", "lint", "nowhere"))
+  fun lensLintOfAFolderThatIsNotThereIsAnError() {
+    assertEquals(1, run("lens", "lint", "nowhere"))
     assertEquals(listOf("nikol: no folder at nowhere"), err)
   }
 
   @Test
-  fun modLintTakesOneFolder() {
-    assertEquals(2, run("mod", "lint", "a", "b"))
-    assertEquals(2, run("mod", "lint", "--json"))
-    assertEquals(2, run("mod", "lint", "--dir", "mods"))
-    assertEquals(2, run("mod", "dance"))
-    assertEquals(2, run("mod"))
+  fun lensLintTakesOneFolder() {
+    assertEquals(2, run("lens", "lint", "a", "b"))
+    assertEquals(2, run("lens", "lint", "--json"))
+    assertEquals(2, run("lens", "lint", "--dir", "lenses"))
+    assertEquals(2, run("lens", "dance"))
+    assertEquals(2, run("lens"))
   }
 
   @Test
   fun settingsLintReadsTheConfigFolderNikolReadsByDefault() {
-    platform.modTexts["/Users/me/.config/nikol/settings.json"] = """{"fontsize":12}"""
+    platform.lensTexts["/Users/me/.config/nikol/settings.json"] = """{"fontsize":12}"""
     assertEquals(1, run("settings", "lint"))
     assertEquals(listOf("/Users/me/.config/nikol/settings.json: unknown key \"fontsize\""), out)
   }
 
   @Test
-  fun settingsLintKnowsThePopupModsInTheConfigFolder() {
-    platform.mod("/Users/me/src/app/dotfiles/nikol/mods/inbox", """{"slot":"popup"}""")
-    platform.mod("/Users/me/src/app/dotfiles/nikol/mods/off", """{"slot":"popup","enabled":false}""")
-    val keys = listOf("inbox", "off").joinToString(",") { """{"key":"cmd+shift+${it.first()}","command":"mod.popup.toggle","args":{"id":"$it"}}""" }
-    platform.modTexts["/Users/me/src/app/dotfiles/nikol/settings.json"] = """{"keys":[$keys]}"""
+  fun settingsLintKnowsThePopupLensesInTheConfigFolder() {
+    platform.lens("/Users/me/src/app/dotfiles/nikol/lenses/inbox", """{"slot":"popup"}""")
+    platform.lens("/Users/me/src/app/dotfiles/nikol/lenses/off", """{"slot":"popup","enabled":false}""")
+    val keys = listOf("inbox", "off").joinToString(",") { """{"key":"cmd+shift+${it.first()}","command":"lens.popup.toggle","args":{"id":"$it"}}""" }
+    platform.lensTexts["/Users/me/src/app/dotfiles/nikol/settings.json"] = """{"keys":[$keys]}"""
     assertEquals(1, run("settings", "lint", "dotfiles/nikol"))
-    assertEquals(listOf("dotfiles/nikol/settings.json: \"keys\": mod.popup.toggle names \"off\", but no enabled popup mod is in a folder of that name"), out)
+    assertEquals(listOf("dotfiles/nikol/settings.json: \"keys\": lens.popup.toggle names \"off\", but no enabled popup lens is in a folder of that name"), out)
   }
 
   @Test

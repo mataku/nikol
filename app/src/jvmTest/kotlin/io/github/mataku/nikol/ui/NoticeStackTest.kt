@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.state.Command
-import io.github.mataku.nikol.state.ModNotice
+import io.github.mataku.nikol.state.LensNotice
 import io.github.mataku.nikol.state.Notice
 import io.github.mataku.nikol.state.NoticeId
 import io.github.mataku.nikol.state.TabId
@@ -72,35 +72,35 @@ class NoticeStackTest {
     assertEquals(listOf<Command>(Command.DismissNotice(NoticeId(1))), commands)
   }
 
-  private val copied = ModNotice(NoticeId(1), "Inbox", "Copied the link")
+  private val copied = LensNotice(NoticeId(1), "Inbox", "Copied the link")
 
-  // The label tells a mod's notice from an agent's, which a mod named after an agent could otherwise imitate.
+  // The label tells a lens's notice from an agent's, which a lens named after an agent could otherwise imitate.
   @Test
-  fun aModsNoticeShowsTheModUnderAModLabelAndItsText() = runComposeUiTest {
+  fun aLensNoticeShowsTheLensUnderALensLabelAndItsText() = runComposeUiTest {
     setContent { NoticeStack(listOf(done), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
     onNodeWithText("Inbox").assertExists()
-    onNodeWithTag("mod-notice-label-1").assertExists()
-    onAllNodesWithText("mod").assertCountEquals(1)
+    onNodeWithTag("lens-notice-label-1").assertExists()
+    onAllNodesWithText("lens").assertCountEquals(1)
     onNodeWithText("Copied the link").assertExists()
     onNodeWithText("Claude Code").assertExists()
   }
 
-  // A mod's notice has no tab to open, so a click only takes it away.
+  // A lens's notice has no tab to open, so a click only takes it away.
   @Test
-  fun clickingOrClosingAModsNoticeDismissesIt() = runComposeUiTest {
+  fun clickingOrClosingALensNoticeDismissesIt() = runComposeUiTest {
     setContent { NoticeStack(emptyList(), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
-    onNodeWithTag("mod-notice-1").performClick()
-    onNodeWithTag("mod-notice-close-1").performClick()
-    assertEquals(listOf<Command>(Command.DismissModNotice(NoticeId(1)), Command.DismissModNotice(NoticeId(1))), commands)
+    onNodeWithTag("lens-notice-1").performClick()
+    onNodeWithTag("lens-notice-close-1").performClick()
+    assertEquals(listOf<Command>(Command.DismissLensNotice(NoticeId(1)), Command.DismissLensNotice(NoticeId(1))), commands)
   }
 
   @Test
-  fun aModsNoticeIsDismissedAfterThreeSeconds() = runComposeUiTest {
+  fun aLensNoticeIsDismissedAfterThreeSeconds() = runComposeUiTest {
     mainClock.autoAdvance = false
     setContent { NoticeStack(emptyList(), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
     mainClock.advanceTimeBy(NOTICE_MILLIS - 100)
     assertTrue(commands.isEmpty())
     mainClock.advanceTimeBy(200)
-    assertEquals(listOf<Command>(Command.DismissModNotice(NoticeId(1))), commands)
+    assertEquals(listOf<Command>(Command.DismissLensNotice(NoticeId(1))), commands)
   }
 }

@@ -26,13 +26,13 @@ The sidebar lists every agent in your tabs with its state: working, done, error,
 
 Orchestrate with Agents, in the tab bar's `+` menu, starts a coding agent that hands work to other agents. Each worker is the same TUI you would start by hand, running in a tab of its own on your own Claude Code or Codex login, and reports back through a file it writes, so any agent you add under `agents` in `settings.json` can be a worker as well as Claude Code and Codex. Roles you write as Markdown files decide which agent, model and instructions each kind of task gets; nikol ships template sets you can copy in from Settings. See [Orchestrate with Agents](docs/orchestration.md).
 
-### Mods
+### Lenses
 
-![A side mod showing a Markdown file, a header button and a popup mod listing Docker containers, from the examples in examples/mods](docs/images/mods.png)
+![A side lens showing a Markdown file, a header button and a popup lens listing Docker containers, from the examples in examples/lenses](docs/images/lenses.png)
 
-Mods add features in parts that look like the rest of nikol: a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. A mod is a small JavaScript program that reads what nikol knows, such as workspaces, tabs and agents, and builds its view from nikol's own components, with colors named rather than given, so it follows the theme as nikol's own parts do; a panel mod can also show a web page, such as a dev server's. A mod runs with your rights, so put in only mods whose code you have read or whose author you trust. See [Mods](docs/mods/README.md) and the examples in [`examples/mods/`](examples/mods/).
+Lenses add features in parts that look like the rest of nikol: a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. A lens is a small JavaScript program that reads what nikol knows, such as workspaces, tabs and agents, and builds its view from nikol's own components, with colors named rather than given, so it follows the theme as nikol's own parts do; a panel lens can also show a web page, such as a dev server's. A lens runs with your rights, so put in only lenses whose code you have read or whose author you trust. See [Lenses](docs/lenses/README.md) and the examples in [`examples/lenses/`](examples/lenses/).
 
-A plugin for Claude Code and Codex, `nikol-mod`, teaches a coding agent to write mods without this repository at hand. In Claude Code (for Codex, see the Mods docs):
+A plugin for Claude Code and Codex, `nikol-lens`, teaches a coding agent to write lenses without this repository at hand. In Claude Code (for Codex, see the Lenses docs):
 
 ```
 /plugin marketplace add mataku/nikol
@@ -70,7 +70,7 @@ Agents use the `nikol` command to hand work to other agents, and you can use it 
 |---|---|
 | `nikol agent ...` | Starts, waits for and talks to worker agents (see [Orchestrate with Agents](docs/orchestration.md)) |
 | `nikol settings lint [folder]` | Checks `settings.json`, its theme, sounds and shortcuts without nikol running |
-| `nikol mod lint [folder]` | Checks the mods in a config folder without nikol running |
+| `nikol lens lint [folder]` | Checks the lenses in a config folder without nikol running |
 
 ## Development
 
@@ -89,7 +89,7 @@ nikol is built on these projects:
 - [libghostty-vt](https://ghostty.org) for terminal emulation
 - [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform) and [Skia](https://skia.org) for drawing the window
 - [JetBrains Runtime](https://github.com/JetBrains/JetBrainsRuntime), the Java runtime the app ships with
-- [QuickJS](https://bellard.org/quickjs/), through [quickjs-kt](https://github.com/dokar3/quickjs-kt), for running mods
+- [QuickJS](https://bellard.org/quickjs/), through [quickjs-kt](https://github.com/dokar3/quickjs-kt), for running lenses
 - [Figtree](https://github.com/erikdkennedy/figtree), the default interface font
 - [Primer Primitives](https://github.com/primer/primitives) for the interface colors of the Light and Dark themes, and the [GitHub VS Code Theme](https://github.com/primer/github-vscode-theme), as converted by [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes), for their terminal colors
 

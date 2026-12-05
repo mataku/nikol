@@ -2,8 +2,8 @@
 
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.mod.ModLintFiles
-import io.github.mataku.nikol.mod.ModLoader
+import io.github.mataku.nikol.lens.LensLintFiles
+import io.github.mataku.nikol.lens.LensLoader
 import io.github.mataku.nikol.settings.SettingsLintFiles
 import io.github.mataku.nikol.protocol.MAX_PROMPT_KIB
 import kotlinx.cinterop.ByteVar
@@ -52,9 +52,9 @@ object PosixPlatform : CliPlatform {
 
   override fun env(name: String): String? = getenv(name)?.toKString()
 
-  override val modFiles: ModLintFiles get() = PosixLintFiles
+  override val lensFiles: LensLintFiles get() = PosixLintFiles
 
-  override val modLoader: ModLoader = QuickJsModLoader(home = home())
+  override val lensLoader: LensLoader = QuickJsLensLoader(home = home())
 
   override val settingsFiles: SettingsLintFiles get() = PosixLintFiles
 

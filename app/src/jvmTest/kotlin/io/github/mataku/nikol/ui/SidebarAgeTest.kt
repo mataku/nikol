@@ -34,7 +34,7 @@ class SidebarAgeTest {
   @Test
   fun anAgentThatStoppedShowsHowLongAgo() = runComposeUiTest {
     BundledSidebar(withAgent(State.DONE, stateSince = 0)).use { sidebar ->
-      setContent { CompositionLocalProvider(LocalModClock provides { 5 * minute + 10_000 }) { sidebar.View() } }
+      setContent { CompositionLocalProvider(LocalLensClock provides { 5 * minute + 10_000 }) { sidebar.View() } }
       onNodeWithText("5m").assertExists()
     }
   }
@@ -42,7 +42,7 @@ class SidebarAgeTest {
   @Test
   fun aWorkingAgentShowsNoAge() = runComposeUiTest {
     BundledSidebar(withAgent(State.WORKING, stateSince = 0)).use { sidebar ->
-      setContent { CompositionLocalProvider(LocalModClock provides { 5 * minute }) { sidebar.View() } }
+      setContent { CompositionLocalProvider(LocalLensClock provides { 5 * minute }) { sidebar.View() } }
       onAllNodesWithText("5m").assertCountEquals(0)
     }
   }

@@ -556,7 +556,7 @@ class TerminalEngineTest {
     assertEquals("å", encode(KeyInput(GhosttyKey.A, mods = KeyMods.ALT, consumedMods = KeyMods.ALT, text = "å", unshifted = 'a'.code)))
   }
 
-  // The bytes the simulators mod's viewer sends for one frame: zlib-compressed RGB, in chunks, placed at the cursor without moving it.
+  // The bytes the simulators lens's viewer sends for one frame: zlib-compressed RGB, in chunks, placed at the cursor without moving it.
   private fun sendImage(id: Int, width: Int, height: Int, cols: Int, rows: Int, rgb: ByteArray, at: Pair<Int, Int> = 0 to 0) {
     val deflater = java.util.zip.Deflater().apply { setInput(rgb); finish() }
     val compressed = java.io.ByteArrayOutputStream().also { out -> val buffer = ByteArray(4096); while (!deflater.finished()) out.write(buffer, 0, deflater.deflate(buffer)) }.toByteArray()

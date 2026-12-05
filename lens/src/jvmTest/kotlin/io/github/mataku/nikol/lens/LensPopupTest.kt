@@ -1,0 +1,306 @@
+package io.github.mataku.nikol.lens
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class LensPopupTest {
+  private val root: Path = Files.createTempDirectory("nikol-lens-popup")
+  private val home: Path = root.resolve("home").createDirectories()
+  private val lenses: Path = root.resolve("lenses").createDirectories()
+  private val commands = mutableListOf<String>()
+  private val logged = mutableListOf<String>()
+  private val states = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val selected = MutableStateFlow<String?>(null)
+  private val runtimes = mutableListOf<LensRuntime>()
+  private var tick = 1_000_000L
+
+  private fun runtime(slot: LensSlot): LensRuntime = LensRuntime(
+    lenses,
+    LensFiles(home),
+    states,
+    { name, _ -> synchronized(commands) { commands += name } },
+    log = { synchronized(logged) { logged += it } },
+    slot = slot,
+    selected = if (slot == LensSlot.POPUP) selected else null,
+  ).also { runtimes += it }
+
+  @AfterTest
+  fun cleanUp() {
+    runtimes.forEach { it.close() }
+    root.toFile().deleteRecursively()
+  }
+
+  private fun write(file: Path, text: String) {
+    file.parent.createDirectories()
+    file.writeText(text)
+    Files.setLastModifiedTime(file, FileTime.fromMillis(tick++ * 1000))
+  }
+
+  private fun lens(folder: String, manifest: String, source: String) {
+    write(lenses.resolve("$folder/manifest.json"), manifest)
+    write(lenses.resolve("$folder/main.js"), source)
+  }
+
+  private fun textLens(text: String) = """nikol.register({ render() { return nikol.ui.text("$text"); } });"""
+
+  private fun LensRuntime.await(predicate: (LensPanel?) -> Boolean): LensPanel? = try {
+    runBlocking { withTimeout(10_000) { panel.first(predicate) } }
+  } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+    throw AssertionError("panel stayed ${panel.value}; logged ${synchronized(logged) { logged.toList() }}", e)
+  }
+
+  private fun LensPanel?.text(): String? = (this?.tree as? LensNode.Text)?.text
+
+  private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) delay(10) } }
+
+  @Test
+  fun aPopupLensRunsOnlyWhileItIsOpen() {
+    lens("containers", """{ "name": "Containers", "slot": "popup", "popup": { "width": 860 } }""", textLens("open"))
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    waitFor { popup.checks > 0 }
+    assertNull(popup.panel.value)
+
+    selected.value = "containers"
+    val shown = popup.await { it.text() == "open" }
+    assertEquals("containers", shown?.id)
+    assertEquals(LensPopup(width = 860), shown?.popup)
+
+    selected.value = null
+    popup.await { it == null }
+  }
+
+  // A popup has the keyboard from the moment it opens, so its field may show in the first tree.
+  @Test
+  fun aPopupsTextFieldShowsFromTheStartAndSendsWhatIsTyped() {
+    lens(
+      "history",
+      """{ "slot": "popup" }""",
+      """
+      let typed = "";
+      nikol.register({
+        event(name, payload) { if (name === "change") typed = payload.id + ":" + payload.text; },
+        render() { return nikol.ui.column([nikol.ui.textField("q", "", { placeholder: "Search" }), nikol.ui.text(typed)]); },
+      });
+      """,
+    )
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "history"
+    val shown = popup.await { (it?.tree as? LensNode.Column)?.children?.firstOrNull() is LensNode.TextField }
+    assertEquals(LensNode.TextField("q", "", "Search"), (shown?.tree as LensNode.Column).children.first())
+    popup.change("q", "n")
+    popup.change("q", "ni")
+    popup.change("q", "nikol")
+    popup.await { ((it?.tree as? LensNode.Column)?.children?.getOrNull(1) as? LensNode.Text)?.text == "q:nikol" }
+  }
+
+  @Test
+  fun aClosedPopupGetsNoMoreTimers() {
+    lens(
+      "ticker",
+      """{ "slot": "popup" }""",
+      """
+      nikol.register({
+        start() { nikol.timer.after(125, "tick"); },
+        event(name) { if (name === "timer") { console.log("tick"); nikol.timer.after(125, "tick"); } },
+        render() { return nikol.ui.text("ticking"); },
+      });
+      """,
+    )
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "ticker"
+    waitFor { synchronized(logged) { logged.any { it.endsWith("tick") } } }
+    selected.value = null
+    popup.await { it == null }
+    popup.awaitQueued()
+    val before = synchronized(logged) { logged.size }
+    // Twice the lens's 125 ms timer: a timer still set would have fired by then.
+    Thread.sleep(250)
+    assertEquals(before, synchronized(logged) { logged.size })
+  }
+
+  @Test
+  fun eachSlotRunsOnlyItsOwnLenses() {
+    lens("a-popup", """{ "slot": "popup" }""", textLens("popup"))
+    lens("b-right", """{ "slot": "right" }""", textLens("right"))
+    val right = runtime(LensSlot.RIGHT).apply { start() }
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    right.await { it.text() == "right" }
+
+    selected.value = "b-right"
+    val refused = popup.await { it?.error != null }
+    assertEquals("b-right", refused?.id)
+    assertNull(refused?.tree)
+
+    selected.value = "a-popup"
+    popup.await { it.text() == "popup" }
+    assertEquals("right", right.panel.value.text())
+  }
+
+  @Test
+  fun anotherPopupStartsWithoutTheLastOnesTree() {
+    lens("first", """{ "slot": "popup" }""", textLens("first"))
+    lens("second", """{ "slot": "popup" }""", """nikol.register({ start() { nikol.timer.after(300, "x"); }, event() {}, render() { return nikol.ui.text("second"); } });""")
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "first"
+    popup.await { it.text() == "first" }
+    selected.value = "second"
+    val switched = popup.await { it?.id == "second" }
+    assertTrue(switched.text() != "first", "the second popup showed the first one's tree")
+  }
+
+  @Test
+  fun keysReachTheLensInTheOrderPressed() {
+    lens(
+      "keys",
+      """{ "slot": "popup" }""",
+      """
+      let pressed = "";
+      nikol.register({
+        event(name, payload) { if (name === "key") pressed += (payload.shift ? "S-" : "") + payload.key + " "; },
+        render() { return nikol.ui.text(pressed.trim()); },
+      });
+      """,
+    )
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "keys"
+    popup.await { it.text() == "" }
+    for (key in listOf("down", "down", "up")) popup.key(JsonObject(mapOf("key" to JsonPrimitive(key))))
+    popup.key(JsonObject(mapOf("key" to JsonPrimitive("r"), "shift" to JsonPrimitive(true))))
+    popup.await { it.text() == "down down up S-r" }
+  }
+
+  @Test
+  fun onlyAPopupCanCloseAPopup() {
+    val closing = """nikol.register({ start() { nikol.popup.close(); }, render() { return nikol.ui.text("x"); } });"""
+    lens("a-right", """{ "slot": "right" }""", closing)
+    lens("b-popup", """{ "slot": "popup" }""", closing)
+    val right = runtime(LensSlot.RIGHT).apply { start() }
+    right.await { it.text() == "x" }
+    right.awaitQueued()
+    assertEquals(emptyList(), synchronized(commands) { commands.toList() })
+
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "b-popup"
+    waitFor { synchronized(commands) { commands.isNotEmpty() } }
+    assertEquals(listOf("lens.popup.close"), synchronized(commands) { commands.toList() })
+  }
+
+  @Test
+  fun aProgramsEndComesBackAsAnEvent() {
+    lens(
+      "runner",
+      """{ "slot": "popup" }""",
+      """
+      let shown = "waiting";
+      nikol.register({
+        start() { nikol.exec("hello", "echo", ["hi there"]); },
+        event(name, payload) { if (name === "exec") shown = payload.id + ":" + payload.code + ":" + payload.stdout.trim(); },
+        render() { return nikol.ui.text(shown); },
+      });
+      """,
+    )
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "runner"
+    popup.await { it.text() == "hello:0:hi there" }
+  }
+
+  @Test
+  fun closingAPopupStopsItsPrograms() {
+    val marker = home.resolve("pid")
+    lens(
+      "sleeper",
+      """{ "slot": "popup" }""",
+      """nikol.register({ start() { nikol.exec("s", "sh", ["-c", "echo $$ > '$marker'; exec sleep 30"], { timeout: 60000 }); }, render() { return nikol.ui.text("x"); } });""",
+    )
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "sleeper"
+    waitFor { Files.exists(marker) && Files.readString(marker).isNotBlank() }
+    val pid = Files.readString(marker).trim().toLong()
+    selected.value = null
+    popup.await { it == null }
+    waitFor { ProcessHandle.of(pid).map { !it.isAlive }.orElse(true) }
+  }
+
+  @Test
+  fun listsThePopupLensesByFolderName() {
+    lens("containers", """{ "name": "Containers", "slot": "popup" }""", textLens("x"))
+    lens("timeline", """{ "slot": "right" }""", textLens("x"))
+    lens("off", """{ "slot": "popup", "enabled": false }""", textLens("x"))
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    runBlocking { withTimeout(10_000) { popup.popupLenses.first { it.isNotEmpty() } } }
+    assertEquals(listOf(ListedLens("containers", "Containers")), popup.popupLenses.value)
+  }
+
+  @Test
+  fun aManifestLargerThanTheLimitIsSkipped() {
+    lens("big", """{ "slot": "popup", "name": "Big" """ + " ".repeat(MAX_MANIFEST_BYTES.toInt()) + "}", textLens("x"))
+    lens("containers", """{ "name": "Containers", "slot": "popup" }""", textLens("x"))
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    runBlocking { withTimeout(10_000) { popup.popupLenses.first { it.isNotEmpty() } } }
+    assertEquals(listOf(ListedLens("containers", "Containers")), popup.popupLenses.value)
+  }
+
+  @Test
+  fun aButtonsSvgIconIsReadFromTheLensFolderAndFollowsItsChanges() {
+    lens("inbox", """{ "slot": "popup", "button": { "icon": "inbox.svg", "label": "Inbox" } }""", textLens("x"))
+    write(lenses.resolve("inbox/inbox.svg"), "<svg/>")
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    runBlocking { withTimeout(10_000) { popup.popupLenses.first { it.firstOrNull()?.button?.svg == "<svg/>" } } }
+    write(lenses.resolve("inbox/inbox.svg"), "<svg></svg>")
+    runBlocking { withTimeout(10_000) { popup.popupLenses.first { it.firstOrNull()?.button?.svg == "<svg></svg>" } } }
+  }
+
+  @Test
+  fun aTreesSvgIconIsReadFromTheLensFolder() {
+    lens("inbox", """{ "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.icon("check.svg"); } });""")
+    write(lenses.resolve("inbox/check.svg"), "<svg/>")
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "inbox"
+    assertEquals("<svg/>", (popup.await { it?.tree != null }?.tree as? LensNode.Icon)?.svg)
+  }
+
+  @Test
+  fun thePopupLeftForAnotherLetsItsTerminalsGo() {
+    val retained = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    val terminals = object : TerminalHost {
+      override fun retain(lens: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
+        retained[lens] = ids
+      }
+    }
+    lens("first", """{ "name": "First", "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.column([nikol.ui.text("first"), nikol.ui.terminal("screen")]); } });""")
+    lens("second", """{ "name": "Second", "slot": "popup" }""", textLens("second"))
+    val popup = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = LensSlot.POPUP, selected = selected, terminals = terminals)
+      .also { runtimes += it }
+      .apply { start() }
+    selected.value = "first"
+    popup.await { it.text() == null && it?.id == "first" && it.tree != null }
+    waitFor { retained["first"] == setOf("screen") }
+    selected.value = "second"
+    popup.await { it.text() == "second" }
+    waitFor { retained["first"] == emptySet<String>() }
+  }
+
+  @Test
+  fun anEditedManifestIsReadAgain() {
+    lens("containers", """{ "name": "Containers", "slot": "popup" }""", textLens("open"))
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    runBlocking { withTimeout(10_000) { popup.popupLenses.first { lenses -> lenses.map { it.name } == listOf("Containers") } } }
+    write(lenses.resolve("containers/manifest.json"), """{ "name": "Docker", "slot": "popup" }""")
+    runBlocking { withTimeout(10_000) { popup.popupLenses.first { lenses -> lenses.map { it.name } == listOf("Docker") } } }
+  }
+}

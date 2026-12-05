@@ -52,7 +52,7 @@ class KeyMapTest {
 
   @Test
   fun aPopupKeyOpensThePopup() {
-    val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "mod.popup.toggle", popup("containers"))), listOf(PopupMod("containers", "Containers")))
+    val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "lens.popup.toggle", popup("containers"))), listOf(PopupLens("containers", "Containers")))
     assertEquals(Command.TogglePopup("containers"), keys.command(chord("cmd+shift+c")))
     val row = keys.rows.single { it.action == KeyAction.Popup("containers") }
     assertEquals("Open Containers", row.description)
@@ -60,8 +60,8 @@ class KeyMapTest {
   }
 
   @Test
-  fun everyPopupModHasARowEvenWithoutAKey() {
-    val keys = keyMap(emptyList(), listOf(PopupMod("launcher", "Launcher")))
+  fun everyPopupLensHasARowEvenWithoutAKey() {
+    val keys = keyMap(emptyList(), listOf(PopupLens("launcher", "Launcher")))
     assertEquals(emptyList(), keys.rows.single { it.action == KeyAction.Popup("launcher") }.keys)
   }
 
@@ -78,7 +78,7 @@ class KeyMapTest {
 
   @Test
   fun aFreedKeyCanBeTakenByAnotherShortcut() {
-    val keys = keyMap(listOf(KeyBinding("cmd+shift+t", "tab.create"), KeyBinding("cmd+t", "mod.popup.toggle", popup("c"))))
+    val keys = keyMap(listOf(KeyBinding("cmd+shift+t", "tab.create"), KeyBinding("cmd+t", "lens.popup.toggle", popup("c"))))
     assertEquals(Command.TogglePopup("c"), keys.command(chord("cmd+t")))
     assertTrue(keys.problems.isEmpty(), keys.problems.toString())
   }
@@ -95,7 +95,7 @@ class KeyMapTest {
 
   @Test
   fun aKeyInUseIsRefusedAndTheShortcutKeepsItsOwnKey() {
-    val keys = keyMap(listOf(KeyBinding("cmd+t", "tab.close"), KeyBinding("cmd+q", "mod.popup.toggle", popup("c"))))
+    val keys = keyMap(listOf(KeyBinding("cmd+t", "tab.close"), KeyBinding("cmd+q", "lens.popup.toggle", popup("c"))))
     assertEquals(Command.CreateTab(), keys.command(chord("cmd+t")))
     assertEquals(Command.CloseTab(), keys.command(chord("cmd+w")))
     assertEquals(Command.Quit, keys.command(chord("cmd+q")))
@@ -105,7 +105,7 @@ class KeyMapTest {
 
   @Test
   fun theSecondUseOfAKeyIsRefused() {
-    val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "mod.popup.toggle", popup("a")), KeyBinding("cmd+shift+c", "mod.popup.toggle", popup("b"))))
+    val keys = keyMap(listOf(KeyBinding("cmd+shift+c", "lens.popup.toggle", popup("a")), KeyBinding("cmd+shift+c", "lens.popup.toggle", popup("b"))))
     assertEquals(Command.TogglePopup("a"), keys.command(chord("cmd+shift+c")))
     assertEquals(listOf("⇧⌘C is used by Open a"), keys.problems)
   }
@@ -114,11 +114,11 @@ class KeyMapTest {
   fun refusesKeysAndCommandsItCannotUse() {
     val keys = keyMap(
       listOf(
-        KeyBinding("c", "mod.popup.toggle", popup("a")),
-        KeyBinding("shift+c", "mod.popup.toggle", popup("b")),
-        KeyBinding("cmd+nope", "mod.popup.toggle", popup("c")),
+        KeyBinding("c", "lens.popup.toggle", popup("a")),
+        KeyBinding("shift+c", "lens.popup.toggle", popup("b")),
+        KeyBinding("cmd+nope", "lens.popup.toggle", popup("c")),
         KeyBinding("cmd+shift+x", "terminal.paste.confirm"),
-        KeyBinding("cmd+shift+y", "mod.popup.toggle"),
+        KeyBinding("cmd+shift+y", "lens.popup.toggle"),
       ),
     )
     assertEquals(5, keys.problems.size, keys.problems.toString())
@@ -133,7 +133,7 @@ class KeyMapTest {
     assertEquals(emptyList(), setKey(moved, KeyAction.Builtin("tab.create"), chord("cmd+t")))
     assertEquals(listOf(KeyBinding(null, "tab.close")), setKey(emptyList(), KeyAction.Builtin("tab.close"), null))
     val opened = setKey(emptyList(), KeyAction.Popup("c"), chord("cmd+shift+c"))
-    assertEquals(listOf(KeyBinding("cmd+shift+c", "mod.popup.toggle", popup("c"))), opened)
+    assertEquals(listOf(KeyBinding("cmd+shift+c", "lens.popup.toggle", popup("c"))), opened)
     assertEquals(emptyList(), setKey(opened, KeyAction.Popup("c"), null))
     assertEquals(emptyList(), resetKey(moved, KeyAction.Builtin("tab.create")))
   }

@@ -80,7 +80,7 @@ internal fun InterfaceRows(
   val missing = requested != null && !requested.equals(usedInterfaceFamily, ignoreCase = true)
   SettingRow(
     "Font",
-    if (missing) "$requested is not installed; using $BUNDLED_INTERFACE_FONT." else "Font used in the sidebar, tabs, mod panels and notices",
+    if (missing) "$requested is not installed; using $BUNDLED_INTERFACE_FONT." else "Font used in the sidebar, tabs, lens panels and notices",
     descriptionColor = if (missing) colors.warning else colors.mutedText,
   ) {
     FontFamilyPicker(
@@ -97,7 +97,7 @@ internal fun InterfaceRows(
   SettingRow("Letter spacing", "Space between letters, as a percentage of the font size") {
     LetterSpacingSlider(settings.interfaceLetterSpacing) { onCommand(Command.SetInterfaceLetterSpacing(it)) }
   }
-  SettingRow("Sidebar", SIDEBAR_LAYOUT_NOTE + sidebarOverride?.let { " Set by ${it.modName}." }.orEmpty()) {
+  SettingRow("Sidebar", SIDEBAR_LAYOUT_NOTE + sidebarOverride?.let { " Set by ${it.lensName}." }.orEmpty()) {
     ChoicePicker(
       sidebarOverride?.layout ?: settings.sidebar.layout,
       SidebarLayout.entries,
@@ -112,10 +112,10 @@ internal fun InterfaceRows(
 }
 
 const val SIDEBAR_LAYOUT_NOTE =
-  "Agents in a list of their own below the workspaces, or under the workspace they run in. A sidebar mod that sets its layout in its manifest overrides this."
+  "Agents in a list of their own below the workspaces, or under the workspace they run in. A sidebar lens that sets its layout in its manifest overrides this."
 
-/** The layout the running sidebar mod's manifest sets in place of the settings', and the mod's name. */
-data class SidebarOverride(val layout: SidebarLayout, val modName: String)
+/** The layout the running sidebar lens's manifest sets in place of the settings', and the lens's name. */
+data class SidebarOverride(val layout: SidebarLayout, val lensName: String)
 
 private fun sidebarLayoutLabel(layout: SidebarLayout): String = when (layout) {
   SidebarLayout.SPLIT -> "Workspaces and agents apart"

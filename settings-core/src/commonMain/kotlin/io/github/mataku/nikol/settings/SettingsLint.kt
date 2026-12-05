@@ -2,7 +2,7 @@ package io.github.mataku.nikol.settings
 
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.actionOf
-import io.github.mataku.nikol.input.PopupMod
+import io.github.mataku.nikol.input.PopupLens
 import io.github.mataku.nikol.input.keyLayout
 import io.github.mataku.nikol.delegation.WorkerPermission
 import io.github.mataku.nikol.sound.BUILTIN_SOUNDS
@@ -43,9 +43,9 @@ private const val MAX_MESSAGE = 300
 
 /**
  * Lints `settings.json` in the config [folder] and the theme and sounds it names; a missing settings.json is nikol's defaults, so no problem.
- * With [popups], a shortcut to a popup mod that is not among them is reported too.
+ * With [popups], a shortcut to a popup lens that is not among them is reported too.
  */
-fun lintSettings(folder: String, files: SettingsLintFiles, popups: List<PopupMod>? = null): List<SettingsProblem> {
+fun lintSettings(folder: String, files: SettingsLintFiles, popups: List<PopupLens>? = null): List<SettingsProblem> {
   val root = folder.trimEnd('/').ifEmpty { "/" }
   val path = "$root/$SETTINGS"
   val size = files.size(path) ?: return if (files.exists(path)) listOf(SettingsProblem(SETTINGS, "not a regular file, so nikol uses its defaults")) else emptyList()
@@ -88,7 +88,7 @@ private fun unknownKeys(element: JsonElement, descriptor: SerialDescriptor, at: 
   }
 }
 
-private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<PopupMod>?): List<String> = buildList {
+private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<PopupLens>?): List<String> = buildList {
   // Read from the file rather than settings, which holds the values after nikol brought them into range.
   fun outOfRange(key: String, range: IntRange) {
     val value = (fields[key] as? JsonPrimitive)?.content?.toIntOrNull() ?: return
@@ -101,7 +101,7 @@ private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<P
   if (popups != null) {
     val known = popups.map { it.id }.toSet()
     settings.keys.mapNotNull { (actionOf(it) as? KeyAction.Popup)?.id }.filter { it !in known }.distinct()
-      .forEach { add("\"keys\": mod.popup.toggle names \"$it\", but no enabled popup mod is in a folder of that name") }
+      .forEach { add("\"keys\": lens.popup.toggle names \"$it\", but no enabled popup lens is in a folder of that name") }
   }
   for ((agent, id) in settings.workerPermissions.orEmpty()) {
     val choices = WorkerPermission.of(agent)

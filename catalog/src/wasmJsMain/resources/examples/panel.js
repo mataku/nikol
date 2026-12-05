@@ -15,7 +15,7 @@ register({
         ui.button("clear", [ui.icon("reload")], { tooltip: "Clear" }),
       ],
       body: ui.column([
-        ui.text("The header sits in the title row, beside the mod's name."),
+        ui.text("The header sits in the title row, beside the lens's name."),
         ui.text(`Added ${count} times`, { style: "dim" }),
       ], { gap: 8 }),
     });

@@ -27,9 +27,9 @@ dependencyResolutionManagement {
 
 include(":app")
 include(":protocol")
-include(":mod-core")
+include(":lens-core")
 include(":os-bridge")
-include(":mod")
+include(":lens")
 include(":settings-core")
 include(":ui-core")
 include(":catalog")
