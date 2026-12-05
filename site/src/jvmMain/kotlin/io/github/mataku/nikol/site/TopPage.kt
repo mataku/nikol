@@ -54,6 +54,9 @@ private fun page(body: String, theme: Theme): String {
     |<meta name="viewport" content="width=device-width, initial-scale=1">
     |<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; font-src 'self'">
     |<title>Nikol</title>
+    |<link rel="icon" href="lens/favicon.svg" type="image/svg+xml">
+    |<link rel="icon" href="lens/favicon.png" type="image/png">
+    |<link rel="apple-touch-icon" href="lens/favicon.png">
     |<style>
     |@font-face { font-family: Figtree; font-weight: 400; font-display: swap; src: url("lens/fonts/Figtree-Regular.ttf"); }
     |@font-face { font-family: Figtree; font-weight: 600; font-display: swap; src: url("lens/fonts/Figtree-SemiBold.ttf"); }

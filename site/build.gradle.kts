@@ -85,6 +85,10 @@ val catalogAcknowledgements = tasks.register("catalogAcknowledgements") {
 tasks.named<ProcessResources>("wasmJsProcessResources") {
   from(rootProject.file("ui-core/src/jvmMain/resources/fonts")) { into("fonts") }
   from(catalogAcknowledgements) { into("acknowledgements") }
+  // The app icon, also for the top page, which links lens/favicon.svg.
+  // The PNG is for browsers that do not take an SVG favicon and for the home screen icon.
+  from(rootProject.file("packaging/nikol.svg")) { rename { "favicon.svg" } }
+  from(rootProject.file("app/src/jvmMain/resources/icon/nikol.png")) { rename { "favicon.png" } }
 }
 
 // A test renders the repository's own README and checks that each link and picture leads to a file of the repository.
