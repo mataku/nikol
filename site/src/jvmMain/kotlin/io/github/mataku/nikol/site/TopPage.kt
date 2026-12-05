@@ -44,7 +44,8 @@ fun topPage(readme: String, theme: Theme = Theme.NEON): TopPage {
 }
 
 private fun page(body: String, theme: Theme): String {
-  val line = theme.foreground.let { "rgba(${it shr 16 and 0xFF}, ${it shr 8 and 0xFF}, ${it and 0xFF}, 0.2)" }
+  val pink = theme.cursor
+  val cyan = theme.outline ?: theme.ansi[6]
   return """
     |<!doctype html>
     |<html lang="en">
@@ -62,23 +63,37 @@ private fun page(body: String, theme: Theme): String {
     |  --chrome: ${hex(theme.chrome)};
     |  --fg: ${hex(theme.foreground)};
     |  --dim: ${hex(theme.ansi[8])};
-    |  --link: ${hex(theme.outline ?: theme.ansi[6])};
-    |  --heading: ${hex(theme.cursor)};
-    |  --line: $line;
+    |  --pink: ${hex(pink)};
+    |  --cyan: ${hex(cyan)};
+    |  --pink-glow: ${rgba(pink, 0.55)};
+    |  --cyan-glow: ${rgba(cyan, 0.45)};
+    |  --line: ${rgba(theme.foreground, 0.2)};
+    |  --neon-line: linear-gradient(90deg, var(--pink), var(--cyan));
     |  color-scheme: ${if (theme.isDark) "dark" else "light"};
     |}
-    |body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 Figtree, -apple-system, BlinkMacSystemFont, sans-serif; }
+    |body {
+    |  margin: 0;
+    |  color: var(--fg);
+    |  font: 16px/1.6 Figtree, -apple-system, BlinkMacSystemFont, sans-serif;
+    |  background:
+    |    radial-gradient(ellipse 60% 40% at 10% 0%, ${rgba(pink, 0.16)}, transparent 70%),
+    |    radial-gradient(ellipse 50% 35% at 95% 12%, ${rgba(cyan, 0.12)}, transparent 70%),
+    |    var(--bg);
+    |}
     |main, footer { max-width: 880px; margin: 0 auto; padding: 48px 24px; }
-    |footer { padding-top: 0; color: var(--dim); font-size: 14px; }
-    |h1 { font-size: 40px; margin: 8px 0; }
-    |h2 { color: var(--heading); border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 48px; }
-    |h3 { margin-top: 32px; }
-    |a { color: var(--link); }
-    |img { max-width: 100%; }
+    |footer { padding-top: 16px; color: var(--dim); font-size: 14px; border-top: 1px solid transparent; border-image: var(--neon-line) 1; }
+    |h1 { font-size: 48px; margin: 8px 0; letter-spacing: 0.02em; text-shadow: 0 0 6px var(--pink-glow), 0 0 24px var(--pink-glow), 0 0 48px var(--cyan-glow); }
+    |h2 { color: var(--pink); text-shadow: 0 0 12px var(--pink-glow); padding-bottom: 6px; margin-top: 56px; border-bottom: 2px solid transparent; border-image: var(--neon-line) 1; }
+    |h3 { color: var(--cyan); text-shadow: 0 0 10px var(--cyan-glow); margin-top: 32px; }
+    |a { color: var(--cyan); text-decoration-color: var(--cyan-glow); text-underline-offset: 3px; }
+    |a:hover { text-shadow: 0 0 8px var(--cyan-glow); text-decoration-color: var(--cyan); }
+    |img { max-width: 100%; filter: drop-shadow(0 0 20px var(--pink-glow)); }
+    |img[src$=".svg"] { filter: drop-shadow(0 0 18px var(--pink-glow)) drop-shadow(0 0 36px ${rgba(cyan, 0.2)}); }
     |code { font: 0.9em ui-monospace, Menlo, monospace; background: var(--chrome); padding: 0.1em 0.35em; border-radius: 4px; }
-    |pre { background: var(--chrome); padding: 12px 16px; border-radius: 8px; overflow: auto; }
+    |pre { background: var(--chrome); padding: 12px 16px; border-radius: 8px; overflow: auto; border: 1px solid ${rgba(cyan, 0.35)}; box-shadow: 0 0 16px ${rgba(cyan, 0.15)}; }
     |pre code { padding: 0; background: none; }
     |table { border-collapse: collapse; }
+    |th { color: var(--cyan); }
     |th, td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; vertical-align: top; }
     |</style>
     |</head>
@@ -94,6 +109,8 @@ private fun page(body: String, theme: Theme): String {
 }
 
 private fun hex(rgb: Int) = "#%06x".format(rgb and 0xFFFFFF)
+
+private fun rgba(rgb: Int, alpha: Double) = "rgba(${rgb shr 16 and 0xFF}, ${rgb shr 8 and 0xFF}, ${rgb and 0xFF}, $alpha)"
 
 fun main(args: Array<String>) {
   val (root, into) = args.map { Path.of(it).toAbsolutePath().normalize() }
