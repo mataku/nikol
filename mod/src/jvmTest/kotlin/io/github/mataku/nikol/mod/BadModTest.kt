@@ -32,8 +32,11 @@ class BadModTest {
     engines.forEach { it.close() }
   }
 
-  private fun rendering(body: String): ModResult {
-    val engine = engine()
+  // The load keeps its own limit, since the engine creates its runtime under it.
+  private val untilTheCallLimit = ModLimits(loadMillis = 1_000, callMillis = 100, memoryBytes = 32L * 1024 * 1024)
+
+  private fun rendering(body: String, limits: ModLimits? = null): ModResult {
+    val engine = limits?.let(::engine) ?: engine()
     assertIs<ModResult.Reply>(engine.load("nikol.register({ render() { $body } });"))
     return engine.dispatch("""{"state":{}}""")
   }
@@ -50,7 +53,7 @@ class BadModTest {
   }
 
   @Test
-  fun endlessLoop() = assertFails(rendering("while (true) {}"))
+  fun endlessLoop() = assertFails(rendering("while (true) {}", untilTheCallLimit))
 
   @Test
   fun endlessAllocation() = assertFails(rendering("const all = []; while (true) all.push(new Array(100000).fill(7));"))
@@ -68,7 +71,7 @@ class BadModTest {
   fun deeplyNestedJsonOut() = assertFails(rendering("let a = []; for (let i = 0; i < 1000000; i++) a = [a]; return nikol.ui.text(JSON.stringify(a));"))
 
   @Test
-  fun catastrophicRegex() = assertFails(rendering("""/(a+)+$/.test("a".repeat(40) + "b"); return null;"""))
+  fun catastrophicRegex() = assertFails(rendering("""/(a+)+$/.test("a".repeat(40) + "b"); return null;""", untilTheCallLimit))
 
   @Test
   fun hugeString() = assertFails(rendering("""const s = "x".repeat(2 ** 27); return nikol.ui.text(s);"""))
