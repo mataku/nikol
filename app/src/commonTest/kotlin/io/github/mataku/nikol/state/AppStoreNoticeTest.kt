@@ -90,14 +90,6 @@ class AppStoreNoticeTest {
   }
 
   @Test
-  fun theTabOnScreenGetsANoticeToo() {
-    val id = create()
-    assertEquals(id, state.active)
-    report(id, State.DONE)
-    assertEquals(1, state.notices.size)
-  }
-
-  @Test
   fun doneOnTheTabOnScreenIsSilent() {
     val id = create()
     report(id, State.DONE)

@@ -82,21 +82,13 @@ class TerminalServerTest {
   }
 
   @Test
-  fun programsEndWhenTheAppHangsUp() {
-    val (_, recorder) = run("echo ready; while :; do sleep 0.1; done")
-    recorder.awaitText("ready")
-    server.hangUp()
-    assertTrue(recorder.awaitExit(6))
-    assertFalse(server.isAlive)
-  }
-
-  @Test
   fun programsThatIgnoreHangupEndWhenTheAppHangsUp() {
     val (process, recorder) = run("trap '' HUP; echo ready; while :; do sleep 0.1; done")
     recorder.awaitText("ready")
     val pid = checkNotNull(process.processId())
     server.hangUp()
     assertTrue(recorder.awaitExit(6))
+    assertFalse(server.isAlive)
     val deadline = System.nanoTime() + 6_000_000_000
     while (ProcessHandle.of(pid.toLong()).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
     assertFalse(ProcessHandle.of(pid.toLong()).isPresent)

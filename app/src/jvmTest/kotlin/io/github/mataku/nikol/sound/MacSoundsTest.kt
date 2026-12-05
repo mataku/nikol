@@ -66,15 +66,10 @@ class MacSoundsTest {
   }
 
   @Test
-  fun workSentToTheMainQueueRunsThere() {
+  fun workSentToTheMainQueueRuns() {
     val ran = CountDownLatch(1)
-    var thread = ""
-    AppKitSounds.onMainQueue {
-      thread = Thread.currentThread().name
-      ran.countDown()
-    }
+    AppKitSounds.onMainQueue { ran.countDown() }
     assertTrue(ran.await(5, TimeUnit.SECONDS), "the main queue never ran the work")
-    assertTrue(thread.isNotEmpty())
   }
 
   @Test

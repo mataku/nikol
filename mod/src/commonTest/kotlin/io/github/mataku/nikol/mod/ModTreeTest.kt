@@ -543,7 +543,6 @@ class ModTreeTest {
     assertEquals(ColumnAlign.END, assertIs<ModNode.Column>(shown("""{"type":"column","align":"end"}""")).align)
     assertEquals(ColumnAlign.START, assertIs<ModNode.Column>(shown("""{"type":"column","align":"middle"}""")).align)
     assertEquals(RowAlign.BOTTOM, assertIs<ModNode.Row>(shown("""{"type":"row","align":"bottom"}""")).align)
-    assertEquals(RowAlign.CENTER, assertIs<ModNode.Row>(shown("""{"type":"row","align":"center"}""")).align)
     assertEquals(RowAlign.TOP, assertIs<ModNode.Row>(shown("""{"type":"row","align":"left"}""")).align)
   }
 

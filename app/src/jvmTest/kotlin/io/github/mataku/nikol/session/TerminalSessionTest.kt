@@ -327,26 +327,16 @@ class TerminalSessionTest {
   }
 
   @Test
-  fun closeEndsTheProgramAndKeepsTheEngineUntilReleased() {
+  fun closeEndsTheProgramAndKeepsTheEngineAndItsLastScreenUntilReleased() {
     val session = shell("trap '' HUP; echo ready; while :; do sleep 0.1; done")
     await("ready") { screen(session).any { it == "ready" } }
     session.close()
     await("exit") { exited }
     assertFalse(session.isReleased)
+    assertTrue(screen(session).any { it == "ready" })
     session.release()
     assertTrue(session.isReleased)
     assertTrue(screen(session).isEmpty())
-  }
-
-  @Test
-  fun theLastScreenStaysUntilAnExitedSessionIsReleased() {
-    val session = shell("printf bye")
-    await("exit") { exited }
-    assertEquals("bye", screen(session).first())
-    session.close()
-    assertFalse(session.isReleased)
-    session.release()
-    assertTrue(session.isReleased)
   }
 
   @Test

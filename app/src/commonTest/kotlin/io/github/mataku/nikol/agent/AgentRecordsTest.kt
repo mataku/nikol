@@ -24,8 +24,6 @@ class AgentRecordsTest {
   private fun AgentRecords.report(vararg statuses: ProgramStatus): AgentRecords =
     statuses.fold(this) { records, status -> records.report(status, order++) }
 
-  private fun List<AgentRow>.marks(): List<Pair<String, AgentMark>> = flatMap { listOf(it.name to it.mark) + it.children.marks() }
-
   @Test
   fun aReportOfTheSameStateKeepsTheTimeTheStateBegan() {
     val records = AgentRecords()

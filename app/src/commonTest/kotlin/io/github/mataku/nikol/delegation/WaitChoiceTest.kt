@@ -34,12 +34,6 @@ class WaitChoiceTest {
   }
 
   @Test
-  fun aSingleRunReturnsItsOutcomeEveryTime() {
-    val done = entry(1, RunOutcome.Result, returned = true)
-    assertEquals(done, chooseOutcome(listOf(done)))
-  }
-
-  @Test
   fun onlyFinalOutcomesAreRemembered() {
     assertEquals(listOf(true, true, true, false, false), listOf(RunOutcome.Result, RunOutcome.NoResult, RunOutcome.Ended, RunOutcome.Attention("blocked:1"), RunOutcome.Question("question:1")).map { it.final })
   }

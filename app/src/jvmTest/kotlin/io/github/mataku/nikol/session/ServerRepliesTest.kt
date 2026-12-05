@@ -96,6 +96,8 @@ class ServerRepliesTest {
     }
     val queries = "\\033]10;?\\007\\033]11;?\\007"
     val (expected, reached) = bothAnswers(queries, light)
+    val text = expected.chunked(2).map { it.toInt(16).toChar() }.joinToString("").lowercase()
+    assertTrue("11/11" in text && "fa/fa" in text, text)
     assertEquals(expected, reached)
   }
 
@@ -111,6 +113,7 @@ class ServerRepliesTest {
   fun programStatusQueriesAreAnswered() {
     val queries = "\\033]7501;?\\033\\\\"
     val (expected, reached) = bothAnswers(queries)
+    assertTrue(expected.isNotEmpty())
     assertEquals(expected, reached)
   }
 

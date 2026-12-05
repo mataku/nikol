@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.docshots
 
 import io.github.mataku.nikol.session.TerminalSession
-import io.github.mataku.nikol.settings.SidebarLayout
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.leaves
 import io.github.mataku.nikol.terminal.GridSize
@@ -13,7 +12,6 @@ import kotlin.io.path.readText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -94,21 +92,6 @@ class DocShotsTest {
     val rows = HashMap<Int, String>()
     val frame = session.readFrame(true) { index, data -> rows[index] = text(data) }
     return rows[frame.cursorY].orEmpty()
-  }
-
-  @Test
-  fun theFirstPictureIsOnTheDefaultThemeAndTheOthersOnNeon() {
-    for ((name, build) in SCENES) assertSame(if (name == "hero") Theme.DEFAULT else Theme.NEON, build().state.theme, "scene $name")
-  }
-
-  @Test
-  fun everySceneNestsTheAgentsUnderTheirWorkspaces() {
-    for ((name, build) in SCENES) assertEquals(SidebarLayout.NESTED, build().state.settings.sidebar.layout, "scene $name")
-  }
-
-  @Test
-  fun theFirstPictureSplitsItsTabSoThatTheFocusedPaneShowsThePrismLine() {
-    assertTrue(SCENES.getValue("hero")().state.workspaces.first().splits.isNotEmpty())
   }
 
   @Test

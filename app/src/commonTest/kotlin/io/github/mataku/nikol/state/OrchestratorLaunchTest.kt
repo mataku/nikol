@@ -76,10 +76,8 @@ class OrchestratorLaunchTest {
 
   @Test
   fun anAgentTheMenuCannotStartIsRefusedWithTheReason() {
-    assertEquals(
-      OrchestratorPlan.Refused("roles/orchestrator.md names gemini; the menu starts only claude or codex"),
-      orchestratorLaunch(Settings(), orchestrator(agent = "gemini"), folder),
-    )
+    val gemini = orchestrator(agent = "gemini")
+    assertEquals(OrchestratorPlan.Refused(orchestratorSummary(gemini)), orchestratorLaunch(Settings(), gemini, folder))
   }
 
   @Test

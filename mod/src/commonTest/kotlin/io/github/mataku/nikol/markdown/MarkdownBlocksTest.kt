@@ -151,8 +151,15 @@ class MarkdownBlocksTest {
   @Test
   fun deeplyNestedListsStopAtTheLimit() {
     val text = (0 until 300).joinToString("\n") { "  ".repeat(it) + "- $it" }
-    val first = markdownBlocks(text, budget = Duration.INFINITE).single()
-    assertTrue(first is ListBlock)
+    var depth = 0
+    var block: MarkdownBlock? = markdownBlocks(text, budget = Duration.INFINITE).single()
+    while (block is ListBlock) {
+      depth++
+      val inner = block.items.single().blocks
+      block = inner.filterIsInstance<ListBlock>().singleOrNull() ?: inner.lastOrNull()
+    }
+    assertEquals(MAX_MARKDOWN_DEPTH, depth)
+    assertTrue((block as Paragraph).spans.single().text.trimEnd().endsWith("299"))
   }
 
   @Test

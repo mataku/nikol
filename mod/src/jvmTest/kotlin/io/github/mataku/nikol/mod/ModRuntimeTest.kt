@@ -113,9 +113,9 @@ class ModRuntimeTest {
     mod(noteMod)
     runtime.start()
 
-    assertEquals("first", awaitPanel { it.text() == "first" }.text())
+    awaitPanel { it.text() == "first" }
     write(notes.resolve("today.txt"), "second")
-    assertEquals("second", awaitPanel { it.text() == "second" }.text())
+    awaitPanel { it.text() == "second" }
   }
 
   @Test
@@ -388,8 +388,8 @@ class ModRuntimeTest {
       """,
     )
     runtime.start()
-    runBlocking { withTimeout(10_000) { while (synchronized(logged) { logged.isEmpty() }) kotlinx.coroutines.delay(10) } }
-    assertTrue(runtime.panel.value.text() != "outside")
+    val failed = awaitPanel { it?.error != null }
+    assertEquals(null, failed?.tree)
   }
 
   @Test

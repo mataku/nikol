@@ -84,18 +84,10 @@ class AgentLaunchTest {
   }
 
   @Test
-  fun aReplacementThatPassesItsOwnPermissionFlagGetsNoneFromNikol() {
-    val mine = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--permission-mode=plan"))), mapOf("claude" to "bypass"))
-    assertEquals(listOf("--permission-mode=plan"), mine.getValue("claude").args)
-    assertEquals(null, workerPermission("claude", mapOf("claude" to AgentDefinition("claude", listOf("--permission-mode=plan"))), null))
-    val codex = agentsWith(mapOf("codex" to AgentDefinition("codex", listOf("--sandbox", "read-only"))))
-    assertEquals(listOf("--sandbox", "read-only"), codex.getValue("codex").args)
-  }
-
-  @Test
-  fun aReplacementGetsNoPermissionFromNikolEvenWithoutAPermissionFlag() {
+  fun aReplacementGetsNoPermissionFromNikolWithOrWithoutAPermissionFlag() {
     val agents = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--verbose"))), mapOf("claude" to "bypass"))
     assertEquals(listOf("--verbose"), agents.getValue("claude").args)
+    assertEquals(null, workerPermission("claude", mapOf("claude" to AgentDefinition("claude", listOf("--permission-mode=plan"))), null))
     val codex = agentsWith(mapOf("codex" to AgentDefinition("codex", listOf("-c", "sandbox_mode=\"read-only\""))))
     assertEquals(listOf("-c", "sandbox_mode=\"read-only\""), codex.getValue("codex").args)
   }
@@ -166,6 +158,7 @@ class AgentLaunchTest {
   fun aReportPathWithPatternCharactersIsRefusedRatherThanAllowingMore() {
     assertFailsWith<IllegalArgumentException> { workerSettings("/runs/*/result.md") }
     assertFailsWith<IllegalArgumentException> { workerSettings("/runs/[1]/result.md") }
+    assertFailsWith<IllegalArgumentException> { workerSettings("/runs/{a,b}/result.md") }
     assertTrue(workerSettings("/Users/me/Library/Application Support/nikol/runs/1-2/result.md").contains("Application Support"))
   }
 
@@ -184,11 +177,6 @@ class AgentLaunchTest {
   fun settingsPassedAsFlagEqualsValueCountAsTheUsersOwn() {
     val own = agentsWith(mapOf("claude" to AgentDefinition("claude", listOf("--settings=/me/strict.json")))).getValue("claude")
     assertNull(own.settingsFlag)
-  }
-
-  @Test
-  fun aReportPathWithBracesIsRefused() {
-    assertFailsWith<IllegalArgumentException> { workerSettings("/runs/{a,b}/result.md") }
   }
 
   @Test

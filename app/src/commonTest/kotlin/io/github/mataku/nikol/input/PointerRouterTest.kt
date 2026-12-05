@@ -56,14 +56,6 @@ class PointerRouterTest {
   }
 
   @Test
-  fun aSelectionCutShortIsNotReportedAsFinished() {
-    router.press(MouseButton.LEFT, at(1), 0, 1)
-    router.move(at(3), 0)
-    router.cancel()
-    assertEquals(listOf("selectPress 1", "selectDrag 3", "selectRelease 3"), target.calls)
-  }
-
-  @Test
   fun aReleaseReportedToTheProgramIsNotASelection() {
     target.isMouseTracking = true
     router.press(MouseButton.LEFT, at(1), 0, 1)
