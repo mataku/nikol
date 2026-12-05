@@ -23,6 +23,7 @@ import io.github.mataku.nikol.persist.LayoutFile
 import io.github.mataku.nikol.persist.LayoutLoad
 import io.github.mataku.nikol.persist.defaultLayoutPath
 import io.github.mataku.nikol.persist.loadLayout
+import io.github.mataku.nikol.process.DeferredProcess
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.process.RemoteProcess
 import io.github.mataku.nikol.process.TerminalServers
@@ -66,6 +67,7 @@ import io.github.mataku.nikol.control.RoleFiles
 import io.github.mataku.nikol.control.RunFolders
 import io.github.mataku.nikol.control.CliLink
 import io.github.mataku.nikol.control.defaultRunsFolder
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.control.UnixSocketServer
@@ -86,6 +88,8 @@ fun main() {
   val command = System.getenv("NIKOL_COMMAND")
   val host = SessionHost(Theme.DEFAULT, TerminalServers) { directory -> newShell(command, directory) }
   host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
+  // Looked for off the UI thread before the first tab: restoring asks the server which programs it kept, and a server busy after a quit that kept them is waited for.
+  val serverLooked = CompletableFuture.runAsync({ TerminalServers.current() }, { thread(name = "terminal-server-look", isDaemon = true) { it.run() } })
   val settingsFile = SettingsFile(defaultSettingsPath())
   val settings = loadSettings(settingsFile)
   val saver = SettingsSaver(settingsFile, settings.load)
@@ -156,7 +160,11 @@ fun main() {
       AppWindowHost(
         terminals = host::session,
         agentIconFiles = agentIconFolder::read,
-        onFirstSize = { size -> run(if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size)) },
+        onFirstSize = { size ->
+          val first = if (savedLayout != null) Command.RestoreWorkspaces(savedLayout, size) else Command.CreateWorkspace(size)
+          // Also when looking threw, or the window would stay empty for good.
+          serverLooked.whenComplete { _, _ -> SwingUtilities.invokeLater { run(first) } }
+        },
         probe = probe,
         alwaysOnTop = probe != null || command != null,
         webViewOverlay = webViewOverlay,
@@ -249,6 +257,8 @@ private fun newShell(command: String?, directory: String?): TerminalProcess {
   val argv = if (command != null) listOf("/bin/zsh", "-f", "-c", command) else listOf(shell, "-l")
   val home = System.getProperty("user.home")
   val environment = shellEnvironment(System.getenv(), shell)
-  val server = TerminalServers.current() ?: return PtyProcess(argv, environment, directory ?: home, fallbackDirectory = home)
-  return RemoteProcess(server, argv, environment, directory ?: home, fallbackDirectory = home)
+  return DeferredProcess {
+    val server = TerminalServers.current() ?: return@DeferredProcess PtyProcess(argv, environment, directory ?: home, fallbackDirectory = home)
+    RemoteProcess(server, argv, environment, directory ?: home, fallbackDirectory = home)
+  }
 }

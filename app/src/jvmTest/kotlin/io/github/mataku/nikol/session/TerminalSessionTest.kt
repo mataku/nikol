@@ -276,7 +276,7 @@ class TerminalSessionTest {
   }
 
   @Test
-  fun aTerminalStartsInTheDirectoryOnlyWhenItExists() {
+  fun aTerminalIsGivenOnlyAnAbsoluteDirectoryAndTheSpawnFallsBackFromOneThatIsGone() {
     val asked = CopyOnWriteArrayList<String?>()
     val host = SessionHost(Theme.DEFAULT) { directory ->
       asked += directory
@@ -285,7 +285,7 @@ class TerminalSessionTest {
     val tmp = java.io.File(System.getProperty("java.io.tmpdir")).canonicalPath
     val directories = listOf(tmp, "/nonexistent/place", "relative/path", "/etc/hosts", null)
     directories.forEachIndexed { i, directory -> host.create(TerminalId(i + 1), GridSize.DEFAULT, directory, null) { events += it } }
-    assertEquals(listOf(tmp, null, null, null, null), asked)
+    assertEquals(listOf(tmp, "/nonexistent/place", null, "/etc/hosts", null), asked)
     directories.indices.forEach { host.release(TerminalId(it + 1)) }
   }
 

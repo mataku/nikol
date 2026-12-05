@@ -45,7 +45,7 @@ class PtyProcess(
     private set
 
   override fun start(size: GridSize, listener: TerminalProcess.Listener) {
-    // The directory was checked before, but it can be removed before the shell starts, and a failed chdir fails the whole spawn.
+    // The directory is not checked before, since a check could wait on a mount that stopped answering, and a failed chdir fails the whole spawn.
     val spawned = runCatching { spawn(size, directory) }
       .recoverCatching { if (fallbackDirectory != null && directory != fallbackDirectory) spawn(size, fallbackDirectory) else throw it }
     thread(name = "pty-read", isDaemon = true) {

@@ -125,6 +125,24 @@ abstract class TerminalProcessContract {
   }
 
   @Test
+  fun closeRightAfterStartEndsTheProgram() {
+    val (process, recorder) = run("trap '' HUP; while :; do sleep 0.1; done")
+    process.close()
+    assertTrue(recorder.awaitExit(6))
+    assertEquals(1, recorder.exits)
+  }
+
+  @Test
+  fun inputAndSizeGivenRightAfterStartReachTheProgram() {
+    val (process, recorder) = run("read line; stty size < /dev/tty; echo \"got:\$line\"")
+    process.resize(GridSize(91, 21))
+    process.write("now\n".toByteArray())
+    assertTrue(recorder.awaitExit())
+    assertContains(recorder.text, "21 91")
+    assertContains(recorder.text, "got:now")
+  }
+
+  @Test
   fun writeDoesNotBlockWhenTheProgramDoesNotReadAndCloseStillWorks() {
     val (process, recorder) = run("stty raw -echo; echo ready; exec sleep 30")
     recorder.awaitText("ready")
@@ -238,5 +256,68 @@ class PtyProcessTest : TerminalProcessContract() {
     process.write("Z".toByteArray())
     recorder.awaitText("Zend")
     assertFalse("R" in recorder.text.substringAfter("ready"))
+  }
+}
+
+class DeferredProcessTest : TerminalProcessContract() {
+  override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess =
+    DeferredProcess { PtyProcess(argv, environment, directory, fallbackDirectory, killAfterMillis = 200) }
+
+  @Test
+  fun startReturnsWhileTheProcessIsStillBeingChosenAndWhatCameMeanwhileReachesIt() {
+    val chosen = CountDownLatch(1)
+    val process = DeferredProcess {
+      chosen.await()
+      PtyProcess(listOf("/bin/sh", "-c", "stty raw -echo; head -c 2; stty size < /dev/tty"), shellEnvironment(System.getenv(), "/bin/sh"), killAfterMillis = 200)
+    }
+    val recorder = Recorder()
+    val before = System.nanoTime()
+    process.start(GridSize(80, 24), recorder)
+    assertTrue(System.nanoTime() - before < 500_000_000)
+    process.write("a".toByteArray())
+    process.resize(GridSize(92, 22))
+    process.reply("b".toByteArray())
+    assertNull(process.processId())
+    chosen.countDown()
+    assertTrue(recorder.awaitExit())
+    assertContains(recorder.text, "ab")
+    assertContains(recorder.text, "22 92")
+  }
+
+  @Test
+  fun closeBeforeTheProcessIsChosenEndsItOnceStarted() {
+    val chosen = CountDownLatch(1)
+    val process = DeferredProcess {
+      chosen.await()
+      PtyProcess(listOf("/bin/sh", "-c", "trap '' HUP; while :; do sleep 0.1; done"), emptyMap(), killAfterMillis = 200)
+    }
+    val recorder = Recorder()
+    process.start(GridSize.DEFAULT, recorder)
+    process.close()
+    chosen.countDown()
+    assertTrue(recorder.awaitExit(6))
+  }
+
+  @Test
+  fun aProcessThatCannotBeChosenEndsLikeOneThatCannotStart() {
+    val process = DeferredProcess { error("no process") }
+    val recorder = Recorder()
+    process.start(GridSize.DEFAULT, recorder)
+    assertTrue(recorder.awaitExit())
+    assertEquals(127, recorder.code)
+  }
+
+  @Test
+  fun aProcessWhoseStartThrowsEndsLikeOneThatCannotStart() {
+    val throwing = object : TerminalProcess by PtyProcess(listOf("/bin/sh"), emptyMap()) {
+      override fun start(size: GridSize, listener: TerminalProcess.Listener) = error("cannot start")
+    }
+    val process = DeferredProcess { throwing }
+    val recorder = Recorder()
+    process.start(GridSize.DEFAULT, recorder)
+    assertTrue(recorder.awaitExit())
+    assertEquals(127, recorder.code)
+    process.write("ignored".toByteArray())
+    assertNull(process.processId())
   }
 }
