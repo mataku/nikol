@@ -29,7 +29,7 @@ class ModTextFieldTest {
   private val host = ModTextFieldHost(
     submit = { id, text, byUser -> ends += "submit $id $text${if (byUser) "" else " (gone)"}" },
     cancel = { id -> ends += "cancel $id" },
-    focused = { focus += it },
+    focused = { _, focused -> focus += focused },
   )
   private val field = ModNode.TextField("rename:1", "work")
 
@@ -86,7 +86,7 @@ class ModTextFieldTest {
   private val searchHost = ModTextFieldHost(
     submit = { id, text, _ -> ends += "submit $id $text" },
     cancel = { id -> ends += "cancel $id" },
-    focused = { focus += it },
+    focused = { _, focused -> focus += focused },
     change = { id, text -> changes += "$id $text" },
   )
 

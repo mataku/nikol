@@ -422,7 +422,8 @@ class ModTextFieldHost(
   /** Gets whether the user ended the field, with Return or by leaving it, rather than the field going with its tree. */
   val submit: (id: String, text: String, byUser: Boolean) -> Unit,
   val cancel: (id: String) -> Unit,
-  val focused: (Boolean) -> Unit,
+  /** Gets the field's id and whether it took the keyboard or let go of it. */
+  val focused: (id: String, focused: Boolean) -> Unit,
   /** Given by a popup: the field then sends its text here as it changes, never ends by itself, and leaves Return and Escape to the popup. */
   val change: ((id: String, text: String) -> Unit)? = null,
   /** Whether the IME composes in the field, for a popup that must leave every key to it meanwhile. */

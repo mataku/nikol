@@ -36,7 +36,7 @@ sealed class Command(val name: String) {
 
   data class SetSideModWidth(val id: String, val width: Int) : Command("mod.side.width.set")
 
-  data class SetModFieldFocused(val focused: Boolean) : Command("mod.field.focus")
+  data class SetModFieldFocused(val field: String, val focused: Boolean) : Command("mod.field.focus")
 
   data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
 

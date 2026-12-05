@@ -149,9 +149,11 @@ data class Overlays(
   val settingsWindow: SettingsPage? = null,
   val showingAbout: Boolean = false,
   val find: FindBar? = null,
-  /** Whether a mod's text field, such as the sidebar's for a workspace name, has the keyboard. */
-  val modFieldFocused: Boolean = false,
+  /** The ids of the mods' text fields, such as the sidebar's for a workspace name, that took the keyboard and have not let go of it. */
+  // A set rather than one flag: the field that takes the keyboard says so before the one that loses it lets go.
+  val focusedModFields: Set<String> = emptySet(),
 ) {
+  val modFieldFocused: Boolean get() = focusedModFields.isNotEmpty()
   val showingShortcuts: Boolean get() = floating == Floating.Shortcuts
   val showingNewTabMenu: Boolean get() = floating is Floating.NewTabMenu
   val popupMod: String? get() = (floating as? Floating.Popup)?.mod

@@ -47,7 +47,7 @@ class WindowChromeTest {
       Overlays(floating = Floating.NewTabMenu("")),
       Overlays(floating = Floating.Popup("inbox")),
       Overlays(find = FindBar(id)),
-      Overlays(modFieldFocused = true),
+      Overlays(focusedModFields = setOf("name")),
     ).forEach { assertFalse(terminalTakesFocus(state(overlays = it)), "$it") }
   }
 

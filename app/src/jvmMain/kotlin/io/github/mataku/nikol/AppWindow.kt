@@ -283,7 +283,7 @@ private fun paneWants(state: AppState, sidebarShown: Boolean, side: SideModView?
 @Composable
 private fun AppSidebar(mods: AppMods, theme: Theme, run: (Command) -> Unit, width: () -> Int, titleBar: Dp) {
   val panel by mods.sidebar.panel.collectAsState()
-  val field = remember(mods, run) { ModTextFieldHost(mods.sidebar::submit, mods.sidebar::cancel, focused = { run(Command.SetModFieldFocused(it)) }) }
+  val field = remember(mods, run) { ModTextFieldHost(mods.sidebar::submit, mods.sidebar::cancel, focused = { field, focused -> run(Command.SetModFieldFocused(field, focused)) }) }
   CompositionLocalProvider(LocalModMenu provides mods.sidebar::menu, LocalModTextField provides field, LocalModInput provides mods.sidebar.input) {
     SidebarView(panel, theme, mods.sidebar::click, Modifier.widthDp(width).fillMaxHeight(), topInset = titleBar)
   }

@@ -999,7 +999,7 @@ class AppStoreTest {
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
-        Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetModFieldFocused(true),
+        Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetModFieldFocused("name", true),
         Command.SetSidebarWidth(240), Command.SetPanelModWidth(280), Command.SetSideModWidth("inbox", 360),
         Command.SetInterfaceLetterSpacing(0),
       ).map { it.name },
@@ -1034,9 +1034,19 @@ class AppStoreTest {
 
   @Test
   fun aModsFieldHoldsTheKeyboardUntilItSaysItLetGo() {
-    store.run(Command.SetModFieldFocused(true))
+    store.run(Command.SetModFieldFocused("name", true))
     assertTrue(state.overlays.modFieldFocused)
-    store.run(Command.SetModFieldFocused(false))
+    store.run(Command.SetModFieldFocused("name", false))
+    assertFalse(state.overlays.modFieldFocused)
+  }
+
+  @Test
+  fun aFieldLettingGoLeavesTheKeyboardWithAFieldThatTookIt() {
+    store.run(Command.SetModFieldFocused("first", true))
+    store.run(Command.SetModFieldFocused("second", true))
+    store.run(Command.SetModFieldFocused("first", false))
+    assertTrue(state.overlays.modFieldFocused)
+    store.run(Command.SetModFieldFocused("second", false))
     assertFalse(state.overlays.modFieldFocused)
   }
 
