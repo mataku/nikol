@@ -26,22 +26,28 @@ class ModProcesses(
   private val unlimited = HashSet<Process>()
   private val inputs = HashMap<Process, Input>()
 
+  // A program's input exists from the start call rather than from its launch, which waits for the environment and can take seconds:
+  // a mod writes to its program in the same call that starts it, and a write to a program not yet launched would otherwise be dropped.
+  private val startingInputs = ArrayList<Pair<String, Input>>()
+
   val isIdle: Boolean get() = synchronized(running) { running.isEmpty() && starting == 0 }
   private var starting = 0
   private var generation = 0
 
   fun start(id: String, program: String, args: List<String>, timeout: Long?, input: Boolean = false, onDone: (JsonObject) -> Unit) {
     val name = id.take(MAX_ID_CHARS)
+    val waiting = if (input) Input() else null
     val owner = synchronized(running) {
       if (running.size + starting >= MAX_RUNNING) return onDone(failure(name, "busy"))
       starting++
+      waiting?.let { startingInputs += name to it }
       generation
     }
     // Zero lets a program run until the mod stops it or is unloaded, such as a viewer that streams a device's screen.
     val limit = if (timeout == 0L) null else (timeout ?: timeoutMillis).coerceIn(MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS)
     // The caller is the mod's own call, which has a time limit; the environment may come from a login shell that takes seconds.
     thread(name = "nikol-mod-exec", isDaemon = true) {
-      val process = launch(name, program, args, input, limit == null, owner, onDone) ?: return@thread
+      val process = launch(name, program, args, waiting, limit == null, owner, onDone) ?: return@thread
       val stdout = Capture(process.inputStream)
       val stderr = Capture(process.errorStream)
       val finished = if (limit == null) {
@@ -83,41 +89,64 @@ class ModProcesses(
     }
   }
 
-  private fun launch(name: String, program: String, args: List<String>, input: Boolean, isUnlimited: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
-    val variables = environment()
-    val executable = resolve(program, variables["PATH"].orEmpty())
+  private fun launch(name: String, program: String, args: List<String>, input: Input?, isUnlimited: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
+    // A program name that is no path, such as one with a NUL in it, throws here; it fails the call rather than the thread, which would keep its place among the four.
+    val (variables, executable) = try {
+      val variables = environment()
+      variables to resolve(program, variables["PATH"].orEmpty())
+    } catch (e: RuntimeException) {
+      synchronized(running) { leaveStarting(input) }
+      return giveUp(input) { onDone(failure(name, e.message ?: "could not start $program")) }
+    }
     synchronized(running) {
-      starting--
-      if (owner != generation) return null
-      if (executable == null) return null.also { onDone(failure(name, "not-found")) }
+      leaveStarting(input)
+      if (owner != generation) return giveUp(input) {}
+      if (executable == null) return giveUp(input) { onDone(failure(name, "not-found")) }
       val process = try {
-        ProcessBuilder(listOf(executable.toString()) + args)
-          .directory(home.toFile())
-          // Not a pipe for every program: one that reads its input, as many tools do when given no file, would wait on it forever.
-          .redirectInput(if (input) ProcessBuilder.Redirect.PIPE else ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
-          .also { builder ->
-            builder.environment().clear()
-            builder.environment().putAll(variables)
-          }
-          .start()
+        processBuilder(executable, args, piped = input != null, variables).start()
       } catch (e: IOException) {
-        return null.also { onDone(failure(name, e.message ?: "could not start $program")) }
+        return giveUp(input) { onDone(failure(name, e.message ?: "could not start $program")) }
       }
       running += process
       names[process] = name
       if (isUnlimited) unlimited += process
-      if (input) inputs[process] = Input(process)
+      if (input != null) inputs[process] = input.also { it.attach(process) }
       return process
     }
   }
 
+  /** Called under the lock once a start call stops waiting for its launch, whether it launched or not. */
+  private fun leaveStarting(input: Input?) {
+    starting--
+    if (input != null) startingInputs.removeIf { it.second === input }
+  }
+
+  private inline fun giveUp(input: Input?, report: () -> Unit): Process? {
+    input?.close()
+    report()
+    return null
+  }
+
+  private fun processBuilder(executable: Path, args: List<String>, piped: Boolean, variables: Map<String, String>): ProcessBuilder =
+    ProcessBuilder(listOf(executable.toString()) + args)
+      .directory(home.toFile())
+      // Not a pipe for every program: one that reads its input, as many tools do when given no file, would wait on it forever.
+      .redirectInput(if (piped) ProcessBuilder.Redirect.PIPE else ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
+      .also { builder ->
+        builder.environment().clear()
+        builder.environment().putAll(variables)
+      }
+
   fun write(id: String, text: String) {
     val name = id.take(MAX_ID_CHARS)
-    val chosen = synchronized(running) { running.filter { names[it] == name }.mapNotNull { inputs[it] } }
+    val chosen = synchronized(running) { inputsNamed(name) }
     chosen.forEach { it.write(text.toByteArray()) }
   }
 
-  internal fun queuedBytes(id: String): Long = synchronized(running) { running.filter { names[it] == id }.mapNotNull { inputs[it] } }.sumOf { it.queuedBytes }
+  internal fun queuedBytes(id: String): Long = synchronized(running) { inputsNamed(id) }.sumOf { it.queuedBytes }
+
+  private fun inputsNamed(name: String): List<Input> =
+    running.filter { names[it] == name }.mapNotNull { inputs[it] } + startingInputs.filter { it.first == name }.map { it.second }
 
   fun stop(id: String) {
     val name = id.take(MAX_ID_CHARS)
@@ -138,6 +167,8 @@ class ModProcesses(
       names.clear()
       inputs.values.forEach(Input::close)
       inputs.clear()
+      startingInputs.forEach { it.second.close() }
+      startingInputs.clear()
       stopped.clear()
       unlimited.clear()
       running.toList().also { running.clear() }
@@ -172,12 +203,13 @@ class ModProcesses(
   )
 
   // Written on a thread of its own: the caller is the mod's call, which a program that reads its input slowly would hold past its time limit.
-  private class Input(process: Process) {
+  private class Input {
     private val pending = LinkedBlockingQueue<ByteArray>(MAX_PENDING_WRITES)
     private val pendingBytes = AtomicLong()
     private val end = ByteArray(0)
 
-    init {
+    /** Starts writing to [process] what was written so far and what comes after. */
+    fun attach(process: Process) {
       thread(name = "nikol-mod-exec-input", isDaemon = true) {
         try {
           process.outputStream.use { stream ->
