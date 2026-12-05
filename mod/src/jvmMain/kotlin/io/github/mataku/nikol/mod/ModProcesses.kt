@@ -59,8 +59,10 @@ class ModProcesses(
       if (!finished) stop(process)
       // A child the program left running, such as a device it started in the background, keeps the output open after the program ends;
       // waiting for it would hold the program's place and its event until the child ends, and stopping it would end what it started.
+      // One grace for both streams: a child holds both open, so a grace for each would double the wait.
+      val graceEnds = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(outputGraceMillis)
       stdout.join(outputGraceMillis)
-      stderr.join(outputGraceMillis)
+      stderr.join(TimeUnit.NANOSECONDS.toMillis(graceEnds - System.nanoTime()).coerceAtLeast(1))
       val (reported, wasStopped) = synchronized(running) {
         names.remove(process)
         unlimited.remove(process)

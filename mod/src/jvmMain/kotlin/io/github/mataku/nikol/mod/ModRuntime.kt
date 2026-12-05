@@ -4,6 +4,7 @@ import io.github.mataku.nikol.files.FolderWatcher
 import io.github.mataku.nikol.ui.ModInput
 import io.github.mataku.nikol.files.readAtMost
 import io.github.mataku.nikol.terminal.visibleText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -18,6 +19,8 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -149,6 +152,7 @@ class ModRuntime(
   private var failed: Pair<Path, Long>? = null
   // Until nikol's state arrives, a mod still gets one of the documented shape, so that it never has to guard against `{}`.
   private var lastState: String = modStateJson(ModState(emptyList(), focused = true))
+  private val firstState = CompletableDeferred<Unit>()
   private var generation = 0
 
   private inner class Loaded(val id: String, val folder: Path, val manifest: ModManifest, val source: String, var stamp: Long, val engine: QuickJsEngine) {
@@ -185,6 +189,7 @@ class ModRuntime(
     scope.launch {
       states.distinctUntilChanged().conflate().collect { state ->
         lastState = modStateJson(state)
+        firstState.complete(Unit)
         loaded?.let { send(it, """{"state":$lastState}""") }
       }
     }
@@ -216,8 +221,10 @@ class ModRuntime(
         }
       }
     }
-    changes.trySend(Unit)
     scope.launch {
+      // A state from a flow that is not a StateFlow comes through conflate's own coroutine, queued after this one; without the wait the mod would first draw the placeholder.
+      withTimeoutOrNull(SETTLE_MILLIS) { firstState.await() }
+      checkGuarded()
       for (change in changes) {
         // Editors write a file more than once on a save, so changes that arrive together are handled once.
         delay(SETTLE_MILLIS)
@@ -324,6 +331,10 @@ class ModRuntime(
       pendingKeys.decrementAndGet()
       loaded?.let { sendInput(it, eventJson("key", key)) }
     }
+  }
+
+  internal fun awaitQueued() {
+    runBlocking { scope.launch { }.join() }
   }
 
   override fun close() {

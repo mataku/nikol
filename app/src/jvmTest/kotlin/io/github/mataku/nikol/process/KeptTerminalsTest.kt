@@ -252,10 +252,12 @@ class KeptTerminalsTest {
   @Test
   fun theServerEndsAfterItsLastKeptTerminalAndLeavesItsExitBehind() {
     val first = client()
-    val (process, recorder) = open(first, "echo up; sleep 1; exit 4")
+    val go = File(marks, "go")
+    val (process, recorder) = open(first, "echo up; ${waitFor(go)}; exit 4")
     recorder.awaitText("up")
     val live = checkNotNull(process.liveId())
     leave(first)
+    go.createNewFile()
     waitUntil { !File(folder, SOCKET_FILE).exists() }
     assertEquals("$live 4\n", File(folder, TerminalServerFolder.ENDED_FILE).readText())
   }
@@ -304,11 +306,12 @@ class KeptTerminalsTest {
     val first = client()
     leaveOpen(first)
     val socket = File(folder, SOCKET_FILE).path
-    val probe = "import socket\ns=socket.socket(socket.AF_UNIX)\ns.connect('$socket')\ns.settimeout(2)\n" +
+    fun probe(seconds: Double) = "import socket\ns=socket.socket(socket.AF_UNIX)\ns.connect('$socket')\ns.settimeout($seconds)\n" +
       "try:\n  print('refused' if s.recv(1)==b'' else 'answered')\nexcept socket.timeout:\n  print('admitted')\n"
-    val sandboxed = ProcessBuilder("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/python3", "-c", probe).start()
+    val sandboxed = ProcessBuilder("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/python3", "-c", probe(2.0)).start()
     assertEquals("refused", sandboxed.inputStream.bufferedReader().readText().trim())
-    val plain = ProcessBuilder("/usr/bin/python3", "-c", probe).start()
+    // Admitted is told only by the wait running out, and a refusal arrives at once, so the plain probe waits less than the sandboxed one.
+    val plain = ProcessBuilder("/usr/bin/python3", "-c", probe(1.0)).start()
     assertEquals("admitted", plain.inputStream.bufferedReader().readText().trim())
   }
 

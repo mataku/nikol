@@ -50,4 +50,5 @@ tasks.withType<Test>().configureEach {
   for (folder in listOf("docs/mods", "examples/mods", "plugins/nikol", "catalog/src/wasmJsMain/resources/examples")) {
     inputs.dir(rootDir.resolve(folder)).withPropertyName(folder).withPathSensitivity(PathSensitivity.RELATIVE)
   }
+  inputs.file(rootDir.resolve("app/src/jvmMain/resources/icon/nikol.png")).withPropertyName("appIcon").withPathSensitivity(PathSensitivity.NONE)
 }
