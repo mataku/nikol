@@ -39,18 +39,6 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 
-/** [error] shows under the tree only while there is a tree: opening the panel for an error would resize the terminal under the user. */
-data class ModPanel(
-  val name: String,
-  val tree: ModNode?,
-  val error: String?,
-  val id: String = "",
-  val popup: ModPopup? = null,
-  val button: ModButton? = null,
-) {
-  val isShown: Boolean get() = tree != null
-}
-
 /** The sidebar layout a mod's manifest asks for, and the mod's name, which the settings show beside the layout they no longer decide. */
 data class ModLayout(val layout: String, val modName: String)
 
@@ -647,10 +635,9 @@ class ModRuntime(
     return ModPanel(visibleText(name), tree, (error ?: fallbackNotice)?.let(::visibleText), shownId, shownPopup, shownButton)
   }
 
-  private fun event(name: String, vararg payload: Pair<String, JsonElement>): String = eventJson(name, JsonObject(mapOf(*payload)))
+  private fun event(name: String, vararg payload: Pair<String, JsonElement>): String = modEvent(name, *payload)
 
-  private fun eventJson(name: String, payload: JsonObject): String =
-    JsonObject(mapOf("event" to JsonObject(mapOf("name" to JsonPrimitive(name), "payload" to payload)))).toString()
+  private fun eventJson(name: String, payload: JsonObject): String = modEvent(name, payload)
 
   private inner class Host(private val target: () -> Loaded) : ModHost {
     override fun readTextFile(path: String): String? = files.read(path)

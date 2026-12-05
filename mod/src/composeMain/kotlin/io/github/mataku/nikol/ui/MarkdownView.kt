@@ -50,7 +50,6 @@ import io.github.mataku.nikol.markdown.RowGap
 import io.github.mataku.nikol.markdown.markdownBlocks
 import io.github.mataku.nikol.markdown.markdownRows
 import io.github.mataku.nikol.mod.ModNode
-import io.github.mataku.nikol.ui.mac.openLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
@@ -189,7 +188,7 @@ private fun annotated(spans: List<MarkdownSpan>, look: MarkdownLook, style: Text
     if (link == null) {
       withStyle(spanStyle) { append(span.text) }
     } else {
-      withLink(LinkAnnotation.Clickable(link, TextLinkStyles(spanStyle)) { openLink(link) }) { append(span.text) }
+      withLink(LinkAnnotation.Clickable(link, TextLinkStyles(spanStyle)) { openModLink(link) }) { append(span.text) }
     }
   }
 }
