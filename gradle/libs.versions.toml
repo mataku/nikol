@@ -7,7 +7,7 @@ jbrApi = "1.12.0"
 licensee = "1.14.1"
 quickjsKt = "1.1.0"
 detekt = "2.0.0-alpha.7"
-markdown = "0.7.10"
+markdown = "0.7.18"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
