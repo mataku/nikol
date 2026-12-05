@@ -61,7 +61,7 @@ internal fun OrchestratorGroup(roles: RoleList) {
         BasicText(
           when {
             entry.problem != null -> "orchestrator.md ${entry.problem}"
-            role == null -> "No file yet: Orchestrate with Agents starts Claude Code with nikol's agent guide alone"
+            role == null -> "No file yet: Orchestrate with Agents starts Claude Code with Nikol's agent guide alone"
             else -> listOfNotNull(role.agent ?: "claude", role.model, role.effort).joinToString(" · ") { visibleText(it) }
           },
           style = if (entry.problem != null) note.copy(color = colors.warning) else note,

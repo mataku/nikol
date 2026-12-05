@@ -32,7 +32,7 @@ interface ProcessPlatform {
   companion object {
     val current: ProcessPlatform by lazy {
       val os = System.getProperty("os.name").orEmpty()
-      check(os.startsWith("Mac")) { "nikol has no process support for $os" }
+      check(os.startsWith("Mac")) { "Nikol has no process support for $os" }
       MacProcessPlatform
     }
   }

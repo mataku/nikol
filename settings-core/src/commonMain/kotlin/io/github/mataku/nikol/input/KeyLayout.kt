@@ -98,7 +98,7 @@ private fun overridesOf(bindings: List<KeyBinding>, problems: MutableList<String
       action == null -> problems += "${binding.command.ifBlank { "(no command)" }} cannot have a shortcut"
       default?.fixed == true -> problems += "${default.description} cannot be changed"
       else -> {
-        val chord = binding.key?.let { text -> keyChord(text) ?: null.also { problems += "\"$text\" is not a key nikol can read" } }
+        val chord = binding.key?.let { text -> keyChord(text) ?: null.also { problems += "\"$text\" is not a key Nikol can read" } }
         when {
           binding.key != null && chord == null -> Unit
           chord != null && !chord.hasModifier -> problems += "${chord.label} needs ⌘, ⌥ or ⌃"

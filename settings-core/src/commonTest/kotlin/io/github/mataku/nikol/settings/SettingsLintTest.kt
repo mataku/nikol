@@ -65,7 +65,7 @@ class SettingsLintTest {
   fun aKeyNikolCannotReadIsReportedAsLeftOut() {
     val problems = messages("""{"fontSize":"large","copyOnSelect":"yes"}""")
     assertEquals(2, problems.size, problems.toString())
-    assertTrue(problems[0].startsWith("\"fontSize\" cannot be read, so nikol leaves it out"), problems[0])
+    assertTrue(problems[0].startsWith("\"fontSize\" cannot be read, so Nikol leaves it out"), problems[0])
     assertTrue(problems[1].startsWith("\"copyOnSelect\" cannot be read"), problems[1])
   }
 
@@ -73,16 +73,16 @@ class SettingsLintTest {
   fun anUnknownSidebarLayoutIsReportedAsLeftOut() {
     val problems = messages("""{"sidebar":{"layout":"tree"}}""")
     assertEquals(1, problems.size, problems.toString())
-    assertTrue(problems[0].startsWith("\"sidebar\" cannot be read, so nikol leaves it out"), problems[0])
+    assertTrue(problems[0].startsWith("\"sidebar\" cannot be read, so Nikol leaves it out"), problems[0])
   }
 
   @Test
   fun reportsSizesNikolBringsIntoRange() {
     assertEquals(
       listOf(
-        "\"fontSize\" must be from 8 to 32; nikol uses 32",
-        "\"interfaceFontSize\" must be from 10 to 18; nikol uses 10",
-        "\"interfaceLetterSpacing\" must be from -5 to 10; nikol uses 10",
+        "\"fontSize\" must be from 8 to 32; Nikol uses 32",
+        "\"interfaceFontSize\" must be from 10 to 18; Nikol uses 10",
+        "\"interfaceLetterSpacing\" must be from -5 to 10; Nikol uses 10",
       ),
       messages("""{"fontSize":40,"interfaceFontSize":4,"interfaceLetterSpacing":12}"""),
     )
@@ -93,7 +93,7 @@ class SettingsLintTest {
     assertEquals(
       listOf(
         "\"keys\": tab.dance cannot have a shortcut",
-        "\"keys\": \"cmd+banana\" is not a key nikol can read",
+        "\"keys\": \"cmd+banana\" is not a key Nikol can read",
         "\"keys\": Quit cannot be changed",
         "\"keys\": ⌘Y is used by New workspace",
       ),
@@ -117,7 +117,7 @@ class SettingsLintTest {
   @Test
   fun reportsWorkerPermissionsNikolDoesNotKnow() {
     assertEquals(
-      listOf("\"workerPermissions.claude\" must be one of auto, manual, bypass; nikol uses manual", "\"workerPermissions.gemini\": nikol has worker permissions only for claude and codex"),
+      listOf("\"workerPermissions.claude\" must be one of auto, manual, bypass; Nikol uses manual", "\"workerPermissions.gemini\": Nikol has worker permissions only for claude and codex"),
       messages("""{"workerPermissions":{"claude":"ask","gemini":"auto"}}"""),
     )
   }
@@ -129,9 +129,9 @@ class SettingsLintTest {
 
   @Test
   fun reportsAThemeFileThatIsMissingOrHasLinesNikolCannotRead() {
-    assertEquals(listOf(SettingsProblem("themes/Nord", "cannot be read or is larger than 256 KiB, so nikol uses the default theme")), lint("""{"theme":"Nord"}"""))
+    assertEquals(listOf(SettingsProblem("themes/Nord", "cannot be read or is larger than 256 KiB, so Nikol uses the default theme")), lint("""{"theme":"Nord"}"""))
     files.texts["/config/themes/Nord"] = "background = #2e3440\nforeground = nope\npalette = 0=#3b4252\n"
-    assertEquals(listOf(SettingsProblem("themes/Nord", "nikol cannot read line 2")), lint("""{"theme":"Nord"}"""))
+    assertEquals(listOf(SettingsProblem("themes/Nord", "Nikol cannot read line 2")), lint("""{"theme":"Nord"}"""))
     assertEquals(listOf("\"theme\" must be Light, Dark, System, Neon or the name of a file in themes/"), messages("""{"theme":"../settings.json"}"""))
   }
 
@@ -140,7 +140,7 @@ class SettingsLintTest {
     files.texts["/config/sounds/ding.aiff"] = "x"
     assertEquals(
       listOf(
-        SettingsProblem("settings.json", "\"notices.done.sound\": nikol has no built-in sound \"tada\""),
+        SettingsProblem("settings.json", "\"notices.done.sound\": Nikol has no built-in sound \"tada\""),
         SettingsProblem("sounds/gong.aiff", "does not exist, so the error notice plays no sound"),
       ),
       lint("""{"notices":{"done":{"sound":{"builtin":"tada"}},"error":{"sound":{"user":"gong.aiff"}},"blocked":{"sound":{"user":"ding.aiff"}}}}"""),
@@ -150,7 +150,7 @@ class SettingsLintTest {
   @Test
   fun aSettingsPathThatIsNotARegularFileIsReported() {
     files.others += "/config/settings.json"
-    assertEquals(listOf(SettingsProblem("settings.json", "not a regular file, so nikol uses its defaults")), lint(null))
+    assertEquals(listOf(SettingsProblem("settings.json", "not a regular file, so Nikol uses its defaults")), lint(null))
   }
 
   @Test
@@ -161,7 +161,7 @@ class SettingsLintTest {
   @Test
   fun aIdleWorkerLimitBelowOneIsReported() {
     assertEquals(
-      listOf("\"workers.idleLimit\" must be 1 or more, or null for no limit; nikol uses 1"),
+      listOf("\"workers.idleLimit\" must be 1 or more, or null for no limit; Nikol uses 1"),
       lint("""{"workers":{"idleLimit":0}}""").map { it.message },
     )
   }

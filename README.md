@@ -1,12 +1,12 @@
 <p align="center"><img src="packaging/nikol.svg" alt="" width="128"></p>
 
-<h1 align="center">nikol</h1>
+<h1 align="center">Nikol</h1>
 
 <p align="center">A macOS terminal for running shells and coding agents side by side.</p>
 
-nikol groups your terminals into workspaces, shows at a glance which coding agent is working, done or waiting for you, and lets an agent hand work to other agents in tabs next to it. It is written in Kotlin with Compose Desktop on top of [libghostty-vt](https://github.com/ghostty-org/ghostty). The name comes from the Nicol prism, which splits one beam of light into two, spelled with the k of Kotlin.
+Nikol groups your terminals into workspaces, shows at a glance which coding agent is working, done or waiting for you, and lets an agent hand work to other agents in tabs next to it. It is written in Kotlin with Compose Desktop on top of [libghostty-vt](https://github.com/ghostty-org/ghostty). The name comes from the Nicol prism, which splits one beam of light into two, spelled with the k of Kotlin.
 
-![The nikol window: agents under their workspaces in the sidebar, a Claude Code pane beside a shell in one tab, and the footer](docs/images/hero.png)
+![The Nikol window: agents under their workspaces in the sidebar, a Claude Code pane beside a shell in one tab, and the footer](docs/images/hero.png)
 
 ## Features
 
@@ -14,23 +14,23 @@ nikol groups your terminals into workspaces, shows at a glance which coding agen
 
 A workspace is a group of tabs, and a tab can be split into panes (⌘D, ⌘⇧D). Each pane has a header with the repository, the worktree inside it and the branch, so you can tell where every pane works when many of them run over several worktrees. Find (⌘F) searches the scrollback of the tab on screen.
 
-Workspaces come back as they were when you open nikol again, and tabs that ran Claude Code or Codex resume their session. With Keep programs running after Quit (off by default, in Settings), every program in your tabs, such as a dev server, keeps running while nikol is closed, and the next launch shows each tab where it was.
+Workspaces come back as they were when you open Nikol again, and tabs that ran Claude Code or Codex resume their session. With Keep programs running after Quit (off by default, in Settings), every program in your tabs, such as a dev server, keeps running while Nikol is closed, and the next launch shows each tab where it was.
 
 ### Agent status
 
-The sidebar lists every agent in your tabs with its state: working, done, error, or waiting for you. A notice and a sound tell you when an agent finishes or needs an answer, ⌘J goes to the next agent waiting for you, and the Dock badge counts the agents waiting. Claude Code and Codex report their state to nikol (OSC 7501).
+The sidebar lists every agent in your tabs with its state: working, done, error, or waiting for you. A notice and a sound tell you when an agent finishes or needs an answer, ⌘J goes to the next agent waiting for you, and the Dock badge counts the agents waiting. Claude Code and Codex report their state to Nikol (OSC 7501).
 
 ### Orchestrate with Agents
 
 ![An agent running Claude Code that hands work to its Claude Code and Codex workers, listed under it in the sidebar](docs/images/orchestration.png)
 
-Orchestrate with Agents, in the tab bar's `+` menu, starts a coding agent that hands work to other agents. Each worker is the same TUI you would start by hand, running in a tab of its own on your own Claude Code or Codex login, and reports back through a file it writes, so any agent you add under `agents` in `settings.json` can be a worker as well as Claude Code and Codex. Roles you write as Markdown files decide which agent, model and instructions each kind of task gets; nikol ships template sets you can copy in from Settings. See [Orchestrate with Agents](docs/orchestration.md).
+Orchestrate with Agents, in the tab bar's `+` menu, starts a coding agent that hands work to other agents. Each worker is the same TUI you would start by hand, running in a tab of its own on your own Claude Code or Codex login, and reports back through a file it writes, so any agent you add under `agents` in `settings.json` can be a worker as well as Claude Code and Codex. Roles you write as Markdown files decide which agent, model and instructions each kind of task gets; Nikol ships template sets you can copy in from Settings. See [Orchestrate with Agents](docs/orchestration.md).
 
 ### Lenses
 
 ![A side lens showing a Markdown file, a header button and a popup lens listing Docker containers, from the examples in examples/lenses](docs/images/lenses.png)
 
-Lenses add features in parts that look like the rest of nikol: a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. A lens is a small JavaScript program that reads what nikol knows, such as workspaces, tabs and agents, and builds its view from nikol's own components, with colors named rather than given, so it follows the theme as nikol's own parts do; a panel lens can also show a web page, such as a dev server's. A lens runs with your rights, so put in only lenses whose code you have read or whose author you trust. See [Lenses](docs/lenses/README.md), the examples in [`examples/lenses/`](examples/lenses/), and the [component catalog](https://mataku.github.io/nikol/lens/), which runs an example of each component in the browser.
+Lenses add features in parts that look like the rest of Nikol: a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. A lens is a small JavaScript program that reads what Nikol knows, such as workspaces, tabs and agents, and builds its view from Nikol's own components, with colors named rather than given, so it follows the theme as Nikol's own parts do; a panel lens can also show a web page, such as a dev server's. A lens runs with your rights, so put in only lenses whose code you have read or whose author you trust. See [Lenses](docs/lenses/README.md), the examples in [`examples/lenses/`](examples/lenses/), and the [component catalog](https://mataku.github.io/nikol/lens/), which runs an example of each component in the browser.
 
 A plugin for Claude Code and Codex, `nikol-lens`, teaches a coding agent to write lenses without this repository at hand. In Claude Code (for Codex, see the Lenses docs):
 
@@ -41,7 +41,7 @@ A plugin for Claude Code and Codex, `nikol-lens`, teaches a coding agent to writ
 
 ### Themes and settings
 
-Settings (⌘,) writes `settings.json` in `~/.config/nikol/` (`$XDG_CONFIG_HOME/nikol/` when set), and when that file is a link into a dotfiles repository, saving writes through the link. Themes change both the terminal's colors and nikol's own: Default, Light, Dark, System, Neon (Default's background with the icon's pink and cyan), or a Ghostty-format theme file of your own. Most shortcuts can be changed on the Keyboard page, and ⌘/ shows them all. See [Settings](docs/settings.md) and [Themes](docs/themes.md).
+Settings (⌘,) writes `settings.json` in `~/.config/nikol/` (`$XDG_CONFIG_HOME/nikol/` when set), and when that file is a link into a dotfiles repository, saving writes through the link. Themes change both the terminal's colors and Nikol's own: Default, Light, Dark, System, Neon (Default's background with the icon's pink and cyan), or a Ghostty-format theme file of your own. Most shortcuts can be changed on the Keyboard page, and ⌘/ shows them all. See [Settings](docs/settings.md) and [Themes](docs/themes.md).
 
 ## Requirements
 
@@ -51,7 +51,7 @@ Settings (⌘,) writes `settings.json` in `~/.config/nikol/` (`$XDG_CONFIG_HOME/
 
 ## Install
 
-nikol is built from source.
+Nikol is built from source.
 
 ```sh
 git clone https://github.com/mataku/nikol.git
@@ -60,7 +60,7 @@ scripts/build-native.sh
 make install
 ```
 
-`scripts/build-native.sh` downloads the pinned libghostty-vt release, checks its SHA-256, and builds the native files nikol loads. `make install` builds Nikol.app, puts it in `/Applications`, and links the `nikol` command inside it into `~/.local/bin`. Gradle downloads the JetBrains Runtime it builds with.
+`scripts/build-native.sh` downloads the pinned libghostty-vt release, checks its SHA-256, and builds the native files Nikol loads. `make install` builds Nikol.app, puts it in `/Applications`, and links the `nikol` command inside it into `~/.local/bin`. Gradle downloads the JetBrains Runtime it builds with.
 
 ## The `nikol` command
 
@@ -69,8 +69,8 @@ Agents use the `nikol` command to hand work to other agents, and you can use it 
 | Command | What it does |
 |---|---|
 | `nikol agent ...` | Starts, waits for and talks to worker agents (see [Orchestrate with Agents](docs/orchestration.md)) |
-| `nikol settings lint [folder]` | Checks `settings.json`, its theme, sounds and shortcuts without nikol running |
-| `nikol lens lint [folder]` | Checks the lenses in a config folder without nikol running |
+| `nikol settings lint [folder]` | Checks `settings.json`, its theme, sounds and shortcuts without Nikol running |
+| `nikol lens lint [folder]` | Checks the lenses in a config folder without Nikol running |
 
 ## Development
 
@@ -80,11 +80,11 @@ Agents use the `nikol` command to hand work to other agents, and you can use it 
 ./gradlew lintMain                     # run detekt
 ```
 
-Read [AGENTS.md](AGENTS.md) before changing the code: it holds the boundaries between terminal state, app state and the UI, and the rules for how nikol uses your agents and files. The design of each part is in [`docs/development/`](docs/development/).
+Read [AGENTS.md](AGENTS.md) before changing the code: it holds the boundaries between terminal state, app state and the UI, and the rules for how Nikol uses your agents and files. The design of each part is in [`docs/development/`](docs/development/).
 
 ## Acknowledgements
 
-nikol is built on these projects:
+Nikol is built on these projects:
 
 - [libghostty-vt](https://ghostty.org) for terminal emulation
 - [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform) and [Skia](https://skia.org) for drawing the window
@@ -93,7 +93,7 @@ nikol is built on these projects:
 - [Figtree](https://github.com/erikdkennedy/figtree), the default interface font
 - [Primer Primitives](https://github.com/primer/primitives) for the interface colors of the Light and Dark themes, and the [GitHub VS Code Theme](https://github.com/primer/github-vscode-theme), as converted by [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes), for their terminal colors
 
-These are the main ones: About nikol, in the nikol menu, lists every library, font and theme in the app with its license text.
+These are the main ones: About Nikol, in the Nikol menu, lists every library, font and theme in the app with its license text.
 
 ## License
 

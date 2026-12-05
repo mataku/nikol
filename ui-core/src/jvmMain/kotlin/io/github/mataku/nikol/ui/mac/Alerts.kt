@@ -59,11 +59,11 @@ fun Alert(key: Any, question: AlertQuestion, onConfirm: () -> Unit, onCancel: ()
   }
 }
 
-fun linkQuestion(url: String): AlertQuestion = AlertQuestion("Open this page in your browser?", "nikol leaves the app to open $url", "Open")
+fun linkQuestion(url: String): AlertQuestion = AlertQuestion("Open this page in your browser?", "Nikol leaves the app to open $url", "Open")
 
 /** Opens [url] in the browser, once the user agrees when [confirm]; only https links, since a file or app link would act on this Mac. */
 fun openLink(url: String, alerts: Alerts = NativeAlerts, confirm: Boolean = true, browse: (URI) -> Unit = { Desktop.getDesktop().browse(it) }) {
-  require(url.startsWith("https://")) { "nikol opens only https links: $url" }
+  require(url.startsWith("https://")) { "Nikol opens only https links: $url" }
   val uri = runCatching { URI(url) }.getOrNull() ?: return
   val open = { Thread({ browse(uri) }, "nikol-open-link").start() }
   if (confirm) alerts.ask(linkQuestion(url)) { if (it) open() } else open()

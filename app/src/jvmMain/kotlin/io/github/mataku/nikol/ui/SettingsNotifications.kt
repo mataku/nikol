@@ -67,7 +67,7 @@ private fun noticeLabel(kind: NoticeKind): String = when (kind) {
 }
 
 private fun noticeDescription(kind: NoticeKind): String = when (kind) {
-  NoticeKind.DONE -> "Show a notice in the window and play a sound, unless its tab is on screen and nikol is focused"
+  NoticeKind.DONE -> "Show a notice in the window and play a sound, unless its tab is on screen and Nikol is focused"
   NoticeKind.ERROR, NoticeKind.BLOCKED -> "Show a notice in the window and play a sound"
 }
 

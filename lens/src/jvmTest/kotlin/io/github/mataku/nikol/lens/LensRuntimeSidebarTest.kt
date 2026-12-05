@@ -76,7 +76,7 @@ class LensRuntimeSidebarTest {
     sidebarLens(lenses.resolve("sidebar"), "throw new Error('broken');")
     sidebar.start()
     val panel = awaitPanel { it.text() == "bundled" && it?.error != null }
-    assertTrue(panel?.error.orEmpty().startsWith("Your sidebar lens failed, so nikol shows its own:"), panel?.error)
+    assertTrue(panel?.error.orEmpty().startsWith("Your sidebar lens failed, so Nikol shows its own:"), panel?.error)
   }
 
   @Test

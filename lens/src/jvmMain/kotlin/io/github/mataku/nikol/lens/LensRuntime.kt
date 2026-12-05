@@ -239,7 +239,7 @@ class LensRuntime(
       check()
       watcher.watch(foldersToWatch())
     } catch (e: Exception) {
-      mutablePanel.value = panel(loaded?.manifest?.name ?: "Lenses", mutablePanel.value?.tree, "nikol could not run the lens: $e")
+      mutablePanel.value = panel(loaded?.manifest?.name ?: "Lenses", mutablePanel.value?.tree, "Nikol could not run the lens: $e")
     }
     checks++
   }
@@ -402,7 +402,7 @@ class LensRuntime(
   private fun fallBack(folder: Path, stamp: Long, reason: String): Boolean {
     if (slot != LensSlot.SIDEBAR || folder == bundledSidebarFolder()) return false
     failedSidebar = folder to stamp
-    fallbackNotice = "Your sidebar lens failed, so nikol shows its own: $reason"
+    fallbackNotice = "Your sidebar lens failed, so Nikol shows its own: $reason"
     return true
   }
 

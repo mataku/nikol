@@ -226,7 +226,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
         defaultResumeScriptFolder().removeOld()
         defaultStartScriptFolder().removeOld()
       } else {
-        System.err.println("nikol: another nikol answers on $socket; nikol agent goes to that one")
+        System.err.println("nikol: another Nikol answers on $socket; nikol agent goes to that one")
       }
     } catch (e: IOException) {
       System.err.println("nikol: cannot open the socket for nikol agent: ${e.message}")

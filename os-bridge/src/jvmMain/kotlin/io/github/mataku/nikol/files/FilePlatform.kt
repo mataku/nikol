@@ -11,7 +11,7 @@ internal interface FilePlatform {
   companion object {
     val current: FilePlatform by lazy {
       val os = System.getProperty("os.name").orEmpty()
-      check(os.startsWith("Mac")) { "nikol has no file support for $os" }
+      check(os.startsWith("Mac")) { "Nikol has no file support for $os" }
       MacFilePlatform
     }
   }

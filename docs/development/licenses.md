@@ -11,13 +11,13 @@ The About window (the app menu's About Nikol) lists every library in the app wit
 
 ## What Skiko carries
 
-Skiko's artifacts ship no notices of their own, and licensee sees Skiko as one Apache-2.0 jar, yet its binaries link in Skia's third-party libraries, whose licenses ask for their notices to travel with the binary. nikol lists them itself. As of Skiko 0.156.1 (Skia `m156-6416302ae5`, emsdk 4.0.7), taken from `coreDependencies` in Skiko's `skiko/build.gradle.kts` and each library's commit in Skia's `DEPS`:
+Skiko's artifacts ship no notices of their own, and licensee sees Skiko as one Apache-2.0 jar, yet its binaries link in Skia's third-party libraries, whose licenses ask for their notices to travel with the binary. Nikol lists them itself. As of Skiko 0.156.1 (Skia `m156-6416302ae5`, emsdk 4.0.7), taken from `coreDependencies` in Skiko's `skiko/build.gradle.kts` and each library's commit in Skia's `DEPS`:
 
 - In both the macOS dylib and the browser's wasm: ICU, HarfBuzz, libjpeg-turbo, libpng, Expat, zlib (with Chromium's additions), libwebp and Wuffs 0.3, listed as "Wuffs (Skia)" apart from libghostty-vt's Wuffs 0.4.
 - In the dylib only: Piex, the DNG SDK and the Vulkan Memory Allocator. The dylib uses the system's libc++.
 - In the wasm only: FreeType, Brotli, and Emscripten's runtime with musl, libc++, libc++abi and compiler-rt.
 
-Each text is the library's own license file at that commit, unchanged; where the license file has no copyright line, the lines from a source file's header come first, as for Wuffs, Piex and the DNG SDK. Two licenses ask for a sentence of their own, which nikol writes in a separate file before the license: `dng_sdk-credit.txt` for the DNG SDK's patent license, and `freetype-credit.txt` for the FreeType Project License.
+Each text is the library's own license file at that commit, unchanged; where the license file has no copyright line, the lines from a source file's header come first, as for Wuffs, Piex and the DNG SDK. Two licenses ask for a sentence of their own, which Nikol writes in a separate file before the license: `dng_sdk-credit.txt` for the DNG SDK's patent license, and `freetype-credit.txt` for the FreeType Project License.
 
 When Skiko is upgraded, read its `dependencies.skia` and `skiko.emsdk.version` in `skiko/gradle.properties` and its `coreDependencies`, then each library's commit in Skia's `DEPS` at that tag, and update the versions and texts that changed, add what is new and remove what is gone.
 

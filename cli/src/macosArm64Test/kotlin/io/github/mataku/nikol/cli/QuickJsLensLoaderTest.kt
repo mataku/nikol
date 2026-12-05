@@ -87,12 +87,12 @@ class QuickJsLensLoaderTest {
 
   @Test
   fun anEndlessLoopAtLoadIsStopped() {
-    assertEquals("took longer than 500 ms to load, so nikol would stop it", impatient.problem("while (true) {}") { null })
+    assertEquals("took longer than 500 ms to load, so Nikol would stop it", impatient.problem("while (true) {}") { null })
   }
 
   @Test
   fun aTopLevelAwaitThatNeverSettlesIsStopped() {
-    assertEquals("took longer than 500 ms to load, so nikol would stop it", impatient.problem("await new Promise(() => {}); nikol.register({});") { null })
+    assertEquals("took longer than 500 ms to load, so Nikol would stop it", impatient.problem("await new Promise(() => {}); nikol.register({});") { null })
   }
 
   @Test

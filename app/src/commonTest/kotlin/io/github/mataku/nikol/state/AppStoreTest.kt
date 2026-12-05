@@ -114,7 +114,7 @@ class AppStoreTest {
     store.run(Command.CreateTab(NewTab.Orchestrator))
     assertEquals(1, store.state.value.currentWorkspace!!.tabs.size)
     assertTrue(store.state.value.overlays.showingNewTabMenu)
-    assertEquals("nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.overlays.floating.let { it as? Floating.NewTabMenu }?.orchestratorSummary)
+    assertEquals("Nikol could not write the orchestrator's files in /support/orchestrator", store.state.value.overlays.floating.let { it as? Floating.NewTabMenu }?.orchestratorSummary)
   }
 
   @Test

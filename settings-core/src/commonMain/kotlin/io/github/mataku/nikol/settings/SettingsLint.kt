@@ -48,7 +48,7 @@ private const val MAX_MESSAGE = 300
 fun lintSettings(folder: String, files: SettingsLintFiles, popups: List<PopupLens>? = null): List<SettingsProblem> {
   val root = folder.trimEnd('/').ifEmpty { "/" }
   val path = "$root/$SETTINGS"
-  val size = files.size(path) ?: return if (files.exists(path)) listOf(SettingsProblem(SETTINGS, "not a regular file, so nikol uses its defaults")) else emptyList()
+  val size = files.size(path) ?: return if (files.exists(path)) listOf(SettingsProblem(SETTINGS, "not a regular file, so Nikol uses its defaults")) else emptyList()
   val text = if (size > MAX_SETTINGS_BYTES) null else files.read(path, MAX_SETTINGS_BYTES)
   text ?: return listOf(SettingsProblem(SETTINGS, "cannot be read or is larger than ${MAX_SETTINGS_BYTES / 1024} KiB"))
   val fields = try {
@@ -59,7 +59,7 @@ fun lintSettings(folder: String, files: SettingsLintFiles, popups: List<PopupLen
   val messages = ArrayList<String>()
   unknownKeys(fields, serializer<Settings>().descriptor, "", messages)
   for ((key, value) in fields) {
-    SettingsCodec.problemOf(JsonObject(mapOf(key to value)))?.let { messages += "\"$key\" cannot be read, so nikol leaves it out: ${firstLine(it)}" }
+    SettingsCodec.problemOf(JsonObject(mapOf(key to value)))?.let { messages += "\"$key\" cannot be read, so Nikol leaves it out: ${firstLine(it)}" }
   }
   val settings = SettingsCodec.load(text).settings
   messages += valueProblems(fields, settings, popups)
@@ -92,7 +92,7 @@ private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<P
   // Read from the file rather than settings, which holds the values after nikol brought them into range.
   fun outOfRange(key: String, range: IntRange) {
     val value = (fields[key] as? JsonPrimitive)?.content?.toIntOrNull() ?: return
-    if (value !in range) add("\"$key\" must be from ${range.first} to ${range.last}; nikol uses ${value.coerceIn(range)}")
+    if (value !in range) add("\"$key\" must be from ${range.first} to ${range.last}; Nikol uses ${value.coerceIn(range)}")
   }
   outOfRange("fontSize", FONT_SIZES)
   outOfRange("interfaceFontSize", INTERFACE_FONT_SIZES)
@@ -106,11 +106,11 @@ private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<P
   for ((agent, id) in settings.workerPermissions.orEmpty()) {
     val choices = WorkerPermission.of(agent)
     when {
-      choices.isEmpty() -> add("\"workerPermissions.$agent\": nikol has worker permissions only for ${WorkerPermission.entries.map { it.agent }.distinct().joinToString(" and ")}")
-      choices.none { it.id == id } -> add("\"workerPermissions.$agent\" must be one of ${choices.joinToString(", ") { it.id }}; nikol uses ${WorkerPermission.narrowest(agent)?.id}")
+      choices.isEmpty() -> add("\"workerPermissions.$agent\": Nikol has worker permissions only for ${WorkerPermission.entries.map { it.agent }.distinct().joinToString(" and ")}")
+      choices.none { it.id == id } -> add("\"workerPermissions.$agent\" must be one of ${choices.joinToString(", ") { it.id }}; Nikol uses ${WorkerPermission.narrowest(agent)?.id}")
     }
   }
-  settings.workers.idleLimit?.takeIf { it < 1 }?.let { add("\"workers.idleLimit\" must be 1 or more, or null for no limit; nikol uses 1") }
+  settings.workers.idleLimit?.takeIf { it < 1 }?.let { add("\"workers.idleLimit\" must be 1 or more, or null for no limit; Nikol uses 1") }
   for ((name, agent) in settings.agents.orEmpty()) {
     if (agent.program.isBlank()) add("\"agents.$name.program\" is empty")
   }
@@ -123,15 +123,15 @@ private fun themeProblems(root: String, theme: String?, files: SettingsLintFiles
   val read = { name: String -> files.read("$root/themes/$name", MAX_THEME_BYTES) }
   return when (val problem = resolveTheme(theme, systemDark = false, readFile = read).problem) {
     null -> emptyList()
-    is ThemeProblem.Unreadable -> listOf(SettingsProblem(path, "cannot be read or is larger than ${MAX_THEME_BYTES / 1024} KiB, so nikol uses the default theme"))
-    is ThemeProblem.BadLines -> listOf(SettingsProblem(path, "nikol cannot read line${if (problem.lines.size > 1) "s" else ""} ${problem.lines.take(20).joinToString(", ")}"))
+    is ThemeProblem.Unreadable -> listOf(SettingsProblem(path, "cannot be read or is larger than ${MAX_THEME_BYTES / 1024} KiB, so Nikol uses the default theme"))
+    is ThemeProblem.BadLines -> listOf(SettingsProblem(path, "Nikol cannot read line${if (problem.lines.size > 1) "s" else ""} ${problem.lines.take(20).joinToString(", ")}"))
   }
 }
 
 private fun soundProblems(root: String, notices: NoticeSettings, files: SettingsLintFiles): List<SettingsProblem> = buildList {
   for ((key, setting) in listOf("done" to notices.done, "error" to notices.error, "blocked" to notices.blocked)) {
     when (val sound = setting.sound) {
-      is SoundRef.Builtin -> if (sound.name !in BUILTIN_SOUNDS) add(SettingsProblem(SETTINGS, "\"notices.$key.sound\": nikol has no built-in sound \"${sound.name}\""))
+      is SoundRef.Builtin -> if (sound.name !in BUILTIN_SOUNDS) add(SettingsProblem(SETTINGS, "\"notices.$key.sound\": Nikol has no built-in sound \"${sound.name}\""))
       is SoundRef.User -> when {
         !isPlainFileName(sound.name) -> add(SettingsProblem(SETTINGS, "\"notices.$key.sound\" must name a file in sounds/"))
         files.size("$root/sounds/${sound.name}") == null -> add(SettingsProblem("sounds/${sound.name}", "does not exist, so the $key notice plays no sound"))

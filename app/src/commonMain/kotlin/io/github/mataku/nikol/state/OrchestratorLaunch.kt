@@ -72,7 +72,7 @@ fun orchestratorLaunch(settings: Settings, role: Role?, folder: String): Orchest
 internal fun orchestratorProblem(role: Role?): String? {
   val values = listOfNotNull(role?.model?.trim(), role?.effort?.trim()).filter { it.isNotEmpty() }
   return if (values.all(::isChoiceValue)) null
-  else "roles/$ORCHESTRATOR_ROLE.md has a model or an effort nikol does not pass on; use letters, digits and . _ : / [ ] -"
+  else "roles/$ORCHESTRATOR_ROLE.md has a model or an effort Nikol does not pass on; use letters, digits and . _ : / [ ] -"
 }
 
 private fun claudeWords(args: List<String>, folder: String): List<String> =
@@ -108,7 +108,7 @@ fun workerLines(settings: Settings): List<String> = settings.workerAgents().entr
     null -> null
   }
   val variables = agent.env.entries.joinToString("") { (variable, value) -> "$variable=$value " }
-  val shownResume = resumed?.takeIf { agent.savesSession }?.let { "$name, resumed after nikol restarts: $variables${it.joinToString(" ")}" }
+  val shownResume = resumed?.takeIf { agent.savesSession }?.let { "$name, resumed after Nikol restarts: $variables${it.joinToString(" ")}" }
   listOfNotNull("$name: $variables${(listOf(agent.program) + flags).joinToString(" ")}", shownResume)
 }
 

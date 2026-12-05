@@ -55,7 +55,7 @@ class LensLintTest {
   @Test
   fun reportsAFolderWithoutAManifest() {
     files.folders += "/lenses/notes"
-    assertEquals(listOf(LintProblem("notes/", "no manifest.json, so nikol skips this folder")), lint())
+    assertEquals(listOf(LintProblem("notes/", "no manifest.json, so Nikol skips this folder")), lint())
   }
 
   @Test
@@ -155,7 +155,7 @@ class LensLintTest {
     files.outside += "/lenses/inbox/main.js"
     files.texts["/lenses/inbox/inbox.svg"] = "x".repeat(MAX_SVG_BYTES.toInt() + 1)
     assertEquals(
-      listOf(LintProblem("inbox/main.js", "leads outside the lens's folder"), LintProblem("inbox/inbox.svg", "larger than 64 KiB, so nikol does not draw it")),
+      listOf(LintProblem("inbox/main.js", "leads outside the lens's folder"), LintProblem("inbox/inbox.svg", "larger than 64 KiB, so Nikol does not draw it")),
       lint(),
     )
   }
@@ -181,7 +181,7 @@ class LensLintTest {
     files.lens("x-popup", """{"slot":"popup"}""", "main.js")
     files.lens("y-popup", """{"slot":"popup"}""", "main.js")
     assertEquals(
-      listOf(LintProblem("b-panel/manifest.json", "never loaded: nikol loads only the first enabled lens with slot \"right\" in name order, which is a-panel")),
+      listOf(LintProblem("b-panel/manifest.json", "never loaded: Nikol loads only the first enabled lens with slot \"right\" in name order, which is a-panel")),
       lint(),
     )
   }

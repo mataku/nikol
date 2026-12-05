@@ -1,4 +1,4 @@
-// Shows what a lens can reach: the state nikol hands it, commands, clicks and timers.
+// Shows what a lens can reach: the state Nikol hands it, commands, clicks and timers.
 // Each workspace folds: its header shows a bar of its tabs' agents, and a click on it shows or hides the tabs.
 // The Parts tab shows the other components a lens can draw with, each holding its value in a variable here.
 const COLORS = { working: "status.inProgress", blocked: "status.blocked", done: "status.done", error: "status.error" };
@@ -92,6 +92,6 @@ function partsView(workspaces) {
       { orientation: "horizontal", gap: 4 },
     ),
     ui.row([ui.text("Sort by", { grow: false }), ui.select("sort", sort, [{ id: "name", label: "Name" }, { id: "age", label: "Age" }])], { gap: 8, align: "center" }),
-    ui.column([ui.link("nikol's lens guide", "https://github.com/mataku/nikol/blob/develop/docs/lenses/README.md")], { align: "end" }),
+    ui.column([ui.link("Nikol's lens guide", "https://github.com/mataku/nikol/blob/develop/docs/lenses/README.md")], { align: "end" }),
   ];
 }

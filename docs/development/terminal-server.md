@@ -1,6 +1,6 @@
 # The terminal server
 
-The programs in nikol's tabs run under `nikol-terminal-server`, a Kotlin/Native program in `terminal-server/` that ships inside the app next to the `nikol` command. The app talks to it in the shapes of the `terminal-protocol` module. With **Keep programs running after Quit** on (Settings › General, off by default), Quit leaves the server and its programs running, and the next launch connects each saved tab to its program again. With the setting off, holding Option in the nikol menu shows the other way to quit, and the reverse when it is on.
+The programs in Nikol's tabs run under `nikol-terminal-server`, a Kotlin/Native program in `terminal-server/` that ships inside the app next to the `nikol` command. The app talks to it in the shapes of the `terminal-protocol` module. With **Keep programs running after Quit** on (Settings › General, off by default), Quit leaves the server and its programs running, and the next launch connects each saved tab to its program again. With the setting off, holding Option in the Nikol menu shows the other way to quit, and the reverse when it is on.
 
 ## Where things are
 
@@ -21,7 +21,7 @@ Anyone who can reach the socket gets every tab's input and output, so the server
 - is sandboxed, by its audit token (`sandbox_check_by_audit_token`, looked up at run time; the server refuses everyone when it is missing). A coding agent's sandbox is what keeps it from the other tabs, and a sandboxed agent that could connect would leave it.
 - descends from a program in one of its terminals, which would otherwise get every other tab. The walk follows each process's current parent, so a program that leaves its tab by forking twice, or runs inside tmux, is reparented to launchd and is not caught. That is accepted: such a program is not sandboxed, so it already has the user's own rights (it could read the user's files or start an agent itself), and a sandboxed one is refused by the check above. A check by the peer's executable or code signature would not close it either, since an unsandboxed program can run the app's own executable with code of its own loaded.
 
-The default Codex sandbox cannot connect to any Unix socket, but nikol's Codex workers run with network access, which can; the audit token tells both apart from the app.
+The default Codex sandbox cannot connect to any Unix socket, but Nikol's Codex workers run with network access, which can; the audit token tells both apart from the app.
 
 ## Connecting again
 
@@ -30,9 +30,9 @@ The first message on a connection is `Hello` with the app's protocol and libghos
 Each saved tab holds its terminal's id (`SavedTab.live`, 128 random bits in hex). At launch `keptTabs` decides:
 
 - A tab whose terminal runs connects to it and types nothing: a resume line would reach the running agent as a prompt.
-- A tab whose terminal ended while nikol was closed goes, as it would have at the exit.
+- A tab whose terminal ended while Nikol was closed goes, as it would have at the exit.
 - Any other tab starts a new shell and resumes its agent, as after any restart.
-- With a server nikol cannot use (busy with another app, or of another version), a tab that was kept starts a shell, resumes nothing, and is saved as it was.
+- With a server Nikol cannot use (busy with another app, or of another version), a tab that was kept starts a shell, resumes nothing, and is saved as it was.
 - A worker connects again only with the agent that started it, which must also have kept running; its run keeps its rights and is not marked restored. A worker whose caller is gone is ended, as it would have been with the caller.
 - A running terminal no saved tab names is ended rather than opened as a new tab: it might be a worker whose run is lost, and as an ordinary tab it would become a caller. The app ends it with `Discard`, which the server takes only for a terminal no app shows. A launch that restores no layout ends every kept terminal the same way, since no tab would come back to them.
 
@@ -44,13 +44,13 @@ Each terminal's output and input go over a socket of its own, which the server h
 
 An attach is answered with the terminal's snapshot (`ghostty_snapshot_encode_alloc`), then its event log, then its output. The server feeds its own copy of the screen, passes output to the app and takes a snapshot under one lock, so the snapshot meets the output without a gap or an overlap, also in the middle of an escape sequence. The snapshot brings back the screen, the scrollback, the alternate screen, modes, the title and the OSC 7 directory.
 
-## What happened while nikol was closed
+## What happened while Nikol was closed
 
 Agent status comes only from OSC 7501, and libghostty-vt does not keep the reports, so the server records for each terminal the reports (taken as the app takes them: from the shell only a clear), prompt starts, changes of the program in front (looked at once a second), and where the app stopped showing it. Each event carries its age. The log is cut at 1024 events and 512 KiB of text, oldest first; the program in front where it was cut comes back at its head. The app applies the events through the same rules as live ones (`AppStore.replay`), before any output, without checking the shell in front again. What came before the app last showed the terminal is marked seen and shows no notice; what came after makes the notices it would have made, once.
 
-## nikol agent while nikol is closed
+## nikol agent while Nikol is closed
 
-The `nikol` command in a nikol tab (`TERM_PROGRAM=nikol`) that cannot reach the app runs in a kept terminal, so it waits for the app to open again rather than fail. A request that could not connect is sent once the app answers. One whose connection dropped after it was sent is sent again only for `wait`, `ask`, `list` and `roles`, which the app answers the same way twice; `send` would type its text twice. A `wait` keeps its own timeout across the gap and ends as a timeout, so that the caller runs it again.
+The `nikol` command in a Nikol tab (`TERM_PROGRAM=nikol`) that cannot reach the app runs in a kept terminal, so it waits for the app to open again rather than fail. A request that could not connect is sent once the app answers. One whose connection dropped after it was sent is sent again only for `wait`, `ask`, `list` and `roles`, which the app answers the same way twice; `send` would type its text twice. A `wait` keeps its own timeout across the gap and ends as a timeout, so that the caller runs it again.
 
 ## Memory
 

@@ -64,7 +64,7 @@ interface CliPlatform {
 class TransportException(message: String, val sent: Boolean = false) : Exception(message)
 
 // Thrown when the time ran out while nikol was closed with this tab's programs kept running.
-private class ClosedException : Exception("nikol is still closed")
+private class ClosedException : Exception("Nikol is still closed")
 
 private class UsageException(message: String) : Exception(message)
 
@@ -93,13 +93,13 @@ fun run(args: List<String>, platform: CliPlatform, out: (String) -> Unit, err: (
   err("nikol: ${printable(e.message.orEmpty())}")
   EXIT_ERROR
 } catch (e: TransportException) {
-  err("nikol: cannot reach nikol (${e.message}); is nikol running?")
+  err("nikol: cannot reach Nikol (${e.message}); is Nikol running?")
   EXIT_ERROR
 } catch (_: ClosedException) {
-  err("nikol: nikol is still closed; run the same command again to keep waiting for it")
+  err("nikol: Nikol is still closed; run the same command again to keep waiting for it")
   EXIT_ERROR
 } catch (e: IllegalArgumentException) {
-  err("nikol: could not read nikol's answer (${e.message}); nikol and this command may be from different versions")
+  err("nikol: could not read Nikol's answer (${e.message}); Nikol and this command may be from different versions")
   EXIT_ERROR
 }
 
@@ -293,7 +293,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val result = Codec.result(call(resendable = true) { Codec.request(Methods.ROLES) }, RolesResult.serializer())
     when {
       options.json -> out(Codec.json.encodeToString(RolesResult.serializer(), result))
-      result.roles.isEmpty() -> out("no roles; the user can add them as md files in nikol's roles folder")
+      result.roles.isEmpty() -> out("no roles; the user can add them as md files in Nikol's roles folder")
       else -> result.roles.forEach { role ->
         out(listOfNotNull(role.name, role.agent ?: "(your agent)", role.model, role.effort, role.description).joinToString("  "))
       }
@@ -326,13 +326,13 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       } catch (e: TransportException) {
         if (platform.env("TERM_PROGRAM") != "nikol" || (e.sent && !resendable)) throw e
         if (left < 1) if (told) throw ClosedException() else throw e
-        if (!told) err("nikol: nikol is closed; waiting for it to open again")
+        if (!told) err("nikol: Nikol is closed; waiting for it to open again")
         told = true
         platform.sleep(RETRY_MILLIS)
         continue
       }
       val response = Codec.decodeResponse(answer)
-      if (!response.ok) throw CliException(response.error?.message ?: "nikol refused the request")
+      if (!response.ok) throw CliException(response.error?.message ?: "Nikol refused the request")
       return response
     }
   }

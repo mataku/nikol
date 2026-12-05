@@ -156,7 +156,7 @@ class SettingsScreenTest {
   @Test
   fun anAgentTheUserReplacedHasNoPicker() = runComposeUiTest {
     setContent(screen(Settings(agents = mapOf("codex" to AgentDefinition("codex", listOf("--verbose")))), pane = SettingsPage.ORCHESTRATION))
-    onNodeWithText("Your agents setting replaces codex, so its own arguments decide; nikol adds no permission flags").performScrollTo().assertExists()
+    onNodeWithText("Your agents setting replaces codex, so its own arguments decide; Nikol adds no permission flags").performScrollTo().assertExists()
     onAllNodesWithTag("permission-codex").assertCountEquals(0)
   }
 
@@ -170,7 +170,7 @@ class SettingsScreenTest {
         initialPane = SettingsPage.ORCHESTRATION,
       )
     }
-    onNodeWithText("Run folders: 3 folders, 2.0 MB in ~/runs; folders older than 7 days go when nikol starts").performScrollTo().assertExists()
+    onNodeWithText("Run folders: 3 folders, 2.0 MB in ~/runs; folders older than 7 days go when Nikol starts").performScrollTo().assertExists()
     onNodeWithTag("clean-runs").performClick()
     assertEquals(1, cleaned)
   }
@@ -220,10 +220,10 @@ class SettingsScreenTest {
       SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "~/s.json", Theme.DEFAULT, {}, {}, initialPane = SettingsPage.ORCHESTRATION, orchestration = OrchestrationInputs(linkCommand = command))
     }
     onNodeWithText("ln -sfn '/apps/nikol.app/nikol' ~/.local/bin/nikol").assertExists()
-    onNodeWithText("~/.local/bin must be on your PATH. nikol does not change your shell's settings, so add it there if it is not.").assertExists()
+    onNodeWithText("~/.local/bin must be on your PATH. Nikol does not change your shell's settings, so add it there if it is not.").assertExists()
     command = null
     onAllNodesWithTag("copy-link-command").assertCountEquals(0)
-    onNodeWithText("Open nikol from its app in Applications to see the command for it.").assertExists()
+    onNodeWithText("Open Nikol from its app in Applications to see the command for it.").assertExists()
   }
 
   @Test
@@ -267,7 +267,7 @@ class SettingsScreenTest {
   @Test
   fun theOrchestrationPaneShowsWhatTheUserDecidesBeforeWhatNikolRuns() = runComposeUiTest {
     setContent(screen(pane = SettingsPage.ORCHESTRATION))
-    val order = listOf("Setup", "Worker permissions", "Run folders", "What nikol runs").map { heading ->
+    val order = listOf("Setup", "Worker permissions", "Run folders", "What Nikol runs").map { heading ->
       onNodeWithText(heading).fetchSemanticsNode().positionInRoot.y
     }
     assertEquals(order.sorted(), order)
@@ -594,7 +594,7 @@ class SettingsScreenTest {
   @Test
   fun theFinishNoticeSaysItIsSilentForTheTabOnScreen() = runComposeUiTest {
     setContent(noticeScreen())
-    onNodeWithText("Show a notice in the window and play a sound, unless its tab is on screen and nikol is focused").performScrollTo().assertExists()
+    onNodeWithText("Show a notice in the window and play a sound, unless its tab is on screen and Nikol is focused").performScrollTo().assertExists()
     onAllNodesWithText("Show a notice in the window and play a sound").assertCountEquals(2)
   }
 

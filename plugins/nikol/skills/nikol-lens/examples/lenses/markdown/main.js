@@ -137,7 +137,7 @@ function createViewer(nikol) {
       model.text = text;
       model.error = null;
     } else {
-      model.error = model.text === null ? "nikol cannot read this file: it reads files under your home folder of at most 1 MB." : "The file is not there.";
+      model.error = model.text === null ? "Nikol cannot read this file: it reads files under your home folder of at most 1 MB." : "The file is not there.";
     }
     tree = view();
   }

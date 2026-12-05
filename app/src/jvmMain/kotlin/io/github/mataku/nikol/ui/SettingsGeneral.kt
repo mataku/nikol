@@ -39,7 +39,7 @@ internal fun GeneralPane(
     SettingRow(
       "Keep programs running after Quit",
       if (settings.restoreWorkspaces) {
-        "Programs in the tabs go on while nikol is closed, and their tabs connect to them at the next launch. Hold Option in the nikol menu to quit the other way"
+        "Programs in the tabs go on while Nikol is closed, and their tabs connect to them at the next launch. Hold Option in the Nikol menu to quit the other way"
       } else {
         "Needs Restore workspaces on launch: without it no tab would come back to the programs"
       },

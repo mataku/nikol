@@ -87,7 +87,7 @@ internal fun MarkdownView(node: LensNode.Markdown, look: MarkdownLook, modifier:
 private fun DocumentList(rows: List<MarkdownRow>, cut: Boolean, look: MarkdownLook, modifier: Modifier) {
   LazyColumn(modifier, state = rememberLazyListState(), contentPadding = PaddingValues(vertical = Spacing.s)) {
     items(rows, contentType = { it::class }) { row -> RowView(row, look) }
-    if (cut) item { BasicText("The document is longer than nikol shows, so only its start is here.", Modifier.padding(top = Spacing.m), style = look.body.copy(color = look.dim)) }
+    if (cut) item { BasicText("The document is longer than Nikol shows, so only its start is here.", Modifier.padding(top = Spacing.m), style = look.body.copy(color = look.dim)) }
   }
 }
 

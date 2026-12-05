@@ -131,12 +131,12 @@ class AgentRunService(
     val request = try {
       Codec.decodeRequest(line)
     } catch (e: IllegalArgumentException) {
-      return Codec.failure(ErrorCodes.BAD_REQUEST, "nikol could not read the request")
+      return Codec.failure(ErrorCodes.BAD_REQUEST, "Nikol could not read the request")
     }
     if (request.version != PROTOCOL_VERSION) {
-      return Codec.failure(ErrorCodes.VERSION, "this nikol command speaks version ${request.version}, nikol speaks $PROTOCOL_VERSION; use the command inside the app")
+      return Codec.failure(ErrorCodes.VERSION, "this nikol command speaks version ${request.version}, Nikol speaks $PROTOCOL_VERSION; use the command inside the app")
     }
-    caller ?: return Codec.failure(ErrorCodes.NOT_IN_NIKOL, "run nikol agent from a tab in nikol")
+    caller ?: return Codec.failure(ErrorCodes.NOT_IN_NIKOL, "run nikol agent from a tab in Nikol")
     val state = state()
     val ownRun = state.runIn(caller)
     when (callCheck(state.isWorker(caller), asks = request.method == Methods.ASK)) {
@@ -155,18 +155,18 @@ class AgentRunService(
         Methods.LIST -> list(caller)
         Methods.ROLES -> roles()
         Methods.GUIDE -> guide()
-        else -> Codec.failure(ErrorCodes.BAD_REQUEST, "nikol does not know ${request.method}")
+        else -> Codec.failure(ErrorCodes.BAD_REQUEST, "Nikol does not know ${request.method}")
       }
     } catch (e: IllegalArgumentException) {
-      Codec.failure(ErrorCodes.BAD_REQUEST, "nikol could not read the request: ${e.message}")
+      Codec.failure(ErrorCodes.BAD_REQUEST, "Nikol could not read the request: ${e.message}")
     } catch (e: IOException) {
-      Codec.failure(ErrorCodes.FAILED, "nikol could not write the run's files: ${e.message}")
+      Codec.failure(ErrorCodes.FAILED, "Nikol could not write the run's files: ${e.message}")
     }
   }
 
   // Refused rather than timed out: an agent runs a timed-out wait again at once, and would keep the connection busy in a loop.
   private fun holdingWait(block: () -> String): String {
-    if (!waiting.tryAcquire()) return Codec.failure(ErrorCodes.FAILED, "nikol is holding as many waits and questions as it can; let some finish, then try again")
+    if (!waiting.tryAcquire()) return Codec.failure(ErrorCodes.FAILED, "Nikol is holding as many waits and questions as it can; let some finish, then try again")
     return try {
       block()
     } finally {
@@ -205,12 +205,12 @@ class AgentRunService(
       }
     }
     val launch = launchFor(params.agent, role, callerAgent(state().terminals[caller]))
-      ?: return Codec.failure(ErrorCodes.NO_AGENT, "no agent runs in this tab, so nikol cannot tell which agent to start; name one with --agent ($known)")
+      ?: return Codec.failure(ErrorCodes.NO_AGENT, "no agent runs in this tab, so Nikol cannot tell which agent to start; name one with --agent ($known)")
     if (listOfNotNull(launch.choice.model, launch.choice.effort).any { !isChoiceValue(it) }) {
-      return Codec.failure(ErrorCodes.FAILED, "role ${role?.name}'s model or effort has characters nikol does not pass on; use letters, digits and . _ : / [ ] -")
+      return Codec.failure(ErrorCodes.FAILED, "role ${role?.name}'s model or effort has characters Nikol does not pass on; use letters, digits and . _ : / [ ] -")
     }
     val name = launch.agent
-    val agent = agents[name] ?: return Codec.failure(ErrorCodes.UNKNOWN_AGENT, "no agent named $name; nikol knows $known")
+    val agent = agents[name] ?: return Codec.failure(ErrorCodes.UNKNOWN_AGENT, "no agent named $name; Nikol knows $known")
     val prompt = withRole(role, params.prompt)
     if (prompt.encodeToByteArray().size > MAX_PROMPT_BYTES) return Codec.failure(ErrorCodes.FAILED, "the prompt, with the role's instructions if it has a role, is longer than $MAX_PROMPT_KIB KiB")
     val directory = Path.of(params.directory)
@@ -224,14 +224,14 @@ class AgentRunService(
     val script = try {
       startScript(agent, folderPath, directory.toString(), launch.choice)
     } catch (e: IllegalArgumentException) {
-      return Codec.failure(ErrorCodes.FAILED, "nikol cannot start the run: ${e.message}")
+      return Codec.failure(ErrorCodes.FAILED, "Nikol cannot start the run: ${e.message}")
     }
     Files.createDirectories(runsDir)
     Files.createDirectory(folder)
     folder.resolve(PROMPT_FILE).writeText(promptWithResult(prompt, "$folderPath/$RESULT_FILE"))
-    val scriptPath = startScripts.write(id.value, script) ?: return Codec.failure(ErrorCodes.FAILED, "nikol could not write the run's start script")
+    val scriptPath = startScripts.write(id.value, script) ?: return Codec.failure(ErrorCodes.FAILED, "Nikol could not write the run's start script")
     run(Command.StartRun(id, caller, name, agent.reportsStatus, folderPath, directory.toString(), scriptPath, launch.choice.model, launch.choice.effort, agent.savesSession))
-    if (!awaitState { id in it.runs }) return Codec.failure(ErrorCodes.FAILED, "nikol could not open a tab for the run")
+    if (!awaitState { id in it.runs }) return Codec.failure(ErrorCodes.FAILED, "Nikol could not open a tab for the run")
     return Codec.success(StartResult.serializer(), StartResult(id.value, state().runs.getValue(id).tab.value))
   }
 
@@ -295,7 +295,7 @@ class AgentRunService(
 
   private fun awaitAnswer(id: RunId, params: AskParams, peerGone: () -> Boolean): String {
     run(Command.AskRun(id, params.text))
-    if (!awaitState { it.runs[id]?.question?.text == params.text }) return Codec.failure(ErrorCodes.FAILED, "nikol could not pass the question on")
+    if (!awaitState { it.runs[id]?.question?.text == params.text }) return Codec.failure(ErrorCodes.FAILED, "Nikol could not pass the question on")
     val until = clock() + params.timeoutSeconds.coerceIn(1, MAX_ASK_SECONDS) * secondMillis
     while (true) {
       val state = state()
@@ -318,7 +318,7 @@ class AgentRunService(
     if (params.text.encodeToByteArray().size > MAX_PROMPT_BYTES) return Codec.failure(ErrorCodes.FAILED, "an answer is at most $MAX_PROMPT_KIB KiB")
     run(Command.AnswerRun(id, question.number, params.text))
     if (!awaitState { it.runs[id]?.question.let { asked -> asked == null || asked.number != question.number || asked.answer != null } }) {
-      return Codec.failure(ErrorCodes.FAILED, "nikol could not pass the answer on")
+      return Codec.failure(ErrorCodes.FAILED, "Nikol could not pass the answer on")
     }
     return Codec.success()
   }
@@ -337,7 +337,7 @@ class AgentRunService(
     run(Command.SendToRun(id, params.text))
     // Answered once the store has the new instruction: a wait arriving before it would still see the done of the previous one.
     if (!awaitState { it.runs[id]?.let { sent -> sent.instructions > run.instructions } != false }) {
-      return Codec.failure(ErrorCodes.FAILED, "nikol could not send the text to run ${params.run}")
+      return Codec.failure(ErrorCodes.FAILED, "Nikol could not send the text to run ${params.run}")
     }
     return Codec.success()
   }
@@ -350,7 +350,7 @@ class AgentRunService(
     ids.firstOrNull { state.ownRun(caller, it) == null }?.let { return unknownRun(it) }
     run(Command.CloseRuns(ids))
     if (!awaitState { now -> ids.none { now.hasTab(now.runs.getValue(it).tab) } }) {
-      return Codec.failure(ErrorCodes.FAILED, "nikol could not close the runs")
+      return Codec.failure(ErrorCodes.FAILED, "Nikol could not close the runs")
     }
     return Codec.success()
   }
@@ -377,15 +377,15 @@ class AgentRunService(
   private fun readWorkerRole(name: String): RoleFiles.Read = if (isWorkerRoleName(name)) roleFiles.read(name) else RoleFiles.Read.Missing
 
   private fun refusal(name: String, read: RoleFiles.Read): String = when (read) {
-    is RoleFiles.Read.Unreadable -> Codec.failure(ErrorCodes.FAILED, "nikol could not read role $name: ${read.reason}")
+    is RoleFiles.Read.Unreadable -> Codec.failure(ErrorCodes.FAILED, "Nikol could not read role $name: ${read.reason}")
     RoleFiles.Read.TooLong -> Codec.failure(ErrorCodes.FAILED, "role $name is longer than 256 KiB")
     else -> {
       val known = roleFiles.workerNames().joinToString().ifEmpty { "none, in ${roleFiles.folder}" }
-      Codec.failure(ErrorCodes.UNKNOWN_ROLE, "no role named $name; nikol knows $known")
+      Codec.failure(ErrorCodes.UNKNOWN_ROLE, "no role named $name; Nikol knows $known")
     }
   }
 
-  private fun unknownRun(id: RunId) = Codec.failure(ErrorCodes.UNKNOWN_RUN, "nikol has no run ${id.value}; runs are forgotten when nikol quits")
+  private fun unknownRun(id: RunId) = Codec.failure(ErrorCodes.UNKNOWN_RUN, "Nikol has no run ${id.value}; runs are forgotten when Nikol quits")
 
   private fun readResult(path: Path): String? {
     val read = readUntrusted(path, MAX_RESULT_BYTES) ?: return null

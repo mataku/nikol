@@ -6,7 +6,7 @@
   { "id": "divider", "title": "ui.divider", "group": "Layout", "summary": "A thin line across." },
   { "id": "card", "title": "ui.card", "group": "Layout", "summary": "A rounded surface around a group of parts." },
   { "id": "panel", "title": "ui.panel", "group": "Layout", "summary": "The root of a panel: parts in the title row beside the lens's name, and a body." },
-  { "id": "text", "title": "ui.text", "group": "Text", "summary": "Text in nikol's styles, with a color, a width and a line limit." },
+  { "id": "text", "title": "ui.text", "group": "Text", "summary": "Text in Nikol's styles, with a color, a width and a line limit." },
   { "id": "badge", "title": "ui.badge", "group": "Text", "summary": "A short label in a rounded frame, outlined or filled." },
   { "id": "link", "title": "ui.link", "group": "Text", "summary": "Text that opens an https link in your browser after asking." },
   { "id": "markdown", "title": "ui.markdown", "group": "Text", "summary": "A Markdown document that takes the height left and scrolls by itself." },
@@ -21,7 +21,7 @@
   { "id": "item", "title": "ui.item", "group": "Status", "summary": "One row of a list or tree, with a dot, a note and tree lines." },
   { "id": "progress", "title": "ui.progress", "group": "Status", "summary": "A bar of colored segments in proportion to their shares." },
   { "id": "circular-progress", "title": "ui.circularProgress", "group": "Status", "summary": "How much is done, as an arc over a ring." },
-  { "id": "spinner", "title": "ui.spinner", "group": "Status", "summary": "A turning mark for work in progress; nikol turns it." },
-  { "id": "age", "title": "ui.age", "group": "Status", "summary": "How long ago something happened, kept current by nikol." },
-  { "id": "icon", "title": "ui.icon", "group": "Status", "summary": "One of nikol's icons, in a theme color." }
+  { "id": "spinner", "title": "ui.spinner", "group": "Status", "summary": "A turning mark for work in progress; Nikol turns it." },
+  { "id": "age", "title": "ui.age", "group": "Status", "summary": "How long ago something happened, kept current by Nikol." },
+  { "id": "icon", "title": "ui.icon", "group": "Status", "summary": "One of Nikol's icons, in a theme color." }
 ]

@@ -360,7 +360,7 @@ class AppStore(
     val reason = when (val plan = orchestratorLaunch(state.value.settings, orchestratorFiles.read(), orchestratorFiles.folder)) {
       is OrchestratorPlan.Refused -> plan.reason
       is OrchestratorPlan.Ready -> if (orchestratorFiles.write(plan.launch.files)) return plan.launch.input else
-        "nikol could not write the orchestrator's files in ${orchestratorFiles.folder}"
+        "Nikol could not write the orchestrator's files in ${orchestratorFiles.folder}"
     }
     mutableState.update { it.withOverlays { it.copy(floating = Floating.NewTabMenu(reason)) } }
     return null

@@ -62,7 +62,7 @@ fun lintLenses(folder: String, files: LensLintFiles, loader: LensLoader? = null)
     problems += linted.problems
     val manifest = linted.manifest?.takeIf { it.enabled && it.slot.single } ?: continue
     val first = firstInSlot.getOrPut(manifest.slot) { name }
-    if (first != name) problems += LintProblem("$name/$MANIFEST", "never loaded: nikol loads only the first enabled lens with slot \"${manifest.slot.id}\" in name order, which is $first")
+    if (first != name) problems += LintProblem("$name/$MANIFEST", "never loaded: Nikol loads only the first enabled lens with slot \"${manifest.slot.id}\" in name order, which is $first")
   }
   return problems
 }
@@ -84,7 +84,7 @@ private fun lintLens(folder: String, prefix: String, files: LensLintFiles, loade
   val manifestPath = "$prefix$MANIFEST"
   val info = files.info("$folder/$MANIFEST", folder)
   val text = when (info.state) {
-    FileState.MISSING -> return Linted(null, listOf(LintProblem(prefix.ifEmpty { "." }, "no $MANIFEST, so nikol skips this folder")))
+    FileState.MISSING -> return Linted(null, listOf(LintProblem(prefix.ifEmpty { "." }, "no $MANIFEST, so Nikol skips this folder")))
     FileState.NOT_A_FILE -> return Linted(null, listOf(LintProblem(manifestPath, "not a regular file")))
     FileState.OUTSIDE -> return Linted(null, listOf(LintProblem(manifestPath, "leads outside the lens's folder")))
     FileState.REGULAR -> if (info.size > MAX_MANIFEST_BYTES) null else files.read("$folder/$MANIFEST", MAX_MANIFEST_BYTES)
@@ -119,7 +119,7 @@ private fun loadProblem(folder: String, main: String, files: LensLintFiles, load
 private fun fileProblems(folder: String, prefix: String, name: String, maxBytes: Long?, files: LensLintFiles): List<LintProblem> {
   val info = files.info("$folder/$name", folder)
   val message = when (info.state) {
-    FileState.REGULAR -> if (maxBytes != null && info.size > maxBytes) "larger than ${maxBytes / 1024} KiB, so nikol does not draw it" else null
+    FileState.REGULAR -> if (maxBytes != null && info.size > maxBytes) "larger than ${maxBytes / 1024} KiB, so Nikol does not draw it" else null
     FileState.MISSING -> "does not exist"
     FileState.NOT_A_FILE -> "not a regular file"
     FileState.OUTSIDE -> "leads outside the lens's folder"

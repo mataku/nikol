@@ -101,7 +101,7 @@ class RunTest {
     override fun request(line: String): String {
       if (!reachable) throw TransportException("connect: Connection refused", sent = false)
       requests += line
-      if (dropAfterSend) throw TransportException("nikol closed the connection", sent = true)
+      if (dropAfterSend) throw TransportException("Nikol closed the connection", sent = true)
       return reply(line)
     }
   }
@@ -363,7 +363,7 @@ class RunTest {
   fun outsideANikolTabAnUnreachableNikolSaysSoAtOnce() {
     platform.reachable = false
     assertEquals(1, run("agent", "list"))
-    assertTrue(err.single().contains("is nikol running?"), err.single())
+    assertTrue(err.single().contains("is Nikol running?"), err.single())
     assertTrue(platform.slept.isEmpty())
   }
 

@@ -53,7 +53,7 @@ private fun page(body: String, theme: Theme): String {
     |<meta charset="utf-8">
     |<meta name="viewport" content="width=device-width, initial-scale=1">
     |<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; font-src 'self'">
-    |<title>nikol</title>
+    |<title>Nikol</title>
     |<style>
     |@font-face { font-family: Figtree; font-weight: 400; font-display: swap; src: url("lens/fonts/Figtree-Regular.ttf"); }
     |@font-face { font-family: Figtree; font-weight: 600; font-display: swap; src: url("lens/fonts/Figtree-SemiBold.ttf"); }

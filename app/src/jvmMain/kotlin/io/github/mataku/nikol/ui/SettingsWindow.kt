@@ -145,7 +145,7 @@ private class RoleFileEditor(private val files: RoleFiles, private val templates
   override fun delete(name: String) = files.delete(name)
 
   override fun showTemplates(): String? {
-    if (!templates.write()) return "nikol could not write the templates to ${displayPath(templates.folder)}"
+    if (!templates.write()) return "Nikol could not write the templates to ${displayPath(templates.folder)}"
     return try {
       openFolder(templates.folder)
       null

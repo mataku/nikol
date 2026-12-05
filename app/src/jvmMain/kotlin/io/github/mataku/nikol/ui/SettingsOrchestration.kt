@@ -48,16 +48,16 @@ internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: R
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
   val code = note.copy(fontFamily = FontFamily.Monospace)
   Section("Setup") {
-    BasicText("Agents reach nikol through the nikol command. Link it to the one inside the app, as make install does:", style = label)
+    BasicText("Agents reach Nikol through the nikol command. Link it to the one inside the app, as make install does:", style = label)
     if (linkCommand == null) {
-      BasicText("Open nikol from its app in Applications to see the command for it.", style = note)
+      BasicText("Open Nikol from its app in Applications to see the command for it.", style = note)
     } else {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         BasicText(linkCommand, style = code, modifier = Modifier.weight(1f))
         MacPushButton("Copy", { copyText(linkCommand) }, Modifier.testTag("copy-link-command"))
       }
     }
-    BasicText("~/.local/bin must be on your PATH. nikol does not change your shell's settings, so add it there if it is not.", style = note)
+    BasicText("~/.local/bin must be on your PATH. Nikol does not change your shell's settings, so add it there if it is not.", style = note)
   }
   if (roles != null) {
     Section("Agent you talk to", grouped = false) { OrchestratorGroup(roles) }
@@ -70,7 +70,7 @@ internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: R
     listOf("claude" to "Claude Code workers", "codex" to "Codex workers").forEachIndexed { index, (name, title) ->
       if (index > 0) GroupDivider()
       val permission = workerPermission(name, settings.agents, settings.workerPermissions)
-      SettingRow(title, permission?.note ?: "Your agents setting replaces $name, so its own arguments decide; nikol adds no permission flags") {
+      SettingRow(title, permission?.note ?: "Your agents setting replaces $name, so its own arguments decide; Nikol adds no permission flags") {
         if (permission != null) {
           ChoicePicker(permission, WorkerPermission.of(name), { it.label }, "permission-$name", { onCommand(Command.SetWorkerPermission(name, it.id)) }, width = 240.dp)
         }
@@ -100,14 +100,14 @@ internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: R
     }
   }
   Section("Run folders") { RunFolderRow(runsFolder, runUsage, onCleanRuns) }
-  Section("What nikol runs") {
+  Section("What Nikol runs") {
     BasicText("Orchestrate with Agents", style = label)
     orchestratorLines(settings, orchestratorFolder).forEach { BasicText(it, style = code) }
     GroupDivider()
     BasicText("Around the task in a worker's prompt", style = label)
     workerPromptLines().forEach { BasicText(it, style = code) }
     GroupDivider()
-    BasicText("What nikol adds to a worker's command", style = label)
+    BasicText("What Nikol adds to a worker's command", style = label)
     workerLines(settings).forEach { BasicText(it, style = code) }
   }
 }
@@ -119,8 +119,8 @@ private fun RunFolderRow(folder: String, usage: RunFolders.Usage?, onClean: () -
   if (usage == null) return
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
     BasicText(
-      "Run folders: ${runUsageText(usage)} in $folder; folders older than ${RunFolders.KEEP_DAYS} days go when nikol starts" +
-        if (usage.cleanable) "" else ". Another nikol answers nikol agent, so only that one cleans them",
+      "Run folders: ${runUsageText(usage)} in $folder; folders older than ${RunFolders.KEEP_DAYS} days go when Nikol starts" +
+        if (usage.cleanable) "" else ". Another Nikol answers nikol agent, so only that one cleans them",
       style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
       modifier = Modifier.weight(1f).testTag("run-usage"),
     )
@@ -142,12 +142,12 @@ private fun copyText(text: String) {
 }
 
 const val WORKER_HISTORY_NOTE =
-  "When off, Claude Code workers keep no conversation or prompt history: they are not in /resume, and they do not come back after nikol restarts. " +
+  "When off, Claude Code workers keep no conversation or prompt history: they are not in /resume, and they do not come back after Nikol restarts. " +
     "Codex workers keep no prompt history, but Codex has no way to keep its sessions off disk, so they stay in codex resume and come back after a restart."
 
 const val SHELL_HISTORY_NOTE =
   "The line that starts a worker begins with a space, so fish leaves it out of its history; zsh and bash do so only when set to " +
-    "(HIST_IGNORE_SPACE, HISTCONTROL=ignorespace). nikol does not change your shell's settings."
+    "(HIST_IGNORE_SPACE, HISTCONTROL=ignorespace). Nikol does not change your shell's settings."
 
 const val IDLE_WORKERS_NOTE =
   "A worker is idle when it has given its report, or its agent exited, and waits for more instructions. For each agent you talk to, " +

@@ -1,10 +1,10 @@
 # Themes
 
-A theme sets the colors of the terminal (its default background and text, the 16 ANSI colors and the cursor) and of nikol's own parts: the sidebar, the tabs, lens panels and popups, notices and dialogs. Pick one under Appearance in Settings (⌘,).
+A theme sets the colors of the terminal (its default background and text, the 16 ANSI colors and the cursor) and of Nikol's own parts: the sidebar, the tabs, lens panels and popups, notices and dialogs. Pick one under Appearance in Settings (⌘,).
 
 | Theme | Colors |
 |---|---|
-| Default | nikol's own dark blue-gray |
+| Default | Nikol's own dark blue-gray |
 | Light | GitHub's light colors |
 | Dark | GitHub's dark colors |
 | System | Light or Dark, following the macOS appearance as it changes |
@@ -42,8 +42,8 @@ nikol-agent-working = #e3b341
 | `nikol-outline` | the borders of text fields, the find bar (⌘F) and a shortcut being recorded; when left out, text fields and the find bar take a faint line of the text color and a shortcut being recorded macOS's blue |
 | `nikol-agent-blocked`, `nikol-agent-error`, `nikol-agent-unread`, `nikol-agent-working`, `nikol-agent-idle` | the marks beside agents; when left out, palette colors 1 (red), 5 (magenta), 4 (blue) and 3 (yellow), and for idle a color halfway between the text and the background |
 
-Colors are written `#rrggbb` or `rrggbb`. Lines starting with `#` and other Ghostty settings, such as `font-family`, are skipped. Anything left out comes from the Default theme. A line nikol cannot use, such as a color given by name (`red`), is skipped, and Settings lists its line number. A theme file is read again each time it is picked in Settings, so pick it again after editing it.
+Colors are written `#rrggbb` or `rrggbb`. Lines starting with `#` and other Ghostty settings, such as `font-family`, are skipped. Anything left out comes from the Default theme. A line Nikol cannot use, such as a color given by name (`red`), is skipped, and Settings lists its line number. A theme file is read again each time it is picked in Settings, so pick it again after editing it.
 
-The `nikol-` keys are nikol's own. Ghostty reports them as unknown, so keep such a file in nikol's themes folder rather than sharing it with Ghostty.
+The `nikol-` keys are Nikol's own. Ghostty reports them as unknown, so keep such a file in Nikol's themes folder rather than sharing it with Ghostty.
 
 The setting is saved in `settings.json` as `"theme"`: `null` for Default, `"Light"`, `"Dark"`, `"System"`, `"Neon"`, or a theme file's name. A file named Light, Dark, System or Neon is not listed, since those names always mean the built-in themes.

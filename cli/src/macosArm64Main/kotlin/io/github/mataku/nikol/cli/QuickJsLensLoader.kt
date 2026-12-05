@@ -68,9 +68,9 @@ class QuickJsLensLoader(private val limits: LensLimits = LensLimits(), private v
       }
       if (registered == true) null else "loads but does not call nikol.register"
     } catch (e: TimeoutCancellationException) {
-      "took longer than ${limits.loadMillis} ms to load, so nikol would stop it"
+      "took longer than ${limits.loadMillis} ms to load, so Nikol would stop it"
     } catch (e: QuickJsInterruptedException) {
-      "took longer than ${limits.loadMillis} ms to load, so nikol would stop it"
+      "took longer than ${limits.loadMillis} ms to load, so Nikol would stop it"
     } catch (e: QuickJsException) {
       "does not load: ${withoutNativeFrames((e.message ?: e.toString()).take(MAX_MESSAGE_CHARS))}"
     } finally {

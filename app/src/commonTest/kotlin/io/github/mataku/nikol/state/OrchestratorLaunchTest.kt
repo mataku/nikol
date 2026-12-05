@@ -69,7 +69,7 @@ class OrchestratorLaunchTest {
   @Test
   fun aModelOrEffortThatCouldBreakTheShellLineIsRefusedWithTheReason() {
     assertEquals(
-      OrchestratorPlan.Refused("roles/orchestrator.md has a model or an effort nikol does not pass on; use letters, digits and . _ : / [ ] -"),
+      OrchestratorPlan.Refused("roles/orchestrator.md has a model or an effort Nikol does not pass on; use letters, digits and . _ : / [ ] -"),
       orchestratorLaunch(Settings(), orchestrator(model = "x\\", effort = "; echo INJECTED #"), folder),
     )
   }
@@ -102,10 +102,10 @@ class OrchestratorLaunchTest {
     assertEquals(
       listOf(
         "claude: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>",
-        "claude, resumed after nikol restarts: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort> " +
+        "claude, resumed after Nikol restarts: claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort> " +
           "--resume <session>",
         "codex: codex --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true -m <model> -c model_reasoning_effort=<effort>",
-        "codex, resumed after nikol restarts: codex resume --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true " +
+        "codex, resumed after Nikol restarts: codex resume --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true " +
           "-m <model> -c model_reasoning_effort=<effort> <session>",
       ),
       workerLines(Settings(workers = WorkerSettings(saveHistory = true))),
@@ -119,7 +119,7 @@ class OrchestratorLaunchTest {
         "claude: CLAUDE_CODE_SKIP_PROMPT_HISTORY=1 claude --permission-mode auto --settings <settings that allow writing its report> --model <model> --effort <effort>",
         "codex: codex --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true -c history.persistence=none " +
           "-m <model> -c model_reasoning_effort=<effort>",
-        "codex, resumed after nikol restarts: codex resume --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true " +
+        "codex, resumed after Nikol restarts: codex resume --add-dir <run folder> -s workspace-write -a never -c sandbox_workspace_write.network_access=true " +
           "-c history.persistence=none -m <model> -c model_reasoning_effort=<effort> <session>",
       ),
       workerLines(Settings()),

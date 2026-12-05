@@ -186,7 +186,7 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
         else -> {
           stopped = true
           release()
-          LensResult.Failed("nikol could not run the lens: $error".take(limits.outputChars), stopped = true)
+          LensResult.Failed("Nikol could not run the lens: $error".take(limits.outputChars), stopped = true)
         }
       }
     }

@@ -1,6 +1,6 @@
 # Modules
 
-How nikol's code is split into Gradle modules, what each one may depend on, and what to check when a module is added or code moves between modules.
+How Nikol's code is split into Gradle modules, what each one may depend on, and what to check when a module is added or code moves between modules.
 
 ## The modules
 
@@ -11,17 +11,17 @@ How nikol's code is split into Gradle modules, what each one may depend on, and 
 | `protocol` | The shapes of the `nikol agent` socket, shared with the `nikol` command | — |
 | `lens-core` | The lens manifest, the bootstrap script and import rules a lens is loaded with, and `nikol lens lint`'s checks, shared with the command | — |
 | `settings-core` | The settings, themes, sounds and shortcut rules with `nikol settings lint`'s checks, shared with the command | — |
-| `os-bridge` | The layer that connects nikol to the OS | — |
+| `os-bridge` | The layer that connects Nikol to the OS | — |
 | `lens` | The lens feature: the machinery, the bundled lenses, and the views that draw a lens's tree | `lens-core`, `os-bridge`, `ui-core` |
 | `cli` | The `nikol` command (Kotlin/Native) | `protocol`, `lens-core`, `settings-core` |
 | `terminal-protocol` | The shapes the app and the terminal server speak; see `terminal-server.md` | — |
 | `terminal-server` | `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY; see `terminal-server.md` | `terminal-protocol` |
-| `lint` | nikol's own detekt rules | — |
+| `lint` | Nikol's own detekt rules | — |
 | `site` | The site GitHub Pages serves: `README.md` as the top page, rendered on the JVM at build time, and the lens component catalog, a web page that runs a lens in the browser and draws it with `lens`'s views; not part of the app | `settings-core`, `ui-core`, `lens` |
 
 ### os-bridge
 
-The libc functions bound through FFM, the interfaces that differ by OS, and thin helpers built straight on them, such as the bounded file reads in `files/` and `files.FolderWatcher`. Code there depends on neither the UI toolkit nor nikol's own rules, so that the app and other modules reach the OS through one set of definitions. Code that decides what nikol does with a call, such as `process.PtyProcess` or `control.UnixSocketServer`, stays in the app. Bindings of the libraries nikol ships itself, such as libghostty-vt and the web view, stay in the app too, since they are not the OS. The terminal server and the `nikol` command run on Kotlin/Native and call the OS through cinterop, outside this module.
+The libc functions bound through FFM, the interfaces that differ by OS, and thin helpers built straight on them, such as the bounded file reads in `files/` and `files.FolderWatcher`. Code there depends on neither the UI toolkit nor Nikol's own rules, so that the app and other modules reach the OS through one set of definitions. Code that decides what Nikol does with a call, such as `process.PtyProcess` or `control.UnixSocketServer`, stays in the app. Bindings of the libraries Nikol ships itself, such as libghostty-vt and the web view, stay in the app too, since they are not the OS. The terminal server and the `nikol` command run on Kotlin/Native and call the OS through cinterop, outside this module.
 
 ### ui-core
 
@@ -43,7 +43,7 @@ The JVM side (`jvmMain`) renders `README.md` at build time (`renderTopPage`), ra
 
 #### The lens component catalog
 
-The browser side (`wasmJsMain`) is a page that runs a lens in the browser, for a catalogue of the lens components that a reader can use rather than only look at. The browser's own JavaScript engine evaluates `LENS_BOOTSTRAP` and the lens in place of QuickJS; `lensTree` reads the replies and `LensPanelView` draws them, as in the app. The host it hands the lens (`host.js`) reaches no file, program or command: only `timer.after` answers, and what nikol would have done for the other calls, such as running a command, goes to the browser's console rather than the page, where a line such as `run tab.create` would read as if the browser should open a tab. An example that needs such a call says in its summary what it does in nikol. The lens itself is not sandboxed, though: it runs with the page's rights and can use the browser's own APIs, so the page loads only the lenses it ships.
+The browser side (`wasmJsMain`) is a page that runs a lens in the browser, for a catalogue of the lens components that a reader can use rather than only look at. The browser's own JavaScript engine evaluates `LENS_BOOTSTRAP` and the lens in place of QuickJS; `lensTree` reads the replies and `LensPanelView` draws them, as in the app. The host it hands the lens (`host.js`) reaches no file, program or command: only `timer.after` answers, and what Nikol would have done for the other calls, such as running a command, goes to the browser's console rather than the page, where a line such as `run tab.create` would read as if the browser should open a tab. An example that needs such a call says in its summary what it does in Nikol. The lens itself is not sandboxed, though: it runs with the page's rights and can use the browser's own APIs, so the page loads only the lenses it ships.
 
 The page lists one example per component, each a lens of its own in `resources/examples/<id>.js`, named in `examples/index.json` with its group and a line about it; the options stay in `docs/lenses/README.md`, which the page links to, so that they are written in one place. The list, the description and the code are HTML (`index.html`, `page.js`, `catalog.css`), so that the code is shown in the browser's own monospace font and can be selected and copied; only the preview is drawn by Compose, in the `#preview` element. The URL's hash picks the example, and only ids in the index are accepted, so that a link cannot make the page fetch a path of its choosing. Showing another example loads the bootstrap and the lens again, so no state carries over.
 
@@ -55,7 +55,7 @@ A module's name tells roughly what goes in it, and this doc tells exactly.
 
 - `<area>-core` is the common layer of an area, which several modules depend on and which features of that area build on. `lens-core` is what the app, the `nikol` command and `lens` share about lenses; `settings-core` is what the app and the command share about settings.
 - A feature module, which holds one feature whole, from its rules to its views, is named by the feature: `lens` holds the lens feature.
-- Any other module is named by its role: `os-bridge` connects nikol to the OS.
+- Any other module is named by its role: `os-bridge` connects Nikol to the OS.
 
 For example, the components and spacing that features share are in `ui-core`. `ui-components` would read as the place for all of the UI, and `design-system` as the place for the terminal's themes too, which are in `settings-core`.
 

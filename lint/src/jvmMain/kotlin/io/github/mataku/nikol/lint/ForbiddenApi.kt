@@ -29,7 +29,7 @@ import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
  * segment of a pattern, so that a broken classpath fails the check instead of passing it with nothing resolved.
  * A use that must stay, such as the JFrame under a Compose window, takes `@Suppress("ForbiddenApi")` at that place.
  */
-class ForbiddenApi(config: Config) : ForbiddenReferences(config, "Use nikol's own component for this instead of the toolkit's.")
+class ForbiddenApi(config: Config) : ForbiddenReferences(config, "Use Nikol's own component for this instead of the toolkit's.")
 
 abstract class ForbiddenReferences(config: Config, description: String) :
   Rule(config, description),

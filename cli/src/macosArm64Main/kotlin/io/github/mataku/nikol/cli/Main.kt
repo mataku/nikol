@@ -135,7 +135,7 @@ object PosixPlatform : CliPlatform {
         if (errno == EINTR) continue
         throw TransportException(errnoMessage("read"))
       }
-      if (count == 0) throw TransportException("nikol closed the connection")
+      if (count == 0) throw TransportException("Nikol closed the connection")
       val from = result.size
       result.add(chunk, count)
       val newline = result.indexOf('\n'.code.toByte(), from)
