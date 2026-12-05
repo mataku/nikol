@@ -12,20 +12,16 @@ import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import kotlin.js.Promise
 
-private fun fetchText(url: String): Promise<JsString> = js("fetch(url).then((r) => r.text())")
-
 private fun fetchBytes(url: String): Promise<JsAny> = js("fetch(url).then((r) => r.arrayBuffer()).then((b) => new Int8Array(b))")
 
 private fun byteAt(array: JsAny, index: Int): Byte = js("array[index]")
 
 private fun lengthOf(array: JsAny): Int = js("array.length")
 
-private fun loadMod(bootstrap: String, exports: String, source: String, timer: (String) -> Unit): Promise<JsAny?> =
-  js("globalThis.nikolCatalog.load(bootstrap, exports, source, timer)")
+private fun attach(bootstrap: String, exports: String, started: (String) -> Unit, timer: (String) -> Unit): Unit =
+  js("globalThis.nikolCatalog.attach(bootstrap, exports, started, timer)")
 
 private fun dispatch(message: String): String = js("globalThis.nikolCatalog.dispatch(message)")
-
-private fun log(line: String): Unit = js("globalThis.nikolCatalog.log(line)")
 
 private val WEIGHTS = listOf(FontWeight.Normal to "Regular", FontWeight.SemiBold to "SemiBold", FontWeight.Bold to "Bold")
 
@@ -40,14 +36,8 @@ private suspend fun bundledFont(): FontFamily = FontFamily(
 fun main() {
   MainScope().launch {
     val font = bundledFont()
-    val source = fetchText("components.js").await<JsString>().toString()
-    val session = CatalogSession("components", ::dispatch)
-    try {
-      loadMod(MOD_BOOTSTRAP, NIKOL_EXPORTS, source) { id -> session.timer(id) }.await<JsAny?>()
-      session.start()
-    } catch (e: Throwable) {
-      log("the mod did not load: ${e.message}")
-    }
-    ComposeViewport("catalog") { Catalog(session, font) }
+    val session = CatalogSession(::dispatch)
+    attach(MOD_BOOTSTRAP, NIKOL_EXPORTS, session::restart, session::timer)
+    ComposeViewport("preview") { Catalog(session, font) }
   }
 }

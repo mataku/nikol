@@ -47,7 +47,7 @@ composeCompiler {
 tasks.withType<Test>().configureEach {
   workingDir = rootDir
   jvmArgs("--enable-native-access=ALL-UNNAMED")
-  for (folder in listOf("docs/mods", "examples/mods", "plugins/nikol")) {
+  for (folder in listOf("docs/mods", "examples/mods", "plugins/nikol", "catalog/src/wasmJsMain/resources/examples")) {
     inputs.dir(rootDir.resolve(folder)).withPropertyName(folder).withPathSensitivity(PathSensitivity.RELATIVE)
   }
 }

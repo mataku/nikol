@@ -12,12 +12,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** One mod running in the page: sends it what the user did and keeps the panel it drew last. */
-class CatalogSession(name: String, private val dispatch: (String) -> String) {
-  var panel by mutableStateOf(ModPanel(name, tree = null, error = null))
+/** The mod the page shows: sends it what the user did and keeps the panel it drew last. */
+class CatalogSession(private val dispatch: (String) -> String) {
+  var panel by mutableStateOf(ModPanel("", tree = null, error = null))
     private set
 
-  fun start() = send("""{"start":true,"state":{}}""")
+  /** Starts the mod the page has just loaded, named [name], in place of the one before. */
+  fun restart(name: String) {
+    panel = ModPanel(name, tree = null, error = null)
+    send("""{"start":true,"state":{}}""")
+  }
 
   fun click(id: String) = send(modEvent("click", "id" to JsonPrimitive(id)))
 
