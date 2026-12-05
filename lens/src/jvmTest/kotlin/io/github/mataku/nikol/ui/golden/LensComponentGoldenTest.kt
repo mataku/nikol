@@ -355,7 +355,7 @@ class LensComponentGoldenTest {
     100,
     LensNode.Scroll(
       listOf(
-        Row(listOf(Dot("status.done", size = 10), Text("Alpha")), gap = 4, align = RowAlign.CENTER),
+        Row(listOf(Column(listOf(Dot("status.done", size = 10))), Text("Alpha"), LensNode.Fill), gap = 4, align = RowAlign.CENTER),
         Item("Beta", dot = Dot("status.blocked", size = 10)),
         LensNode.Disclosure("d", false, listOf(Text("Gamma"))),
       ),

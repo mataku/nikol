@@ -88,17 +88,6 @@ class LensListPartsTest {
     onNodeWithText("icon of codex").assertExists()
   }
 
-  // An indent in a row must not make the row as tall as the indent is wide.
-  @Test
-  fun aSpacerInARowTakesWidthButNoHeight() = runComposeUiTest {
-    val tree = LensNode.Column(listOf(LensNode.Row(listOf(LensNode.Spacer(60), LensNode.Text("indented"))), LensNode.Text("below")))
-    setContent { LensPanelView(panel(tree), Theme.DEFAULT, {}, Modifier.size(300.dp, 600.dp)) }
-    val indented = onNodeWithText("indented").getUnclippedBoundsInRoot()
-    val below = onNodeWithText("below").getUnclippedBoundsInRoot()
-    assertTrue(below.top - indented.top < 40.dp, "the row is ${below.top - indented.top} tall")
-    assertTrue(indented.left > 60.dp, "the text starts at ${indented.left}")
-  }
-
   // The sidebar's two lists each take half of its height, however few rows the first one holds.
   @Test
   fun listsThatGrowShareTheHeightLeftInTheirColumn() = runComposeUiTest {

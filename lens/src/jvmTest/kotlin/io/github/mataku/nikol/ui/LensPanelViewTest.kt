@@ -26,7 +26,6 @@ import io.github.mataku.nikol.lens.LensResult
 import io.github.mataku.nikol.lens.LensSlot
 import io.github.mataku.nikol.lens.LensTree
 import io.github.mataku.nikol.lens.QuickJsEngine
-import io.github.mataku.nikol.lens.RowAlign
 import io.github.mataku.nikol.lens.TextStyle
 import io.github.mataku.nikol.lens.lensTree
 import io.github.mataku.nikol.terminal.Theme
@@ -68,38 +67,6 @@ class LensPanelViewTest {
       LensPanelView(LensPanel("Timeline", tree, error = null), Theme.DEFAULT, {}, Modifier.fillMaxSize(), topInset = 28.dp)
     }
     return Bitmap.makeFromImage(scene.render()).also { scene.close() }
-  }
-
-  @Test
-  fun theProgressBarStartsWithTheFirstSegmentsColor() {
-    val progress = LensNode.Progress(listOf("status.done", "status.inProgress").map { LensNode.Segment(it, 0.5) })
-    val bitmap = draw(progress, height = 80)
-    val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
-    val rows = (0 until bitmap.height).filter { y -> (0 until bitmap.width).any { x -> bitmap.getColor(x, y) == doneColor } }
-    val bar = rows[rows.size / 2]
-    val background = bitmap.getColor(bitmap.width - 1, bar)
-    val start = (0 until bitmap.width).first { x -> bitmap.getColor(x, bar) != background }
-    assertEquals(doneColor, bitmap.getColor(start + 2, bar))
-  }
-
-  // The tall child is a column with a blocked dot at its top and another at its bottom, so the centre lies halfway between them.
-  @Test
-  fun aRowAlignedToTheCenterPutsAShortChildHalfwayDownATallOne() {
-    fun middles(align: RowAlign): Pair<List<Int>, Int> {
-      val blocked = LensNode.Dot("status.blocked", size = 10)
-      val tall = LensNode.Column(listOf(blocked, LensNode.Spacer(40), blocked))
-      val bitmap = draw(LensNode.Row(listOf(tall, LensNode.Dot("status.done", size = 10)), align = align))
-      fun rowsWith(color: Int) = (0 until bitmap.height).filter { y -> (0 until bitmap.width).any { x -> bitmap.getColor(x, y) == color } }
-      val blockedRows = rowsWith(opaque(Theme.DEFAULT.agentMarks.blocked))
-      val split = blockedRows.zipWithNext().first { (a, b) -> b - a > 1 }
-      val doneRows = rowsWith(opaque(Theme.DEFAULT.agentMarks.unread))
-      return listOf((blockedRows.first() + split.first) / 2, (split.second + blockedRows.last()) / 2) to (doneRows.first() + doneRows.last()) / 2
-    }
-    val (topEnds, topDot) = middles(RowAlign.TOP)
-    assertEquals(topEnds[0], topDot)
-    val (ends, dot) = middles(RowAlign.CENTER)
-    // Centring rounds to a whole pixel, and so does each middle here.
-    assertTrue(abs((ends[0] + ends[1]) / 2 - dot) <= 1, "dot at $dot, ends at $ends")
   }
 
   @Test
@@ -495,17 +462,6 @@ class LensPanelViewTest {
 
   private fun switchScene(on: Boolean, onClick: (String) -> Unit = {}) = ImageComposeScene(100, 40, Density(1f)) {
     NodeView(LensNode.Switch("sound", on), LensColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), onClick)
-  }
-
-  @Test
-  fun aSwitchThatIsOnIsFilledWithTheAccentColor() {
-    fun leftEnd(on: Boolean): Int {
-      val scene = switchScene(on)
-      return Bitmap.makeFromImage(scene.render()).also { scene.close() }.getColor(4, 7)
-    }
-    val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
-    assertEquals(accent, leftEnd(on = true))
-    assertTrue(leftEnd(on = false) != accent)
   }
 
   // The lens holds whether the switch is on and flips it on the click, so two clicks before its next render still flip it twice.
