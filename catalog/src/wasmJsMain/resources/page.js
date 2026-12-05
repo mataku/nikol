@@ -1,0 +1,54 @@
+// The page around the preview: the list of examples, the one shown, its code and its link to the guide.
+(async () => {
+  const GUIDE = "https://github.com/mataku/nikol/blob/develop/docs/mods/README.md";
+  const element = (tag, attributes = {}, text) => {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  const examples = await (await fetch("examples/index.json")).json();
+  const byId = new Map(examples.map((example) => [example.id, example]));
+
+  const nav = document.getElementById("nav");
+  const groups = [...new Set(examples.map((example) => example.group))];
+  for (const group of groups) {
+    nav.append(element("h2", {}, group));
+    const list = element("ul");
+    for (const example of examples.filter((e) => e.group === group)) {
+      const item = element("li");
+      item.append(element("a", { href: `#${example.id}`, "data-id": example.id }, example.title));
+      list.append(item);
+    }
+    nav.append(list);
+  }
+
+  await nikolCatalog.ready;
+
+  // Only ids from the index are shown, so that a link cannot make the page fetch a path of its choosing.
+  let latest = 0;
+  const show = async () => {
+    const turn = ++latest;
+    let id = "";
+    try {
+      id = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      // A hash that is not valid percent-encoding, such as #%E0, shows the first example rather than an empty page.
+    }
+    const example = byId.get(id) ?? examples[0];
+    for (const link of nav.querySelectorAll("a")) {
+      link.toggleAttribute("aria-current", link.dataset.id === example.id);
+    }
+    document.getElementById("title").textContent = example.title;
+    document.getElementById("summary").textContent = example.summary;
+    document.getElementById("guide").href = `${GUIDE}#${example.id === "panel" ? "the-title-row" : "components"}`;
+    const source = await (await fetch(`examples/${example.id}.js`)).text();
+    if (turn !== latest) return;
+    document.getElementById("code").textContent = source;
+    document.title = `${example.title} · nikol mod catalog`;
+    await nikolCatalog.show(example.title, source);
+  };
+  window.addEventListener("hashchange", show);
+  await show();
+})();

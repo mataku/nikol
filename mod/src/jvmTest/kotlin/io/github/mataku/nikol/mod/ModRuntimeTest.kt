@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.mod
 
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -114,6 +115,7 @@ class ModRuntimeTest {
     runtime.start()
 
     awaitPanel { it.text() == "first" }
+    runBlocking { withTimeout(10_000) { while (notes.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
     write(notes.resolve("today.txt"), "second")
     awaitPanel { it.text() == "second" }
   }
@@ -340,7 +342,7 @@ class ModRuntimeTest {
       running.click("b")
       running.click("b")
       runBlocking { withTimeout(10_000) { while (synchronized(user) { user.size } < 2) kotlinx.coroutines.delay(10) } }
-      Thread.sleep(200)
+      running.awaitQueued()
       assertEquals(listOf("""Note agent.resume {"n":1}""", """Note agent.resume {"n":1}"""), synchronized(user) { user.toList() })
     } finally {
       running.close()
@@ -406,8 +408,24 @@ class ModRuntimeTest {
     )
     runtime.start()
     awaitPanel { it.text() == "64" }
-    Thread.sleep(500)
+    // Twice the shortest timer the runtime allows (125 ms): any timer past the limit has fired by then.
+    Thread.sleep(250)
     assertEquals("64", runtime.panel.value.text())
+  }
+
+  // The app's states arrive through a SharedFlow, which conflate hands over through a coroutine of its own; the first render must not show the empty state in their place.
+  @Test
+  fun theFirstRenderHasTheStateThatWasReady() {
+    val ready = MutableSharedFlow<ModState>(replay = 1).apply { check(tryEmit(ModState(emptyList(), focused = false))) }
+    val rendering = ModRuntime(mods, ModFiles(home), ready, { _, _ -> }, log = { synchronized(logged) { logged += it } })
+    try {
+      mod("""nikol.register({ render(state) { console.log("focused " + state.focused); return null; } });""")
+      rendering.start()
+      runBlocking { withTimeout(10_000) { while (synchronized(logged) { logged.isEmpty() }) kotlinx.coroutines.delay(10) } }
+      assertEquals("Note: console: focused false", synchronized(logged) { logged.first() })
+    } finally {
+      rendering.close()
+    }
   }
 
   @Test

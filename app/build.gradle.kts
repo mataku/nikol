@@ -100,6 +100,9 @@ tasks.named<Test>("jvmTest") {
   dependsOn(":cli:linkDebugExecutableMacosArm64", ":terminal-server:linkDebugExecutableMacosArm64")
   systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
   systemProperty("nikol.terminalServer", terminalServerForTests.get().asFile.absolutePath)
+  // The paths alone reach the inputs through the system properties; without the files, a cached result would stand for a command or a server that has since changed.
+  inputs.file(cliForTests).withPropertyName("cli").withPathSensitivity(PathSensitivity.NONE)
+  inputs.file(terminalServerForTests).withPropertyName("terminalServer").withPathSensitivity(PathSensitivity.NONE)
   maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
   // Some tests run the example mods, which sit in the repository's root.
   workingDir = rootDir

@@ -126,9 +126,10 @@ class ModPopupTest {
     waitFor { synchronized(logged) { logged.any { it.endsWith("tick") } } }
     selected.value = null
     popup.await { it == null }
-    Thread.sleep(200)
+    popup.awaitQueued()
     val before = synchronized(logged) { logged.size }
-    Thread.sleep(500)
+    // Twice the mod's 125 ms timer: a timer still set would have fired by then.
+    Thread.sleep(250)
     assertEquals(before, synchronized(logged) { logged.size })
   }
 
@@ -190,7 +191,7 @@ class ModPopupTest {
     mod("b-popup", """{ "slot": "popup" }""", closing)
     val right = runtime(ModSlot.RIGHT).apply { start() }
     right.await { it.text() == "x" }
-    Thread.sleep(200)
+    right.awaitQueued()
     assertEquals(emptyList(), synchronized(commands) { commands.toList() })
 
     val popup = runtime(ModSlot.POPUP).apply { start() }

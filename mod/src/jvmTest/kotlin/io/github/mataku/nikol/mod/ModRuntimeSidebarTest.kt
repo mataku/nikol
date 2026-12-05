@@ -185,7 +185,8 @@ class ModRuntimeSidebarTest {
     sidebar.click("workspace:1")
     awaitPanel { it?.tree is ModNode.TextField }
     states.value = ModState(emptyList(), focused = false)
-    runBlocking { kotlinx.coroutines.delay(300) }
+    // A StateFlow takes distinctUntilChanged and conflate without a coroutine of their own, so its new value is queued before this call's job.
+    sidebar.awaitQueued()
     assertTrue(sidebar.panel.value?.tree is ModNode.TextField, "${sidebar.panel.value}")
     assertNull(sidebar.panel.value?.error)
   }

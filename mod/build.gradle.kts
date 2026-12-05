@@ -10,6 +10,8 @@ plugins {
 kotlin {
   jvm()
   macosArm64()
+  browserWasm()
+  composeMain()
   sourceSets {
     commonMain.dependencies {
       api(project(":mod-core"))
@@ -17,10 +19,12 @@ kotlin {
       implementation(libs.kotlinx.serialization.json)
       implementation(libs.markdown)
     }
-    jvmMain.dependencies {
-      implementation(project(":os-bridge"))
+    named("composeMain").dependencies {
       implementation(project(":ui-core"))
       implementation(libs.compose.components.resources)
+    }
+    jvmMain.dependencies {
+      implementation(project(":os-bridge"))
       implementation(libs.quickjs.kt)
     }
     jvmTest.dependencies {
@@ -31,7 +35,7 @@ kotlin {
 }
 
 composeCompiler {
-  targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm))
+  targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm, KotlinPlatformType.wasm))
   stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
   if (providers.gradleProperty("composeReports").isPresent) {
     reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
@@ -43,7 +47,8 @@ composeCompiler {
 tasks.withType<Test>().configureEach {
   workingDir = rootDir
   jvmArgs("--enable-native-access=ALL-UNNAMED")
-  for (folder in listOf("docs/mods", "examples/mods", "plugins/nikol")) {
+  for (folder in listOf("docs/mods", "examples/mods", "plugins/nikol", "catalog/src/wasmJsMain/resources/examples")) {
     inputs.dir(rootDir.resolve(folder)).withPropertyName(folder).withPathSensitivity(PathSensitivity.RELATIVE)
   }
+  inputs.file(rootDir.resolve("app/src/jvmMain/resources/icon/nikol.png")).withPropertyName("appIcon").withPathSensitivity(PathSensitivity.NONE)
 }

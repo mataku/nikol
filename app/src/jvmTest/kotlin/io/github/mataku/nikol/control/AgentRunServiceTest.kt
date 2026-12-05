@@ -645,10 +645,11 @@ class AgentRunServiceTest {
     val run = started().run
     agentInForeground(worker(run))
     report(worker(run), State.WORKING)
-    val waitLine = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 15))
+    val heldLine = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 15))
+    val waitLine = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 1))
     val holder = Executors.newSingleThreadExecutor()
     try {
-      val held = holder.submit<String> { limited.handle(CALLER_PID, waitLine) }
+      val held = holder.submit<String> { limited.handle(CALLER_PID, heldLine) }
       waitUntil { limited.waitsHeld == 1 }
       assertEquals(ErrorCodes.FAILED, Codec.decodeResponse(limited.handle(CALLER_PID, waitLine)).error?.code)
       assertTrue(Codec.decodeResponse(limited.handle(CALLER_PID, Codec.request(Methods.LIST))).ok)

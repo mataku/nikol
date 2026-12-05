@@ -7,7 +7,7 @@ import io.github.mataku.nikol.ui.mac.ChoicePicker
 import io.github.mataku.nikol.ui.mac.MacCheckbox
 import io.github.mataku.nikol.ui.mac.MacSegmentedControl
 import io.github.mataku.nikol.ui.mac.MacSlider
-import io.github.mataku.nikol.ui.mac.openLink
+import kotlin.time.Clock
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,8 +38,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.ContextMenuArea
-import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Shape
 import io.github.mataku.nikol.mod.agentAge
@@ -403,7 +401,7 @@ class ModInput(val select: (id: String, item: String) -> Unit, val change: (id: 
 
 val LocalModInput = compositionLocalOf<ModInput?> { null }
 
-val LocalModOpenLink = staticCompositionLocalOf<(String) -> Unit> { { url -> openLink(url) } }
+val LocalModOpenLink = staticCompositionLocalOf<(String) -> Unit> { { url -> openModLink(url) } }
 
 /** Sends a button's menu item to the mod; without it, as in a popup or the footer, a button opens no menu. */
 val LocalModMenu = compositionLocalOf<((button: String, item: String) -> Unit)?> { null }
@@ -434,7 +432,7 @@ class ModTextFieldHost(
 val LocalModTextField = compositionLocalOf<ModTextFieldHost?> { null }
 
 /** The wall clock an age counts from; tests replace it. */
-val LocalModClock = staticCompositionLocalOf<() -> Long> { System::currentTimeMillis }
+val LocalModClock = staticCompositionLocalOf<() -> Long> { { Clock.System.now().toEpochMilliseconds() } }
 
 /** Draws a mod's web view; only the right panel and side mods provide it, so a popup or the footer leaves the place empty. */
 val LocalModWebView = compositionLocalOf<@Composable (node: ModNode.WebView, modifier: Modifier) -> Unit> { { _, _ -> } }
@@ -464,7 +462,7 @@ private fun ButtonView(node: ModNode.Button, colors: ModColors, body: TextStyle,
   val withMenu: @Composable () -> Unit = if (onMenu == null || node.menu.isEmpty()) {
     content
   } else {
-    { ContextMenuArea(items = { node.menu.map { item -> ContextMenuItem(item.label) { onMenu(node.id, item.id) } } }) { content() } }
+    { ModMenuArea({ node.menu.map { item -> item.label to { onMenu(node.id, item.id) } } }) { content() } }
   }
   MacTooltip(node.tooltip, body.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) { withMenu() }
 }

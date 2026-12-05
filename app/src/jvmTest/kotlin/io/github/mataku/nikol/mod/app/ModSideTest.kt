@@ -3,6 +3,7 @@ package io.github.mataku.nikol.mod.app
 import io.github.mataku.nikol.mod.ModButton
 import io.github.mataku.nikol.mod.ModData
 import io.github.mataku.nikol.mod.ModFiles
+import io.github.mataku.nikol.mod.ModLimits
 import io.github.mataku.nikol.mod.ModNode
 import io.github.mataku.nikol.mod.ModRuntime
 import io.github.mataku.nikol.mod.ModSlot
@@ -41,12 +42,14 @@ class ModSideTest {
   private val selected = MutableStateFlow<String?>(null)
   private val shownSides = mutableListOf<Pair<String, String>>()
   private var sides: SideMods? = null
+  private var limits = ModLimits()
 
   private fun runtime(slot: ModSlot, only: String? = null): ModRuntime = ModRuntime(
     mods,
     ModFiles(home),
     states,
     { _, _ -> },
+    limits = limits,
     log = { synchronized(logged) { logged += it } },
     slot = slot,
     only = only,
@@ -83,7 +86,8 @@ class ModSideTest {
     withTimeout(10_000) {
       while (!seen()) {
         write(file, text)
-        kotlinx.coroutines.delay(500)
+        // Checks often but writes only every 500 ms, so that a reload still running is not started again.
+        repeat(50) { if (!seen()) kotlinx.coroutines.delay(10) }
       }
     }
   }
@@ -195,6 +199,7 @@ class ModSideTest {
   fun aModStoppedForRunningTooLongHasNoDockCount() {
     val source = """nikol.register({ start() { nikol.dock.badge(3); }, event(name) { if (name === "click") while (true) {} }, render() { return nikol.ui.text("mail"); } });"""
     mod("inbox", """{ "slot": "side", "side": { "background": true } }""", source)
+    limits = ModLimits(callMillis = 300)
     val side = sideMods()
     awaitValue(side.dockBadges) { it == listOf(3) }
     side.click("inbox", "x")
