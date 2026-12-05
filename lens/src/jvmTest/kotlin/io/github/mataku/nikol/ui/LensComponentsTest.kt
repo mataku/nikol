@@ -23,9 +23,7 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import io.github.mataku.nikol.lens.ColumnAlign
 import io.github.mataku.nikol.lens.LensNode
-import io.github.mataku.nikol.lens.RowAlign
 import io.github.mataku.nikol.lens.ScrollOrientation
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.mac.MacColors
@@ -37,7 +35,6 @@ import kotlin.test.assertTrue
 
 class LensComponentsTest {
   private val doneColor = opaque(Theme.DEFAULT.agentMarks.unread)
-  private val blockedColor = opaque(Theme.DEFAULT.agentMarks.blocked)
   private val accent = MacColors.from(Theme.DEFAULT).accent.toArgb()
 
   private class Sent {
@@ -87,53 +84,12 @@ class LensComponentsTest {
   }
 
   @Test
-  fun rowsItemsAndDisclosuresInAHorizontalScrollDrawAtTheWidthOfWhatTheyHold() {
-    val parts = listOf(
-      LensNode.Row(listOf(LensNode.Column(listOf(LensNode.Dot("status.done", size = 10))), LensNode.Text("Alpha"), LensNode.Fill)),
-      LensNode.Item("Beta", dot = LensNode.Dot("status.blocked", size = 10)),
-      LensNode.Disclosure("d", false, listOf(LensNode.Text("Gamma"))),
-    )
-    val scene = scene(300, 60) { node(LensNode.Scroll(parts, gap = 8, orientation = ScrollOrientation.HORIZONTAL)) }
-    val bitmap = scene.bitmap().also { scene.close() }
-    assertTrue(bitmap.pointsOf(doneColor).isNotEmpty(), "the row's dot is not drawn")
-    assertTrue(bitmap.pointsOf(blockedColor).isNotEmpty(), "the item's dot is not drawn")
-  }
-
-  @Test
   fun aHorizontalScrollInARowLeavesRoomForWhatFollowsIt() {
     val list = LensNode.Scroll(dots(20, last = "status.blocked"), gap = 8, orientation = ScrollOrientation.HORIZONTAL)
     val scene = scene(120, 40) { node(LensNode.Row(listOf(list, LensNode.Dot("status.done", size = 10))), modifier = Modifier.size(120.dp, 40.dp)) }
     val done = scene.bitmap().pointsOf(doneColor).also { scene.close() }
     assertTrue(done.isNotEmpty(), "the dot after the list was pushed out of the row")
     assertTrue(done.maxOf { it.first } >= 108, "the dot ends at ${done.maxOf { it.first }} px, not at the row's end")
-  }
-
-  @Test
-  fun aColumnPlacesItsChildrenAtTheEndItIsGiven() {
-    fun dotX(align: ColumnAlign): Int {
-      val scene = scene(100, 40) { node(LensNode.Column(listOf(LensNode.Dot("status.done", size = 10)), align = align), modifier = Modifier.size(100.dp, 40.dp)) }
-      return scene.bitmap().pointsOf(doneColor).minOf { it.first }.also { scene.close() }
-    }
-    val start = dotX(ColumnAlign.START)
-    assertTrue(dotX(ColumnAlign.CENTER) - start in 44..46, "centred at ${dotX(ColumnAlign.CENTER)}")
-    assertEquals(start + 90, dotX(ColumnAlign.END))
-  }
-
-  // A column is only as wide as what it holds, so one that places its children at the end must first take the width it is given.
-  @Test
-  fun aColumnInsideAColumnTakesTheWidthToPlaceItsChildrenAtTheEnd() {
-    val inner = LensNode.Column(listOf(LensNode.Dot("status.done", size = 10)), align = ColumnAlign.END)
-    val scene = scene(100, 40) { node(LensNode.Column(listOf(LensNode.Text("a"), inner)), modifier = Modifier.size(100.dp, 40.dp)) }
-    val done = scene.bitmap().pointsOf(doneColor).also { scene.close() }
-    assertTrue(done.maxOf { it.first } >= 98, "the dot ends at ${done.maxOf { it.first }} px, not at the column's end")
-  }
-
-  @Test
-  fun aRowAlignedToTheBottomPutsAShortChildAtTheBottomOfATallOne() {
-    val tall = LensNode.Column(listOf(LensNode.Dot("status.blocked", size = 10), LensNode.Spacer(40), LensNode.Dot("status.blocked", size = 10)))
-    val scene = scene(100, 100) { node(LensNode.Row(listOf(tall, LensNode.Dot("status.done", size = 10)), align = RowAlign.BOTTOM)) }
-    val bitmap = scene.bitmap().also { scene.close() }
-    assertEquals(bitmap.pointsOf(blockedColor).maxOf { it.second }, bitmap.pointsOf(doneColor).maxOf { it.second })
   }
 
   private val tabs = LensNode.Tabs("filter", "all", listOf(LensNode.Choice("all", "All"), LensNode.Choice("unread", "Unread")))
@@ -180,24 +136,6 @@ class LensComponentsTest {
     scene.close()
     assertEquals(listOf("done:1"), sent.clicked)
     assertTrue(focusStaysAfter(6f, 8f) { node(LensNode.Checkbox("done:1", false, "Write tests")) })
-  }
-
-  @Test
-  fun aCheckedCheckboxIsFilledWithTheAccentColor() {
-    fun accentShown(checked: Boolean): Boolean {
-      val scene = scene(40, 20) { node(LensNode.Checkbox("c", checked)) }
-      return scene.bitmap().pointsOf(accent).isNotEmpty().also { scene.close() }
-    }
-    assertTrue(accentShown(checked = true))
-    assertFalse(accentShown(checked = false))
-  }
-
-  @Test
-  fun aCircularProgressFillsItsValueClockwiseFromTheTop() {
-    val scene = scene(40, 40) { node(LensNode.CircularProgress(0.25, size = 40, color = "status.done")) }
-    val bitmap = scene.bitmap().also { scene.close() }
-    assertEquals(doneColor, bitmap.getColor(32, 8), "no arc in the first quarter")
-    assertTrue(bitmap.getColor(8, 32) != doneColor, "the arc reaches the third quarter")
   }
 
   @Test

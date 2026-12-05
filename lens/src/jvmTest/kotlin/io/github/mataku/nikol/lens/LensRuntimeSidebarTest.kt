@@ -102,7 +102,8 @@ class LensRuntimeSidebarTest {
     val watching = Thread { runBlocking { withTimeout(3_000) { sidebar.panel.collect { synchronized(panels) { panels += it } } } } }.apply { isDaemon = true; start() }
     write(lenses.resolve("sidebar/main.js"), "throw new Error('still broken');")
     awaitPanel { it?.error.orEmpty().contains("still broken") }
-    assertTrue(synchronized(panels) { panels.all { it.text() == "bundled" } }, "$panels")
+    val seen = synchronized(panels) { panels.toList() }
+    assertTrue(seen.all { it.text() == "bundled" }, "$seen")
     watching.interrupt()
   }
 

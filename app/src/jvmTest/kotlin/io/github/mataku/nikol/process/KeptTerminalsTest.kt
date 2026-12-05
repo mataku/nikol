@@ -409,6 +409,9 @@ class KeptTerminalsTest {
     }
     val events = java.util.concurrent.LinkedBlockingQueue<TerminalEvent>()
     val host = SessionHost(Theme.DEFAULT, kept) { error("no new shell") }
+    val ready = java.util.concurrent.CountDownLatch(1)
+    host.prepare(setOf(live), size) { ready.countDown() }
+    assertTrue(ready.await(10, TimeUnit.SECONDS))
     host.create(TerminalId(1), size, null, null, live) { events += it }
     assertTrue(events.poll(5, TimeUnit.SECONDS) is TerminalEvent.Replayed)
     assertEquals(TerminalEvent.TitleChanged("kept title"), events.poll(5, TimeUnit.SECONDS))
