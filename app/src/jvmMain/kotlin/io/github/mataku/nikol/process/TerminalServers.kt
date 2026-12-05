@@ -16,62 +16,45 @@ import java.nio.file.Files
 import java.security.MessageDigest
 
 object TerminalServers : KeptServer {
-  private var client: TerminalServerClient? = null
-
-  // Busy or of another version: asked once per launch rather than for each new tab, since each Welcome takes the server's list of ended terminals.
-  private var unavailable = false
+  @Volatile
   private var endedBefore: List<EndedTerminal>? = null
 
-  @Synchronized
-  fun current(): TerminalServerClient? {
-    client?.takeIf { it.isAlive }?.let { return it }
-    if (unavailable) return null
-    val executable = executable() ?: return null
+  // Built once: the executable and its folder do not change during a launch.
+  private val lookup: ServerLookup? by lazy {
+    val executable = executable() ?: return@lazy null
     val folder = folder(executable)
-    // Busy for a moment after a quit that kept the programs, until the server sees the earlier app leave.
-    var found = TerminalServerClient.find(folder.path)
-    repeat(BUSY_RETRIES) {
-      if (found != TerminalServerClient.Found.Busy) return@repeat
-      Thread.sleep(BUSY_RETRY_MILLIS)
-      found = TerminalServerClient.find(folder.path)
-    }
-    when (found) {
-      is TerminalServerClient.Found.Running -> return found.client.also { client = it }
-      TerminalServerClient.Found.Busy, is TerminalServerClient.Found.OtherVersion -> {
-        unavailable = true
-        return null
-      }
-      TerminalServerClient.Found.None -> Unit
-    }
-    if (endedBefore == null) endedBefore = readEnded(folder)
-    return try {
-      TerminalServerClient.start(executable.path, nativeFile("ctty").absolutePath, folder.path).also { client = it }
-    } catch (e: IllegalStateException) {
-      System.err.println("nikol: cannot start the terminal server: ${e.message}")
-      null
-    }
+    ServerLookup(
+      find = { TerminalServerClient.find(folder.path) },
+      start = {
+        if (endedBefore == null) endedBefore = readEnded(folder)
+        TerminalServerClient.start(executable.path, nativeFile("ctty").absolutePath, folder.path)
+      },
+    )
   }
 
+  fun current(): TerminalServerClient? = lookup?.current()
+
+  private fun alive(): TerminalServerClient? = lookup?.alive()
+
   override fun kept(): KeptTerminals {
-    val client = current() ?: return if (synchronized(this) { unavailable }) KeptTerminals.UNREACHABLE else KeptTerminals.NONE
+    val client = current() ?: return if (lookup?.unavailable == true) KeptTerminals.UNREACHABLE else KeptTerminals.NONE
     val ended = client.welcome.ended + endedBeforeLaunch()
     return KeptTerminals(client.welcome.running.mapTo(HashSet()) { it.live }, ended.associate { it.live to it.code })
   }
 
   override fun attach(live: String, size: GridSize, theme: Theme): KeptServer.Reattached? =
-    synchronized(this) { client?.takeIf { it.isAlive } }?.let { reattach(it, live, size, theme) }
+    alive()?.let { reattach(it, live, size, theme) }
 
   // Never starts a server: with none running there is nothing to keep.
   override fun keepOnQuit() {
-    synchronized(this) { client?.takeIf { it.isAlive } }?.keep(true)
+    alive()?.keep(true)
   }
 
   override fun discard(lives: Set<String>) {
-    synchronized(this) { client?.takeIf { it.isAlive } }?.let { discard(it, lives) }
+    alive()?.let { discard(it, lives) }
   }
 
   /** Terminals that ended while the app was closed, from the server that ran them and has ended since; read once. */
-  @Synchronized
   fun endedBeforeLaunch(): List<EndedTerminal> = endedBefore.orEmpty()
 
   // One folder per copy of the app: a development build must never reach the terminals of the copy the user works in.
@@ -110,10 +93,62 @@ object TerminalServers : KeptServer {
   }
 
   private const val EXECUTABLE = "nikol-terminal-server"
-  private const val BUSY_RETRIES = 10
-  private const val BUSY_RETRY_MILLIS = 200L
   private const val MAX_ENDED_BYTES = 1 shl 20
   private val LIVE_ID = Regex("[0-9a-f]{32}")
+}
+
+/** Finds the terminal server an earlier launch left, or starts one, and remembers for the launch when neither can be used. */
+internal class ServerLookup(
+  private val find: () -> TerminalServerClient.Found,
+  private val start: () -> TerminalServerClient,
+  private val pause: (Long) -> Unit = Thread::sleep,
+) {
+  private var client: TerminalServerClient? = null
+
+  // Busy or of another version: asked once per launch rather than for each new tab, since each Welcome takes the server's list of ended terminals.
+  @Volatile
+  var unavailable = false
+    private set
+
+  // Not unavailable: no server listened, so none kept programs, and restoring must resume the agents rather than leave the tabs as saved.
+  // Not tried again in the launch: restoring asks on the UI thread, and a server that did not greet would hold it for the whole Welcome timeout once more.
+  private var startFailed = false
+
+  @Synchronized
+  fun alive(): TerminalServerClient? = client?.takeIf { it.isAlive }
+
+  @Synchronized
+  fun current(): TerminalServerClient? {
+    alive()?.let { return it }
+    if (unavailable || startFailed) return null
+    // Busy for a moment after a quit that kept the programs, until the server sees the earlier app leave.
+    var found = find()
+    repeat(BUSY_RETRIES) {
+      if (found != TerminalServerClient.Found.Busy) return@repeat
+      pause(BUSY_RETRY_MILLIS)
+      found = find()
+    }
+    when (found) {
+      is TerminalServerClient.Found.Running -> return found.client.also { client = it }
+      TerminalServerClient.Found.Busy, is TerminalServerClient.Found.OtherVersion -> {
+        unavailable = true
+        return null
+      }
+      TerminalServerClient.Found.None -> Unit
+    }
+    return try {
+      start().also { client = it }
+    } catch (e: IllegalStateException) {
+      System.err.println("nikol: cannot start the terminal server: ${e.message}")
+      startFailed = true
+      null
+    }
+  }
+
+  private companion object {
+    const val BUSY_RETRIES = 10
+    const val BUSY_RETRY_MILLIS = 200L
+  }
 }
 
 internal fun reattach(client: TerminalServerClient, live: String, size: GridSize, theme: Theme): KeptServer.Reattached =
