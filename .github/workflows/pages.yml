@@ -1,6 +1,5 @@
 name: pages
 
-# Started by hand only, not on push: Pages cannot publish from this repository while it is private.
 on:
   workflow_dispatch:
 
