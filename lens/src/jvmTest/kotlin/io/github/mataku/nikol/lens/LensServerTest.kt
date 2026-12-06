@@ -158,7 +158,8 @@ class LensServerTest {
   @Test
   fun postsBeyondTheLimitOfACallAreLeftOut() {
     val client = client()
-    val flooding = loaded(client, """nikol.register({ render() { for (let i = 0; i < 100000; i++) nikol.run("x"); return null; } });""", LensLimits(loadMillis = 2_000, callMillis = 5_000))
+    // Five times the limit: enough to cross it, while each call costs a few tens of microseconds in the debug server the tests run.
+    val flooding = loaded(client, """nikol.register({ render() { for (let i = 0; i < 5000; i++) nikol.run("x"); return null; } });""", LensLimits(loadMillis = 2_000, callMillis = 5_000))
     val failed = assertIs<LensResult.Failed>(flooding.dispatch("""{"state":{}}"""))
     assertTrue(!failed.stopped && "more than" in failed.message, failed.toString())
     assertEquals(1_000, ran.get())

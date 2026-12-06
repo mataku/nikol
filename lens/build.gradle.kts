@@ -47,6 +47,12 @@ composeCompiler {
 // Some tests check the lens guide, the examples and the agent skill against each other, all in the repository's root.
 tasks.withType<Test>().configureEach {
   workingDir = rootDir
+  // A failure's message and cause, which CI shows nowhere else.
+  testLogging {
+    events("failed")
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    showStackTraces = false
+  }
   jvmArgs("--enable-native-access=ALL-UNNAMED")
   for (folder in listOf("docs/lenses", "examples/lenses", "plugins/nikol", "site/src/wasmJsMain/resources/examples")) {
     inputs.dir(rootDir.resolve(folder)).withPropertyName(folder).withPathSensitivity(PathSensitivity.RELATIVE)

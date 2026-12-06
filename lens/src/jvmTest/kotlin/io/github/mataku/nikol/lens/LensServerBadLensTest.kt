@@ -1,17 +1,20 @@
 package io.github.mataku.nikol.lens
 
 import kotlin.test.AfterTest
-import kotlin.test.assertFalse
+import kotlin.test.assertEquals
 
-/** The bad lenses again, in a lens server. A crashed server also comes back as a failure, so each test also checks that the server is still running. */
+/**
+ * The bad lenses again, in a lens server. A crashed server also comes back as a failure, so each test also checks that no server crashed;
+ * one the app killed because a call ran past its deadline, as a slow machine can make a heavy case do, is not a crash.
+ */
 class LensServerBadLensTest : BadLensContractTest() {
-  private val client = TestLensServers.start()
+  private val pool = TestServerPool()
 
-  override fun newEngine(host: LensHost, limits: LensLimits): LensEngine = LensServerEngine(client, host, limits)
+  override fun newEngine(host: LensHost, limits: LensLimits): LensEngine = pool.engine(host, limits)
 
   @AfterTest
-  fun theServerStillRuns() {
-    assertFalse(client.isEnded, "the lens server ended")
-    client.close()
+  fun noServerCrashed() {
+    assertEquals(emptyList(), pool.crashes(), "lens servers that crashed, by exit value")
+    pool.close()
   }
 }
