@@ -71,4 +71,16 @@ class WorkspaceRenameTest {
   fun anUnknownWorkspaceIsNotRenamed() {
     assertEquals(state, state.withWorkspaceRenamed(WorkspaceId(9), "api"))
   }
+
+  @Test
+  fun anAutomaticNameFromADirectoryIsOneVisibleLine() {
+    val evil = state.copy(terminals = state.terminals + (TerminalId(1) to TerminalInfo(directory = "/tmp/a\u001b[2Jb\u202e\nc")))
+    assertEquals("a [2Jb c", evil.workspaceName(evil.workspaces.first()))
+  }
+
+  @Test
+  fun anAutomaticNameTakesTheIndexItIsGiven() {
+    assertEquals("Workspace 2", state.workspaceName(other, 1))
+    assertEquals("Workspace 2", state.automaticWorkspaceName(other))
+  }
 }

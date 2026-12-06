@@ -8,6 +8,7 @@ import io.github.mataku.nikol.lens.LensNode
 import io.github.mataku.nikol.lens.LensRuntime
 import io.github.mataku.nikol.lens.LensSlot
 import io.github.mataku.nikol.lens.LensState
+import io.github.mataku.nikol.lens.SharedLensState
 import io.github.mataku.nikol.lens.SideLensView
 import io.github.mataku.nikol.lens.SideLenses
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,8 @@ class LensSideTest {
   private val home: Path = root.resolve("home").createDirectories()
   private val lenses: Path = root.resolve("lenses").createDirectories()
   private val logged = mutableListOf<String>()
-  private val states = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val stateFlow = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val states = stateFlow.map(::SharedLensState)
   private val closing = mutableListOf<AutoCloseable>()
   private var tick = 1_000_000L
 

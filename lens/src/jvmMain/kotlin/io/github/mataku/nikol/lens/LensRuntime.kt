@@ -36,6 +36,7 @@ import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.isDirectory
@@ -51,7 +52,7 @@ data class ListedLens(val id: String, val name: String, val button: LensButton? 
 class LensRuntime(
   private val lensesDir: Path,
   private val files: LensFiles,
-  private val states: Flow<LensState>,
+  private val states: Flow<SharedLensState>,
   /** Gets the name and the JSON arguments of a command the lens asks for; which commands a lens may run is the app's decision. */
   private val runCommand: (name: String, argsJson: String) -> Unit,
   private val limits: LensLimits = LensLimits(),
@@ -77,12 +78,22 @@ class LensRuntime(
   @Volatile internal var checks = 0
     private set
 
-  internal val watchedFolders: Set<Path> get() = watcher.folders
+  /** How often the lenses were listed, which a change only in a folder a lens watches does not need. */
+  @Volatile internal var listings = 0
+    private set
+
+  internal val watchedFolders: Set<Path> get() = watcher.folders + lensWatcher.folders
 
   private val thread = Executors.newSingleThreadExecutor { Thread(it, "nikol-lenses").apply { isDaemon = true } }
   private val scope = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
   private val changes = Channel<Unit>(Channel.CONFLATED)
-  private val watcher = FolderWatcher { changes.trySend(Unit) }
+  // Set by a change that may add, remove or edit a lens, which needs the lenses listed again; a change only in a folder a lens watches leaves it unset.
+  private val listAgain = AtomicBoolean(true)
+  private val watcher = FolderWatcher { requestCheck() }
+
+  // The folders the loaded lens asked for, apart from the lenses' own, so that a change in them only compares their signatures:
+  // a lens watching a busy folder would otherwise list and walk every lens up to ten times a second.
+  private val lensWatcher = FolderWatcher("nikol-lens-folders") { changes.trySend(Unit) }
   private val mutablePanel = MutableStateFlow<LensPanel?>(null)
   val panel: StateFlow<LensPanel?> = mutablePanel.asStateFlow()
   private val mutablePopupLenses = MutableStateFlow<List<ListedLens>>(emptyList())
@@ -151,7 +162,8 @@ class LensRuntime(
   // The folder and file times of a lens that failed to load, so that it is tried again only once its files change.
   private var failed: Pair<Path, Long>? = null
   // Until nikol's state arrives, a lens still gets one of the documented shape, so that it never has to guard against `{}`.
-  private var lastState: String = lensStateJson(LensState(emptyList(), focused = true))
+  private var latestState: SharedLensState? = null
+  private val lastState: String get() = latestState?.json ?: EMPTY_STATE_JSON
   private val firstState = CompletableDeferred<Unit>()
   private var generation = 0
 
@@ -180,17 +192,27 @@ class LensRuntime(
     @Volatile var dockBadge = 0
 
     // A change to any file of the lens loads it again, so the icons it read stay right for as long as it is loaded, without a look at the file on every render.
-    private val icons = HashMap<String, String?>()
+    private val icons = HashMap<String, String>()
 
-    fun svg(name: String): String? = if (name in icons) icons[name] else svgs.read(folder, name).also { icons[name] = it }
+    // Names that did not read, kept up to a bound: a lens naming a new missing icon on every render would otherwise grow this without end.
+    private val missingIcons = HashSet<String>()
+
+    fun svg(name: String): String? {
+      icons[name]?.let { return it }
+      if (name in missingIcons) return null
+      val text = svgs.read(folder, name)
+      if (text != null) icons[name] = text else if (missingIcons.size < MAX_MISSING_ICONS) missingIcons += name
+      return text
+    }
   }
 
   fun start() {
     scope.launch {
-      states.distinctUntilChanged().conflate().collect { state ->
-        lastState = lensStateJson(state)
+      // The shared flow sends a state only when it changed, so nothing is compared here; with no lens loaded, the state is only kept for the next one to load.
+      states.conflate().collect { state ->
+        latestState = state
         firstState.complete(Unit)
-        loaded?.let { send(it, """{"state":$lastState}""") }
+        loaded?.let { send(it, """{"state":${state.json}}""") }
       }
     }
     shown?.let { flow ->
@@ -198,6 +220,8 @@ class LensRuntime(
         flow.distinctUntilChanged().collect { now ->
           isShown = now
           val current = loaded
+          // Allowed before the lens hears "shown", where a side lens starts what it shows, such as a viewer without a time limit.
+          if (now) current?.processes?.allowUnlimited()
           current?.let { send(it, event(if (now) "shown" else "hidden")) }
           if (now) deliverOpen()
           if (now) {
@@ -228,20 +252,42 @@ class LensRuntime(
       for (change in changes) {
         // Editors write a file more than once on a save, so changes that arrive together are handled once.
         delay(SETTLE_MILLIS)
-        checkGuarded()
+        if (listAgain.get()) checkGuarded() else guarded { checkWatched() }
       }
     }
   }
 
-  // An exception here would end the loop, and with it every later reload, without a word.
+  private fun requestCheck() {
+    listAgain.set(true)
+    changes.trySend(Unit)
+  }
+
   private fun checkGuarded() {
-    try {
-      check()
+    // Cleared before the listing, so that a change made while it runs lists again.
+    listAgain.set(false)
+    guarded {
+      // Watched before the check reads the files: a save made while the lens loads would otherwise land before its folder is watched and be missed.
       watcher.watch(foldersToWatch())
+      lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
+      check()
+      lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
+    }
+    checks++
+  }
+
+  private fun checkWatched() {
+    // Watched before the signatures are compared, for the same reason as in checkGuarded.
+    lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
+    loaded?.let(::compareWatched)
+  }
+
+  // An exception here would end the loop, and with it every later reload, without a word.
+  private inline fun guarded(body: () -> Unit) {
+    try {
+      body()
     } catch (e: Exception) {
       mutablePanel.value = panel(loaded?.manifest?.name ?: "Lenses", mutablePanel.value?.tree, "Nikol could not run the lens: $e")
     }
-    checks++
   }
 
   fun click(id: String) {
@@ -339,10 +385,15 @@ class LensRuntime(
 
   override fun close() {
     watcher.close()
+    lensWatcher.close()
     changes.close()
     scope.launch {
-      loaded?.processes?.close()
-      loaded?.stopEngine()
+      loaded?.let { current ->
+        // A side lens whose folder left the listing is closed rather than unloaded, and its terminals would otherwise run on with nothing to show them.
+        terminals?.retain(current.terminalOwner, emptySet())
+        current.processes.close()
+        current.stopEngine()
+      }
       loaded = null
     }.invokeOnCompletion { scope.cancel() }
     thread.shutdown()
@@ -380,6 +431,10 @@ class LensRuntime(
       load(found)
       return
     }
+    compareWatched(current)
+  }
+
+  private fun compareWatched(current: Loaded) {
     for ((folder, signature) in current.watched.toList()) {
       val now = files.signature(folder)
       if (now != signature) {
@@ -409,7 +464,6 @@ class LensRuntime(
   private fun foldersToWatch(): Set<Path> = buildSet {
     add(if (lensesDir.isDirectory()) lensesDir else lensesDir.parent)
     lensFolders().forEach { (_, folder) -> addAll(foldersIn(folder)) }
-    loaded?.watched?.keys?.let(::addAll)
   }
 
   private fun foldersIn(folder: Path): List<Path> = try {
@@ -446,8 +500,12 @@ class LensRuntime(
   private class Listed(val id: String, val folder: Path, val manifest: LensManifest)
 
   private fun listLenses(): List<Listed> {
+    listings++
     val folders = lensFolders()
-    manifests.keys.retainAll(folders.mapTo(HashSet()) { it.second })
+    val listedFolders = folders.mapTo(HashSet()) { it.second }
+    manifests.keys.retainAll(listedFolders)
+    // The loaded lens may be nikol's own sidebar standing in for the user's, which the listing leaves out.
+    svgs.retainFolders(listedFolders + listOfNotNull(loaded?.folder))
     return folders.mapNotNull { (id, folder) ->
       val manifest = manifestOf(folder)
       manifest?.takeIf { it.enabled }?.let { Listed(id, folder, it.copy(button = it.button?.withSvg { name -> buttonSvg(folder, name) })) }
@@ -619,7 +677,7 @@ class LensRuntime(
           target.processes.close()
           target.stopEngine()
           mutableDockBadge.value = 0
-          if (fallBack(target.folder, target.stamp, result.message)) changes.trySend(Unit)
+          if (fallBack(target.folder, target.stamp, result.message)) requestCheck()
         }
       }
     }
@@ -797,6 +855,8 @@ class LensRuntime(
     const val RESUME_AGENT = "agent.resume"
     const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024
+    const val MAX_MISSING_ICONS = 64
+    val EMPTY_STATE_JSON = lensStateJson(LensState(emptyList(), focused = true))
 
     fun dockBadgeCount(argsJson: String): Int =
       ((Json.parseToJsonElement(argsJson) as? JsonObject)?.get("count") as? JsonPrimitive)?.longOrNull?.coerceIn(0, MAX_DOCK_BADGE_COUNT.toLong())?.toInt() ?: 0

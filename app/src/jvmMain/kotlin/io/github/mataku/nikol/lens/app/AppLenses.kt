@@ -7,6 +7,7 @@ import io.github.mataku.nikol.lens.LensLog
 import io.github.mataku.nikol.lens.LensRuntime
 import io.github.mataku.nikol.lens.LensSlot
 import io.github.mataku.nikol.lens.dockBadgeCounts
+import io.github.mataku.nikol.lens.SharedLensState
 import io.github.mataku.nikol.lens.SideLenses
 import io.github.mataku.nikol.lens.defaultBundledLensesPath
 import io.github.mataku.nikol.lens.defaultLensDataPath
@@ -73,6 +74,9 @@ class AppLenses(
       sessions.retain(state.terminals.keys)
       lensState(state, keys, layout, sessions::sessionOf)
     }
+      // Compared and wrapped once here, so that every runtime shares one copy and one JSON of each state that changed, rather than comparing and encoding it again.
+      .distinctUntilChanged()
+      .map(::SharedLensState)
   }.shareIn(stateScope, SharingStarted.Eagerly, replay = 1)
   private val execEnvironment by lazy {
     System.getenv() + ("PATH" to execPath { log.write("exec: $it") })
@@ -95,7 +99,7 @@ class AppLenses(
     runUserCommand = { name, args, lens ->
       lensCommand(name, args, byUser = true, lens = lens)?.let { command ->
         // Checked here, on the lens's thread, rather than in the store: a folder under a network mount that stopped answering would hold the window until the mount timed out.
-        val refusal = (command as? Command.ResumeAgent)?.let { resume -> resumeRefusal(resume, lensStates.replayCache.lastOrNull()) { File(it).isDirectory } }
+        val refusal = (command as? Command.ResumeAgent)?.let { resume -> resumeRefusal(resume, lensStates.replayCache.lastOrNull()?.state) { File(it).isDirectory } }
         SwingUtilities.invokeLater { run(if (refusal == null) command else Command.ShowLensNotice(lens, refusal)) }
       }
     },

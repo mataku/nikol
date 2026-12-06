@@ -113,7 +113,8 @@ sealed class Command(val name: String) {
 
   data object HideWorker : Command("agent.worker.hide")
 
-  data class SendToRun(val id: RunId, val text: String) : Command("agent.run.send")
+  /** [agentInFront] is whether the system had a program other than the shell in the foreground of the worker's terminal, asked by the sender off the store's thread. */
+  data class SendToRun(val id: RunId, val text: String, val agentInFront: Boolean) : Command("agent.run.send")
 
   data class CloseRuns(val ids: List<RunId>) : Command("agent.run.close")
 

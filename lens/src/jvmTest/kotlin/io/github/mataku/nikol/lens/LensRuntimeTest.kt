@@ -3,6 +3,7 @@ package io.github.mataku.nikol.lens
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
@@ -22,7 +23,8 @@ class LensRuntimeTest {
   private val lenses: Path = root.resolve("lenses").createDirectories()
   private val notes: Path = home.resolve("notes").createDirectories()
   private val commands = mutableListOf<Pair<String, String>>()
-  private val states = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val stateFlow = MutableStateFlow(LensState(emptyList(), focused = true))
+  private val states = stateFlow.map(::SharedLensState)
   private val logged = mutableListOf<String>()
   private val runtime = LensRuntime(lenses, LensFiles(home), states, { name, args -> synchronized(commands) { commands += name to args } }, log = { synchronized(logged) { logged += it } })
   private var tick = 1_000_000L
@@ -118,6 +120,40 @@ class LensRuntimeTest {
     runBlocking { withTimeout(10_000) { while (notes.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
     write(notes.resolve("today.txt"), "second")
     awaitPanel { it.text() == "second" }
+  }
+
+  // A change only in a folder the lens watches compares that folder, and leaves the lenses unlisted and their folders unwalked.
+  @Test
+  fun aChangeInAWatchedFolderDoesNotListTheLensesAgain() {
+    write(notes.resolve("today.txt"), "first")
+    lens(noteLens)
+    runtime.start()
+    awaitPanel { it.text() == "first" }
+    runBlocking { withTimeout(10_000) { while (notes.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+    // Long enough for a late report of the lens's own files, written before the watch began.
+    Thread.sleep(300)
+    val listings = runtime.listings
+
+    write(notes.resolve("today.txt"), "second")
+    awaitPanel { it.text() == "second" }
+    assertEquals(listings, runtime.listings)
+  }
+
+  // A side lens whose folder leaves the listing is closed, not unloaded; its terminals must end with it.
+  @Test
+  fun closingARuntimeLetsItsTerminalsGo() {
+    val retained = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    val terminals = object : TerminalHost {
+      override fun retain(lens: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
+        retained[lens] = ids
+      }
+    }
+    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""")
+    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
+    holding.start()
+    runBlocking { withTimeout(10_000) { while (retained["note"] != setOf("screen")) kotlinx.coroutines.delay(10) } }
+    holding.close()
+    runBlocking { withTimeout(10_000) { while (retained["note"] != emptySet<String>()) kotlinx.coroutines.delay(10) } }
   }
 
   @Test
@@ -416,7 +452,7 @@ class LensRuntimeTest {
   // The app's states arrive through a SharedFlow, which conflate hands over through a coroutine of its own; the first render must not show the empty state in their place.
   @Test
   fun theFirstRenderHasTheStateThatWasReady() {
-    val ready = MutableSharedFlow<LensState>(replay = 1).apply { check(tryEmit(LensState(emptyList(), focused = false))) }
+    val ready = MutableSharedFlow<SharedLensState>(replay = 1).apply { check(tryEmit(SharedLensState(LensState(emptyList(), focused = false)))) }
     val rendering = LensRuntime(lenses, LensFiles(home), ready, { _, _ -> }, log = { synchronized(logged) { logged += it } })
     try {
       lens("""nikol.register({ render(state) { console.log("focused " + state.focused); return null; } });""")

@@ -119,7 +119,15 @@ static inline int nikol_accept(int listener) {
   fcntl(fd, F_SETNOSIGPIPE, 1);
   setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof size);
   setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
+  // Until the peer says Hello: reads wake every 250 ms, so that a peer that sends nothing cannot keep the one app slot.
+  struct timeval wake = { 0, 250000 };
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wake, sizeof wake);
   return fd;
+}
+
+static inline int nikol_clear_read_timeout(int fd) {
+  struct timeval none = { 0, 0 };
+  return setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof none);
 }
 
 typedef int (*nikol_sandbox_check_fn)(audit_token_t, const char *, int, ...);

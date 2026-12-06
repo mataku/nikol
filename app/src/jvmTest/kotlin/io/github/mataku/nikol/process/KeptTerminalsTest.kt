@@ -17,6 +17,7 @@ import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.vt.TerminalEngine
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.lang.foreign.Arena
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
@@ -260,6 +261,61 @@ class KeptTerminalsTest {
     go.createNewFile()
     waitUntil { !File(folder, SOCKET_FILE).exists() }
     assertEquals("$live 4\n", File(folder, TerminalServerFolder.ENDED_FILE).readText())
+  }
+
+  // Keep is reset once an app leaves, so a peer that then connects and goes without a word must not be taken for an app that kept nothing.
+  @Test
+  fun aPeerThatLeavesWithoutHelloEndsNoKeptProgram() {
+    val first = client()
+    val (process, recorder) = open(first, "echo up; sleep 30")
+    recorder.awaitText("up")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    // Refused until the server has seen the app leave, and a refused peer proves nothing.
+    waitUntil { silentPeerAdmitted() }
+    var again: TerminalServerClient? = null
+    waitUntil { TerminalServerClient.connect(folder.path)?.also { again = it; clients += it } != null }
+    assertEquals(listOf(live), assertNotNull(again).welcome.running.map { it.live })
+  }
+
+  @Test
+  fun aPeerThatNeverSaysHelloIsLetGoAndKeepsNothingFromTheNextApp() {
+    val first = client()
+    val (process, recorder) = open(first, "echo up; sleep 60")
+    recorder.awaitText("up")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    // A refused peer is closed at once, which would pass for being let go, so the peer stays only once a read of it waits.
+    var admitted: Int? = null
+    waitUntil {
+      val fd = ServerLibc.connect(File(folder, SOCKET_FILE).path) ?: return@waitUntil false
+      ServerLibc.receiveTimeout(fd, 200)
+      val read = Arena.ofConfined().use { arena -> Libc.read.invoke(fd, arena.allocate(1), 1L) as Long }
+      if (read < 0) admitted = fd else Libc.close.invoke(fd) as Int
+      admitted != null
+    }
+    val idle = checkNotNull(admitted)
+    try {
+      // The server lets a silent peer go after 1 s; the read ends then, with nothing, rather than at this timeout.
+      ServerLibc.receiveTimeout(idle, 5_000)
+      val started = System.nanoTime()
+      val read = Arena.ofConfined().use { arena -> Libc.read.invoke(idle, arena.allocate(1), 1L) as Long }
+      assertEquals(0L, read)
+    } finally {
+      Libc.close.invoke(idle) as Int
+    }
+    var again: TerminalServerClient? = null
+    waitUntil { TerminalServerClient.connect(folder.path)?.also { again = it; clients += it } != null }
+    assertEquals(listOf(live), assertNotNull(again).welcome.running.map { it.live })
+  }
+
+  // Connects, says nothing, and hangs up; whether the server took it as its app, which it tells only by not closing the connection at once.
+  private fun silentPeerAdmitted(): Boolean {
+    val fd = ServerLibc.connect(File(folder, SOCKET_FILE).path) ?: return false
+    ServerLibc.receiveTimeout(fd, 500)
+    val read = Arena.ofConfined().use { arena -> Libc.read.invoke(fd, arena.allocate(1), 1L) as Long }
+    Libc.close.invoke(fd) as Int
+    return read < 0
   }
 
   @Test

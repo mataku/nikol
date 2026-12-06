@@ -19,6 +19,9 @@ private const val READ_BUFFER = 65536
 private const val KILL_AFTER_MILLIS = 2000L
 private const val WRITER_JOIN_MILLIS = 1000L
 private const val SPAWN_FAILED = 127
+// As a program ended by SIGHUP, the code a terminal's program gets when its terminal goes.
+private const val UNREAPED_EXIT = 129
+private const val MAX_WAIT_TRIES = 100
 
 
 // Far more than any program asks at once, and small enough that a flood of queries in a file being printed never fills the heap.
@@ -118,13 +121,17 @@ class PtyProcess(
     val slaveName = arena.allocate(128)
     checkOk(Libc.openpty.invoke(fds, fds.asSlice(4), slaveName, MemorySegment.NULL, winsize(arena, size)) as Int, "openpty")
     val masterFd = fds.get(JAVA_INT, 0)
-    ttyName = slaveName.getString(0)
     val slaveFd = fds.get(JAVA_INT, 4)
     val actions = arena.allocate(8, 8)
     val attributes = arena.allocate(8, 8)
-    checkOk(Libc.actionsInit.invoke(actions) as Int, "file_actions_init")
-    checkOk(Libc.attrInit.invoke(attributes) as Int, "spawnattr_init")
+    var actionsReady = false
+    var attributesReady = false
     try {
+      ttyName = slaveName.getString(0)
+      checkOk(Libc.actionsInit.invoke(actions) as Int, "file_actions_init")
+      actionsReady = true
+      checkOk(Libc.attrInit.invoke(attributes) as Int, "spawnattr_init")
+      attributesReady = true
       checkOk(Libc.actionsAddOpen.invoke(actions, 0, slaveName, Libc.O_RDWR, 0.toShort()) as Int, "addopen")
       checkOk(Libc.actionsAddDup2.invoke(actions, 0, 1) as Int, "adddup2")
       checkOk(Libc.actionsAddDup2.invoke(actions, 0, 2) as Int, "adddup2")
@@ -154,8 +161,8 @@ class PtyProcess(
       throw e
     } finally {
       Libc.close.invoke(slaveFd) as Int
-      Libc.actionsDestroy.invoke(actions) as Int
-      Libc.attrDestroy.invoke(attributes) as Int
+      if (actionsReady) Libc.actionsDestroy.invoke(actions) as Int
+      if (attributesReady) Libc.attrDestroy.invoke(attributes) as Int
     }
   }
 
@@ -194,8 +201,16 @@ class PtyProcess(
 
   private fun reap(): Int = Arena.ofConfined().use { arena ->
     val status = arena.allocate(JAVA_INT)
-    Libc.waitpid.invoke(pid, status, 0) as Int
+    // errno is not read here, so a failed wait is tried again while the program still exists, as one interrupted by a signal (EINTR) would be.
+    // Bounded, for a child that exists but cannot be waited for (ECHILD).
+    var tries = 0
+    var reaped: Int
+    do {
+      reaped = Libc.waitpid.invoke(pid, status, 0) as Int
+    } while (reaped < 0 && ++tries < MAX_WAIT_TRIES && Libc.kill.invoke(pid, 0) as Int == 0)
     synchronized(lock) { pid = -1 }
+    // No status came, so the program's own code is not known; not 0, which would read as a success.
+    if (reaped < 0) return@use UNREAPED_EXIT
     val value = status.get(JAVA_INT, 0)
     val signal = value and 0x7F
     if (signal == 0) (value shr 8) and 0xFF else 128 + signal

@@ -8,6 +8,8 @@ import io.github.mataku.nikol.persist.claudeSession
 import io.github.mataku.nikol.persist.codexThread
 import io.github.mataku.nikol.persist.codexThreadDirectory
 import io.github.mataku.nikol.persist.isSessionId
+import io.github.mataku.nikol.files.readUntrusted
+import io.github.mataku.nikol.files.readUntrustedLine
 import io.github.mataku.nikol.process.ProcessPlatform
 import java.io.IOException
 import java.nio.file.Files
@@ -15,14 +17,12 @@ import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.Path
 import kotlin.io.path.getLastModifiedTime
-import kotlin.io.path.isRegularFile
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
-import kotlin.io.path.readText
 import kotlin.streams.asSequence
 
 private const val FIRST_LINE_LIMIT = 1 shl 20
-private const val CLAUDE_RECORD_LIMIT = 64L * 1024
+private const val CLAUDE_RECORD_LIMIT = 64 * 1024
 private const val CODEX_SESSIONS_DEPTH = 4
 
 interface ProcessLookup {
@@ -55,9 +55,10 @@ class FileAgentSessions(
 
   private fun claude(pid: Int): AgentSession? {
     val started = processes.startMillis(pid) ?: return null
-    val file = home.resolve(".claude/sessions/$pid.json")
-    if (!file.isRegularFile() || Files.size(file) > CLAUDE_RECORD_LIMIT) return null
-    return claudeSession(file.readText(), pid, started)
+    // The agent writes the record, so it is read as untrusted: only a regular file, never through a link, and checked on the descriptor it is read from.
+    val read = readUntrusted(home.resolve(".claude/sessions/$pid.json"), CLAUDE_RECORD_LIMIT) ?: return null
+    if (read.cut) return null
+    return claudeSession(read.text, pid, started)
   }
 
   private fun codex(group: Int): AgentSession? {
@@ -80,18 +81,10 @@ class FileAgentSessions(
     if (!Files.isDirectory(sessions)) return null
     val rollout = Files.find(sessions, CODEX_SESSIONS_DEPTH, { path, attributes -> attributes.isRegularFile && path.name.endsWith("-$id.jsonl") })
       .use { it.asSequence().firstOrNull() } ?: return null
-    val directory = codexThreadDirectory(firstLine(rollout)) ?: return null
+    val directory = codexThreadDirectory(firstLine(rollout) ?: return null) ?: return null
     codexDirectories[id] = directory
     return directory
   }
 
-  private fun firstLine(file: Path): String = Files.newBufferedReader(file).use { reader ->
-    val line = StringBuilder()
-    while (line.length < FIRST_LINE_LIMIT) {
-      val c = reader.read()
-      if (c < 0 || c == '\n'.code) break
-      line.append(c.toChar())
-    }
-    line.toString()
-  }
+  private fun firstLine(file: Path): String? = readUntrustedLine(file, FIRST_LINE_LIMIT)
 }

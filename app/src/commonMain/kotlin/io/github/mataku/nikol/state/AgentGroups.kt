@@ -26,9 +26,9 @@ fun AppState.workerTitle(workspace: Workspace, worker: Tab): String {
 
 val AppState.agentGroups: List<AgentGroup>
   get() = workspaces
-    .mapNotNull { workspace ->
+    .mapIndexedNotNull { index, workspace ->
       val agents = workspace.tabs.filter { it.id !in workerTabs }.flatMap { tabAgents(workspace, it) }
-      if (agents.isEmpty()) null else AgentGroup(workspace.id, workspaceName(workspace), agents)
+      if (agents.isEmpty()) null else AgentGroup(workspace.id, workspaceName(workspace, index), agents)
     }
     .sortedBy { group -> group.agents.minOf { it.urgency } }
 

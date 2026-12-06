@@ -53,4 +53,14 @@ class LensSvgFilesTest {
     Files.setLastModifiedTime(file, FileTime.fromMillis(2_000))
     assertEquals("<svg></svg>", svgs.read(lens, "inbox.svg"))
   }
+
+  @Test
+  fun forgetsTheIconsOfAFolderNoLongerListed() {
+    lens.resolve("inbox.svg").writeText("<svg/>")
+    val first = svgs.read(lens, "inbox.svg")
+    svgs.retainFolders(setOf(lens.toRealPath()))
+    assertEquals(true, first === svgs.read(lens, "inbox.svg"))
+    svgs.retainFolders(setOf(other.toRealPath()))
+    assertEquals(false, first === svgs.read(lens, "inbox.svg"))
+  }
 }

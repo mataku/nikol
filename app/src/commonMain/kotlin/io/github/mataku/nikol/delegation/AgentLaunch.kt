@@ -140,7 +140,11 @@ private fun AgentDefinition.exports(): String = env.entries.joinToString("") { (
 
 // The leading space keeps the line out of the history of fish, and of zsh and bash when set to: run again from the history, it would start an agent
 // with a worker's permission flags outside any run until the script goes after seven days.
-fun workerInput(script: String): String = " sh ${shellQuoted(script)}\r"
+/** What a worker's tab types to run [script], or null when the path cannot be typed safely (see [typesQuoted]). */
+fun workerInput(script: String): String? = if (typesQuoted(script)) " sh ${shellQuoted(script)}\r" else null
+
+/** Whether [text] reads the same in single quotes in every shell: fish takes a backslash there as an escape, and a control character could end or change the line typed. */
+fun typesQuoted(text: String): Boolean = text.none { it == '\\' || it < ' ' || it == '\u007F' }
 
 
 /**

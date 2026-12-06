@@ -63,6 +63,7 @@ class AgentRunServiceTest {
     state = { store.state.value },
     run = { command -> storeThread.execute { store.run(command) } },
     probe = host::probe,
+    shellOf = { host.probe(it)?.processId },
     parentOf = parents::get,
     clock = MonotonicClock::millis,
     secondMillis = SECOND_MILLIS,
@@ -301,6 +302,7 @@ class AgentRunServiceTest {
       state = { store.state.value },
       run = { command -> storeThread.execute { store.run(command) } },
       probe = host::probe,
+    shellOf = { host.probe(it)?.processId },
       parentOf = parents::get,
       clock = MonotonicClock::millis,
     )
@@ -386,7 +388,7 @@ class AgentRunServiceTest {
     waitUntil { terminal in host.closed }
     val response = call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "More.")))
     assertEquals(ErrorCodes.NOT_RUNNING, response.error?.code)
-    onStore { store.run(Command.SendToRun(RunId(run), "More.")) }
+    onStore { store.run(Command.SendToRun(RunId(run), "More.", agentInFront = true)) }
     assertTrue(host.submitted.isEmpty())
   }
 
@@ -507,14 +509,14 @@ class AgentRunServiceTest {
   }
 
   @Test
-  fun aResultThatIsALinkIsNotRead() {
+  fun aResultThatIsALinkIsNeitherReadNorTakenForAReport() {
     val run = started().run
     val terminal = worker(run)
     agentInForeground(terminal)
     val secret = root.resolve("secret.txt").apply { writeText("secret") }
     Files.createSymbolicLink(folder(run).resolve("result.md"), secret)
     report(terminal, State.DONE)
-    assertEquals(WaitResult(WaitOutcome.RESULT, null, run), waitFor(run))
+    assertEquals(WaitResult(WaitOutcome.NO_RESULT, null, run), waitFor(run))
   }
 
   @Test
@@ -564,6 +566,22 @@ class AgentRunServiceTest {
     Files.setLastModifiedTime(folder(run), java.nio.file.attribute.FileTime.fromMillis(0))
     service.removeOldRunFolders()
     assertTrue(folder(run).exists())
+  }
+
+  @Test
+  fun aRunFolderThatCannotBeRemovedLeavesTheOthersToGo() {
+    val stuck = Files.createDirectories(runsDir.resolve("1-1"))
+    val locked = Files.createDirectories(stuck.resolve("locked")).also { it.resolve("file").writeText("x") }
+    locked.toFile().setWritable(false)
+    Files.setLastModifiedTime(stuck, java.nio.file.attribute.FileTime.fromMillis(0))
+    val old = Files.createDirectories(runsDir.resolve("2-2"))
+    Files.setLastModifiedTime(old, java.nio.file.attribute.FileTime.fromMillis(0))
+    try {
+      service.removeOldRunFolders()
+      assertFalse(old.exists())
+    } finally {
+      locked.toFile().setWritable(true)
+    }
   }
 
   @Test
@@ -639,7 +657,7 @@ class AgentRunServiceTest {
   @Test
   fun waitsBeyondTheLimitAreRefusedSoThatShortRequestsStillGetThrough() {
     val limited = AgentRunService(
-      runsDir, RoleFiles(rolesDir), { store.state.value }, { storeThread.execute { store.run(it) } }, host::probe, parents::get, MonotonicClock::millis,
+      runsDir, RoleFiles(rolesDir), { store.state.value }, { storeThread.execute { store.run(it) } }, host::probe, { host.probe(it)?.processId }, parents::get, MonotonicClock::millis,
       maxWaiting = 1, secondMillis = SECOND_MILLIS, pollMillis = POLL_MILLIS,
     )
     val run = started().run

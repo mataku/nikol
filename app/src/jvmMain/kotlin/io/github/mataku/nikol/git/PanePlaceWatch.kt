@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.git
 
 import io.github.mataku.nikol.files.FolderWatcher
+import io.github.mataku.nikol.files.isAutomounted
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.TerminalId
 import kotlinx.coroutines.CoroutineScope
@@ -16,11 +17,15 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.util.concurrent.Executors
 
-/** Keeps each terminal's [PanePlace] up to date on a thread of its own, and hands each change to [report]. */
+/**
+ * Keeps each terminal's [PanePlace] up to date on a thread of its own, and hands each change to [report].
+ * [system] gives a terminal's working directory as the system has it, and is called on that thread.
+ */
 class PanePlaceWatch(
   states: Flow<AppState>,
   hostName: String,
   home: String,
+  system: (TerminalId) -> String?,
   report: (Map<TerminalId, PanePlace?>) -> Unit,
 ) : AutoCloseable {
   private val thread = Executors.newSingleThreadExecutor { Thread(it, "nikol-pane-places").apply { isDaemon = true } }
@@ -29,7 +34,7 @@ class PanePlaceWatch(
   // Only HEAD is taken, since git writes its index into the same folder on every status; conflated, since only the last checkout needs reading.
   private val changes = Channel<Unit>(Channel.CONFLATED)
   private val watcher = FolderWatcher("nikol-pane-places-watch", { it.fileName?.toString() == "HEAD" }) { changes.trySend(Unit) }
-  private val places = PanePlaces(home, ::readGitFile, { folders -> watcher.watch(folders.mapNotNullTo(mutableSetOf(), ::pathOf)) }, report)
+  private val places = PanePlaces(home, system, ::isAutomounted, ::readGitFile, { folders -> watcher.watch(folders.mapNotNullTo(mutableSetOf(), ::pathOf)) }, report)
 
   init {
     scope.launch { states.map { it.placeDirectories(hostName) }.distinctUntilChanged().collect(places::follow) }

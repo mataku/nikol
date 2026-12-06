@@ -5,6 +5,7 @@ import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.TerminalInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PanePlacesTest {
@@ -15,8 +16,11 @@ class PanePlacesTest {
   private val reads = mutableListOf<String>()
   private val reported = mutableListOf<Map<TerminalId, PanePlace?>>()
   private var watched: Set<String> = emptySet()
+  private val shells = mutableMapOf<TerminalId, String?>()
   private val places = PanePlaces(
     home = "/Users/me",
+    system = { if (it in shells) shells[it] else "/Users/me" },
+    automounted = ::underNet,
     read = { path ->
       reads += path
       files[path]
@@ -102,4 +106,61 @@ class PanePlacesTest {
     assertEquals(listOf(mapOf<TerminalId, PanePlace?>(TerminalId(1) to null)), reported)
     assertEquals(emptySet<String>(), watched)
   }
+
+  @Test
+  fun aReportUnderAnAutomountedRootIsNeverRead() {
+    shells[TerminalId(1)] = "/"
+
+    places.follow(mapOf(TerminalId(1) to "/net/server/share/repo"))
+
+    assertTrue(reads.isEmpty())
+    assertEquals(emptySet<String>(), watched)
+  }
+
+  @Test
+  fun aReportOutsideTheShellsFolderGivesWayToTheShells() {
+    shells[TerminalId(1)] = "/Users/me/b"
+
+    places.follow(mapOf(TerminalId(1) to "/Users/me/a"))
+
+    assertTrue(reads.none { it.startsWith("/Users/me/a/") })
+    assertEquals(listOf<Map<TerminalId, PanePlace?>>(mapOf(TerminalId(1) to PanePlace("b", "develop"))), reported)
+  }
+
+  @Test
+  fun nothingIsReadWhileTheShellsFolderIsUnknown() {
+    shells[TerminalId(1)] = null
+
+    places.follow(mapOf(TerminalId(1) to "/Users/me/a"))
+
+    assertTrue(reads.isEmpty())
+  }
+
+  @Test
+  fun aShellsFolderLearnedLaterIsAskedForAgainWithoutACd() {
+    shells[TerminalId(1)] = null
+    places.follow(mapOf(TerminalId(1) to "/Users/me/a"))
+    shells[TerminalId(1)] = "/Users/me/a"
+
+    places.follow(mapOf(TerminalId(1) to "/Users/me/a", TerminalId(2) to null))
+
+    assertEquals("main", reported.last()[TerminalId(1)]?.branch)
+  }
+
+  @Test
+  fun aPlaceDirectoryIsTheReportOnlyAtOrUnderTheShellsFolder() {
+    assertEquals("/Users/me/a/src", placeDirectory("/Users/me/a/src", "/Users/me/a", ::underNet))
+    assertEquals("/Users/me/a", placeDirectory("/Users/me/a", "/Users/me/a/", ::underNet))
+    assertEquals("/Users/me/a", placeDirectory("/Users/me/ab", "/Users/me/a", ::underNet))
+    assertEquals("/Users/me/a", placeDirectory("/Users/me/a/../../../net/server", "/Users/me/a", ::underNet))
+    assertNull(placeDirectory("/Users/me/a", null, ::underNet))
+  }
+
+  @Test
+  fun aPathTheSystemWouldMountIsNotRead() {
+    assertNull(placeDirectory("/net/server/x", "/", ::underNet))
+    assertEquals("/Users/me/a", placeDirectory("/Users/me/a", "/", ::underNet))
+  }
+
+  private fun underNet(path: String) = path == "/net" || path.startsWith("/net/")
 }

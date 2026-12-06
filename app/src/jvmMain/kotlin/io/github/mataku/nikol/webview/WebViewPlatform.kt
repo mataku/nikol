@@ -73,7 +73,7 @@ interface WebViewPlatform {
 private class MacWebViews : WebViewPlatform {
   private val arena = Arena.global()
   private val library = SymbolLookup.libraryLookup(nativeFile("libnikol-webview.dylib").toPath(), arena)
-  private val create = library.function("nikol_webview_create", ADDRESS, ADDRESS)
+  private val create = library.function("nikol_webview_create", ADDRESS, ADDRESS, JAVA_INT)
   private val load = library.function("nikol_webview_load", null, ADDRESS, ADDRESS)
   private val reload = library.function("nikol_webview_reload", null, ADDRESS)
   private val setFrame = library.function("nikol_webview_set_frame", null, ADDRESS, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE, JAVA_DOUBLE)
@@ -83,6 +83,9 @@ private class MacWebViews : WebViewPlatform {
   private val clearData = library.function("nikol_webview_clear_data", null)
   private val close = library.function("nikol_webview_close", null, ADDRESS)
   private val lastForwardedKey = library.function("nikol_webview_last_forwarded_key", JAVA_LONG)
+
+  // Off unless asked for, since Web Inspector can read and change a page a lens shows, including what the user typed into it.
+  private val inspectable = System.getProperty("nikol.webview.inspectable") == "true"
 
   private val pending = ConcurrentHashMap<Long, (WebViewSnapshot?) -> Unit>()
   private val tokens = AtomicLong()
@@ -106,7 +109,7 @@ private class MacWebViews : WebViewPlatform {
 
   override fun create(window: Window): WebViewHandle? {
     val host = awtViewOf(window) ?: return null
-    val handle = create.invokeExact(MemorySegment.ofAddress(host)) as MemorySegment
+    val handle = create.invokeExact(MemorySegment.ofAddress(host), if (inspectable) 1 else 0) as MemorySegment
     WebViewPlatform.anyCreated = true
     return Handle(handle)
   }

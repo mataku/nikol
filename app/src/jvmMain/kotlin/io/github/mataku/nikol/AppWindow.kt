@@ -364,15 +364,17 @@ private fun PaneArea(model: PaneAreaModel, theme: Theme, keys: KeyMap, host: App
   }
 }
 
-/** Which pane [Pane] draws, and how it stands among the tab's panes. */
-private class PaneShown(val tab: TabId, val terminal: TerminalId, val header: PaneHeaderModel, val focused: Boolean, val split: Boolean)
+/** Which pane [Pane] draws, and how it stands among the tab's panes. A data class, so that an unchanged pane compares equal and Compose skips it. */
+private data class PaneShown(val tab: TabId, val terminal: TerminalId, val header: PaneHeaderModel, val focused: Boolean, val split: Boolean)
 
 /** One pane: its header and its terminal, with [over] drawn on top of the terminal. */
 @Composable
 private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Theme, keys: KeyMap, run: (Command) -> Unit, modifier: Modifier, takesFocus: Boolean, over: @Composable BoxScope.() -> Unit) {
   val dimmed = pane.split && !pane.focused
+  // The lambdas capture the tab alone, so that they stay the same while the rest of the pane changes.
+  val tab = pane.tab
   Column(modifier) {
-    PaneHeader(pane.header, theme, dimmed = dimmed, onFocus = { run(Command.SelectTab(pane.tab)) }, onClose = { run(Command.CloseTab(pane.tab)) }, prism = pane.split && pane.focused)
+    PaneHeader(pane.header, theme, dimmed = dimmed, onFocus = { run(Command.SelectTab(tab)) }, onClose = { run(Command.CloseTab(tab)) }, prism = pane.split && pane.focused)
     Box(Modifier.fillMaxWidth().weight(1f)) {
       host.terminals(pane.terminal)?.let { session ->
         key(pane.terminal) {
@@ -382,7 +384,7 @@ private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Th
             keyMap = keys,
             focusedPane = pane.focused,
             dimmed = dimmed,
-            onFocusPane = { run(Command.SelectTab(pane.tab)) },
+            onFocusPane = { run(Command.SelectTab(tab)) },
           )
         }
       }

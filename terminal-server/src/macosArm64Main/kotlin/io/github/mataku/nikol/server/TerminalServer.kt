@@ -3,6 +3,7 @@
 package io.github.mataku.nikol.server
 
 import io.github.mataku.nikol.server.system.nikol_accept
+import io.github.mataku.nikol.server.system.nikol_clear_read_timeout
 import io.github.mataku.nikol.server.system.nikol_listen
 import io.github.mataku.nikol.server.system.nikol_parent
 import io.github.mataku.nikol.server.system.nikol_peer
@@ -12,6 +13,7 @@ import io.github.mataku.nikol.server.system.nikol_send
 import io.github.mataku.nikol.server.vt.ghostty_version
 import io.github.mataku.nikol.terminalserver.ControlCodec
 import io.github.mataku.nikol.terminalserver.ControlMessage
+import io.github.mataku.nikol.terminalserver.Departure
 import io.github.mataku.nikol.terminalserver.EndedTerminal
 import io.github.mataku.nikol.terminalserver.FrameDecoder
 import io.github.mataku.nikol.terminalserver.MAX_ANCESTORS
@@ -19,6 +21,7 @@ import io.github.mataku.nikol.terminalserver.PROTOCOL_VERSION
 import io.github.mataku.nikol.terminalserver.ProtocolException
 import io.github.mataku.nikol.terminalserver.RunningTerminal
 import io.github.mataku.nikol.terminalserver.admits
+import io.github.mataku.nikol.terminalserver.departure
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -33,6 +36,10 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import platform.posix.EAGAIN
 import platform.posix.EINTR
 import platform.posix.close
 import platform.posix.errno
@@ -41,6 +48,8 @@ import platform.posix.unlink
 import platform.posix.usleep
 
 private const val READ_BUFFER = 65536
+// Shorter than the 2 s an app waits for a busy server (TerminalServers.BUSY_RETRIES), so that the slot a silent peer held is free before the app gives up; the app says Hello as soon as it connects.
+private val HELLO_TIMEOUT = 1.seconds
 private const val PROC_NAME_BUFFER = 64
 private const val SHUTDOWN_WAIT_MICROS = 3_000_000u
 private const val SHUTDOWN_POLL_MICROS = 20_000u
@@ -63,12 +72,24 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   private var keep = false
   private var stopping = false
 
+  // Without the named socket no app could reach the programs again, so keeping them would leave them running out of reach.
+  private var listening = false
+
   val socketPath = "$folder/terminals.sock"
 
   /** Serves [first], the connection the app started the server with, then later apps on the named socket, until nothing is left to serve. */
   fun run(first: Int) {
     val listener = nikol_listen(socketPath)
-    if (listener >= 0) startThread { accept(listener) }
+    if (listener >= 0) {
+      // Set first: an app the accept thread admits may say Keep at once.
+      monitor.locked { listening = true }
+      if (!startThread { accept(listener) }) {
+        monitor.locked { listening = false }
+        close(listener)
+      }
+    } else {
+      println("nikol-terminal-server: cannot listen at $socketPath, so programs end when the app leaves")
+    }
     startThread { watchForegrounds() }
     monitor.locked { control = first }
     serve(first)
@@ -85,7 +106,12 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   private fun watchForegrounds() {
     while (true) {
       usleep(FOREGROUND_POLL_MICROS)
-      monitor.locked { terminals.values.toList() }.forEach(PtyTerminal::watchForeground)
+      // Caught for each round: the thread ends with an exception, and every kept tab would stop following its foreground program.
+      try {
+        monitor.locked { terminals.values.toList() }.forEach(PtyTerminal::watchForeground)
+      } catch (e: Throwable) {
+        println("nikol-terminal-server: cannot read the foreground programs: $e")
+      }
     }
   }
 
@@ -108,7 +134,14 @@ class TerminalServer(private val helper: String, private val folder: String, pri
         close(fd)
         continue
       }
-      startThread { serve(fd) }
+      if (!startThread { serve(fd) }) {
+        // Not served, so not the app: whatever the last app left stays as it was.
+        monitor.locked {
+          control = -1
+          monitor.wakeAll()
+        }
+        close(fd)
+      }
     }
   }
 
@@ -133,37 +166,92 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     val decoder = FrameDecoder()
     val buffer = ByteArray(READ_BUFFER)
     var greeted = false
+    // Counted over every read rather than each one, so that a peer sending a byte now and then cannot keep the slot either.
+    val greetBy = TimeSource.Monotonic.markNow() + HELLO_TIMEOUT
     try {
       while (true) {
-        val count = buffer.usePinned { read(fd, it.addressOf(0), READ_BUFFER.convert()) }
-        if (count < 0 && errno == EINTR) continue
-        if (count <= 0) break
-        for (message in decoder.push(buffer, count.toInt())) {
-          if (!greeted && message !is ControlMessage.Hello) throw ProtocolException("the app did not say hello")
-          greeted = true
-          handle(message)
+        val count = readSome(fd, buffer, greeted, greetBy) ?: break
+        for (message in decoder.push(buffer, count)) {
+          if (!greeted) {
+            if (message !is ControlMessage.Hello) throw ProtocolException("the app did not say hello")
+            nikol_clear_read_timeout(fd)
+            greeted = true
+          }
+          handleOrRefuse(message)
         }
       }
     } catch (e: ProtocolException) {
       println("nikol-terminal-server: ${e.message}")
+    } finally {
+      // Whatever ended the connection: a slot left taken would refuse every later app, and the server would wait for this one for ever.
+      hangUp(fd, greeted)
     }
-    hangUp(fd)
   }
 
-  private fun hangUp(fd: Int) {
-    val (kept, all) = monitor.locked {
+  // The number of bytes read, or null once the connection is over, or when a peer that has not said Hello has run out of time.
+  private fun readSome(fd: Int, buffer: ByteArray, greeted: Boolean, greetBy: TimeMark): Int? {
+    while (true) {
+      val count = buffer.usePinned { read(fd, it.addressOf(0), READ_BUFFER.convert()) }
+      if (count < 0 && errno == EINTR) continue
+      if (!greeted && greetBy.hasPassedNow()) {
+        println("nikol-terminal-server: a peer did not say hello in time")
+        return null
+      }
+      // Until Hello, a read wakes on its timeout to look at the clock.
+      if (count < 0 && errno == EAGAIN && !greeted) continue
+      return if (count <= 0) null else count.toInt()
+    }
+  }
+
+  // A failure other than the app's own mistake ends only the message that met it: thrown on, it would end the server and every program with it.
+  private fun handleOrRefuse(message: ControlMessage) {
+    try {
+      handle(message)
+    } catch (e: ProtocolException) {
+      throw e
+    } catch (e: Throwable) {
+      println("nikol-terminal-server: cannot handle ${message::class.simpleName}: $e")
+      refuse(message)
+    }
+  }
+
+  // The app waits for an answer to an Open or an Attach, so a failed one ends as an exit rather than leaving its tab waiting.
+  // Sent also when the terminal reported an exit already: the app takes only the first Exited for an id, and never reuses one.
+  private fun refuse(message: ControlMessage) {
+    val (id, code) = when (message) {
+      is ControlMessage.Open -> monitor.locked {
+        ids.remove(message.id)?.let { terminals.remove(it) }
+        monitor.wakeAll()
+        message.id to SPAWN_FAILED
+      }
+      // The kept program is not ended: it is the user's, and only fails to reach this app.
+      is ControlMessage.Attach -> monitor.locked {
+        if (ids[message.id] == message.live) ids.remove(message.id)
+        message.id to UNKNOWN_TERMINAL
+      }
+      else -> return
+    }
+    send(ControlMessage.Exited(id, code))
+  }
+
+  private fun hangUp(fd: Int, greeted: Boolean) {
+    val (departure, all) = monitor.locked {
       control = -1
-      ids = HashMap()
-      val kept = keep && !stopping
-      keep = false
-      if (!kept) stopping = true
+      val departure = departure(greeted, keep, stopping)
+      // A peer that never said Hello changed nothing, and the keep the last app left in place stays for the next.
+      if (departure != Departure.NONE) {
+        ids = HashMap()
+        keep = false
+        if (departure == Departure.CLOSE) stopping = true
+      }
       monitor.wakeAll()
-      kept to terminals.values.toList()
+      departure to terminals.values.toList()
     }
     sending.locked { close(fd) }
+    if (departure == Departure.NONE) return
     // First, since no Received will come: a copy kept for the app would leave a snapshot being written to it waiting for ever, holding the terminal's output.
     all.forEach(PtyTerminal::received)
-    if (kept) all.forEach(PtyTerminal::detach) else all.forEach(PtyTerminal::close)
+    if (departure == Departure.DETACH) all.forEach(PtyTerminal::detach) else all.forEach(PtyTerminal::close)
   }
 
   private fun handle(message: ControlMessage) {
@@ -176,7 +264,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       is ControlMessage.Received -> terminal(message.id)?.received()
       is ControlMessage.ForegroundQuery -> send(foreground(message))
       is ControlMessage.Colors -> terminal(message.id)?.setColors(message.colors)
-      is ControlMessage.Keep -> monitor.locked { keep = message.keep }
+      is ControlMessage.Keep -> monitor.locked { keep = message.keep && listening }
       // Only a terminal no app shows: the app attached to one closes it by its own id.
       is ControlMessage.Discard -> monitor.locked { terminals[message.live]?.takeIf { message.live !in ids.values } }?.close()
       ControlMessage.Shutdown -> monitor.locked {
@@ -201,6 +289,8 @@ class TerminalServer(private val helper: String, private val folder: String, pri
 
   private fun open(message: ControlMessage.Open) {
     val id = message.id
+    // Checked before anything is built, so that a failure to build cannot reach refuse with the id of a terminal already open.
+    if (monitor.locked { id in ids }) throw ProtocolException("terminal $id is open already")
     val live = newLiveId()
     val terminal = PtyTerminal(helper, events(live))
     val known = monitor.locked {
@@ -234,12 +324,13 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     }
     terminal.resize(message.size)
     terminal.setColors(message.colors)
-    startThread {
+    val started = startThread {
       val attached = terminal.attach(withSnapshot = true) { socket, snapshot, events ->
         if (!send(ControlMessage.Attached(id, terminal.processId, snapshot, events), socket, generation)) terminal.received()
       }
       if (!attached) send(ControlMessage.Exited(id, UNKNOWN_TERMINAL), generation = generation)
     }
+    if (!started) refuse(message)
   }
 
   private fun events(live: String) = object : TerminalEvents {

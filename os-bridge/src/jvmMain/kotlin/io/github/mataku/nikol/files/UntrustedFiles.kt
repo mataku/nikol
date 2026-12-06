@@ -3,6 +3,7 @@ package io.github.mataku.nikol.files
 import io.github.mataku.nikol.process.Libc
 import java.lang.foreign.Arena
 import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -39,3 +40,33 @@ internal fun readOpened(path: Path, maxBytes: Int, flags: Int): BoundedRead? = A
     Libc.close.invoke(fd) as Int
   }
 }
+
+/**
+ * The first line of a file someone else may write, without its newline, read as [readUntrusted] reads, never more than [maxBytes].
+ * Read in steps and stopped at the newline, so that a long file whose first line is short costs only that line.
+ * Null when it is not a regular file or cannot be read.
+ */
+fun readUntrustedLine(path: Path, maxBytes: Int): String? = Arena.ofConfined().use { arena ->
+  val fd = Libc.open.invoke(arena.allocateFrom(path.toString()), FilePlatform.current.untrustedReadFlags) as Int
+  if (fd < 0) return null
+  try {
+    if (!Files.isRegularFile(Path.of("/dev/fd/$fd"))) return null
+    val step = minOf(LINE_STEP_BYTES, maxBytes).coerceAtLeast(1)
+    val buffer = arena.allocate(step.toLong())
+    val line = ByteArrayOutputStream()
+    while (line.size() < maxBytes) {
+      val count = Libc.read.invoke(fd, buffer, minOf(step, maxBytes - line.size()).toLong()) as Long
+      if (count < 0) return null
+      if (count == 0L) break
+      val bytes = buffer.asSlice(0, count).toArray(JAVA_BYTE)
+      val end = bytes.indexOf('\n'.code.toByte())
+      line.write(bytes, 0, if (end >= 0) end else bytes.size)
+      if (end >= 0) break
+    }
+    line.toByteArray().decodeToString()
+  } finally {
+    Libc.close.invoke(fd) as Int
+  }
+}
+
+private const val LINE_STEP_BYTES = 16 * 1024

@@ -26,7 +26,6 @@ kotlin {
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
-      implementation(compose.desktop.currentOs)
     }
   }
 }

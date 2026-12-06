@@ -3,7 +3,6 @@ package io.github.mataku.nikol.state
 import io.github.mataku.nikol.agent.AgentMark
 import io.github.mataku.nikol.delegation.RunId
 import io.github.mataku.nikol.delegation.RunPhase
-import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 import kotlin.test.Test
@@ -124,9 +123,8 @@ class AppStoreRunTest {
     val worker = state.runs.getValue(RunId(1)).terminal
     send(worker, TerminalEvent.ForegroundChanged("codex", isShell = false))
     send(worker, report(State.DONE))
-    host.probes[worker] = TerminalProbe(null, Foreground(7, "codex", isShell = false))
     now = 9_000
-    store.run(Command.SendToRun(RunId(1), "Fix the review comments."))
+    store.run(Command.SendToRun(RunId(1), "Fix the review comments.", agentInFront = true))
     assertEquals(listOf(worker to "Fix the review comments."), host.submitted)
     val run = state.runs.getValue(RunId(1))
     assertEquals(9_000L, run.phaseSince)
@@ -139,8 +137,7 @@ class AppStoreRunTest {
     start(caller)
     val worker = state.runs.getValue(RunId(1)).terminal
     send(worker, TerminalEvent.ForegroundChanged("codex", isShell = false))
-    host.probes[worker] = TerminalProbe(null, Foreground(3, "fish", isShell = true))
-    store.run(Command.SendToRun(RunId(1), "rm -rf ~"))
+    store.run(Command.SendToRun(RunId(1), "rm -rf ~", agentInFront = false))
     assertTrue(host.submitted.isEmpty())
   }
 
@@ -155,7 +152,7 @@ class AppStoreRunTest {
   fun sendTypesNothingWhileTheShellHasTheForeground() {
     val caller = create()
     start(caller)
-    store.run(Command.SendToRun(RunId(1), "rm -rf ~"))
+    store.run(Command.SendToRun(RunId(1), "rm -rf ~", agentInFront = true))
     assertTrue(host.submitted.isEmpty())
   }
 

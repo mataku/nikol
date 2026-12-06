@@ -43,7 +43,7 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
   @Volatile private var stopped = false
   private val released = AtomicBoolean(false)
 
-  private val quickJs: QuickJs = onThread(limits.loadMillis) { createQuickJs() }.getOrThrow()
+  private val quickJs: QuickJs = createOnThread()
 
   val isStopped: Boolean get() = stopped
 
@@ -87,6 +87,18 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
     if (!released.compareAndSet(false, true)) return
     val _ = runCatching { thread.submit { quickJs.close() } }
     thread.shutdown()
+  }
+
+  // A failed or late start leaves no thread behind: the QuickJS made after the wait ran out is closed on its thread, queued behind its making, and the thread then ends.
+  private fun createOnThread(): QuickJs {
+    val creating = thread.submit<QuickJs> { createQuickJs() }
+    try {
+      return creating.get(limits.loadMillis, TimeUnit.MILLISECONDS)
+    } catch (e: Exception) {
+      thread.execute { val _ = creating.runCatching { get().close() } }
+      thread.shutdown()
+      throw (e as? ExecutionException)?.cause ?: e
+    }
   }
 
   private fun createQuickJs(): QuickJs {

@@ -2,8 +2,13 @@ package io.github.mataku.nikol.session
 
 import io.github.mataku.nikol.input.LinkTarget
 import io.github.mataku.nikol.input.Links
+import io.github.mataku.nikol.delegation.SeenShell
+import io.github.mataku.nikol.delegation.liveShellId
+import io.github.mataku.nikol.delegation.seenShell
+import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalProbe
+import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
@@ -36,6 +41,7 @@ class TerminalSession(
   @Volatile private var theme: Theme,
   private val onResized: (GridSize) -> Unit = {},
   snapshot: ByteArray? = null,
+  private val startMillis: (Int) -> Long? = { ProcessPlatform.current.startMillis(it) },
   private val events: (TerminalEvent) -> Unit,
 ) : ViewedTerminal,
   AutoCloseable {
@@ -103,12 +109,29 @@ class TerminalSession(
 
   /** Call from one thread at a time. */
   fun checkForeground() {
+    rememberShell()
     val current = process.foreground() ?: return
     val shown = current.name to current.isShell
     if (shown == foreground) return
     foreground = shown
     events(TerminalEvent.ForegroundChanged(current.name, current.isShell))
   }
+
+  @Volatile
+  private var shell: SeenShell? = null
+
+  // Taken by the foreground check within a second of the shell starting, so that it is the shell's start time and not that of a process given its id later.
+  private fun rememberShell(): SeenShell? {
+    val pid = process.processId() ?: return null
+    return seenShell(shell, pid, startMillis).also { shell = it }
+  }
+
+  /** The shell's process id, without asking the system for anything but the start time of that process; null once the id belongs to another process. */
+  fun shellProcessId(): Int? = liveShellId(rememberShell(), startMillis)
+
+  fun currentForeground(): Foreground? = process.foreground()
+
+  fun directory(): String? = process.directory()
 
   fun probe(): TerminalProbe = TerminalProbe(process.directory(), process.foreground(), process.processId(), process.liveId())
 

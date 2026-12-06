@@ -36,6 +36,24 @@ class UntrustedFilesTest {
   }
 
   @Test
+  fun theFirstLineIsReadWithoutTheRest() {
+    val file = folder.resolve("a.jsonl").also { it.writeText("first\n" + "x".repeat(100_000)) }
+    assertEquals("first", readUntrustedLine(file, 1024))
+  }
+
+  @Test
+  fun aFirstLineLongerThanTheLimitIsCut() {
+    val file = folder.resolve("a.jsonl").also { it.writeText("x".repeat(40_000) + "\nrest") }
+    assertEquals("x".repeat(20_000), readUntrustedLine(file, 20_000))
+  }
+
+  @Test
+  fun aLinkIsNotReadForItsFirstLine() {
+    val target = folder.resolve("a.txt").also { it.writeText("secret\n") }
+    assertNull(readUntrustedLine(Files.createSymbolicLink(folder.resolve("link"), target), 64))
+  }
+
+  @Test
   fun aLinkIsNotFollowed() {
     val target = folder.resolve("a.txt").also { it.writeText("secret") }
     assertNull(readUntrusted(Files.createSymbolicLink(folder.resolve("link"), target), 64))

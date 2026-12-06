@@ -12,7 +12,8 @@ class Glyphs(private val fontSize: Float, requestedFamily: String? = null) {
   private val family = resolvedFamily(requestedFamily)
   private val regular = font(checkNotNull(manager.matchFamilyStyle(family, FontStyle.NORMAL)) { "${family} is missing" })
   private val bold = font(manager.matchFamilyStyle(family, FontStyle.BOLD) ?: regular.typeface!!)
-  private val resolved = HashMap<Long, Pair<Font, Short>>()
+  // Bounded, since each codepoint a program prints adds an entry; a full screen of distinct characters fits many times over.
+  private val resolved = LruCache<Long, Pair<Font, Short>>(RESOLVED_GLYPHS)
 
   // One Font per fallback typeface rather than per character: the system returns a new Typeface for each lookup, and a Font for each kanji in a log would be thousands, which also split a row into a run per character.
   private val fallbacks = HashMap<Long, Font>()
@@ -35,5 +36,9 @@ class Glyphs(private val fontSize: Float, requestedFamily: String? = null) {
   private fun font(typeface: Typeface) = Font(typeface, fontSize).apply {
     edging = FontEdging.ANTI_ALIAS
     isSubpixel = true
+  }
+
+  private companion object {
+    const val RESOLVED_GLYPHS = 16_384
   }
 }

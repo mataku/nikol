@@ -14,6 +14,8 @@ import java.lang.invoke.MethodType
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.listDirectoryEntries
@@ -28,11 +30,14 @@ private val MAC_SYSTEM_FOLDERS = listOf(
   Path.of(System.getProperty("user.home"), "Library", "Sounds"),
 )
 
-internal class MacSounds(private val userFolder: Path) : Sounds {
+// Finding a sound lists folders, so that it does not happen on the thread that called play, usually the UI's.
+private val SOUND_LOOKUPS: Executor = Executors.newSingleThreadExecutor { Thread(it, "nikol-sound-lookup").apply { isDaemon = true } }
+
+internal class MacSounds(private val userFolder: Path, private val lookups: Executor = SOUND_LOOKUPS) : Sounds {
   override fun choices(): SoundChoices = soundChoices(MAC_SYSTEM_FOLDERS.flatMap(::fileNames), fileNames(userFolder), MAC_EXTENSIONS)
 
   override fun play(sound: SoundRef) {
-    fileOf(sound)?.let(AppKitSounds::play)
+    lookups.execute { fileOf(sound)?.let(AppKitSounds::play) }
   }
 
   fun fileOf(sound: SoundRef): Path? = when (sound) {

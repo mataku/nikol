@@ -91,4 +91,13 @@ class MacSoundsTest {
     assertTrue(ran.await(5, TimeUnit.SECONDS))
     assertTrue(started)
   }
+
+  @Test
+  fun playLeavesFindingTheFileToTheLookupThread() {
+    val queued = mutableListOf<Runnable>()
+    val folder = userFolder.resolve("missing")
+    MacSounds(folder) { queued += it }.play(SoundRef.User("chime.mp3"))
+    assertEquals(1, queued.size)
+    queued.single().run()
+  }
 }

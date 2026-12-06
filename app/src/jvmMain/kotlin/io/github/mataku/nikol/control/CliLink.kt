@@ -2,6 +2,7 @@ package io.github.mataku.nikol.control
 
 import io.github.mataku.nikol.delegation.CLI_PROGRAM
 import io.github.mataku.nikol.delegation.shellQuoted
+import io.github.mataku.nikol.delegation.typesQuoted
 
 /** How the user links the nikol command that comes with this app into their PATH; it differs by OS, as the app's layout does. */
 fun interface CliLink {
@@ -24,6 +25,6 @@ fun interface CliLink {
 // Downloads), whose link would break, nor for a path with a backslash or a control character, which fish reads inside single quotes.
 fun macLinkCommand(resourcesDir: String?): String? {
   val folder = resourcesDir?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
-  if ("/AppTranslocation/" in folder || folder.any { it == '\\' || it < ' ' || it == '\u007F' }) return null
+  if ("/AppTranslocation/" in folder || !typesQuoted(folder)) return null
   return "ln -sfn ${shellQuoted("$folder/$CLI_PROGRAM")} ~/.local/bin/$CLI_PROGRAM"
 }

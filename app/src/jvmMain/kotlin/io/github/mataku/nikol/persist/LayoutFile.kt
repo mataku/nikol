@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.persist
 
 import io.github.mataku.nikol.files.nikolSupportFolder
+import io.github.mataku.nikol.files.readAtMost
 import io.github.mataku.nikol.process.TerminalServers
 
 import io.github.mataku.nikol.state.LayoutSaver
@@ -16,19 +17,24 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 private const val DEBOUNCE_MILLIS = 1000L
 private const val SAVE_NOW_MILLIS = 2000L
+private const val MIB = 1024 * 1024L
+
+// Far over what hundreds of tabs write, each with its directory, title and agent session.
+internal const val MAX_LAYOUT_BYTES = 4 * MIB
 private val OWNER_ONLY = PosixFilePermissions.fromString("rw-------")
 
 // A copy other than the installed app keeps its own: its tabs would not find the installed app's kept programs, and would resume their agents a second time.
 fun defaultLayoutPath(): Path =
   nikolSupportFolder().resolve(TerminalServers.copyTag()?.let { "workspaces-$it.json" } ?: "workspaces.json")
 
+// Read through readAtMost, so that a named pipe or a link to a device in its place cannot hold startup; a file over the limit is unusable, and kept as the backup.
 fun loadLayout(path: Path): LayoutLoad = try {
-  LayoutCodec.load(path.readText())
+  val text = readAtMost(path, MAX_LAYOUT_BYTES) ?: throw IOException("larger than ${MAX_LAYOUT_BYTES / MIB} MiB")
+  LayoutCodec.load(text)
 } catch (_: NoSuchFileException) {
   LayoutLoad.Missing
 } catch (e: IOException) {

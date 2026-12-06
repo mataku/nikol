@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.terminal.directoryName
+import io.github.mataku.nikol.terminal.singleLine
 import io.github.mataku.nikol.terminal.titleTopic
 import io.github.mataku.nikol.terminal.visibleText
 
@@ -17,13 +18,19 @@ fun AppState.barTabs(workspace: Workspace): List<Tab> = workspace.tabs.filter { 
 
 fun AppState.workspaceOf(tab: TabId): Workspace? = workspaces.firstOrNull { workspace -> workspace.tabs.any { it.id == tab } }
 
-fun AppState.workspaceName(workspace: Workspace): String = workspace.name ?: automaticWorkspaceName(workspace)
+fun AppState.workspaceName(workspace: Workspace): String = workspaceName(workspace, workspaces.indexOf(workspace))
 
-fun AppState.automaticWorkspaceName(workspace: Workspace): String {
+/** [index] is [workspace]'s place in [AppState.workspaces], for callers that go over all of them, which would otherwise look each one up. */
+fun AppState.workspaceName(workspace: Workspace, index: Int): String = workspace.name ?: automaticWorkspaceName(workspace, index)
+
+fun AppState.automaticWorkspaceName(workspace: Workspace): String = automaticWorkspaceName(workspace, workspaces.indexOf(workspace))
+
+// OSC 7 is percent-decoded, so the directory's name can hold control characters as well as format ones.
+fun AppState.automaticWorkspaceName(workspace: Workspace, index: Int): String {
   val info = terminals[workspace.tabs.first().terminal]
-  return info?.directory?.let(::directoryName)?.let(::visibleText)?.ifBlank { null }
+  return info?.directory?.let { singleLine(directoryName(it), WORKSPACE_NAME_LIMIT) }
     ?: info?.title?.let(::titleTopic)?.ifBlank { null }
-    ?: "Workspace ${workspaces.indexOf(workspace) + 1}"
+    ?: "Workspace ${index + 1}"
 }
 
 // Claude Code's native build runs as a file named after its version, so its process name reads "2.1.332" and changes with every update.

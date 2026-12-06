@@ -6,6 +6,7 @@ import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.shellEnvironment
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.lang.foreign.Arena
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -14,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 internal fun serverFolder(): File = Files.createTempDirectory("nk").toFile()
@@ -101,6 +103,20 @@ class TerminalServerTest {
     val deadline = System.nanoTime() + 6_000_000_000
     while (ProcessHandle.of(pid).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
     assertFalse(ProcessHandle.of(pid).isPresent)
+  }
+
+  // An attach that timed out has left; its socket arriving just after must not be kept, which would leak it and hold the server's link to the terminal.
+  @Test
+  fun aSocketThatArrivesAfterLeavingIsClosedAtOnce() {
+    val process = RemoteProcess(server, emptyList(), emptyMap())
+    process.leave()
+    val (late, other) = ServerLibc.pair()
+    assertFalse(process.connected(1, late, "0".repeat(32)))
+    ServerLibc.receiveTimeout(other, 2000)
+    val read = Arena.ofConfined().use { arena -> Libc.read.invoke(other, arena.allocate(1), 1L) as Long }
+    Libc.close.invoke(other) as Int
+    assertEquals(0L, read)
+    assertNull(process.liveId())
   }
 
   @Test

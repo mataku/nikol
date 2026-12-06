@@ -147,7 +147,7 @@ class AppStore(
       is Command.NextWaitingTab -> state.value.nextWaitingTab()?.let(::selectTab)
       is Command.CloseTab -> requestCloseTab(command.id ?: state.value.shownWorkerTab?.id ?: state.value.currentWorkspace?.activeTab)
       is Command.StartRun -> startRun(command)
-      is Command.SendToRun -> sendToRun(command.id, command.text)
+      is Command.SendToRun -> sendToRun(command.id, command.text, command.agentInFront)
       is Command.CloseRuns -> closeRuns(command.ids)
       is Command.CloseIdleWorkers -> closeRuns(state.value.idleWorkersOf(command.caller))
       is Command.AskRun -> changeRun(command.id) { it.asked(command.text) }
@@ -395,7 +395,8 @@ class AppStore(
   private fun startRun(command: Command.StartRun) {
     val workspace = state.value.workspaceOfTerminal(command.caller) ?: return
     val after = workspace.tabs.first { it.terminal == command.caller }.id
-    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = workerInput(command.script), worker = true))
+    val input = workerInput(command.script) ?: return
+    val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, input = input, worker = true))
     replace(workspace.withTabAfter(tab, after))
     val run = AgentRun(
       command.id,
@@ -416,11 +417,12 @@ class AppStore(
   }
 
   // Typed into a shell, the text would run as a command.
-  // The system is asked as well as the state, which learns that the agent has exited up to a second late.
-  private fun sendToRun(id: RunId, text: String) {
+  // The system is asked as well as the state, which learns that the agent has exited up to a second late: by the sender rather than here on the UI thread,
+  // since for a kept tab it is a round trip to the terminal server, and by the host again before it types.
+  private fun sendToRun(id: RunId, text: String, agentInFront: Boolean) {
     val run = state.value.runs[id] ?: return
     if (!state.value.runAgentInFront(run)) return
-    if (host.probe(run.terminal)?.foreground?.isShell != false) return
+    if (!agentInFront) return
     host.submit(run.terminal, text)
     mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock()))) }
   }

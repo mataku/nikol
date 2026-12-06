@@ -194,6 +194,36 @@ class LensProcessesTest {
   }
 
   @Test
+  fun stoppingUnlimitedProgramsAlsoStopsOnesStillStarting() {
+    val environmentRead = CountDownLatch(1)
+    val slow = LensProcesses(home, environment = { environmentRead.await(5, TimeUnit.SECONDS); mapOf("PATH" to "/bin") })
+    try {
+      slow.start("viewer", "sleep", listOf("30"), 0) { results += it }
+      slow.stopUnlimited()
+      slow.start("shutdown", "echo", listOf("done"), null) { results += it }
+      environmentRead.countDown()
+      val reported = listOf(next(), next()).associateBy { it.text("id") }
+      assertEquals("stopped", reported.getValue("viewer").text("error"))
+      assertEquals("done\n", reported.getValue("shutdown").text("stdout"))
+      assertTrue(slow.isIdle)
+    } finally {
+      environmentRead.countDown()
+      slow.close()
+    }
+  }
+
+  @Test
+  fun unlimitedProgramsAreRefusedFromAStopUntilTheyAreAllowedAgain() {
+    processes.stopUnlimited()
+    processes.start("viewer", "sleep", listOf("30"), 0) { results += it }
+    assertEquals("stopped", next().text("error"))
+    assertTrue(processes.isIdle)
+    processes.allowUnlimited()
+    processes.start("viewer", "echo", listOf("again"), 0) { results += it }
+    assertEquals("again\n", next().text("stdout"))
+  }
+
+  @Test
   fun stoppingEndsTheProgramsAndSendsNothing() {
     run("a", "sleep", "30")
     Thread.sleep(200)

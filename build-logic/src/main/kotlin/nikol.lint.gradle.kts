@@ -19,6 +19,8 @@ tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
   freeCompilerArgs.add("-XXLanguage:+UnnamedLocalVariables")
 }
 
+// detektMainJvm reports "compiler errors" for each expect in composeMain and its actual in jvmMain (MacTooltip, openLensLink, LensMenuArea): detekt 2.0.0-alpha.7 analyses all of a target's source sets as one module, which has no place for composeMain refining into jvmMain, and no flag changes that.
+// The errors stay on those declarations and rules that need types still report in both files, so the message is left as it is rather than the code giving up expect/actual for the tool.
 // The plain detekt task reads only src/main/kotlin, which a multiplatform module does not have.
 // detektMainJvm also runs the rules that need type resolution, such as ForbiddenApi; detekt makes it only for a JVM target, so a module without one gets the source set tasks of its main code instead.
 // Not named detektMain, which detekt itself registers in a module with the Kotlin JVM plugin.

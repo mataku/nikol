@@ -103,16 +103,23 @@ class SessionHost(
     sessions[id]?.paste(text, allowUnsafe) ?: PasteResult.NOTHING
 
   // Return goes in a moment after the paste: a TUI that tells pastes from typing by timing, as Codex does, could take it as part of the paste.
+  // The foreground is asked on the submit thread rather than the caller's, which is the UI thread, since for a kept tab it is a round trip to the terminal server.
   override fun submit(id: TerminalId, text: String) {
     val session = sessions[id] ?: return
-    session.paste(text, allowUnsafe = true)
-    // Checked again for the Return: an agent that exits in the delay would hand it to the shell, which would run the pasted text.
-    submits.schedule(
-      { if (sessions[id] === session && session.probe().foreground?.isShell == false) session.input("\r".encodeToByteArray()) },
-      SUBMIT_DELAY_MILLIS,
-      TimeUnit.MILLISECONDS,
-    )
+    submits.execute {
+      // Typed into a shell, the text would run as a command.
+      if (!agentInFront(id, session)) return@execute
+      session.paste(text, allowUnsafe = true)
+      // Checked again for the Return: an agent that exits in the delay would hand it to the shell, which would run the pasted text.
+      submits.schedule(
+        { if (agentInFront(id, session)) session.input("\r".encodeToByteArray()) },
+        SUBMIT_DELAY_MILLIS,
+        TimeUnit.MILLISECONDS,
+      )
+    }
   }
+
+  private fun agentInFront(id: TerminalId, session: TerminalSession): Boolean = sessions[id] === session && session.currentForeground()?.isShell == false
 
   override fun find(id: TerminalId, query: String?) {
     sessions[id]?.find(query)
@@ -123,6 +130,12 @@ class SessionHost(
   }
 
   override fun probe(id: TerminalId): TerminalProbe? = sessions[id]?.probe()
+
+  /** May be called from any thread; asks the system less than [probe]. */
+  fun shellProcessId(id: TerminalId): Int? = sessions[id]?.shellProcessId()
+
+  /** May be called from any thread; the working directory alone, without the foreground program that [probe] asks a kept tab's server for. */
+  fun directory(id: TerminalId): String? = sessions[id]?.directory()
 
   override fun size(id: TerminalId): GridSize? = sessions[id]?.gridSize()
 

@@ -13,3 +13,13 @@ fun callerTerminal(pid: Int, parentOf: (Int) -> Int?, shells: Map<Int, TerminalI
   }
   return null
 }
+
+/** A tab's shell as Nikol first saw it: its start time tells it from a later process given the same id once the shell has exited. */
+data class SeenShell(val pid: Int, val startMillis: Long)
+
+/** [known] while it is still the shell of process id [pid], else the shell seen now, or null when its start time cannot be read. */
+fun seenShell(known: SeenShell?, pid: Int, startMillis: (Int) -> Long?): SeenShell? =
+  known?.takeIf { it.pid == pid } ?: startMillis(pid)?.let { SeenShell(pid, it) }
+
+/** [shell]'s process id while the process with that id is the one first seen, so that a caller is never matched to a tab through an id the system has given to another process. */
+fun liveShellId(shell: SeenShell?, startMillis: (Int) -> Long?): Int? = shell?.takeIf { startMillis(it.pid) == it.startMillis }?.pid

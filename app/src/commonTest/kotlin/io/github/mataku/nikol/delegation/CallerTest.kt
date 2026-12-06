@@ -34,4 +34,21 @@ class CallerTest {
   fun aLoopEnds() {
     assertNull(callerTerminal(30, mapOf(30 to 20, 20 to 30)::get, shells))
   }
+
+  @Test
+  fun aShellIsRememberedWithItsStartTime() {
+    assertEquals(SeenShell(5, 100), seenShell(null, 5, mapOf(5 to 100L)::get))
+    assertEquals(SeenShell(5, 100), seenShell(SeenShell(5, 100), 5, mapOf(5 to 999L)::get))
+    assertEquals(SeenShell(6, 200), seenShell(SeenShell(5, 100), 6, mapOf(6 to 200L)::get))
+    assertNull(seenShell(null, 5, emptyMap<Int, Long>()::get))
+  }
+
+  @Test
+  fun aShellIdGivenToAnotherProcessMatchesNoTab() {
+    val shell = SeenShell(5, 100)
+    assertEquals(5, liveShellId(shell, mapOf(5 to 100L)::get))
+    assertNull(liveShellId(shell, mapOf(5 to 250L)::get))
+    assertNull(liveShellId(shell, emptyMap<Int, Long>()::get))
+    assertNull(liveShellId(null, mapOf(5 to 100L)::get))
+  }
 }

@@ -235,6 +235,14 @@ class AgentLaunchTest {
   }
 
   @Test
+  fun aScriptPathThatSingleQuotesCannotHoldInEveryShellIsNotTyped() {
+    assertEquals(" sh '/it'\\''s/1.sh'\r", workerInput("/it's/1.sh"))
+    assertNull(workerInput("/a\\b/1.sh"))
+    assertNull(workerInput("/a\nb/1.sh"))
+    assertNull(workerInput("/a\u007Fb/1.sh"))
+  }
+
+  @Test
   fun withoutHistoryClaudeCodeGetsTheVariableThatStopsItsTranscriptAndCodexItsPromptHistory() {
     val agents = agentsWith(null, saveHistory = false)
     assertEquals(mapOf("CLAUDE_CODE_SKIP_PROMPT_HISTORY" to "1"), agents.getValue("claude").env)
