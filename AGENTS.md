@@ -115,6 +115,15 @@ A reason for leaving a finding is about the change itself: what the finding woul
 - Treat a change of `AppState` as frequent: coding agents turn a spinner in their terminal title, so the state changes several times a second for each agent's tab. Work on a change should follow what changed, not the whole state. Recompute a value only when the inputs it depends on change, and keep system calls and file reads out of that path.
 - Keep work over a collection at most linear in its size. Build a lookup once rather than scanning the whole collection for each element.
 
+## Waiting for something to happen
+
+Wait for the event, not by asking again on a timer. Polling wakes for nothing while nothing happens, and its interval is a delay added to every answer, so it costs both CPU and responsiveness. This holds for the app, the programs it ships and the tests.
+
+- **In code, use what reports the event.** A process that ended: a pipe's end of file, `Process.onExit`, or kqueue's `EVFILT_PROC` and `NOTE_EXIT`, as the lens server does for the app. A file or folder that changed: `files.FolderWatcher`. A thread or a peer that answered: a future, a latch or a blocking queue, waited on with a deadline. For example, the lens server's main thread does nothing but read stdin, so it ends the moment the app's end of the pipe closes, and it watches the app's process with kqueue rather than checking its parent once a second.
+- **Poll only when nothing reports the event,** and write where it is done which event is missing and why the interval is what it is.
+- **Tests wait for the event too, with a deadline.** Use `CountDownLatch.await(5, SECONDS)`, `Future.get(timeout)` or `ProcessHandle.onExit().get(timeout)`, not `Thread.sleep` followed by a check: a sleep is too short on a loaded CI machine, which makes the test flaky, or longer than needed, which slows every run. When a test needs a program to have reached a point, have it say so, such as a lens calling a host function that counts down a latch.
+- **A test that checks that something did not happen** waits for the event that closes the window in which it could have happened, such as the thread that would have done it ending, rather than for a fixed time.
+
 ## Third-party licenses
 
 The About window lists every library in the app with its license text, as their licenses require, and a dependency under a license not yet allowed fails the build. Before adding or upgrading a dependency, a native library, a font or a theme, read `docs/development/licenses.md`.
