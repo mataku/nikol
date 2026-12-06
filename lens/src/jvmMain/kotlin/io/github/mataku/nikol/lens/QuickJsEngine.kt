@@ -192,5 +192,5 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
 
 /** Every lens in the app, in QuickJS here, as before the lens server; Nikol's own lenses run so when the lens server cannot be used. */
 object InAppEngines : LensEngines {
-  override fun create(host: LensHost, limits: LensLimits, bundled: Boolean, onServerEnded: () -> Unit): LensEngine = QuickJsEngine(host, limits)
+  override fun create(host: LensHost, limits: LensLimits, bundled: Boolean, ownServer: String?, onServerEnded: () -> Unit): LensEngine = QuickJsEngine(host, limits)
 }

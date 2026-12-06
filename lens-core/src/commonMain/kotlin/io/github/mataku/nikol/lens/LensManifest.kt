@@ -2,6 +2,7 @@ package io.github.mataku.nikol.lens
 
 import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -65,6 +66,20 @@ fun isLensFilePath(path: String): Boolean = path.isNotEmpty() && !path.startsWit
 
 fun isSvgIcon(name: String): Boolean = name.endsWith(".svg") && isLensFilePath(name)
 
+/** The most programs one lens may name in "permissions.exec". */
+const val MAX_EXEC_PERMISSIONS = 32
+
+const val MAX_PROGRAM_NAME = 256
+
+/**
+ * What a lens may ask of Nikol beyond drawing and reading files: the programs it may run, which `ui.terminal` needs too, and whether it may show a web page.
+ * A lens without them runs with every other undeclared lens in one lens server; a lens with them runs in a server of its own, so that one taken over gets only its own.
+ */
+/** [programs] holds the manifest's "permissions.exec". */
+data class LensPermissions(val programs: List<String> = emptyList(), val webview: Boolean = false) {
+  val declared: Boolean get() = programs.isNotEmpty() || webview
+}
+
 data class LensManifest(
   val name: String,
   val slot: LensSlot,
@@ -75,6 +90,7 @@ data class LensManifest(
   val side: LensSide? = null,
   /** The layout a sidebar lens asks for in place of the one in the settings, or null to follow the settings. */
   val sidebarLayout: String? = null,
+  val permissions: LensPermissions = LensPermissions(),
 )
 
 /** Null when the text is not a manifest or names no slot nikol has; a [main] that leaves the lens's folder is refused here. */
@@ -101,7 +117,19 @@ fun lensManifest(text: String, folderName: String): LensManifest? {
     button = if (slot.hasButton) lensButton(fields["button"] as? JsonObject) else null,
     side = if (slot == LensSlot.SIDE) lensSide(fields["side"] as? JsonObject) else null,
     sidebarLayout = sidebarLayout(slot, fields["sidebar"] as? JsonObject),
+    permissions = lensPermissions(fields["permissions"] as? JsonObject),
   )
+}
+
+// Compared with the program a lens runs as it is written: a name the settings would show without its invisible characters is left out, so that what the user reads is what is allowed.
+private fun lensPermissions(fields: JsonObject?): LensPermissions {
+  val programs = (fields?.get("exec") as? JsonArray).orEmpty()
+    .mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+    .filter { it.isNotEmpty() && it.length <= MAX_PROGRAM_NAME && visibleText(it) == it }
+    .distinct()
+    .take(MAX_EXEC_PERMISSIONS)
+  val webview = (fields?.get("webview") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false
+  return LensPermissions(programs, webview)
 }
 
 private fun sidebarLayout(slot: LensSlot, fields: JsonObject?): String? =

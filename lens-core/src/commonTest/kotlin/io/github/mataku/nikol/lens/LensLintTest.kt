@@ -237,4 +237,132 @@ class LensLintTest {
     lintLenses("/lenses", files) { _, imported -> null.also { read += imported("a.js") != null; read += imported("b.js") != null } }
     assertEquals(listOf(true, false), read)
   }
+
+  @Test
+  fun reportsPermissionsOfTheWrongShape() {
+    assertEquals(listOf("\"permissions\" must be an object"), manifestProblems("""{"permissions":["git"]}"""))
+    assertEquals(
+      listOf(
+        "unknown field \"permissions.network\"",
+        "\"permissions.exec\" must be an array of program names, such as [\"git\"]",
+        "\"permissions.webview\" must be true or false",
+      ),
+      manifestProblems("""{"permissions":{"network":true,"exec":"git","webview":"yes"}}"""),
+    )
+    assertEquals(
+      listOf(
+        "\"permissions.exec\" holds 3, which is not a program name",
+        "\"permissions.exec\" holds \"\", which is not a program name",
+        "\"permissions.exec\" holds \"sh\" with invisible characters, which Nikol leaves out",
+      ),
+      manifestProblems("""{"permissions":{"exec":["git",3,"","sh\u200B"]}}"""),
+    )
+    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":["git"],"webview":true}}"""))
+  }
+
+  @Test
+  fun reportsAProgramOrAPartTheManifestDoesNotDeclare() {
+    files.lens("repo", """{"permissions":{"exec":["git"]}}""")
+    files.texts["/lenses/repo/main.js"] = """
+      nikol.exec("log", "git", ["log"]);
+      nikol.exec('ps', 'docker', ["ps"]);
+      nikol.exec("x", program, []);
+      const page = ui.webview("page", { url: "https://example.com" });
+      /^ref: (.+)$/.exec(text, "sh");
+    """
+    assertEquals(
+      listOf(
+        LintProblem("repo/main.js", "runs \"docker\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it"),
+        LintProblem("repo/main.js", "draws ui.webview, which Nikol draws only for a lens with \"permissions.webview\": true"),
+      ),
+      lint(),
+    )
+  }
+
+  private fun undeclared(program: String, file: String = "repo/main.js") =
+    LintProblem(file, "runs \"$program\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it")
+
+  @Test
+  fun reportsExecImportedFromNikolOrTakenFromIt() {
+    files.lens("repo", """{"permissions":{"exec":["git"]}}""")
+    files.texts["/lenses/repo/main.js"] = """
+      import { register, exec, ui } from "nikol";
+      import { exec as start } from "nikol";
+      const { exec: run } = nikol;
+      exec("log", "git", ["log"]);
+      exec("now", "date", []);
+      start("sync", "rsync", ["-a"]);
+      run("up", "uptime", []);
+    """
+    assertEquals(listOf(undeclared("date"), undeclared("rsync"), undeclared("uptime")), lint())
+  }
+
+  @Test
+  fun reportsAProgramNamedByAConstant() {
+    files.lens("repo", """{"permissions":{"exec":["git"]}}""")
+    files.texts["/lenses/repo/main.js"] = """
+      const GIT = "git";
+      const DOCKER = 'docker';
+      nikol.exec("log", GIT, ["log"]);
+      nikol.exec("ps", DOCKER, ["ps"]);
+      nikol.exec("x", program, []);
+    """
+    assertEquals(listOf(undeclared("docker")), lint())
+  }
+
+  @Test
+  fun reportsAProgramRunInAFileTheLensImports() {
+    files.lens("repo", """{"main":"src/main.js"}""")
+    files.texts["/lenses/repo/src/main.js"] = """import { list } from "./lib/docker.js"; import "../outside.js"; nikol.register({});"""
+    files.texts["/lenses/repo/src/lib/docker.js"] = """import { DOCKER } from "./names.js"; export const list = () => nikol.exec("ps", DOCKER, []);"""
+    files.texts["/lenses/repo/src/lib/names.js"] = """export const DOCKER = "docker";"""
+    assertEquals(listOf(undeclared("docker", "repo/src/lib/docker.js")), lint())
+  }
+
+  @Test
+  fun readsExecDestructuredInsideAFunction() {
+    files.lens("repo", "{}")
+    files.texts["/lenses/repo/main.js"] = """nikol.register({ start() { const { exec: run } = nikol; run("up", "uptime", []); } });"""
+    assertEquals(listOf(undeclared("uptime")), lint())
+  }
+
+  // A constant of another file is not in scope there: a parameter by the same name would otherwise take its value.
+  @Test
+  fun takesAConstantOnlyFromItsOwnFileOrAnImport() {
+    files.lens("repo", "{}")
+    files.texts["/lenses/repo/main.js"] = """import "./names.js"; const start = (program) => nikol.exec("x", program, []);"""
+    files.texts["/lenses/repo/names.js"] = """const program = "foo";"""
+    assertEquals(emptyList(), lint())
+  }
+
+  // Each pattern stops at a brace, so that a file of many braces is read once rather than from every brace to the next.
+  @Test
+  fun aFileOfManyBracesIsReadQuickly() {
+    files.lens("repo", "{}")
+    files.texts["/lenses/repo/main.js"] = "import{".repeat(100_000) + "{".repeat(200_000)
+    assertEquals(emptyList(), lint())
+  }
+
+  // Only a call that reaches Nikol's exec is read: a regular expression's exec, or a function of the lens's own by that name, runs nothing.
+  @Test
+  fun leavesOtherFunctionsNamedExecAlone() {
+    files.lens("repo", "{}")
+    files.texts["/lenses/repo/main.js"] = """
+      function exec(pattern, text) { return pattern.exec(text); }
+      exec(/x/, "sh");
+      /^ref: (.+)$/.exec(text, "sh");
+      helpers.exec("x", "sh");
+    """
+    assertEquals(emptyList(), lint())
+  }
+
+  @Test
+  fun reportsATerminalInALensThatRunsNoProgram() {
+    files.lens("shell", "{}")
+    files.texts["/lenses/shell/main.js"] = """ui.terminal("t");"""
+    assertEquals(
+      listOf(LintProblem("shell/main.js", "draws ui.terminal, which Nikol draws only for a lens that names programs in \"permissions.exec\"")),
+      lint(),
+    )
+  }
 }

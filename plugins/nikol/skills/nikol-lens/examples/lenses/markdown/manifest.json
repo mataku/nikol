@@ -3,5 +3,6 @@
   "slot": "side",
   "side": { "width": 560 },
   "popup": { "width": 640, "maxHeight": 0.6 },
+  "permissions": { "exec": ["git"] },
   "enabled": false
 }

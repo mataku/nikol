@@ -36,6 +36,9 @@ class LensProcesses(
   // Kept from stopUnlimited until allowUnlimited and checked again at launch: stopping only what runs would miss an unlimited program asked for before the stop but launched after it, once the environment is read, and one the lens asks for while it is hidden.
   private var unlimitedStopped = false
 
+  /** Answers a program the lens may not run as one that could not start, with [error] as the reason. */
+  fun refuse(id: String, error: String, onDone: (JsonObject) -> Unit) = onDone(failure(id.take(MAX_ID_CHARS), error))
+
   fun start(id: String, program: String, args: List<String>, timeout: Long?, input: Boolean = false, onDone: (JsonObject) -> Unit) {
     val name = id.take(MAX_ID_CHARS)
     val waiting = if (input) Input() else null

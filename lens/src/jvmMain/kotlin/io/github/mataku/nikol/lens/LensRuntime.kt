@@ -182,6 +182,9 @@ class LensRuntime(
     val processes = LensProcesses(files.home, execEnvironment)
     val timers = AtomicInteger()
 
+    // Logged once each, since a lens that runs a program on every render would otherwise write the same line several times a second.
+    val refusedPrograms = HashSet<String>()
+
     // The timers of this version, cancelled with its engine: a timer holds the version it was set by, and a long one left running would keep its source, icons and processes long after it was replaced.
     val timerScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
@@ -564,7 +567,7 @@ class LensRuntime(
     val previous = loaded
     lateinit var next: Loaded
     val engine = try {
-      engines.create(Host { next }, limits, bundled = isShipped(folder, manifest.main, source)) { scope.launch { serverEnded(next) } }
+      engines.create(Host { next }, limits, bundled = isShipped(folder, manifest.main, source), ownServer = ownServer(found.id, manifest)) { scope.launch { serverEnded(next) } }
     } catch (e: Exception) {
       failed = folder to stamp
       mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, "could not start the engine: $e")
@@ -578,6 +581,9 @@ class LensRuntime(
       is LensResult.Reply -> loaded(previous, next)
     }
   }
+
+  // Keyed by the permissions too: after an edit that takes one away, the version that had it must not share a server with the one that does not.
+  private fun ownServer(id: String, manifest: LensManifest): String? = manifest.permissions.takeIf { it.declared }?.let { "$id\u0000${it.programs.joinToString("\u0000")}\u0000${it.webview}" }
 
   private fun loadFailed(previous: Loaded?, next: Loaded, message: String) {
     val (folder, stamp) = next.folder to next.stamp
@@ -688,11 +694,16 @@ class LensRuntime(
     if (loaded !== target || target.engine.isStopped) return
     val name = target.manifest.name
     when (val result = target.engine.dispatch(message, millis)) {
-      is LensResult.Reply -> mutablePanel.value = when (val tree = fieldsAllowed(lensTree(result.json, slot = slot, svg = target::svg)).also { keepTerminals(target, it) }) {
-        LensTree.Hidden -> panel(name, null, null)
-        LensTree.Unchanged -> mutablePanel.value?.copy(error = null)
-        is LensTree.Shown -> panel(name, tree.node, null)
-        is LensTree.Invalid -> panel(name, mutablePanel.value?.tree, tree.message)
+      is LensResult.Reply -> {
+        val drawn = lensTree(result.json, slot = slot, svg = target::svg)
+        val allowed = permitted(target.manifest.permissions, drawn)
+        mutablePanel.value = when (val tree = fieldsAllowed(allowed).also { keepTerminals(target, it) }) {
+          LensTree.Hidden -> panel(name, null, null)
+          LensTree.Unchanged -> mutablePanel.value?.copy(error = null)
+          is LensTree.Shown -> panel(name, tree.node, null)
+          // The tree shown before may hold a page or a terminal of a version whose manifest allowed it, such as before an edit took the permission away.
+          is LensTree.Invalid -> panel(name, mutablePanel.value?.tree?.takeIf { allowed === drawn }, tree.message)
+        }
       }
       is LensResult.Failed -> {
         if (result.serverEnded) return serverEnded(target)
@@ -706,6 +717,16 @@ class LensRuntime(
         }
       }
     }
+  }
+
+  // A terminal runs programs, and a web page can carry what the lens read to any host: a lens taken over must not get either without its manifest naming it.
+  private fun permitted(permissions: LensPermissions, tree: LensTree): LensTree {
+    val node = (tree as? LensTree.Shown)?.node ?: return tree
+    if (permissions.programs.isNotEmpty() && permissions.webview) return tree
+    val parts = gatedParts(node)
+    if (permissions.programs.isEmpty() && GatedPart.TERMINAL in parts) return LensTree.Invalid("ui.terminal shows only for a lens whose manifest names programs in \"permissions.exec\"")
+    if (!permissions.webview && GatedPart.WEBVIEW in parts) return LensTree.Invalid("ui.webview shows only for a lens whose manifest has \"permissions.webview\": true")
+    return tree
   }
 
   // A field takes the keyboard from the terminal as it shows, so a new one shows only when the user asked for it, not from a timer while the user types into a shell.
@@ -780,12 +801,20 @@ class LensRuntime(
       val args = (fields["args"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
       val id = (fields["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
       val input = (fields["input"] as? JsonPrimitive)?.booleanOrNull == true
-      owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input) { result ->
+      val onDone = { result: JsonObject ->
         scope.launch {
           if (loaded === owner) send(owner, eventJson("exec", result))
           leaveWhenIdle()
         }
+        Unit
       }
+      if (program !in owner.manifest.permissions.programs) {
+        if (owner.refusedPrograms.size < MAX_LOGGED_REFUSALS && owner.refusedPrograms.add(program)) {
+          this@LensRuntime.log("${owner.manifest.name}: exec: \"${visibleText(program).take(MAX_PROGRAM_NAME)}\" is not in \"permissions.exec\" of manifest.json, so Nikol did not run it")
+        }
+        return owner.processes.refuse(id, PERMISSION_DENIED, onDone)
+      }
+      owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input, onDone)
     }
 
     override fun writeExec(id: String, text: String) {
@@ -878,6 +907,8 @@ class LensRuntime(
     const val SHOW_SIDE = "lens.side.show"
     const val SHOW_NOTICE = "lens.notice.show"
     const val RESUME_AGENT = "agent.resume"
+    const val PERMISSION_DENIED = "permission-denied"
+    const val MAX_LOGGED_REFUSALS = 32
     const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024
     const val MAX_MISSING_ICONS = 64

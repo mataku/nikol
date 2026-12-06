@@ -131,4 +131,31 @@ class LensManifestTest {
     assertEquals("Timeline", lensManifest("""{"name":"Time\u202Eline"}""", "timeline")?.name)
     assertEquals("timeline", lensManifest("""{"name":"\u200B"}""", "timeline")?.name)
   }
+
+  @Test
+  fun aLensWithoutPermissionsMayNeitherRunProgramsNorShowWebPages() {
+    assertEquals(LensPermissions(), lensManifest("{}", "t")?.permissions)
+    assertEquals(false, lensManifest("{}", "t")?.permissions?.declared)
+  }
+
+  @Test
+  fun permissionsNameProgramsAndWebPages() {
+    val permissions = lensManifest("""{"permissions":{"exec":["git","/usr/bin/docker"],"webview":true}}""", "t")?.permissions
+    assertEquals(LensPermissions(programs = listOf("git", "/usr/bin/docker"), webview = true), permissions)
+    assertEquals(true, permissions?.declared)
+  }
+
+  // A malformed declaration allows nothing rather than everything; the lint names what is wrong.
+  @Test
+  fun aMalformedPermissionAllowsNothing() {
+    assertEquals(LensPermissions(), lensManifest("""{"permissions":"all"}""", "t")?.permissions)
+    assertEquals(LensPermissions(), lensManifest("""{"permissions":{"exec":"git","webview":"yes"}}""", "t")?.permissions)
+    assertEquals(LensPermissions(programs = listOf("git")), lensManifest("""{"permissions":{"exec":["git",3,"","sh\u200B"]}}""", "t")?.permissions)
+  }
+
+  @Test
+  fun aLensNamesABoundedNumberOfPrograms() {
+    val many = (1..100).joinToString(",") { "\"p$it\"" }
+    assertEquals(MAX_EXEC_PERMISSIONS, lensManifest("""{"permissions":{"exec":[$many]}}""", "t")?.permissions?.programs?.size)
+  }
 }

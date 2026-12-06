@@ -36,8 +36,8 @@ class LensServersTest {
     servers.close()
   }
 
-  private fun engine(servers: LensServers = this.servers, bundled: Boolean = false, onServerEnded: () -> Unit = {}): LensEngine =
-    servers.create(host, LensLimits(), bundled, onServerEnded).also { engines += it }
+  private fun engine(servers: LensServers = this.servers, bundled: Boolean = false, ownServer: String? = null, onServerEnded: () -> Unit = {}): LensEngine =
+    servers.create(host, LensLimits(), bundled, ownServer, onServerEnded).also { engines += it }
 
   private fun assertDraws(engine: LensEngine) {
     assertIs<LensResult.Reply>(engine.load(text), (engine.load(text) as? LensResult.Failed)?.message)
@@ -65,7 +65,7 @@ class LensServersTest {
   @Test
   fun aLensHearsThatItsServerEndedAndTheNextLensGetsANewServer() {
     val ended = CountDownLatch(1)
-    assertDraws(engine { ended.countDown() })
+    assertDraws(engine(onServerEnded = { ended.countDown() }))
     endServer(0)
     assertTrue(ended.await(5, TimeUnit.SECONDS))
     assertDraws(engine())
@@ -76,7 +76,7 @@ class LensServersTest {
   fun afterThreeEndsInAMinuteNikolsOwnLensesRunInTheAppAndTheUsersStop() {
     repeat(3) { round ->
       val ended = CountDownLatch(1)
-      assertDraws(engine { ended.countDown() })
+      assertDraws(engine(onServerEnded = { ended.countDown() }))
       endServer(round)
       assertTrue(ended.await(5, TimeUnit.SECONDS))
       now += TimeUnit.SECONDS.toNanos(10)
@@ -91,7 +91,7 @@ class LensServersTest {
   fun endsFurtherApartThanAMinuteStartTheServerAgain() {
     repeat(4) { round ->
       val ended = CountDownLatch(1)
-      assertDraws(engine { ended.countDown() })
+      assertDraws(engine(onServerEnded = { ended.countDown() }))
       endServer(round)
       assertTrue(ended.await(5, TimeUnit.SECONDS))
       now += TimeUnit.SECONDS.toNanos(40)
@@ -139,6 +139,102 @@ class LensServersTest {
       assertTrue("no such file" in broken.reason.orEmpty())
     } finally {
       broken.close()
+    }
+  }
+
+  @Test
+  fun aLensWithPermissionsRunsInAServerOfItsOwn() {
+    val shared = listOf(engine(), engine())
+    val markdown = engine(ownServer = "markdown")
+    val containers = engine(ownServer = "containers")
+    (shared + markdown + containers).forEach(::assertDraws)
+    assertEquals(3, started.size)
+  }
+
+  // A side lens and its popup are two copies of one lens with the same permissions, which gain nothing from being kept apart.
+  @Test
+  fun copiesOfOneLensShareItsServer() {
+    assertDraws(engine(ownServer = "markdown"))
+    assertDraws(engine(ownServer = "markdown"))
+    assertEquals(1, started.size)
+  }
+
+  // A popup lens with permissions starts a server each time it opens; closing it must not leave one running, nor count as a server that ended.
+  @Test
+  fun aLensesOwnServerEndsWithItsLastEngineWithoutCountingAsAnEnd() {
+    repeat(4) { round ->
+      val first = engine(ownServer = "containers")
+      val second = engine(ownServer = "containers")
+      assertDraws(first)
+      first.close()
+      assertTrue(started[round].isAlive)
+      second.close()
+      assertTrue(started[round].waitFor(5, TimeUnit.SECONDS))
+    }
+    assertIs<LensServerEngine>(engine(ownServer = "containers"))
+  }
+
+  @Test
+  fun aLensThatEndsItsOwnServerStopsAloneWhileTheOthersRunOn() {
+    val shared = engine()
+    assertDraws(shared)
+    repeat(3) { round ->
+      val ended = CountDownLatch(1)
+      assertDraws(engine(ownServer = "crashing", onServerEnded = { ended.countDown() }))
+      endServer(round + 1)
+      assertTrue(ended.await(5, TimeUnit.SECONDS))
+    }
+    val failed = assertIs<LensResult.Failed>(engine(ownServer = "crashing").load(text))
+    assertTrue(failed.stopped && "3 times within a minute" in failed.message, failed.message)
+    assertDraws(shared)
+    assertDraws(engine())
+    assertDraws(engine(ownServer = "other"))
+    assertNull(servers.reason)
+  }
+
+  // A lens's own server starts each time a popup opens, and a start that fails once, such as a hello late on a busy machine, must not take the lens away for the rest of the launch.
+  @Test
+  fun aLensesOwnServerThatFailsToStartIsTriedAgainUntilItFailsThreeTimesInAMinute() {
+    var tries = 0
+    val flaky = LensServers(start = { if (tries++ % 2 == 0) throw IOException("busy") else TestLensServers.process().also(started::add) }, log = {}, nanos = { now })
+    try {
+      repeat(2) {
+        assertIs<LensResult.Failed>(engine(flaky, ownServer = "containers").load(text))
+        engine(flaky, ownServer = "containers").also(::assertDraws).close()
+      }
+      val failed = assertIs<LensResult.Failed>(engine(flaky, ownServer = "containers").load(text))
+      assertTrue("busy" in failed.message, failed.message)
+      assertIs<LensResult.Failed>(engine(flaky, ownServer = "containers").load(text))
+      assertEquals(5, tries)
+    } finally {
+      flaky.close()
+    }
+  }
+
+  // A shared server taken over can name any lens number; the lens of another server, which holds the permissions, must not hear it.
+  @Test
+  fun aServerReachesOnlyTheLensesInIt() {
+    val fake = FakeServer()
+    val calls = CopyOnWriteArrayList<String>()
+    fun host(name: String) = object : LensHost by host {
+      override fun exec(argsJson: String) {
+        calls += name
+      }
+    }
+    val servers = LensServers(start = { if (started.isEmpty()) fake.also(started::add) else TestLensServers.process().also(started::add) }, log = {})
+    try {
+      val taken = servers.create(host("taken"), LensLimits(), bundled = false, ownServer = null) {}.also { engines += it }
+      val trusted = servers.create(host("trusted"), LensLimits(), bundled = false, ownServer = "markdown") {}.also { engines += it }
+      assertDraws(trusted)
+      val loading = Thread { taken.load(text) }.apply { start() }
+      val opened = fake.awaitLens()
+      // Every number the lens server could give: each client numbers its lenses from one.
+      for (lens in 1..4) fake.post(lens, "exec", """{"id":"x","program":"sh","args":[]}""")
+      fake.reply(opened)
+      loading.join(5_000)
+      assertEquals(listOf("taken"), calls)
+    } finally {
+      servers.close()
     }
   }
 }

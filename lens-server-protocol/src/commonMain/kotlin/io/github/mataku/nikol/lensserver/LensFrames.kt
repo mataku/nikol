@@ -3,8 +3,9 @@ package io.github.mataku.nikol.lensserver
 /**
  * Raised whenever a frame or a message changes shape. [FrameKind.HELLO] and its body keep their shape in every version,
  * so that an app always learns the version of a lens server it started and can refuse one of another version.
+ * Raised too when what a server promises changes: version 2 is the first in a sandbox, and the app takes a hello without `sandboxFailure` for a server in one, which a server of version 1 is not.
  */
-const val LENS_SERVER_PROTOCOL_VERSION = 1
+const val LENS_SERVER_PROTOCOL_VERSION = 2
 
 /** The bytes before a frame's body: its length (4), its kind (1) and the lens it is for (4), big-endian. */
 const val FRAME_HEADER_BYTES = 9

@@ -30,6 +30,8 @@ class LensServerEngine(
   host: LensHost,
   private val limits: LensLimits = LensLimits(),
   onServerEnded: () -> Unit = {},
+  /** Runs once the lens has left the server, stopped or closed. */
+  private val onReleased: () -> Unit = {},
 ) : LensEngine {
   private val calls = HostCalls(host)
   private val lens: Int
@@ -205,6 +207,7 @@ class LensServerEngine(
     incoming.clear()
     incoming.end()
     thread.shutdown()
+    onReleased()
   }
 
   private fun <T> onThread(millis: Long, body: () -> T): Result<T> {
