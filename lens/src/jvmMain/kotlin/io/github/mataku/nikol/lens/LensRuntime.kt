@@ -182,6 +182,9 @@ class LensRuntime(
     val processes = LensProcesses(files.home, execEnvironment)
     val timers = AtomicInteger()
 
+    // Logged once each, since a lens that runs a program on every render would otherwise write the same line several times a second.
+    val refusedPrograms = HashSet<String>()
+
     // The timers of this version, cancelled with its engine: a timer holds the version it was set by, and a long one left running would keep its source, icons and processes long after it was replaced.
     val timerScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
@@ -805,7 +808,12 @@ class LensRuntime(
         }
         Unit
       }
-      if (program !in owner.manifest.permissions.programs) return owner.processes.refuse(id, PERMISSION_DENIED, onDone)
+      if (program !in owner.manifest.permissions.programs) {
+        if (owner.refusedPrograms.size < MAX_LOGGED_REFUSALS && owner.refusedPrograms.add(program)) {
+          this@LensRuntime.log("${owner.manifest.name}: exec: \"${visibleText(program).take(MAX_PROGRAM_NAME)}\" is not in \"permissions.exec\" of manifest.json, so Nikol did not run it")
+        }
+        return owner.processes.refuse(id, PERMISSION_DENIED, onDone)
+      }
       owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input, onDone)
     }
 
@@ -900,6 +908,7 @@ class LensRuntime(
     const val SHOW_NOTICE = "lens.notice.show"
     const val RESUME_AGENT = "agent.resume"
     const val PERMISSION_DENIED = "permission-denied"
+    const val MAX_LOGGED_REFUSALS = 32
     const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024
     const val MAX_MISSING_ICONS = 64

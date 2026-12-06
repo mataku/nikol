@@ -172,6 +172,9 @@ class LensRuntimeTest {
     )
     runtime.start()
     awaitPanel { (it?.tree as? LensNode.Text)?.text == "date:permission-denied,echo:null,full:permission-denied" }
+    // The log tells Nikol's refusal from a program that failed on its own.
+    val lines = synchronized(logged) { logged.toList() }
+    assertTrue(lines.any { "\"date\" is not in \"permissions.exec\"" in it }, lines.toString())
   }
 
   @Test
