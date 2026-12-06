@@ -10,12 +10,8 @@ import com.dokar.quickjs.moduleLoader
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,7 +33,7 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
 
   private var modules: (String) -> String? = { null }
   private var pendingMessage = ""
-  private var linesThisCall = 0
+  private val calls = HostCalls(host)
   private var dispatchCode: ByteArray? = null
 
   @Volatile private var stopped = false
@@ -118,64 +114,24 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
       maxStackSize = LENS_JS_STACK_BYTES
       define(LENS_HOST_GLOBAL) {
         function("message") { pendingMessage }
-        function("log") { args -> log(args.joinToString(" ") { it.toString() }) }
-        function("readTextFile") { args -> guarded(null) { args.text()?.let(host::readTextFile) } }
-        function("listFolder") { args -> guarded(null) { args.text()?.let(host::listFolder) } }
-        function("home") { guarded(null) { host.home() } }
-        function("place") { guarded(null) { host.place() } }
-        function("watchFolder") { args -> guarded(Unit) { args.text()?.let(host::watchFolder) } }
-        function("timerAfter") { args -> guarded(Unit) { args.fields()?.let(::timerAfter) } }
-        function("exec") { args -> guarded(Unit) { args.text()?.let(host::exec) } }
-        function("writeExec") { args -> guarded(Unit) { args.fields()?.let(::writeExec) } }
-        function("stopExec") { args -> guarded(Unit) { args.text()?.let(host::stopExec) } }
-        function("readData") { args -> guarded(null) { args.text()?.let(host::readData) } }
-        function("writeData") { args -> guarded(false) { args.fields()?.let(::writeData) ?: false } }
-        function("run") { args -> guarded(Unit) { args.fields()?.let(::runCommand) } }
+        for (name in LENS_HOST_FUNCTIONS - "message") {
+          function(name) { args ->
+            val strings = args.map { it as? String }
+            when (name) {
+              "log" -> calls.post(name, listOf(args.joinToString(" ") { it.toString() }))
+              in ANSWERED -> calls.answer(name, strings)
+              else -> calls.post(name, strings)
+            }
+          }
+        }
       }
-    }
-  }
-
-  private fun timerAfter(fields: JsonObject) {
-    val millis = fields["millis"]?.jsonPrimitive?.longOrNull ?: return
-    host.timerAfter(millis, fields["id"]?.jsonPrimitive?.content ?: "")
-  }
-
-  private fun writeExec(fields: JsonObject) {
-    host.writeExec(fields.text("id") ?: return, fields.text("text") ?: return)
-  }
-
-  private fun writeData(fields: JsonObject): Boolean = host.writeData(fields.text("path") ?: return false, fields.text("text") ?: return false)
-
-  private fun runCommand(fields: JsonObject) {
-    host.run(fields["name"]?.jsonPrimitive?.content ?: return, (fields["args"] as? JsonObject ?: JsonObject(emptyMap())).toString())
-  }
-
-  private fun Array<Any?>.text(): String? = getOrNull(0) as? String
-
-  private fun Array<Any?>.fields(): JsonObject? = text()?.let { Json.parseToJsonElement(it).jsonObject }
-
-  private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
-
-  // A host function that throws would hand a Java exception to the lens; it gets the fallback instead.
-  private inline fun <T> guarded(fallback: T, body: () -> T): T = try {
-    body()
-  } catch (e: Exception) {
-    fallback
-  }
-
-  // A lens that logs in a loop would otherwise fill the log file on every render.
-  private fun log(line: String) {
-    linesThisCall++
-    when {
-      linesThisCall <= MAX_LOG_LINES_PER_CALL -> guarded(Unit) { host.log(line.take(MAX_LOG_LINE_CHARS)) }
-      linesThisCall == MAX_LOG_LINES_PER_CALL + 1 -> guarded(Unit) { host.log("(more lines of this call left out)") }
     }
   }
 
   private fun call(millis: Long, failureStops: Boolean, body: suspend () -> LensResult): LensResult {
     // The engine's own timeout stops JavaScript; the longer wait below also covers a host call or native code that never returns.
     val result = onThread(millis + WATCHDOG_SLACK_MILLIS) {
-      linesThisCall = 0
+      calls.startCall()
       quickJs.evaluationTimeoutMillis = millis
       runBlocking { body() }
     }
@@ -229,7 +185,7 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
     const val ERROR_PREFIX = "{\"error\":"
     const val THREAD_STACK_BYTES = 16L * 1024 * 1024
     const val WATCHDOG_SLACK_MILLIS = 1_000L
-    const val MAX_LOG_LINES_PER_CALL = 100
-    const val MAX_LOG_LINE_CHARS = 1_000
+    // The host functions whose value the lens uses; home and place are values too.
+    val ANSWERED = setOf("readTextFile", "listFolder", "readData", "writeData", "home", "place")
   }
 }
