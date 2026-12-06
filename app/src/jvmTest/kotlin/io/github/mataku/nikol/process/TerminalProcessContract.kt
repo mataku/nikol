@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.process
 
+import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.shellEnvironment
@@ -15,6 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 abstract class TerminalProcessContract {
   protected abstract fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String? = null, fallbackDirectory: String? = null): TerminalProcess
@@ -170,6 +172,62 @@ abstract class TerminalProcessContract {
     assertEquals(false, process.foreground()?.isShell)
     process.write(byteArrayOf(3))
     awaitForeground(process, "zsh")
+  }
+
+  // Nikol takes the shell back in front as the program's exit and drops its working and blocked records, so no command an agent runs may look like the shell.
+  @Test
+  fun commandsAProgramRunsNeverPutTheShellInFront() {
+    val folder = Files.createTempDirectory("nikol-agent").toFile()
+    try {
+      val agent = File(folder, "agent.sh")
+      agent.writeText(
+        """
+        printf 'agent-%s\n' start
+        read go
+        sh -c 'sleep 0.2'
+        sleep 0.2 | cat
+        sleep 0.2 & wait
+        /bin/zsh -f -i -c 'sleep 0.2'
+        printf 'agent-%s\n' end
+        """.trimIndent(),
+      )
+      val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
+      started += process
+      val recorder = Recorder()
+      val start = CountDownLatch(1)
+      val end = CountDownLatch(1)
+      process.start(
+        GridSize.DEFAULT,
+        object : TerminalProcess.Listener by recorder {
+          override fun onOutput(buffer: ByteArray, length: Int) {
+            recorder.onOutput(buffer, length)
+            val text = recorder.text
+            if ("agent-start" in text) start.countDown()
+            if ("agent-end" in text) end.countDown()
+          }
+        },
+      )
+      awaitForeground(process, "zsh")
+      process.write("sh '${agent.path}'\n".toByteArray())
+      assertTrue(start.await(5, TimeUnit.SECONDS))
+      process.write("go\n".toByteArray())
+      var samples = 0
+      var shellSeen: Foreground? = null
+      val deadline = System.nanoTime() + 10_000_000_000
+      // Sampled without a pause: nothing reports a change of the terminal's foreground process group, and a pause could step over a moment the shell is in front.
+      while (end.count > 0 && System.nanoTime() < deadline) {
+        val foreground = process.foreground()
+        if (foreground?.isShell == true && shellSeen == null) shellSeen = foreground
+        samples++
+      }
+      assertEquals(0, end.count)
+      assertTrue(samples > 10)
+      if (shellSeen != null) fail("the shell was in front while the program ran: $shellSeen")
+      awaitForeground(process, "zsh")
+      assertEquals(true, process.foreground()?.isShell)
+    } finally {
+      folder.deleteRecursively()
+    }
   }
 
   @Test

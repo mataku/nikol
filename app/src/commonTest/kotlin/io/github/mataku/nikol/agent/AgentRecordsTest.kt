@@ -6,6 +6,7 @@ import io.github.mataku.nikol.terminal.ProgramStatus.State
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AgentRecordsTest {
@@ -54,11 +55,11 @@ class AgentRecordsTest {
   }
 
   @Test
-  fun aProgramIsRunningUntilThePromptReturns() {
+  fun aProgramIsRunningUntilItEnds() {
     assertFalse(AgentRecords().isRunning)
     val records = AgentRecords().report(status(State.DONE, app = "claude-code"))
     assertTrue(records.isRunning)
-    assertFalse(records.promptStarted().isRunning)
+    assertFalse(records.programEnded().isRunning)
   }
 
   @Test
@@ -94,20 +95,28 @@ class AgentRecordsTest {
   }
 
   @Test
-  fun aPromptKeepsOnlyUnreadDoneAndError() {
+  fun anEndedProgramKeepsOnlyUnreadDoneAndError() {
     val records = AgentRecords().report(
       status(State.WORKING, id = "a"),
       status(State.BLOCKED, id = "b"),
       status(State.IDLE, id = "c"),
       status(State.DONE, id = "d"),
       status(State.ERROR, id = "e"),
-    ).seen().report(status(State.DONE, id = "f"), status(State.ERROR, id = "g")).promptStarted()
+    ).seen().report(status(State.DONE, id = "f"), status(State.ERROR, id = "g")).programEnded()
     assertEquals(setOf("f", "g"), records.records.keys)
   }
 
   @Test
+  fun recordsWithNothingToEndStayTheSameValue() {
+    val empty = AgentRecords()
+    assertSame(empty, empty.programEnded())
+    val ended = AgentRecords().report(status(State.DONE, app = "claude-code")).programEnded()
+    assertSame(ended, ended.programEnded())
+  }
+
+  @Test
   fun anUnreadDoneLeftByAnEndedProgramGoesOnceSeen() {
-    val records = AgentRecords().report(status(State.DONE, app = "claude-code")).promptStarted()
+    val records = AgentRecords().report(status(State.DONE, app = "claude-code")).programEnded()
     assertEquals(AgentMark.IDLE_UNREAD, records.agents.single().mark)
     assertTrue(records.seen().isEmpty)
   }

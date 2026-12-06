@@ -244,6 +244,15 @@ class AppStoreKeptTest {
   }
 
   @Test
+  fun aProgramThatExitedWhileNikolWasClosedLeavesNoWorkingRecord() {
+    host.kept = KeptTerminals(setOf(a), emptyMap())
+    restore(SavedTab(live = a))
+    val id = terminals().single()
+    replay(id, PastEvent.Foreground(3_000, "claude", isShell = false), status(2_000, State.WORKING), PastEvent.Foreground(1_000, "zsh", isShell = true))
+    assertTrue(state.terminals.getValue(id).agent.isEmpty)
+  }
+
+  @Test
   fun aReplayedReportCountsWhileTheShellIsInFrontNow() {
     host.kept = KeptTerminals(setOf(a), emptyMap())
     restore(SavedTab(live = a))
