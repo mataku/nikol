@@ -264,16 +264,19 @@ class LensRuntime(
     // Cleared before the listing, so that a change made while it runs lists again.
     listAgain.set(false)
     guarded {
-      check()
+      // Watched before the check reads the files: a save made while the lens loads would otherwise land before its folder is watched and be missed.
       watcher.watch(foldersToWatch())
+      lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
+      check()
       lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
     }
     checks++
   }
 
   private fun checkWatched() {
-    loaded?.let(::compareWatched)
+    // Watched before the signatures are compared, for the same reason as in checkGuarded.
     lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
+    loaded?.let(::compareWatched)
   }
 
   // An exception here would end the loop, and with it every later reload, without a word.
