@@ -142,10 +142,30 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
   dependsOn(prepareCliResources)
 }
 
-// Compose copies app resources without their mode bits.
-tasks.matching { it.name in setOf("createDistributable", "createReleaseDistributable") }.configureEach {
-  val resources = layout.buildDirectory.dir("compose/binaries/main${if (name.startsWith("createRelease")) "-release" else ""}/app/Nikol.app/Contents/app/resources")
-  doLast { listOf("nikol", "nikol-terminal-server", "nikol-lens-server").forEach { resources.get().file(it).asFile.setExecutable(true, false) } }
+// Compose copies app resources without their mode bits, so the task that copies them sets them again.
+// Not on createDistributable, the task that depends on it: Gradle compares outputs by content and not by mode, so after the copy reran it found nothing changed and skipped the fix,
+// which left the shipped nikol command, terminal server and lens server unable to run.
+val shippedExecutables = listOf("nikol", "nikol-terminal-server", "nikol-lens-server")
+
+fun shippedResources(release: Boolean) = layout.buildDirectory.dir("compose/binaries/main${if (release) "-release" else ""}/app/Nikol.app/Contents/app/resources")
+
+tasks.matching { it.name in setOf("createDistributableImpl", "createReleaseDistributableImpl") }.configureEach {
+  val resources = shippedResources(name.startsWith("createRelease"))
+  doLast { shippedExecutables.forEach { resources.get().file(it).asFile.setExecutable(true, false) } }
+}
+
+// Run after every build of the app, and never skipped, since it declares no outputs: a shipped program that cannot run fails silently in the app,
+// which falls back to running terminals itself and lenses in the app, and leaves the linked nikol command broken.
+for ((check, built) in listOf("checkShippedExecutables" to "createDistributable", "checkShippedReleaseExecutables" to "createReleaseDistributable")) {
+  val resources = shippedResources(built.startsWith("createRelease"))
+  val verify = tasks.register(check) {
+    description = "Fails when a program shipped in the app's resources is missing or cannot be run."
+    doLast {
+      val broken = shippedExecutables.filterNot { resources.get().file(it).asFile.let { file -> file.isFile && file.canExecute() } }
+      if (broken.isNotEmpty()) throw GradleException("not executable in ${resources.get().asFile}: ${broken.joinToString()}")
+    }
+  }
+  tasks.matching { it.name == built }.configureEach { finalizedBy(verify) }
 }
 
 compose.desktop {
