@@ -15,6 +15,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LensRuntimeTest {
@@ -42,8 +43,8 @@ class LensRuntimeTest {
     Files.setLastModifiedTime(file, FileTime.fromMillis(tick++ * 1000))
   }
 
-  private fun lens(source: String) {
-    write(lenses.resolve("note/manifest.json"), """{ "name": "Note", "slot": "right" }""")
+  private fun lens(source: String, permissions: String? = null) {
+    write(lenses.resolve("note/manifest.json"), """{ "name": "Note", "slot": "right"${permissions?.let { ", \"permissions\": $it" }.orEmpty()} }""")
     write(lenses.resolve("note/main.js"), source)
   }
 
@@ -148,12 +149,62 @@ class LensRuntimeTest {
         retained[lens] = ids
       }
     }
-    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""")
+    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""", """{ "exec": ["sh"] }""")
     val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
     holding.start()
     runBlocking { withTimeout(10_000) { while (retained["note"] != setOf("screen")) kotlinx.coroutines.delay(10) } }
     holding.close()
     runBlocking { withTimeout(10_000) { while (retained["note"] != emptySet<String>()) kotlinx.coroutines.delay(10) } }
+  }
+
+  @Test
+  fun aLensRunsOnlyTheProgramsItsManifestNames() {
+    lens(
+      """
+        let shown = [];
+        nikol.register({
+          start() { nikol.exec("echo", "echo", ["hi"]); nikol.exec("date", "date", []); nikol.exec("full", "/bin/echo", ["hi"]); },
+          event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + payload.error); },
+          render() { return nikol.ui.text(shown.sort().join(",")); },
+        });
+      """,
+      """{ "exec": ["echo"] }""",
+    )
+    runtime.start()
+    awaitPanel { (it?.tree as? LensNode.Text)?.text == "date:permission-denied,echo:null,full:permission-denied" }
+  }
+
+  @Test
+  fun aLensThatNamesNoProgramMayNotShowATerminal() {
+    val retained = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    val terminals = object : TerminalHost {
+      override fun retain(lens: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
+        retained += ids
+      }
+    }
+    lens("""nikol.register({ render() { return nikol.ui.terminal("screen"); } });""")
+    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
+    holding.start()
+    val panel = runBlocking { withTimeout(10_000) { holding.panel.first { it?.error != null } } }
+    assertNull(panel?.tree)
+    assertTrue("permissions.exec" in panel?.error.orEmpty(), panel?.error)
+    holding.close()
+    assertTrue(retained.isEmpty(), retained.toString())
+  }
+
+  @Test
+  fun aLensShowsAWebPageOnlyWhenItsManifestAllowsIt() {
+    val page = """nikol.register({ render() { return nikol.ui.webview("page", { url: "https://example.com" }); } });"""
+    lens(page)
+    runtime.start()
+    val refused = awaitPanel { it?.error != null }
+    assertNull(refused?.tree)
+    assertTrue("permissions.webview" in refused?.error.orEmpty(), refused?.error)
+    lens(page, """{ "webview": true }""")
+    awaitPanel { it?.tree is LensNode.WebView && it.error == null }
+    // The page the version before showed goes with the permission.
+    lens(page)
+    awaitPanel { it?.tree == null && "permissions.webview" in it?.error.orEmpty() }
   }
 
   @Test

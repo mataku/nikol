@@ -2,6 +2,7 @@ package io.github.mataku.nikol.lens
 
 import io.github.mataku.nikol.terminal.visibleText
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,7 +42,14 @@ private const val MAX_LOAD_MESSAGE = 400
 
 private const val MANIFEST = "manifest.json"
 
-private val TOP_FIELDS = setOf("name", "slot", "main", "enabled", "popup", "button", "side", "sidebar")
+private val TOP_FIELDS = setOf("name", "slot", "main", "enabled", "popup", "button", "side", "sidebar", "permissions")
+private val PERMISSION_FIELDS = setOf("exec", "webview")
+
+// Only a program written as a literal is caught: one held in a variable is refused when it runs, with the reason in the lens's "exec" event.
+// `nikol.` is required, so that a regular expression's own exec, as in /x/.exec(text), is not taken for one.
+private val LITERAL_EXEC = Regex("""\bnikol\.exec\s*\(\s*[^,()\n]*,\s*(["'`])([^"'`$\n]+)\1""")
+private val WEBVIEW_PART = Regex("""\bui\.webview\s*\(""")
+private val TERMINAL_PART = Regex("""\bui\.terminal\s*\(""")
 private val SIDEBAR_FIELDS = setOf("layout")
 private val POPUP_FIELDS = setOf("width", "maxHeight")
 private val SIDE_FIELDS = setOf("width", "background")
@@ -96,9 +104,23 @@ private fun lintLens(folder: String, prefix: String, files: LensLintFiles, loade
     val mainProblems = fileProblems(folder, prefix, manifest.main, null, files)
     problems += mainProblems
     if (mainProblems.isEmpty() && loader != null) loadProblem(folder, manifest.main, files, loader)?.let { problems += LintProblem("$prefix${manifest.main}", it) }
+    if (mainProblems.isEmpty()) problems += undeclaredProblems(folder, prefix, manifest, files)
     manifest.button?.icon?.takeIf(::isSvgIcon)?.let { problems += fileProblems(folder, prefix, it, MAX_SVG_BYTES, files) }
   }
   return Linted(manifest, problems)
+}
+
+private fun undeclaredProblems(folder: String, prefix: String, manifest: LensManifest, files: LensLintFiles): List<LintProblem> {
+  val source = files.read("$folder/${manifest.main}", MAX_SCRIPT_BYTES) ?: return emptyList()
+  val allowed = manifest.permissions
+  val messages = buildList {
+    LITERAL_EXEC.findAll(source).map { it.groupValues[2] }.distinct().filter { it !in allowed.programs }.forEach {
+      add("runs \"${visibleText(it)}\", which \"permissions.exec\" in $MANIFEST does not name, so Nikol refuses it")
+    }
+    if (!allowed.webview && WEBVIEW_PART.containsMatchIn(source)) add("draws ui.webview, which Nikol draws only for a lens with \"permissions.webview\": true")
+    if (allowed.programs.isEmpty() && TERMINAL_PART.containsMatchIn(source)) add("draws ui.terminal, which Nikol draws only for a lens that names programs in \"permissions.exec\"")
+  }
+  return messages.map { LintProblem("$prefix${manifest.main}", it) }
 }
 
 private fun loadProblem(folder: String, main: String, files: LensLintFiles, loader: LensLoader): String? {
@@ -139,6 +161,7 @@ fun manifestProblems(text: String): List<String> {
   section(fields, "popup", effectiveSlot?.hasPopup == true, "is read only when \"slot\" is \"popup\" or \"side\"", problems)?.let { popupProblems(it, problems) }
   section(fields, "side", effectiveSlot == LensSlot.SIDE, "is read only when \"slot\" is \"side\"", problems)?.let { sideProblems(it, problems) }
   section(fields, "sidebar", effectiveSlot == LensSlot.SIDEBAR, "is read only when \"slot\" is \"sidebar\"", problems)?.let { sidebarProblems(it, problems) }
+  section(fields, "permissions", true, "", problems)?.let { permissionsProblems(it, problems) }
   section(fields, "button", effectiveSlot?.hasButton == true, "is read only when \"slot\" is ${LensSlot.entries.filter { it.hasButton }.map { it.id }.sorted().joinToString(" or ") { "\"$it\"" }}", problems)
     ?.let { buttonProblems(it, problems) }
   return problems
@@ -174,6 +197,25 @@ private fun sidebarProblems(sidebar: JsonObject, problems: MutableList<String>) 
   unknownFields(sidebar, SIDEBAR_FIELDS, "sidebar.", problems)
   val layout = sidebar["layout"] ?: return
   if ((layout as? JsonPrimitive)?.takeIf { it.isString }?.content !in SIDEBAR_LAYOUTS) problems += "\"sidebar.layout\" must be ${SIDEBAR_LAYOUTS.joinToString(" or ") { "\"$it\"" }}"
+}
+
+private fun permissionsProblems(permissions: JsonObject, problems: MutableList<String>) {
+  unknownFields(permissions, PERMISSION_FIELDS, "permissions.", problems)
+  permissions["exec"]?.let { exec ->
+    if (exec !is JsonArray) {
+      problems += "\"permissions.exec\" must be an array of program names, such as [\"git\"]"
+      return@let
+    }
+    exec.forEach { item ->
+      val name = (item as? JsonPrimitive)?.takeIf { it.isString }?.content
+      when {
+        name == null || name.isEmpty() || name.length > MAX_PROGRAM_NAME -> problems += "\"permissions.exec\" holds ${item.toString().take(MAX_PROGRAM_NAME)}, which is not a program name"
+        visibleText(name) != name -> problems += "\"permissions.exec\" holds \"${visibleText(name)}\" with invisible characters, which Nikol leaves out"
+      }
+    }
+    if (exec.size > MAX_EXEC_PERMISSIONS) problems += "\"permissions.exec\" names more than $MAX_EXEC_PERMISSIONS programs, and Nikol reads only the first $MAX_EXEC_PERMISSIONS"
+  }
+  if (permissions["webview"] != null && (permissions["webview"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"permissions.webview\" must be true or false"
 }
 
 private fun buttonProblems(button: JsonObject, problems: MutableList<String>) {

@@ -29,7 +29,7 @@ class TestServerPool : AutoCloseable {
   /** The exit values of the servers that crashed so far. */
   fun crashes(): List<Int> = started.filterNot { it.isAlive }.map { it.exitValue() }.filterNot { it == 0 || it == KILLED_BY_THE_APP }
 
-  fun engine(host: LensHost, limits: LensLimits): LensEngine = servers.create(host, limits, bundled = false) {}
+  fun engine(host: LensHost, limits: LensLimits): LensEngine = servers.create(host, limits, bundled = false, ownServer = null) {}
 
   override fun close() = servers.close()
 

@@ -222,6 +222,17 @@ fun terminalIds(node: LensNode): Set<String> = idsOf(node) { (it as? LensNode.Te
 
 fun webViewIds(node: LensNode): Set<String> = idsOf(node) { (it as? LensNode.WebView)?.id }
 
+/** Which of the parts a manifest's permissions gate [node] holds, in one walk, since the tree is checked on every render. */
+fun gatedParts(node: LensNode): Set<GatedPart> = idsOf(node) {
+  when (it) {
+    is LensNode.Terminal -> GatedPart.TERMINAL.name
+    is LensNode.WebView -> GatedPart.WEBVIEW.name
+    else -> null
+  }
+}.mapTo(HashSet(), GatedPart::valueOf)
+
+enum class GatedPart { TERMINAL, WEBVIEW }
+
 fun markdownIds(node: LensNode): Set<String> = idsOf(node) { (it as? LensNode.Markdown)?.id }
 
 fun textFieldIds(node: LensNode): Set<String> = idsOf(node) { (it as? LensNode.TextField)?.id }

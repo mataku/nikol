@@ -53,7 +53,10 @@ interface LensEngine : AutoCloseable {
   fun dispatch(message: String, millis: Long? = null): LensResult
 }
 
-/** Makes the engine a lens runs in. [bundled] marks a lens Nikol ships; [onServerEnded] runs if the process the engine runs in ends while the engine is open. */
+/**
+ * Makes the engine a lens runs in. [bundled] marks a lens Nikol ships; [onServerEnded] runs if the process the engine runs in ends while the engine is open.
+ * [ownServer] is null for a lens without permissions, which runs with every other such lens, and otherwise names the lens server it runs in alone.
+ */
 fun interface LensEngines {
-  fun create(host: LensHost, limits: LensLimits, bundled: Boolean, onServerEnded: () -> Unit): LensEngine
+  fun create(host: LensHost, limits: LensLimits, bundled: Boolean, ownServer: String?, onServerEnded: () -> Unit): LensEngine
 }

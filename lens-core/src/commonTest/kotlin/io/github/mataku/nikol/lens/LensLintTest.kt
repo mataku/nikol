@@ -237,4 +237,55 @@ class LensLintTest {
     lintLenses("/lenses", files) { _, imported -> null.also { read += imported("a.js") != null; read += imported("b.js") != null } }
     assertEquals(listOf(true, false), read)
   }
+
+  @Test
+  fun reportsPermissionsOfTheWrongShape() {
+    assertEquals(listOf("\"permissions\" must be an object"), manifestProblems("""{"permissions":["git"]}"""))
+    assertEquals(
+      listOf(
+        "unknown field \"permissions.network\"",
+        "\"permissions.exec\" must be an array of program names, such as [\"git\"]",
+        "\"permissions.webview\" must be true or false",
+      ),
+      manifestProblems("""{"permissions":{"network":true,"exec":"git","webview":"yes"}}"""),
+    )
+    assertEquals(
+      listOf(
+        "\"permissions.exec\" holds 3, which is not a program name",
+        "\"permissions.exec\" holds \"\", which is not a program name",
+        "\"permissions.exec\" holds \"sh\" with invisible characters, which Nikol leaves out",
+      ),
+      manifestProblems("""{"permissions":{"exec":["git",3,"","sh\u200B"]}}"""),
+    )
+    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":["git"],"webview":true}}"""))
+  }
+
+  @Test
+  fun reportsAProgramOrAPartTheManifestDoesNotDeclare() {
+    files.lens("repo", """{"permissions":{"exec":["git"]}}""")
+    files.texts["/lenses/repo/main.js"] = """
+      nikol.exec("log", "git", ["log"]);
+      nikol.exec('ps', 'docker', ["ps"]);
+      nikol.exec("x", program, []);
+      const page = ui.webview("page", { url: "https://example.com" });
+      /^ref: (.+)$/.exec(text, "sh");
+    """
+    assertEquals(
+      listOf(
+        LintProblem("repo/main.js", "runs \"docker\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it"),
+        LintProblem("repo/main.js", "draws ui.webview, which Nikol draws only for a lens with \"permissions.webview\": true"),
+      ),
+      lint(),
+    )
+  }
+
+  @Test
+  fun reportsATerminalInALensThatRunsNoProgram() {
+    files.lens("shell", "{}")
+    files.texts["/lenses/shell/main.js"] = """ui.terminal("t");"""
+    assertEquals(
+      listOf(LintProblem("shell/main.js", "draws ui.terminal, which Nikol draws only for a lens that names programs in \"permissions.exec\"")),
+      lint(),
+    )
+  }
 }
