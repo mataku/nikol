@@ -1,6 +1,6 @@
 # Scheduler
 
-The Scheduler starts Claude Code or Codex with a prompt you wrote, in a folder you chose, at the times you set: every 15, 30 or 60 minutes on the clock, or at a quarter-hour time on chosen days of the week. The Scheduler button at the right end of the tab bar opens its pane beside the terminal, where tasks are added, changed, switched on and off, and run at once with Run now.
+The Scheduler starts Claude Code or Codex with a prompt you wrote, in a folder you chose, at the times you set: every 15, 30 or 60 minutes on the clock, or at a quarter-hour time on chosen days of the week. The Scheduler button at the right end of the tab bar opens its pane beside the terminal, where + adds a task, Edit… changes or deletes one, its switch turns it on and off, and Run Now runs it at once.
 
 ## Runs
 
@@ -31,7 +31,7 @@ Tasks are kept in `scheduled-tasks.json` next to `settings.json` (`~/.config/nik
 - `prompt`: the text the agent starts with; not empty, and not starting with `-`.
 - `folder`: where the agent runs, starting with `/` or `~/`.
 - `agent`: `claude` or `codex`; `claude` when left out.
-- `enabled`: `false` keeps the task from running on its schedule; Run now still runs it.
+- `enabled`: `false` keeps the task from running on its schedule; Run Now still runs it.
 - `schedule`: `{ "every": 15 }`, `30` or `60`, or `{ "at": "HH:MM" }` on a quarter hour, with `days` listing some of `mon` to `sun` (every day when left out).
 
 A task the pane cannot read is listed with why at the top of the pane and does not run; the others do. A file that is not JSON or has no `tasks` list stops every task, and the pane does not write over it until you fix it.

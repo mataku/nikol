@@ -496,7 +496,10 @@ private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, wid
   val folder = state.active?.let { state.terminals[it]?.directory }?.takeIf { it.isNotEmpty() }?.let { shortPath(it, home) }.orEmpty()
   val file = state.scheduler.file
   val settings = state.settings
-  SchedulerPane(model, theme, run, file::problemOf, settings::scheduledLine, folder, Modifier.widthDp(width).fillMaxHeight())
+  // Remembered: a bound reference made anew is a new value, which would redraw the pane on every change of the state.
+  val problemOf = remember(file) { file::problemOf }
+  val commandLine = remember(settings) { settings::scheduledLine }
+  SchedulerPane(model, theme, run, problemOf, commandLine, folder, Modifier.widthDp(width).fillMaxHeight())
 }
 
 private val TASK_PATH: String = defaultConfigDirectory().resolve(TASK_FILE_NAME).toString()

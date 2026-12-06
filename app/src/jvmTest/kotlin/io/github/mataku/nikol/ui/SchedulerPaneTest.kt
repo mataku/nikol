@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.ui
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -18,6 +19,9 @@ import io.github.mataku.nikol.scheduler.SchedulerTaskRow
 import io.github.mataku.nikol.scheduler.TaskForm
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.ui.mac.AlertQuestion
+import io.github.mataku.nikol.ui.mac.Alerts
+import io.github.mataku.nikol.ui.mac.LocalAlerts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -32,9 +36,19 @@ class SchedulerPaneTest {
     needsYou = false,
   )
   private val commands = ArrayList<Command>()
+  private val asked = ArrayList<AlertQuestion>()
+  private var answer = true
+  private val alerts = Alerts { question, onAnswer ->
+    asked += question
+    onAnswer(answer)
+  }
 
   private fun show(problem: String? = null, actions: ComposeUiTest.() -> Unit) = runComposeUiTest {
-    setContent { SchedulerPane(model, Theme.DEFAULT, { commands += it }, { _, _ -> problem }, { "claude -- <prompt>" }, "~/work", Modifier.width(440.dp)) }
+    setContent {
+      CompositionLocalProvider(LocalAlerts provides alerts) {
+        SchedulerPane(model, Theme.DEFAULT, { commands += it }, { _, _ -> problem }, { "claude -- <prompt>" }, "~/work", Modifier.width(440.dp))
+      }
+    }
     actions()
   }
 
@@ -50,7 +64,7 @@ class SchedulerPaneTest {
   @Test
   fun aNewTaskStartsInTheFolderOfTheTabOnScreenAndIsSaved() {
     show(actions = {
-      onNodeWithTag("scheduler-new").performClick()
+      onNodeWithTag("scheduler-add").performClick()
       onNodeWithTag("scheduler-name").performTextInput("triage")
       onNodeWithTag("scheduler-prompt").performTextInput("Triage\nnew issues")
       onNodeWithTag("scheduler-save").performClick()
@@ -61,7 +75,7 @@ class SchedulerPaneTest {
   @Test
   fun aFormWithAProblemIsNotSavedAndSaysWhy() {
     show(problem = "name is already used", actions = {
-      onNodeWithTag("scheduler-new").performClick()
+      onNodeWithTag("scheduler-add").performClick()
       onNodeWithTag("scheduler-save").performClick()
       onNodeWithText("name is already used").assertIsDisplayed()
     })
@@ -69,12 +83,26 @@ class SchedulerPaneTest {
   }
 
   @Test
-  fun deletingATaskAsksForASecondClick() {
+  fun deletingATaskAsksInAnAlertFirst() {
     show(actions = {
-      onNodeWithText("review").performClick()
+      onNodeWithTag("scheduler-edit-review").performClick()
       onNodeWithTag("scheduler-delete").performClick()
-      onNodeWithTag("scheduler-delete").performClick()
+      waitForIdle()
     })
+    assertEquals(listOf(true), asked.map { it.destructive })
     assertEquals(listOf<Command>(Command.SchedulerRemove("review")), commands)
+  }
+
+  @Test
+  fun aDeleteThatIsCancelledKeepsTheTaskAndTheForm() {
+    answer = false
+    show(actions = {
+      onNodeWithTag("scheduler-edit-review").performClick()
+      onNodeWithTag("scheduler-delete").performClick()
+      waitForIdle()
+      onNodeWithTag("scheduler-save").assertIsDisplayed()
+    })
+    assertEquals(1, asked.size)
+    assertEquals(emptyList<Command>(), commands)
   }
 }
