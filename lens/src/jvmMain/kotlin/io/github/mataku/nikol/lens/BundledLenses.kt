@@ -18,7 +18,7 @@ fun defaultBundledLensesPath(): Path = nikolSupportFolder().resolve("bundled-len
 fun installBundledLenses(target: Path, log: (String) -> Unit = System.err::println) {
   for ((id, names) in BUNDLED_LENSES) {
     for (name in names) {
-      val text = BundledLenses::class.java.classLoader.getResourceAsStream("lenses/$id/$name")?.use { it.readBytes().decodeToString() }
+      val text = shippedLensFile(id, name)
       if (text == null) {
         log("bundled lens $id: $name is missing from the app")
         continue
@@ -34,5 +34,9 @@ fun installBundledLenses(target: Path, log: (String) -> Unit = System.err::print
     }
   }
 }
+
+/** The text of a bundled lens's file as the app ships it, or null when the app has no such file. */
+fun shippedLensFile(id: String, name: String): String? =
+  if (name in BUNDLED_LENSES[id].orEmpty()) BundledLenses::class.java.classLoader.getResourceAsStream("lenses/$id/$name")?.use { it.readBytes().decodeToString() } else null
 
 private object BundledLenses

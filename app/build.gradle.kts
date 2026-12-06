@@ -94,14 +94,17 @@ tasks.matching { it.name in setOf("createDistributable", "createReleaseDistribut
 
 val cliForTests = project(":cli").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol.kexe")
 val terminalServerForTests = project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-terminal-server.kexe")
+val lensServerForTests = project(":lens-server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-lens-server.kexe")
 
 tasks.named<Test>("jvmTest") {
-  dependsOn(":cli:linkDebugExecutableMacosArm64", ":terminal-server:linkDebugExecutableMacosArm64")
+  dependsOn(":cli:linkDebugExecutableMacosArm64", ":terminal-server:linkDebugExecutableMacosArm64", ":lens-server:linkDebugExecutableMacosArm64")
   systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
   systemProperty("nikol.terminalServer", terminalServerForTests.get().asFile.absolutePath)
+  systemProperty("nikol.lensServer", lensServerForTests.get().asFile.absolutePath)
   // The paths alone reach the inputs through the system properties; without the files, a cached result would stand for a command or a server that has since changed.
   inputs.file(cliForTests).withPropertyName("cli").withPathSensitivity(PathSensitivity.NONE)
   inputs.file(terminalServerForTests).withPropertyName("terminalServer").withPathSensitivity(PathSensitivity.NONE)
+  inputs.file(lensServerForTests).withPropertyName("lensServer").withPathSensitivity(PathSensitivity.NONE)
   maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
   // Some tests run the example lenses, which sit in the repository's root.
   workingDir = rootDir
@@ -121,12 +124,15 @@ tasks.withType<Test>().configureEach {
 }
 
 val prepareCliResources = tasks.register<Sync>("prepareCliResources") {
-  dependsOn(":cli:linkReleaseExecutableMacosArm64", ":terminal-server:linkReleaseExecutableMacosArm64")
+  dependsOn(":cli:linkReleaseExecutableMacosArm64", ":terminal-server:linkReleaseExecutableMacosArm64", ":lens-server:linkReleaseExecutableMacosArm64")
   from(project(":cli").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol.kexe")) {
     rename { "nikol" }
   }
   from(project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe")) {
     rename { "nikol-terminal-server" }
+  }
+  from(project(":lens-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe")) {
+    rename { "nikol-lens-server" }
   }
   into(layout.buildDirectory.dir("cli-resources/macos-arm64"))
   filePermissions { unix("rwxr-xr-x") }
@@ -136,10 +142,30 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach {
   dependsOn(prepareCliResources)
 }
 
-// Compose copies app resources without their mode bits.
-tasks.matching { it.name in setOf("createDistributable", "createReleaseDistributable") }.configureEach {
-  val resources = layout.buildDirectory.dir("compose/binaries/main${if (name.startsWith("createRelease")) "-release" else ""}/app/Nikol.app/Contents/app/resources")
-  doLast { listOf("nikol", "nikol-terminal-server").forEach { resources.get().file(it).asFile.setExecutable(true, false) } }
+// Compose copies app resources without their mode bits, so the task that copies them sets them again.
+// Not on createDistributable, the task that depends on it: Gradle compares outputs by content and not by mode, so after the copy reran it found nothing changed and skipped the fix,
+// which left the shipped nikol command, terminal server and lens server unable to run.
+val shippedExecutables = listOf("nikol", "nikol-terminal-server", "nikol-lens-server")
+
+fun shippedResources(release: Boolean) = layout.buildDirectory.dir("compose/binaries/main${if (release) "-release" else ""}/app/Nikol.app/Contents/app/resources")
+
+tasks.matching { it.name in setOf("createDistributableImpl", "createReleaseDistributableImpl") }.configureEach {
+  val resources = shippedResources(name.startsWith("createRelease"))
+  doLast { shippedExecutables.forEach { resources.get().file(it).asFile.setExecutable(true, false) } }
+}
+
+// Run after every build of the app, and never skipped, since it declares no outputs: a shipped program that cannot run fails silently in the app,
+// which falls back to running terminals itself and lenses in the app, and leaves the linked nikol command broken.
+for ((check, built) in listOf("checkShippedExecutables" to "createDistributable", "checkShippedReleaseExecutables" to "createReleaseDistributable")) {
+  val resources = shippedResources(built.startsWith("createRelease"))
+  val verify = tasks.register(check) {
+    description = "Fails when a program shipped in the app's resources is missing or cannot be run."
+    doLast {
+      val broken = shippedExecutables.filterNot { resources.get().file(it).asFile.let { file -> file.isFile && file.canExecute() } }
+      if (broken.isNotEmpty()) throw GradleException("not executable in ${resources.get().asFile}: ${broken.joinToString()}")
+    }
+  }
+  tasks.matching { it.name == built }.configureEach { finalizedBy(verify) }
 }
 
 compose.desktop {
@@ -209,7 +235,8 @@ val runBundleLauncher = javaToolchains.launcherFor { useJbr() }.zip(runBundle.ma
 // Set after evaluation, because the Compose plugin points run at the JBR java while it configures the application.
 afterEvaluate {
   tasks.named<JavaExec>("run") {
-    dependsOn(prepareRunBundle, ":terminal-server:linkReleaseExecutableMacosArm64")
+    dependsOn(prepareRunBundle, ":terminal-server:linkReleaseExecutableMacosArm64", ":lens-server:linkReleaseExecutableMacosArm64")
+    systemProperty("nikol.lensServer", project(":lens-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
     if (!providers.gradleProperty("noTerminalServer").isPresent) {
       systemProperty("nikol.terminalServer", project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe").get().asFile.absolutePath)
     }
@@ -223,9 +250,11 @@ afterEvaluate {
 // The scenes and their scripted terminals sit with the tests, so that none of them ships in the app; scripts/doc-shots.sh runs one scene at a time.
 tasks.register<JavaExec>("runDocShots") {
   val test = kotlin.jvm().compilations.getByName("test")
-  dependsOn(prepareRunBundle)
+  dependsOn(prepareRunBundle, ":lens-server:linkReleaseExecutableMacosArm64")
   classpath(test.output.allOutputs, test.runtimeDependencyFiles)
   mainClass.set("io.github.mataku.nikol.docshots.DocShotsKt")
+  // The scenes show the example lenses, which run in the lens server as the user's lenses do.
+  systemProperty("nikol.lensServer", project(":lens-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
   jvmArgs(nativeArgs(nativeDir))
   javaLauncher.set(runBundleLauncher)
   // The example lenses sit in the repository's root.

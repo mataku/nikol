@@ -12,10 +12,12 @@ How Nikol's code is split into Gradle modules, what each one may depend on, and 
 | `lens-core` | The lens manifest, the bootstrap script and import rules a lens is loaded with, and `nikol lens lint`'s checks, shared with the command | — |
 | `settings-core` | The settings, themes, sounds and shortcut rules with `nikol settings lint`'s checks, shared with the command | — |
 | `os-bridge` | The layer that connects Nikol to the OS | — |
-| `lens` | The lens feature: the machinery, the bundled lenses, and the views that draw a lens's tree | `lens-core`, `os-bridge`, `ui-core` |
+| `lens` | The lens feature: the machinery, the bundled lenses, and the views that draw a lens's tree | `lens-core`, `lens-server-protocol`, `os-bridge`, `ui-core` |
 | `cli` | The `nikol` command (Kotlin/Native) | `protocol`, `lens-core`, `settings-core` |
 | `terminal-protocol` | The shapes the app and the terminal server speak; see `terminal-server.md` | — |
 | `terminal-server` | `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY; see `terminal-server.md` | `terminal-protocol` |
+| `lens-server-protocol` | The frames and messages the app and the lens server speak; see `lens-server.md` | — |
+| `lens-server` | `nikol-lens-server` (Kotlin/Native), which runs lenses' JavaScript outside the app; see `lens-server.md` | `lens-core`, `lens-server-protocol` |
 | `lint` | Nikol's own detekt rules | — |
 | `site` | The site GitHub Pages serves: `README.md` as the top page, rendered on the JVM at build time, and the lens component catalog, a web page that runs a lens in the browser and draws it with `lens`'s views; not part of the app | `settings-core`, `ui-core`, `lens` |
 

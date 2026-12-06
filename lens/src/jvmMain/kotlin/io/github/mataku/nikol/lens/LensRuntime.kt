@@ -72,6 +72,8 @@ class LensRuntime(
   private val showNotice: (name: String, text: String) -> Unit = { _, _ -> },
   /** Gets, in place of [runCommand], a command the lens asks for while it handles a click, a menu item or a key, with the lens's name made safe to show; the app may let only these close, rename or resume an agent. */
   private val runUserCommand: (name: String, argsJson: String, lens: String) -> Unit = { name, args, _ -> runCommand(name, args) },
+  /** Makes each lens's engine: in the lens server in the app, in QuickJS in the app by default and in tests. */
+  private val engines: LensEngines = InAppEngines,
 ) : AutoCloseable {
   @Volatile internal var loadAttempts = 0
     private set
@@ -167,7 +169,7 @@ class LensRuntime(
   private val firstState = CompletableDeferred<Unit>()
   private var generation = 0
 
-  private inner class Loaded(val id: String, val folder: Path, val manifest: LensManifest, val source: String, var stamp: Long, val engine: QuickJsEngine) {
+  private inner class Loaded(val id: String, val folder: Path, val manifest: LensManifest, val source: String, var stamp: Long, val engine: LensEngine) {
     val watched = linkedMapOf<Path, Long>()
 
     // A side lens's popup runs beside its side as another copy of the same code; under the same name, each tree it drew would end the other's terminals.
@@ -562,7 +564,7 @@ class LensRuntime(
     val previous = loaded
     lateinit var next: Loaded
     val engine = try {
-      QuickJsEngine(Host { next }, limits)
+      engines.create(Host { next }, limits, bundled = isShipped(folder, manifest.main, source)) { scope.launch { serverEnded(next) } }
     } catch (e: Exception) {
       failed = folder to stamp
       mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, "could not start the engine: $e")
@@ -572,7 +574,7 @@ class LensRuntime(
     val base = folder.resolve(manifest.main).parent.normalize()
     val imported = { name: String -> script(folder, base.resolve(name)) }
     when (val result = engine.load(source, imported)) {
-      is LensResult.Failed -> loadFailed(previous, next, result.message)
+      is LensResult.Failed -> if (result.serverEnded) serverEnded(next) else loadFailed(previous, next, result.message)
       is LensResult.Reply -> loaded(previous, next)
     }
   }
@@ -647,6 +649,28 @@ class LensRuntime(
     }
   }
 
+  // The lens did not fail: the lens server it ran in ended, maybe for another lens's sake. It loads again at once, rather than once its files change as a lens that failed does,
+  // and a user's sidebar does not give way to Nikol's own. Its programs and terminals end, as on any load: the lens starts over and knows none of them.
+  // Both a call that fails and the engine's own notice may bring it here for the same lens; doing it twice changes nothing.
+  private fun serverEnded(target: Loaded) {
+    target.processes.close()
+    target.stopEngine()
+    if (loaded === target) {
+      terminals?.retain(target.terminalOwner, emptySet())
+      loaded = null
+      failed = null
+    }
+    requestCheck()
+  }
+
+  // Nikol's own lens as the app ships it: the bundled folder can be written by anything with the user's rights, a lens server taken over included,
+  // and only what the app itself ships may run in the app when the server cannot be used. The folder alone would let code written there into the app.
+  private fun isShipped(folder: Path, main: String, source: String): Boolean {
+    val id = folder.fileName?.toString() ?: return false
+    val expected = bundledDir?.resolve(id)?.let { runCatching { it.toRealPath() }.getOrNull() } ?: return false
+    return folder == expected && source == shippedLensFile(id, main)
+  }
+
   private fun unload(current: Loaded) {
     terminals?.retain(current.terminalOwner, emptySet())
     current.processes.close()
@@ -671,6 +695,7 @@ class LensRuntime(
         is LensTree.Invalid -> panel(name, mutablePanel.value?.tree, tree.message)
       }
       is LensResult.Failed -> {
+        if (result.serverEnded) return serverEnded(target)
         mutablePanel.value = panel(name, mutablePanel.value?.tree, result.message)
         // A stopped engine stays loaded, so the lens is tried again only when its files change.
         if (result.stopped) {
