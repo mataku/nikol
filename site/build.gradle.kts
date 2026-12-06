@@ -116,9 +116,29 @@ val renderTopPage = tasks.register<JavaExec>("renderTopPage") {
   argumentProviders.add(CommandLineArgumentProvider { listOf(root, into.get()) })
 }
 
+val catalogDistribution = tasks.named("wasmJsBrowserDistribution")
+val catalogPages = layout.buildDirectory.dir("catalog-pages")
+
+// GitHub Pages lets a browser keep every file for ten minutes under the same name, so after a deploy a new page could run an old catalog.js, whose wasm files are gone.
+val versionCatalogPages = tasks.register<JavaExec>("versionCatalogPages") {
+  val main = kotlin.jvm().compilations.getByName("main")
+  classpath(main.output.allOutputs, main.runtimeDependencyFiles)
+  mainClass.set("io.github.mataku.nikol.site.AssetVersions")
+  javaLauncher.set(javaToolchains.launcherFor { useJbr() })
+  inputs.files(catalogDistribution)
+  outputs.dir(catalogPages)
+  val from = catalogDistribution.map { it.outputs.files.singleFile.absolutePath }
+  val into = catalogPages.map { it.asFile.absolutePath }
+  argumentProviders.add(CommandLineArgumentProvider { listOf(from.get(), into.get()) })
+}
+
 // The site GitHub Pages serves: the README as the top page, and the lens component catalog under lens/.
 tasks.register<Sync>("assembleSite") {
   from(renderTopPage)
-  from(tasks.named("wasmJsBrowserDistribution")) { into("lens") }
+  from(catalogDistribution) {
+    into("lens")
+    exclude("*.html")
+  }
+  from(versionCatalogPages) { into("lens") }
   into(layout.buildDirectory.dir("site"))
 }
