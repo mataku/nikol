@@ -14,11 +14,11 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
 class SessionHost(
   @Volatile private var theme: Theme,
   private val keptServer: KeptServer = KeptServer.None,
+  private val foregrounds: ForegroundWatch? = null,
   private val newProcess: (directory: String?) -> TerminalProcess,
 ) : TerminalHost {
   private val sessions = ConcurrentHashMap<TerminalId, TerminalSession>()
@@ -34,9 +34,10 @@ class SessionHost(
     val gridSize = size ?: lastSize ?: GridSize.DEFAULT
     if (live != null && reattach(id, gridSize, live, events)) return
     val process = newProcess(directory?.takeIf { File(it).isAbsolute })
-    val session = TerminalSession(process, gridSize, theme, onResized = { lastSize = it }, events = events)
+    val session = TerminalSession(process, gridSize, theme, onResized = { lastSize = it }, mayChangeForeground = { foregrounds?.changed(id) }, events = events)
     sessions[id] = session
     session.start()
+    foregrounds?.add(id, session)
     if (input != null) session.input(input.encodeToByteArray())
   }
 
@@ -49,7 +50,7 @@ class SessionHost(
       is KeptServer.Reattached.Running -> {
         // A snapshot libghostty-vt cannot read leaves the program running for a later launch, and the tab starts a new shell.
         val session = try {
-          TerminalSession(found.process, size, theme, onResized = { lastSize = it }, events = events, snapshot = found.snapshot)
+          TerminalSession(found.process, size, theme, onResized = { lastSize = it }, snapshot = found.snapshot, mayChangeForeground = { foregrounds?.changed(id) }, events = events)
         } catch (e: IllegalStateException) {
           System.err.println("nikol: cannot show a kept terminal: ${e.message}")
           found.leave()
@@ -61,6 +62,7 @@ class SessionHost(
         if (title.isNotEmpty()) events(TerminalEvent.TitleChanged(title))
         if (reported.isNotEmpty()) events(TerminalEvent.DirectoryChanged(reported))
         session.start()
+        foregrounds?.add(id, session)
       }
     }
     return true
@@ -94,6 +96,7 @@ class SessionHost(
   }
 
   override fun release(id: TerminalId) {
+    foregrounds?.remove(id)
     sessions.remove(id)?.release()
   }
 
@@ -146,17 +149,7 @@ class SessionHost(
 
   fun session(id: TerminalId): TerminalSession? = sessions[id]
 
-  fun checkForegrounds() = sessions.values.forEach(TerminalSession::checkForeground)
-
-  // A timer rather than a check on each output: a program that prints nothing, such as sleep, would keep the old name until it ends.
-  fun watchForegrounds(intervalMillis: Long) {
-    thread(name = "foreground-watch", isDaemon = true) {
-      while (true) {
-        Thread.sleep(intervalMillis)
-        checkForegrounds()
-      }
-    }
-  }
+  fun checkForegrounds() = sessions.values.forEach { it.checkForeground() }
 
   private companion object {
     const val SUBMIT_DELAY_MILLIS = 300L
