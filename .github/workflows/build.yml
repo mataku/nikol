@@ -40,9 +40,27 @@ jobs:
         with:
           path: native/vt
           key: ${{ steps.vt-cache.outputs.cache-primary-key }}
+      - id: kotlin-version
+        run: echo "version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
+      # setup-gradle keeps only ~/.gradle, so without this every run unpacks the Kotlin/Native bundle and downloads LLVM again.
+      - id: konan-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.konan
+            !~/.konan/dependencies/cache
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin-version.outputs.version }}
       - run: echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GiB"
       # A push to develop runs the tests too: it is the only run that writes the build cache pull requests read, and a test result it does not write is one every pull request runs again.
       - run: ./gradlew lintMain jvmTest macosArm64Test createDistributable
+      # Saved also when a test fails, since the bundle is complete by then and a flaky test would otherwise keep the cache from being written.
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && steps.konan-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.konan
+            !~/.konan/dependencies/cache
+          key: ${{ steps.konan-cache.outputs.cache-primary-key }}
 
   golden:
     runs-on: xcode-27
