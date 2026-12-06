@@ -29,6 +29,9 @@ internal sealed interface Incoming {
   class Received(val frame: Frame) : Incoming
 
   data object Ended : Incoming
+
+  /** The server was ended for this lens's sake, such as when it piled up frames for it: the lens stops rather than loads again. */
+  data object Blamed : Incoming
 }
 
 /**
@@ -47,6 +50,8 @@ internal class Inbox(private val maxBytes: Long) {
   }
 
   fun end() = queue.put(Incoming.Ended)
+
+  fun blame() = queue.put(Incoming.Blamed)
 
   fun take(): Incoming = queue.take().also(::taken)
 
@@ -78,7 +83,9 @@ class LensServerClient(
 
   // Unbounded, so that a lens sending to a server that stopped reading waits on its own deadline rather than on a full pipe, which would hold every lens behind it.
   private val writes = LinkedBlockingQueue<ByteArray>()
-  private val lenses = ConcurrentHashMap<Int, Inbox>()
+  private val lenses = ConcurrentHashMap<Int, Registered>()
+
+  private class Registered(val inbox: Inbox, val onEnded: () -> Unit)
   private val nextLens = AtomicInteger(SERVER_LENS)
   private val ended = AtomicBoolean(false)
   private val endListeners = CopyOnWriteArrayList<() -> Unit>()
@@ -87,6 +94,11 @@ class LensServerClient(
   val pid: Long get() = process.pid()
 
   val isEnded: Boolean get() = ended.get()
+
+  @Volatile private var blamedLens: Int? = null
+
+  /** Whether the server was ended for one lens's sake, which stops that lens: an end the app can explain does not say the server itself is broken. */
+  val endedForALens: Boolean get() = ended.get() && blamedLens != null
 
   init {
     Thread(::readFrames, "nikol-lens-server-reader").apply { isDaemon = true }.start()
@@ -111,10 +123,11 @@ class LensServerClient(
     if (ended.get() && endListeners.remove(listener)) listener()
   }
 
-  internal fun register(): Pair<Int, Inbox> {
+  /** [onEnded] runs once if the server ends while the lens is registered, so that a lens that is not waiting on a call learns of it too. */
+  internal fun register(onEnded: () -> Unit = {}): Pair<Int, Inbox> {
     val lens = nextLens.incrementAndGet()
     val inbox = Inbox(maxQueuedBytes)
-    lenses[lens] = inbox
+    lenses[lens] = Registered(inbox, onEnded)
     if (ended.get()) inbox.end()
     return lens to inbox
   }
@@ -128,7 +141,11 @@ class LensServerClient(
   }
 
   /** Ends the server, such as when a lens in it stopped answering: every lens in it then fails with [LensResult.Failed.serverEnded]. */
-  fun kill(reason: String? = null) {
+  fun kill(reason: String? = null) = kill(reason, blame = null)
+
+  /** Ends the server for [blame]'s sake: that lens stops, and every other lens loads again. */
+  internal fun kill(reason: String?, blame: Int?) {
+    if (blame != null && !ended.get()) blamedLens = blame
     reason?.let { log("lens server: $it") }
     process.destroyForcibly()
     end()
@@ -140,7 +157,15 @@ class LensServerClient(
     if (!ended.compareAndSet(false, true)) return
     process.destroyForcibly()
     writes.put(ByteArray(0))
-    lenses.values.forEach { it.end() }
+    val blamed = blamedLens
+    for ((number, lens) in lenses) {
+      if (number == blamed) {
+        lens.inbox.blame()
+        continue
+      }
+      lens.inbox.end()
+      val _ = runCatching(lens.onEnded)
+    }
     for (listener in endListeners) if (endListeners.remove(listener)) { val _ = runCatching(listener) }
   }
 
@@ -161,8 +186,11 @@ class LensServerClient(
           continue
         }
         // A frame for a lens already closed, such as a line it logged as it was closed, is dropped.
-        val inbox = lenses[frame.lens] ?: continue
-        if (!inbox.put(frame)) throw FrameException("more than $maxQueuedBytes bytes waiting for one lens")
+        val inbox = lenses[frame.lens]?.inbox ?: continue
+        if (!inbox.put(frame)) {
+          kill("piled up more than $maxQueuedBytes bytes for one lens", blame = frame.lens)
+          return
+        }
       }
     } catch (e: FrameException) {
       hello.offer(Result.failure(e))
@@ -170,6 +198,10 @@ class LensServerClient(
     } catch (e: IOException) {
       hello.offer(Result.failure(e))
       end()
+    } catch (e: RuntimeException) {
+      // Anything else the reader did not expect would otherwise end it quietly, and every lens would wait for its deadline.
+      hello.offer(Result.failure(e))
+      kill("could not be read: $e")
     }
   }
 

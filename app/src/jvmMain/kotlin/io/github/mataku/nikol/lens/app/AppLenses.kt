@@ -5,12 +5,14 @@ import io.github.mataku.nikol.lens.LensData
 import io.github.mataku.nikol.lens.LensFiles
 import io.github.mataku.nikol.lens.LensLog
 import io.github.mataku.nikol.lens.LensRuntime
+import io.github.mataku.nikol.lens.LensServers
 import io.github.mataku.nikol.lens.LensSlot
 import io.github.mataku.nikol.lens.dockBadgeCounts
 import io.github.mataku.nikol.lens.SharedLensState
 import io.github.mataku.nikol.lens.SideLenses
 import io.github.mataku.nikol.lens.defaultBundledLensesPath
 import io.github.mataku.nikol.lens.defaultLensDataPath
+import io.github.mataku.nikol.process.LensServerProcess
 import io.github.mataku.nikol.lens.installBundledLenses
 import io.github.mataku.nikol.input.keyMap
 import io.github.mataku.nikol.persist.AgentSessions
@@ -91,6 +93,9 @@ class AppLenses(
   private val data = LensData(folders.data)
   val terminals = LensTerminals { state.value.theme }
 
+  // Started at once rather than with the first lens, so that the sidebar, the footer and the header's lenses do not wait for it to start.
+  private val lensServers = LensServers(start = LensServerProcess::start, log = log::write).also { it.startEarly() }
+
   private fun runtime(slot: LensSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null): LensRuntime = LensRuntime(
     lensesDir = folders.lenses,
     files = LensFiles(home),
@@ -117,6 +122,7 @@ class AppLenses(
       SwingUtilities.invokeLater { run(Command.ShowSide(id)) }
     },
     showNotice = { name, text -> SwingUtilities.invokeLater { run(Command.ShowLensNotice(name, text)) } },
+    engines = lensServers,
   )
 
   val right = runtime(LensSlot.RIGHT).apply { start() }
@@ -144,5 +150,6 @@ class AppLenses(
     sides.close()
     dockBadges.close()
     terminals.close()
+    lensServers.close()
   }
 }

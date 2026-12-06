@@ -43,9 +43,17 @@ interface LensHost {
 }
 
 interface LensEngine : AutoCloseable {
+  /** Whether the engine was stopped, by a failure that stops it or by [close]: a stopped engine answers nothing again. */
+  val isStopped: Boolean
+
   /** [module] gives the source of a file the lens imports, by its path inside the lens's folder, or null when there is none. */
   fun load(source: String, module: (String) -> String? = { null }): LensResult
 
   /** [millis] overrides the call limit, for the first call after a load, which runs while the engine is still cold. */
   fun dispatch(message: String, millis: Long? = null): LensResult
+}
+
+/** Makes the engine a lens runs in. [bundled] marks a lens Nikol ships; [onServerEnded] runs if the process the engine runs in ends while the engine is open. */
+fun interface LensEngines {
+  fun create(host: LensHost, limits: LensLimits, bundled: Boolean, onServerEnded: () -> Unit): LensEngine
 }

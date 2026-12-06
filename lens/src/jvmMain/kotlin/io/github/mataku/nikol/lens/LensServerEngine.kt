@@ -29,6 +29,7 @@ class LensServerEngine(
   private val client: LensServerClient,
   host: LensHost,
   private val limits: LensLimits = LensLimits(),
+  onServerEnded: () -> Unit = {},
 ) : LensEngine {
   private val calls = HostCalls(host)
   private val lens: Int
@@ -45,10 +46,10 @@ class LensServerEngine(
   private val released = AtomicBoolean(false)
   private var modules: (String) -> String? = { null }
 
-  val isStopped: Boolean get() = stopped
+  override val isStopped: Boolean get() = stopped
 
   init {
-    val (number, queue) = client.register()
+    val (number, queue) = client.register { if (!stopped) onServerEnded() }
     lens = number
     incoming = queue
     val open = OpenLens(
@@ -105,6 +106,7 @@ class LensServerEngine(
       val next: Incoming = incoming.take()
       val frame = when (next) {
         Incoming.Ended -> return LensResult.Failed(SERVER_ENDED, stopped = true, serverEnded = true)
+        Incoming.Blamed -> return LensResult.Failed(BLAMED, stopped = true)
         is Incoming.Received -> next.frame
       }
       // A lens stopped while this thread was held by a host function: nothing it asked for after that runs.
@@ -134,8 +136,10 @@ class LensServerEngine(
           else -> throw FrameException("a ${frame.kind} for a lens")
         }
       } catch (e: FrameException) {
-        client.kill("sent what it should not: ${e.message}")
-        return LensResult.Failed(SERVER_ENDED, stopped = true, serverEnded = true)
+        // Sent for this lens, so this lens stops while the others load again.
+        stopped = true
+        client.kill("sent what it should not for a lens: ${e.message}", blame = lens)
+        return LensResult.Failed(BLAMED, stopped = true)
       }
     }
   }
@@ -178,7 +182,7 @@ class LensServerEngine(
           // The app's own host function does not return; the server is fine, so only this lens goes.
           worker?.interrupt()
         } else {
-          client.kill("a lens did not answer within ${millis + WATCHDOG_SLACK_MILLIS} ms")
+          client.kill("a lens did not answer within ${millis + WATCHDOG_SLACK_MILLIS} ms", blame = lens)
         }
         return LensResult.Failed("the lens ran longer than $millis ms and was stopped", stopped = true)
       }
@@ -221,5 +225,6 @@ class LensServerEngine(
   private companion object {
     const val WATCHDOG_SLACK_MILLIS = 1_000L
     const val SERVER_ENDED = "the lens server ended, so the lens will be loaded again"
+    const val BLAMED = "the lens made its lens server misbehave, so Nikol ended the server and stopped the lens"
   }
 }

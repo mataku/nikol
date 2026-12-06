@@ -41,7 +41,7 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
 
   private val quickJs: QuickJs = createOnThread()
 
-  val isStopped: Boolean get() = stopped
+  override val isStopped: Boolean get() = stopped
 
   internal fun awaitReleased(millis: Long): Boolean = thread.awaitTermination(millis, TimeUnit.MILLISECONDS)
 
@@ -188,4 +188,9 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
     // The host functions whose value the lens uses; home and place are values too.
     val ANSWERED = setOf("readTextFile", "listFolder", "readData", "writeData", "home", "place")
   }
+}
+
+/** Every lens in the app, in QuickJS here, as before the lens server; Nikol's own lenses run so when the lens server cannot be used. */
+object InAppEngines : LensEngines {
+  override fun create(host: LensHost, limits: LensLimits, bundled: Boolean, onServerEnded: () -> Unit): LensEngine = QuickJsEngine(host, limits)
 }
