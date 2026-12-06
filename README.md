@@ -36,6 +36,8 @@ Lenses add features in parts that look like the rest of Nikol: a panel beside th
 
 Try each component in the browser in the [lens component catalog](https://mataku.github.io/nikol/lens/).
 
+#### Writing lenses with a coding agent
+
 A plugin for Claude Code and Codex, `nikol-lens`, teaches a coding agent to write lenses without this repository at hand. In Claude Code (for Codex, see the Lenses docs):
 
 ```
