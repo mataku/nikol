@@ -4,8 +4,9 @@ globalThis.nikolCatalog = (() => {
   const MAX_TIMERS = 64;
   const MIN_TIMER_MILLIS = 125;
   const MAX_TIMER_MILLIS = 2147483647;
-  const log = (line) => console.log(`[lens] ${line}`);
-  const would = (what, raw) => console.info(`[nikol] would ${what} ${raw}`);
+  const pageConsole = globalThis.console;
+  const log = (line) => pageConsole.log(`[lens] ${line}`);
+  const would = (what, raw) => pageConsole.info(`[nikol] would ${what} ${raw}`);
   const timers = new Map();
   const clearTimers = () => {
     for (const handle of timers.values()) clearTimeout(handle);
@@ -43,6 +44,8 @@ globalThis.nikolCatalog = (() => {
   const load = async (source) => {
     globalThis.nikol_host = host;
     (0, eval)(view.bootstrap);
+    // The bootstrap installs a console for engines that have none; in a page it would replace the one Compose and skiko log through, and route their lines to host.log.
+    globalThis.console = pageConsole;
     const nikolUrl = URL.createObjectURL(new Blob([view.exports], { type: "text/javascript" }));
     const pointed = source.replace(/from\s*["']nikol["']/g, `from "${nikolUrl}"`);
     const lensUrl = URL.createObjectURL(new Blob([pointed], { type: "text/javascript" }));
