@@ -56,7 +56,7 @@
     document.getElementById("guide").href = `${GUIDE}#${example.id === "panel" ? "the-title-row" : "components"}`;
     const source = await (await fetch(`examples/${example.id}.js`)).text();
     if (turn !== latest) return;
-    document.getElementById("code").textContent = source;
+    document.getElementById("code").replaceChildren(nikolHighlight.render(source));
     document.title = `${example.title} · nikol lens catalog`;
     await nikolCatalog.show(example.title, source);
   };
