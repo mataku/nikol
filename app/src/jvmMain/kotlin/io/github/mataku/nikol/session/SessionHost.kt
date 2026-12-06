@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.session
 
+import io.github.mataku.nikol.process.Libc
 import io.github.mataku.nikol.state.KeptTerminals
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalHost
@@ -119,6 +120,16 @@ class SessionHost(
         SUBMIT_DELAY_MILLIS,
         TimeUnit.MILLISECONDS,
       )
+    }
+  }
+
+  // On the submit thread, as for submit: for a kept tab the foreground is a round trip to the terminal server.
+  // Sent from the app rather than by the server: a new message would change the protocol's version, and an updated app would leave a running server, with the programs it kept, alone.
+  override fun endForeground(id: TerminalId) {
+    val session = sessions[id] ?: return
+    submits.execute {
+      val front = session.currentForeground()?.takeIf { !it.isShell && it.group > 1 } ?: return@execute
+      Libc.kill.invoke(-front.group, Libc.SIGTERM)
     }
   }
 

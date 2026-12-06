@@ -95,6 +95,12 @@ fun agentsWith(configured: Map<String, AgentDefinition>?, permissions: Map<Strin
     agent.copy(args = permission.args + agent.args)
   }.mapValues { (name, agent) -> if (saveHistory || configured?.containsKey(name) == true) agent else agent.withoutHistory(name) }
 
+// Without what nikol adds for a worker (the run folder it may write, its settings and permission flags): a scheduled run is the user's own command, run as if typed.
+fun scheduledAgent(name: String, configured: Map<String, AgentDefinition>?, saveHistory: Boolean): AgentDefinition? {
+  val agent = (DEFAULT_AGENTS + configured.orEmpty())[name]?.copy(writableDirFlag = null, settingsFlag = null) ?: return null
+  return if (saveHistory || configured?.containsKey(name) == true) agent else agent.withoutHistory(name)
+}
+
 const val PROMPT_FILE = "prompt.md"
 const val RESULT_FILE = "result.md"
 private val PATTERN_CHARACTERS = setOf('*', '?', '[', ']', '{', '}', '\\', '!')

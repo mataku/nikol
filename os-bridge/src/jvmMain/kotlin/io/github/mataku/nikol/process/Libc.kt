@@ -43,4 +43,5 @@ object Libc {
   const val O_RDWR = 2
   const val SIGHUP = 1
   const val SIGKILL = 9
+  const val SIGTERM = 15
 }

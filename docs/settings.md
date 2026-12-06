@@ -1,6 +1,6 @@
 # Settings
 
-Nikol keeps its settings in `settings.json` in its config folder: `$XDG_CONFIG_HOME/nikol`, or `~/.config/nikol` without it. Settings writes the file as you change things, and you can edit it by hand or link it from a dotfiles repository; Nikol follows the link when it saves. Theme files go in `themes/` next to it (see [Themes](themes.md)), your own notice sounds in `sounds/`, your own agent icons in `icons/`, and lenses in `lenses/` (see [Lenses](lenses/README.md)).
+Nikol keeps its settings in `settings.json` in its config folder: `$XDG_CONFIG_HOME/nikol`, or `~/.config/nikol` without it. Settings writes the file as you change things, and you can edit it by hand or link it from a dotfiles repository; Nikol follows the link when it saves. Theme files go in `themes/` next to it (see [Themes](themes.md)), your own notice sounds in `sounds/`, your own agent icons in `icons/`, lenses in `lenses/` (see [Lenses](lenses/README.md)), and the Scheduler's tasks in `scheduled-tasks.json` (see [Scheduler](scheduler.md)).
 
 A key Nikol cannot read is left out and its default used, so that one typo does not cost the rest of the file; Settings then says so, and keeps a copy of the file as `settings.json.bak` before it next saves. A file that cannot be read at all, or is larger than 256 KB, leaves every setting at its default, and Nikol does not save over it.
 
