@@ -41,7 +41,6 @@ kotlin {
       implementation(libs.compose.foundation)
       implementation(libs.compose.ui)
       implementation(libs.compose.components.resources)
-      implementation(compose.desktop.currentOs)
       implementation(libs.kotlinx.coroutines.swing)
       implementation(libs.jbr.api)
       implementation(project(":os-bridge"))
