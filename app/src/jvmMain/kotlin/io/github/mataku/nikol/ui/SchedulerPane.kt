@@ -87,7 +87,6 @@ fun SchedulerPane(
         }
         BasicText(title, Modifier.weight(1f), style = TextStyle(color = colors.mutedText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (current == null && model.canEdit) MacPushButton("+", { editing = Editing(null, TaskForm(folder = folder)) }, Modifier.testTag("scheduler-add"))
-        CloseCross(colors.mutedText, { run(Command.ToggleScheduler) }, Modifier.testTag("scheduler-close"))
       }
       Column(
         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.l, top = Spacing.s),
