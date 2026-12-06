@@ -25,6 +25,7 @@ kotlin {
     }
     jvmMain.dependencies {
       implementation(project(":os-bridge"))
+      implementation(project(":lens-server-protocol"))
       implementation(libs.quickjs.kt)
     }
     jvmTest.dependencies {
@@ -84,3 +85,11 @@ val goldenTest = tasks.register<Test>("goldenTest") {
   }
 }
 tasks.named("check") { dependsOn(goldenTest) }
+
+// The lens server the engine tests start; built in debug, as the terminal server is for the app's tests.
+val lensServer = project(":lens-server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-lens-server.kexe")
+jvmTest.configure {
+  dependsOn(":lens-server:linkDebugExecutableMacosArm64")
+  systemProperty("nikol.lensServer", lensServer.get().asFile.absolutePath)
+  inputs.file(lensServer).withPropertyName("lensServer").withPathSensitivity(PathSensitivity.NONE)
+}

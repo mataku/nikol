@@ -3,8 +3,11 @@ package io.github.mataku.nikol.lens
 sealed interface LensResult {
   data class Reply(val json: String) : LensResult
 
-  /** A [stopped] engine is not to be called again: its state after a kill or a trap cannot be trusted. */
-  data class Failed(val message: String, val stopped: Boolean) : LensResult
+  /**
+   * A [stopped] engine is not to be called again: its state after a kill or a trap cannot be trusted.
+   * [serverEnded] marks a lens that failed only because the lens server it ran in ended, which the lens itself may not have caused.
+   */
+  data class Failed(val message: String, val stopped: Boolean, val serverEnded: Boolean = false) : LensResult
 }
 
 interface LensHost {

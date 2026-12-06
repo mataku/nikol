@@ -1,0 +1,197 @@
+package io.github.mataku.nikol.lens
+
+import io.github.mataku.nikol.lensserver.FRAME_HEADER_BYTES
+import io.github.mataku.nikol.lensserver.Frame
+import io.github.mataku.nikol.lensserver.FrameException
+import io.github.mataku.nikol.lensserver.FrameKind
+import io.github.mataku.nikol.lensserver.Hello
+import io.github.mataku.nikol.lensserver.LENS_SERVER_PROTOCOL_VERSION
+import io.github.mataku.nikol.lensserver.MAX_FRAME_BODY_BYTES
+import io.github.mataku.nikol.lensserver.SERVER_LENS
+import io.github.mataku.nikol.lensserver.decodeFrameHeader
+import io.github.mataku.nikol.lensserver.decodeMessage
+import io.github.mataku.nikol.lensserver.encodeFrame
+import java.io.DataInputStream
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+/** The lens server could not be used: it did not start, did not say hello in time, or speaks another version. */
+class LensServerUnavailable(message: String) : Exception(message)
+
+/** A frame for a lens, or the end of the server, which every waiting lens is told of. */
+internal sealed interface Incoming {
+  class Received(val frame: Frame) : Incoming
+
+  data object Ended : Incoming
+}
+
+/**
+ * The frames waiting for one lens, bounded by their bytes: the reader runs ahead of a lens that handles each host function in turn,
+ * and a lens posting large arguments in a loop, or a server taken over, would otherwise fill the app's memory.
+ */
+internal class Inbox(private val maxBytes: Long) {
+  private val queue = LinkedBlockingQueue<Incoming>()
+  private val bytes = AtomicLong()
+
+  /** False when the frame would put the lens over its bound, which only a misbehaving server reaches. */
+  fun put(frame: Frame): Boolean {
+    if (bytes.addAndGet(frame.body.size.toLong()) > maxBytes) return false
+    queue.put(Incoming.Received(frame))
+    return true
+  }
+
+  fun end() = queue.put(Incoming.Ended)
+
+  fun take(): Incoming = queue.take().also(::taken)
+
+  fun poll(millis: Long): Incoming? = queue.poll(millis, TimeUnit.MILLISECONDS)?.also(::taken)
+
+  /** Drops what waits, so that nothing a stopped lens asked for runs after it stopped. */
+  fun clear() {
+    queue.clear()
+    bytes.set(0)
+  }
+
+  private fun taken(incoming: Incoming) {
+    if (incoming is Incoming.Received) bytes.addAndGet(-incoming.frame.body.size.toLong())
+  }
+}
+
+/**
+ * The app's connection to one lens server: a reader thread routes its frames to each lens's queue, and a writer thread sends the frames lenses put in [send].
+ * The server is untrusted, since a lens could take it over: a frame it should not send ends it.
+ */
+class LensServerClient(
+  private val process: Process,
+  private val log: (String) -> Unit = System.err::println,
+  helloMillis: Long = HELLO_MILLIS,
+  private val maxQueuedBytes: Long = MAX_QUEUED_BYTES,
+) : AutoCloseable {
+  private val input = DataInputStream(process.inputStream.buffered())
+  private val output = process.outputStream.buffered()
+
+  // Unbounded, so that a lens sending to a server that stopped reading waits on its own deadline rather than on a full pipe, which would hold every lens behind it.
+  private val writes = LinkedBlockingQueue<ByteArray>()
+  private val lenses = ConcurrentHashMap<Int, Inbox>()
+  private val nextLens = AtomicInteger(SERVER_LENS)
+  private val ended = AtomicBoolean(false)
+  private val endListeners = CopyOnWriteArrayList<() -> Unit>()
+  private val hello = LinkedBlockingQueue<Result<Hello>>(1)
+
+  val pid: Long get() = process.pid()
+
+  val isEnded: Boolean get() = ended.get()
+
+  init {
+    Thread(::readFrames, "nikol-lens-server-reader").apply { isDaemon = true }.start()
+    Thread(::writeFrames, "nikol-lens-server-writer").apply { isDaemon = true }.start()
+    val said = hello.poll(helloMillis, TimeUnit.MILLISECONDS)
+    val version = said?.getOrNull()?.version
+    if (version != LENS_SERVER_PROTOCOL_VERSION) {
+      kill()
+      throw LensServerUnavailable(
+        when {
+          said == null -> "the lens server did not start within $helloMillis ms"
+          version == null -> "the lens server did not start: ${said.exceptionOrNull()?.message}"
+          else -> "the lens server speaks version $version, not $LENS_SERVER_PROTOCOL_VERSION"
+        },
+      )
+    }
+  }
+
+  /** Runs [listener] once the server ends, at once if it has. */
+  fun onEnded(listener: () -> Unit) {
+    endListeners += listener
+    if (ended.get() && endListeners.remove(listener)) listener()
+  }
+
+  internal fun register(): Pair<Int, Inbox> {
+    val lens = nextLens.incrementAndGet()
+    val inbox = Inbox(maxQueuedBytes)
+    lenses[lens] = inbox
+    if (ended.get()) inbox.end()
+    return lens to inbox
+  }
+
+  internal fun unregister(lens: Int) {
+    lenses.remove(lens)
+  }
+
+  internal fun send(kind: FrameKind, lens: Int, body: ByteArray) {
+    if (!ended.get()) writes.put(encodeFrame(kind, lens, body))
+  }
+
+  /** Ends the server, such as when a lens in it stopped answering: every lens in it then fails with [LensResult.Failed.serverEnded]. */
+  fun kill(reason: String? = null) {
+    reason?.let { log("lens server: $it") }
+    process.destroyForcibly()
+    end()
+  }
+
+  override fun close() = kill()
+
+  private fun end() {
+    if (!ended.compareAndSet(false, true)) return
+    process.destroyForcibly()
+    writes.put(ByteArray(0))
+    lenses.values.forEach { it.end() }
+    for (listener in endListeners) if (endListeners.remove(listener)) { val _ = runCatching(listener) }
+  }
+
+  private fun readFrames() {
+    try {
+      var first = true
+      while (true) {
+        val header = ByteArray(FRAME_HEADER_BYTES)
+        input.readFully(header)
+        val head = decodeFrameHeader(header, readByApp = true)
+        val body = ByteArray(head.length)
+        input.readFully(body)
+        val frame = Frame(head.kind, head.lens, body)
+        if (first != (frame.kind == FrameKind.HELLO)) throw FrameException("a ${frame.kind} frame ${if (first) "before" else "after"} hello")
+        if (first) {
+          hello.offer(Result.success(decodeMessage<Hello>(body)))
+          first = false
+          continue
+        }
+        // A frame for a lens already closed, such as a line it logged as it was closed, is dropped.
+        val inbox = lenses[frame.lens] ?: continue
+        if (!inbox.put(frame)) throw FrameException("more than $maxQueuedBytes bytes waiting for one lens")
+      }
+    } catch (e: FrameException) {
+      hello.offer(Result.failure(e))
+      kill("sent what it should not: ${e.message}")
+    } catch (e: IOException) {
+      hello.offer(Result.failure(e))
+      end()
+    }
+  }
+
+  private fun writeFrames() {
+    try {
+      while (true) {
+        val bytes = writes.take()
+        if (ended.get()) return
+        output.write(bytes)
+        if (writes.isEmpty()) output.flush()
+      }
+    } catch (e: IOException) {
+      end()
+    } catch (e: InterruptedException) {
+      end()
+    }
+  }
+
+  private companion object {
+    const val HELLO_MILLIS = 5_000L
+
+    // Two frames of the largest size, so that one large reply behind one large post still fits.
+    const val MAX_QUEUED_BYTES = 2L * MAX_FRAME_BODY_BYTES
+  }
+}
