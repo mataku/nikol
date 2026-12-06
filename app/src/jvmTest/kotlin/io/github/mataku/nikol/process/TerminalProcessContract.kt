@@ -175,6 +175,7 @@ abstract class TerminalProcessContract {
   }
 
   // Nikol takes the shell back in front as the program's exit and drops its working and blocked records, so no command an agent runs may look like the shell.
+  // The interactive zsh ends with a builtin: zsh execs a last command such as `sleep`, so the terminal stays with that ended group, and the script's `read` then stops it with SIGTTIN, which brings the shell back as Ctrl+Z would.
   @Test
   fun commandsAProgramRunsNeverPutTheShellInFront() {
     val folder = Files.createTempDirectory("nikol-agent").toFile()
@@ -187,8 +188,9 @@ abstract class TerminalProcessContract {
         sh -c 'sleep 0.2'
         sleep 0.2 | cat
         sleep 0.2 & wait
-        /bin/zsh -f -i -c 'sleep 0.2'
+        /bin/zsh -f -i -c 'sleep 0.2; :'
         printf 'agent-%s\n' end
+        read done
         """.trimIndent(),
       )
       val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
@@ -223,6 +225,8 @@ abstract class TerminalProcessContract {
       assertEquals(0, end.count)
       assertTrue(samples > 10)
       if (shellSeen != null) fail("the shell was in front while the program ran: $shellSeen")
+      // The program waits to be told to end: through the terminal server its output and the answers about the foreground come over different sockets, so a program ending right after its last line could be seen gone before the line arrives.
+      process.write("done\n".toByteArray())
       awaitForeground(process, "zsh")
       assertEquals(true, process.foreground()?.isShell)
     } finally {
