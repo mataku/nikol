@@ -83,6 +83,11 @@ internal class FakeHost : TerminalHost {
   override fun selectedText(id: TerminalId): String? = selections[id]
 
   val submitted = ArrayList<Pair<TerminalId, String>>()
+  val endedForegrounds = ArrayList<TerminalId>()
+
+  override fun endForeground(id: TerminalId) {
+    endedForegrounds += id
+  }
 
   override fun submit(id: TerminalId, text: String) {
     submitted += id to text

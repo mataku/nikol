@@ -41,6 +41,7 @@ data class Settings(
   val dockBadge: DockBadgeSettings = DockBadgeSettings(),
   val workers: WorkerSettings = WorkerSettings(),
   val sidebar: SidebarSettings = SidebarSettings(),
+  val scheduler: SchedulerSettings = SchedulerSettings(),
 ) {
   /** Whether Quit keeps the programs running: only while workspaces are restored, since a kept program comes back only through its saved tab. */
   val keepsProgramsOnQuit: Boolean get() = keepProgramsOnQuit && restoreWorkspaces
@@ -52,6 +53,10 @@ data class Settings(
 data class WorkerSettings(val saveHistory: Boolean = false, val idleLimit: Int? = DEFAULT_IDLE_WORKERS)
 
 const val DEFAULT_IDLE_WORKERS = 5
+
+// Off by default and apart from the workers' switch: scheduled runs pile up in the agents' session lists as workers do, and one may want to resume a morning review but not the workers.
+@Serializable
+data class SchedulerSettings(val saveHistory: Boolean = false)
 
 @Serializable
 data class SidebarSettings(val layout: SidebarLayout = SidebarLayout.SPLIT)

@@ -1,5 +1,9 @@
 package io.github.mataku.nikol
 
+import io.github.mataku.nikol.scheduler.SchedulerClock
+import io.github.mataku.nikol.scheduler.SchedulerFolder
+import io.github.mataku.nikol.scheduler.TASK_FILE_NAME
+import io.github.mataku.nikol.ui.mac.onSystemWake
 import io.github.mataku.nikol.ui.mac.MenuBarContent
 import io.github.mataku.nikol.ui.mac.LocalMenuBar
 import io.github.mataku.nikol.state.workspaceName
@@ -107,6 +111,9 @@ fun main() {
   val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
   val orchestratorFolder = defaultLayoutPath().parent.resolve("orchestrator")
   val hostName = localHostName()
+  // Posts only after start(), below, by which time the store exists.
+  lateinit var schedulerStore: AppStore
+  val schedulerFolder = SchedulerFolder(defaultConfigDirectory().resolve(TASK_FILE_NAME)) { command -> SwingUtilities.invokeLater { schedulerStore.run(command) } }
   val store = AppStore(
     host,
     AwtClipboard(),
@@ -119,9 +126,14 @@ fun main() {
     themeFolder,
     orchestratorFiles = OrchestratorFolder(roleFiles, orchestratorFolder),
     resumeScripts = defaultResumeScriptFolder(),
+    schedulerFiles = schedulerFolder,
   ) {
     SwingUtilities.invokeLater(it)
   }
+  schedulerStore = store
+  schedulerFolder.start()
+  val schedulerClock = SchedulerClock(store.state, { names -> SwingUtilities.invokeLater { store.run(Command.SchedulerFire(names)) } })
+  onSystemWake(schedulerClock::rearm)
   layoutFile?.source = store::snapshot
   val answersAgents = AtomicBoolean(false)
   val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultRunsFolder(), { store.state.value }, answersAgents::get), CliLink.current.command())
@@ -154,6 +166,8 @@ fun main() {
         appLenses.close()
         control?.close()
         saver.close()
+        schedulerClock.close()
+        schedulerFolder.close()
         layoutFile?.close()
         exitApplication()
       }

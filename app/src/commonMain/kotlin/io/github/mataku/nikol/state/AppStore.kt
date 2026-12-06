@@ -1,5 +1,21 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.scheduler.FireDecision
+import io.github.mataku.nikol.scheduler.FireOutcome
+import io.github.mataku.nikol.scheduler.Fired
+import io.github.mataku.nikol.scheduler.SCHEDULER_NAME
+import io.github.mataku.nikol.scheduler.SCHEDULER_SIDE
+import io.github.mataku.nikol.scheduler.ScheduledRun
+import io.github.mataku.nikol.scheduler.SchedulerFiles
+import io.github.mataku.nikol.scheduler.SchedulerState
+import io.github.mataku.nikol.scheduler.TaskFile
+import io.github.mataku.nikol.scheduler.fireDecision
+import io.github.mataku.nikol.scheduler.folderOf
+import io.github.mataku.nikol.scheduler.liveRun
+import io.github.mataku.nikol.scheduler.runsToClose
+import io.github.mataku.nikol.scheduler.withoutSchedulerWorkspace
+import io.github.mataku.nikol.delegation.scheduledAgent
+import io.github.mataku.nikol.delegation.startScript
 import io.github.mataku.nikol.chrome.PANEL_LENS_WIDTHS
 import io.github.mataku.nikol.chrome.SIDE_LENS_WIDTHS
 import io.github.mataku.nikol.chrome.sidebarWidth
@@ -60,6 +76,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlin.concurrent.Volatile
 
+private const val MAX_UNREAD_SAVES = 8
+
 /** [run] must only be called on one thread; [post] moves terminal events onto it. [saveSettings] runs on that thread and must not block it. */
 class AppStore(
   private val host: TerminalHost,
@@ -75,6 +93,7 @@ class AppStore(
   private val wallClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
   private val orchestratorFiles: OrchestratorFiles = OrchestratorFiles.NONE,
   private val resumeScripts: ResumeScripts = ResumeScripts.NONE,
+  private val schedulerFiles: SchedulerFiles = SchedulerFiles.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
   private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
@@ -85,6 +104,7 @@ class AppStore(
   private var nextNotice = 1
   private var nextLensNotice = 1
   private var appliedTheme: Theme? = null
+  private val savedTaskTexts = ArrayDeque<String>()
 
   // Before the first workspace opens there is nothing to save, and saving then would write an empty layout over the one about to be restored.
   @Volatile
@@ -208,6 +228,15 @@ class AppStore(
       is Command.SetNotice -> changeSettings { it.copy(notices = it.notices.with(command.kind, it.notices[command.kind].copy(enabled = command.on))) }
       is Command.SetWorkerDoneNotice -> changeSettings { it.copy(notices = it.notices.copy(workerDone = command.on)) }
       is Command.SetSaveWorkerHistory -> changeSettings { it.copy(workers = it.workers.copy(saveHistory = command.on)) }
+      is Command.SetSaveSchedulerHistory -> changeSettings { it.copy(scheduler = it.scheduler.copy(saveHistory = command.on)) }
+      is Command.SchedulerFileRead -> readTasks(command.text, command.failure)
+      is Command.SchedulerSave -> saveTasks { it.withTask(command.base, command.form) }
+      is Command.SchedulerToggle -> saveTasks { file -> file.tasks.firstOrNull { it.name == command.task }?.let { file.withEnabled(it.name, !it.enabled) } ?: file }
+      is Command.SchedulerRemove -> removeTask(command.task)
+      is Command.SchedulerSaveFailed -> changeScheduler { it.copy(saveFailure = command.message) }
+      is Command.SchedulerFire -> command.names.forEach { fireTask(it, byHand = false) }
+      is Command.SchedulerRunNow -> fireTask(command.task, byHand = true)
+      is Command.ToggleScheduler -> mutableState.update { it.copy(sideLens = togglePopup(it.sideLens, SCHEDULER_SIDE)) }
       is Command.SetIdleWorkerLimit -> {
         changeSettings { it.copy(workers = it.workers.copy(idleLimit = command.limit)) }
         state.value.workers.keys.forEach(::closeIdleOverLimit)
@@ -259,7 +288,7 @@ class AppStore(
   private fun savesLayout(): Boolean = hasOpened && state.value.let { !it.quitting && it.settings.restoreWorkspaces }
 
   private fun currentLayout(): SavedLayout {
-    val state = state.value
+    val state = state.value.withoutSchedulerWorkspace()
     return savedLayout(state) { id ->
       val probe = host.probe(id)
       state.terminals[id]?.let { it.unreachable ?: savedTab(it, probe, hostName, agentSessions).copy(live = probe?.live) } ?: SavedTab()
@@ -515,6 +544,7 @@ class AppStore(
       )
     }
     changeRuns(id, checksIdle = !replayed) { it.foreground(isShell, time) }
+    if (id in state.value.scheduler.terminals) changeScheduler { scheduler -> scheduler.copy(runs = scheduler.runs.map { if (it.terminal == id) it.foreground(isShell, wallClock()) else it }) }
     // Only an agent heard from before the shell came back counts: nikol typed into the shell, and a restored tab before its resume, also go back to it.
     if (closesWorkers && isShell && before?.agentReportedSinceShell == true) closeWorkersOf(id)
   }
@@ -656,8 +686,10 @@ class AppStore(
     workspace.tabs.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
+  // The scheduler's workspace does not count: its runs are Nikol's, and with every workspace of the user's closed Nikol quits as it did before.
   private fun quitIfEmpty() {
-    if (state.value.workspaces.isEmpty()) quit(keep = false)
+    val scheduler = state.value.scheduler.workspace
+    if (state.value.workspaces.none { it.id != scheduler }) quit(keep = false)
   }
 
   private fun setRestoreWorkspaces(on: Boolean) {
@@ -728,6 +760,7 @@ class AppStore(
     if (id !in state.value.terminals) return
     val workers = state.value.tabOf(id)?.let { state.value.workersOf(it) }.orEmpty()
     mutableState.update { it.withoutTabs(workers).afterExit(id) }
+    if (id in state.value.scheduler.terminals) changeScheduler { scheduler -> scheduler.copy(runs = scheduler.runs.filter { it.terminal != id }) }
     quitIfEmpty()
     host.release(id)
     workers.forEach { run(Command.CloseTerminal(it.terminal)) }
@@ -740,7 +773,13 @@ class AppStore(
     val saves = savesLayout()
     if (saves) layoutSaver.saveNow(currentLayout())
     mutableState.update { it.copy(quitting = true) }
-    if (keep && saves) host.keepOnQuit() else state.value.terminals.keys.forEach(host::close)
+    // Scheduled runs end with Nikol also when other programs are kept: their tabs are not saved, so nothing would come back to them.
+    if (keep && saves) {
+      state.value.scheduler.terminals.forEach(host::close)
+      host.keepOnQuit()
+    } else {
+      state.value.terminals.keys.forEach(host::close)
+    }
   }
 
   private fun placed(places: Map<TerminalId, PanePlace?>) {
@@ -757,4 +796,90 @@ class AppStore(
       state.copy(terminals = state.terminals + (id to transform(info).followingRestoredTitle(info)))
     }
   }
+
+  private fun changeScheduler(transform: (SchedulerState) -> SchedulerState) {
+    mutableState.update { it.copy(scheduler = transform(it.scheduler)) }
+  }
+
+  // Not written while the file could not be read or is not a task list: the write would replace what the user has there with the tasks Nikol knows.
+  private fun saveTasks(transform: (TaskFile) -> TaskFile) {
+    val before = state.value.scheduler
+    if (before.readFailure != null || before.file.failure != null) return
+    val next = transform(before.file)
+    if (next == before.file) return
+    changeScheduler { it.copy(file = next, saveFailure = null) }
+    val text = next.text()
+    savedTaskTexts.addLast(text)
+    // Bounded for saves that failed, whose text is never read back.
+    if (savedTaskTexts.size > MAX_UNREAD_SAVES) savedTaskTexts.removeFirst()
+    schedulerFiles.save(text)
+  }
+
+  // A read of what Nikol saved itself is skipped, also of a save that a later one has replaced: taken, it would bring back the tasks as they were before the later save.
+  private fun readTasks(text: String?, failure: String?) {
+    val own = text?.let(savedTaskTexts::indexOf) ?: -1
+    if (own >= 0) return repeat(own + 1) { savedTaskTexts.removeFirst() }
+    changeScheduler {
+      if (failure != null) return@changeScheduler it.copy(readFailure = failure)
+      val file = TaskFile.parse(text)
+      val names = file.tasks.mapTo(HashSet()) { task -> task.name }
+      it.copy(file = file, readFailure = null, fired = it.fired.filterKeys(names::contains))
+    }
+  }
+
+  private fun removeTask(name: String) {
+    saveTasks { it.withoutTask(name) }
+    if (state.value.scheduler.file.tasks.any { it.name == name }) return
+    val terminals = state.value.scheduler.runs.filter { it.task == name }.mapTo(HashSet()) { it.terminal }
+    closeTerminalTabs(terminals)
+    changeScheduler { it.copy(fired = it.fired - name) }
+  }
+
+  private fun closeTerminalTabs(terminals: Set<TerminalId>) {
+    val tabs = state.value.workspaces.flatMap { workspace -> workspace.tabs.filter { it.terminal in terminals } }
+    if (tabs.isEmpty()) return
+    mutableState.update { it.withoutTabs(tabs) }
+    tabs.forEach { run(Command.CloseTerminal(it.terminal)) }
+  }
+
+  private fun fireTask(name: String, byHand: Boolean) {
+    val scheduler = state.value.scheduler
+    val task = scheduler.file.tasks.firstOrNull { it.name == name } ?: return
+    if (!byHand && !task.enabled) return
+    val live = liveRun(scheduler.runs, name)
+    when (val decision = fireDecision(live, live?.let { state.value.terminals[it.terminal] }, wallClock())) {
+      is FireDecision.Skip -> return fired(name, Fired(FireOutcome.SKIPPED, wallClock(), decision.reason))
+      // Left while on screen: the user may be talking with the agent that finished, and SIGTERM would end it under their typing.
+      is FireDecision.EndThenStart -> if (isOnScreen(decision.terminal)) return fired(name, Fired(FireOutcome.SKIPPED, wallClock(), "open on screen")) else host.endForeground(decision.terminal)
+      is FireDecision.StartAfterFailed -> changeScheduler { scheduler -> scheduler.copy(runs = scheduler.runs.map { if (it.terminal == decision.terminal) it.copy(endedAt = wallClock()) else it }) }
+      FireDecision.Start -> Unit
+    }
+    val settings = state.value.settings
+    val agent = scheduledAgent(task.agent, settings.agents, settings.scheduler.saveHistory) ?: return fired(name, Fired(FireOutcome.FAILED, wallClock(), "no agent ${task.agent}"))
+    val directory = folderOf(task.folder, schedulerFiles.home)
+    val script = schedulerFiles.writeLaunch(name, task.prompt, startScript(agent, schedulerFiles.runFolder(name), directory))
+    val input = script?.let(::workerInput) ?: return fired(name, Fired(FireOutcome.FAILED, wallClock(), "the start script could not be written"))
+    val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = input))
+    placeRun(tab)
+    changeScheduler { it.copy(runs = it.runs + ScheduledRun(name, tab.terminal, wallClock())) }
+    fired(name, Fired(FireOutcome.STARTED, wallClock()))
+    closeTerminalTabs(runsToClose(state.value.scheduler.runs, name).toSet())
+  }
+
+  // Added without being shown: a run every quarter hour must not take the screen from what the user is doing.
+  private fun placeRun(tab: Tab) {
+    val existing = state.value.scheduler.workspace?.let { id -> state.value.workspaces.firstOrNull { it.id == id } }
+    if (existing != null) return replace(existing.withTabAfter(tab, existing.tabs.last().id))
+    val workspace = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id, name = SCHEDULER_NAME)
+    mutableState.update { it.copy(workspaces = it.workspaces + workspace, scheduler = it.scheduler.copy(workspace = workspace.id)) }
+  }
+
+  private fun isOnScreen(terminal: TerminalId): Boolean {
+    val state = state.value
+    if (!state.windowFocused) return false
+    val shown = state.shownTabs()
+    return state.currentWorkspace?.tabs.orEmpty().any { it.terminal == terminal && it.id in shown }
+  }
+
+  private fun fired(name: String, fired: Fired) = changeScheduler { it.copy(fired = it.fired + (name to fired)) }
 }

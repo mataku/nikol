@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.git.PanePlace
+import io.github.mataku.nikol.scheduler.TaskForm
 import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyChord
 import io.github.mataku.nikol.notice.NoticeKind
@@ -176,6 +177,27 @@ sealed class Command(val name: String) {
   data class SetWorkerDoneNotice(val on: Boolean) : Command("settings.notice.workerDone.set")
 
   data class SetSaveWorkerHistory(val on: Boolean) : Command("settings.workers.saveHistory.set")
+
+  data class SetSaveSchedulerHistory(val on: Boolean) : Command("settings.scheduler.saveHistory.set")
+
+  /** The task file as read now, or why it could not be read. */
+  data class SchedulerFileRead(val text: String?, val failure: String? = null) : Command("scheduler.file.read")
+
+  /** Adds a task, or replaces [base] with it. */
+  data class SchedulerSave(val base: String?, val form: TaskForm) : Command("scheduler.task.save")
+
+  data class SchedulerToggle(val task: String) : Command("scheduler.task.toggle")
+
+  data class SchedulerRemove(val task: String) : Command("scheduler.task.remove")
+
+  data class SchedulerSaveFailed(val message: String) : Command("scheduler.file.saveFailed")
+
+  /** The tasks due at a fire of the scheduler's timer. */
+  data class SchedulerFire(val names: List<String>) : Command("scheduler.fire")
+
+  data class SchedulerRunNow(val task: String) : Command("scheduler.task.runNow")
+
+  data object ToggleScheduler : Command("scheduler.toggle")
 
   data class SetIdleWorkerLimit(val limit: Int?) : Command("settings.workers.idleLimit.set")
 

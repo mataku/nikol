@@ -40,6 +40,9 @@ interface TerminalHost {
 
   fun submit(id: TerminalId, text: String)
 
+  /** Sends SIGTERM to the program in front, unless the shell is; the shell and the terminal stay. Must not block. */
+  fun endForeground(id: TerminalId) = Unit
+
   /** A null or empty [query] ends the terminal's search. */
   fun find(id: TerminalId, query: String?)
 
