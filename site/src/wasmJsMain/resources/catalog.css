@@ -87,7 +87,7 @@ pre { margin: 0; padding: 12px; background: var(--code-bg); border: 1px solid va
   header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* A column rather than the wrapping row: on a screen wider than about 410px, .side's min-width: 0 lets the code shrink to a few letters beside the preview instead of moving below it. */
   .example { flex-direction: column; }
-  #preview { width: 100%; max-width: 360px; box-sizing: border-box; }
+  #preview { width: 100%; box-sizing: border-box; }
   .side { min-width: 0; width: 100%; }
   #code { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
