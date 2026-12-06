@@ -14,6 +14,7 @@ import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.terminalserver.asksForeground
 import io.github.mataku.nikol.vt.Autoscroll
 import io.github.mataku.nikol.vt.FindCount
 import io.github.mataku.nikol.vt.Frame
@@ -42,6 +43,7 @@ class TerminalSession(
   private val onResized: (GridSize) -> Unit = {},
   snapshot: ByteArray? = null,
   private val startMillis: (Int) -> Long? = { ProcessPlatform.current.startMillis(it) },
+  private val mayChangeForeground: () -> Unit = {},
   private val events: (TerminalEvent) -> Unit,
 ) : ViewedTerminal,
   AutoCloseable {
@@ -63,7 +65,7 @@ class TerminalSession(
     object : TerminalEngine.Events {
       override fun onReply(bytes: ByteArray) = process.reply(bytes)
 
-      override fun onPasted(bytes: ByteArray) = process.write(bytes)
+      override fun onPasted(bytes: ByteArray) = write(bytes)
 
       override fun onStatus(status: ProgramStatus) = emit(TerminalEvent.StatusReported(status))
 
@@ -108,13 +110,14 @@ class TerminalSession(
   override val changed: ReceiveChannel<Unit> get() = changes
 
   /** Call from one thread at a time. */
-  fun checkForeground() {
+  fun checkForeground(): Foreground? {
     rememberShell()
-    val current = process.foreground() ?: return
+    val current = process.foreground() ?: return null
     val shown = current.name to current.isShell
-    if (shown == foreground) return
+    if (shown == foreground) return current
     foreground = shown
     events(TerminalEvent.ForegroundChanged(current.name, current.isShell))
+    return current
   }
 
   @Volatile
@@ -163,14 +166,19 @@ class TerminalSession(
 
   override fun input(bytes: ByteArray) {
     typed()
-    process.write(bytes)
+    write(bytes)
   }
 
   override fun key(input: KeyInput): Boolean {
     val bytes = engine.encode(input)
     if (bytes.isNotEmpty()) typed()
-    process.write(bytes)
+    write(bytes)
     return bytes.isNotEmpty()
+  }
+
+  private fun write(bytes: ByteArray) {
+    process.write(bytes)
+    if (asksForeground(bytes)) mayChangeForeground()
   }
 
   override val isMouseTracking: Boolean get() = engine.isMouseTracking

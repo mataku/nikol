@@ -7,6 +7,7 @@ import io.github.mataku.nikol.server.system.nikol_openpty
 import io.github.mataku.nikol.server.system.nikol_set_window_size
 import io.github.mataku.nikol.server.system.nikol_socketpair
 import io.github.mataku.nikol.server.system.nikol_spawn
+import io.github.mataku.nikol.terminalserver.asksForeground
 import io.github.mataku.nikol.terminalserver.EventLogCodec
 import io.github.mataku.nikol.terminalserver.STATUS_STATE_CLEAR
 import io.github.mataku.nikol.terminalserver.TerminalColors
@@ -58,7 +59,7 @@ private class AppLink(val socket: Int) {
 }
 
 // Input to the program has a thread of its own: a program that does not read fills the PTY, and the output thread must never block on that.
-class PtyTerminal(private val helper: String, private val events: TerminalEvents) {
+class PtyTerminal(private val helper: String, private val events: TerminalEvents, private val mayChangeForeground: (PtyTerminal) -> Unit = {}) {
   private val monitor = Monitor()
   private val queue = WriteQueue(MAX_PENDING_REPLY_BYTES)
   private var master = -1
@@ -208,11 +209,12 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     sent = -1
   }
 
-  /** Records the program in the foreground when it changed; the server calls it about once a second, as the app looks when it is open. */
-  fun watchForeground() {
-    val (group, isShell) = foreground() ?: return
-    val name = processName(group) ?: return
-    recorder.foreground(name, isShell)
+  /** Records the program in the foreground when it changed, and returns it. Call from one thread at a time. */
+  fun watchForeground(): Pair<Int, Boolean>? {
+    val current = foreground() ?: return null
+    val name = processName(current.first) ?: return current
+    recorder.foreground(name, current.second)
+    return current
   }
 
   // The program in front is recorded first when the last look still saw the shell, so that the report counts as the agent's.
@@ -316,6 +318,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       if (count < 0 && errno == EINTR) continue
       if (count <= 0) return
       queue.put(buffer.copyOf(count.toInt()))
+      if (asksForeground(buffer, count.toInt())) mayChangeForeground(this)
     }
   }
 

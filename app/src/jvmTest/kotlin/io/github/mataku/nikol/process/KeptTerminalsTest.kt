@@ -446,6 +446,25 @@ class KeptTerminalsTest {
   }
 
   @Test
+  fun aProgramThatStartsAndEndsWhileTheAppIsAwayIsRecordedByTheServerItself() {
+    val first = client()
+    val go = File(marks, "go")
+    val done = File(marks, "done")
+    // set -m comes only after the wait, whose own sleeps would otherwise each be a program in front. The sleep is shorter than the second a timer would take to notice it.
+    val (process, recorder) = open(first, "echo up; ${waitFor(go)}; set -m; sleep 0.3; touch '${done.path}'; read line")
+    recorder.awaitText("up")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    go.createNewFile()
+    waitUntil { done.exists() }
+    val log = lookUntil({ attachWithEvents(it, live) }) { log ->
+      val away = log.events.dropWhile { it !is RecordedEvent.Detached }.filterIsInstance<RecordedEvent.Foreground>()
+      away.any { !it.isShell } && away.lastOrNull()?.isShell == true
+    }
+    assertFalse(log.cut)
+  }
+
+  @Test
   fun aTabConnectsAgainWithItsScreenTitleAndPastEvents() {
     val first = client()
     val title = "printf '\\033]2;kept title\\007'"
