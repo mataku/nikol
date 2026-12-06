@@ -30,6 +30,7 @@ import io.github.mataku.nikol.process.TerminalServers
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.process.localHostName
 import io.github.mataku.nikol.session.FileAgentSessions
+import io.github.mataku.nikol.session.ForegroundWatch
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
 import io.github.mataku.nikol.ui.mac.AppMenuHandlers
@@ -79,15 +80,13 @@ import kotlin.concurrent.thread
 import java.nio.file.Path
 import javax.swing.SwingUtilities
 
-private const val FOREGROUND_WATCH_MILLIS = 1000L
 
 fun main() {
   val webViewOverlay = WebViewOverlay.of(System.getenv("NIKOL_WEBVIEW_OVERLAY"))
   // Set before the first window: Compose reads it once, when it makes its first popup layer.
   if (webViewOverlay == WebViewOverlay.WINDOW) System.setProperty("compose.layers.type", "WINDOW")
   val command = System.getenv("NIKOL_COMMAND")
-  val host = SessionHost(Theme.DEFAULT, TerminalServers) { directory -> newShell(command, directory) }
-  host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
+  val host = SessionHost(Theme.DEFAULT, TerminalServers, ForegroundWatch(ProcessPlatform.current.processEvents())) { directory -> newShell(command, directory) }
   // Looked for off the UI thread before the first tab: restoring asks the server which programs it kept, and a server busy after a quit that kept them is waited for.
   val serverLooked = CompletableFuture.runAsync({ TerminalServers.current() }, { thread(name = "terminal-server-look", isDaemon = true) { it.run() } })
   val settingsFile = SettingsFile(defaultSettingsPath())

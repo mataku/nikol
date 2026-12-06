@@ -29,6 +29,9 @@ interface ProcessPlatform {
   /** The id of the process's parent, or null when it is gone. */
   fun parent(pid: Int): Int?
 
+  /** A source of exits, execs and signals of other processes, or null where the system has none and callers look on a timer. */
+  fun processEvents(): ProcessEvents?
+
   companion object {
     val current: ProcessPlatform by lazy {
       val os = System.getProperty("os.name").orEmpty()

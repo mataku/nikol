@@ -4,6 +4,8 @@ import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.delegation.AgentDefinition
 import io.github.mataku.nikol.delegation.MonotonicClock
+import io.github.mataku.nikol.session.ForegroundWatch
+import io.github.mataku.nikol.session.KeptServer
 import io.github.mataku.nikol.session.SessionHost
 import io.github.mataku.nikol.settings.LoadedSettings
 import io.github.mataku.nikol.settings.Settings
@@ -47,7 +49,7 @@ class AgentRunEndToEndTest {
     toFile().setExecutable(true)
   }
   private val storeThread = Executors.newSingleThreadExecutor()
-  private val host = SessionHost(Theme.DEFAULT) { directory ->
+  private val host = SessionHost(Theme.DEFAULT, KeptServer.None, ForegroundWatch(ProcessPlatform.current.processEvents())) { directory ->
     PtyProcess(listOf("/bin/sh"), shellEnvironment(System.getenv(), "/bin/sh") + ("HOME" to home.toString()), directory ?: home.toString())
   }
   private val settings = Settings(agents = mapOf("fake" to AgentDefinition(fakeAgent.toString())))
@@ -83,7 +85,6 @@ class AgentRunEndToEndTest {
   @Test
   fun aCommandInATabStartsAWorkerInTheNextTabAndGetsItsReport() {
     assertTrue(server.start())
-    host.watchForegrounds(100)
     storeThread.submit { store.run(Command.CreateWorkspace()) }.get(5, TimeUnit.SECONDS)
     val caller: TerminalId = store.state.value.active!!
     val out = home.resolve("out.txt")
