@@ -220,6 +220,8 @@ class LensRuntime(
         flow.distinctUntilChanged().collect { now ->
           isShown = now
           val current = loaded
+          // Allowed before the lens hears "shown", where a side lens starts what it shows, such as a viewer without a time limit.
+          if (now) current?.processes?.allowUnlimited()
           current?.let { send(it, event(if (now) "shown" else "hidden")) }
           if (now) deliverOpen()
           if (now) {

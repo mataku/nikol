@@ -33,12 +33,15 @@ class LensProcesses(
   val isIdle: Boolean get() = synchronized(running) { running.isEmpty() && starting == 0 }
   private var starting = 0
   private var generation = 0
+  // Kept from stopUnlimited until allowUnlimited and checked again at launch: stopping only what runs would miss an unlimited program asked for before the stop but launched after it, once the environment is read, and one the lens asks for while it is hidden.
+  private var unlimitedStopped = false
 
   fun start(id: String, program: String, args: List<String>, timeout: Long?, input: Boolean = false, onDone: (JsonObject) -> Unit) {
     val name = id.take(MAX_ID_CHARS)
     val waiting = if (input) Input() else null
     val owner = synchronized(running) {
-      if (running.size + starting >= MAX_RUNNING) return onDone(failure(name, "busy"))
+      val refused = refusal(timeout)
+      if (refused != null) return onDone(failure(name, refused))
       starting++
       waiting?.let { startingInputs += name to it }
       generation
@@ -103,6 +106,7 @@ class LensProcesses(
     synchronized(running) {
       leaveStarting(input)
       if (owner != generation) return giveUp(input) {}
+      if (isUnlimited && unlimitedStopped) return giveUp(input) { onDone(failure(name, "stopped")) }
       if (executable == null) return giveUp(input) { onDone(failure(name, "not-found")) }
       val process = try {
         startProcess(executable, args, piped = input != null, variables)
@@ -115,6 +119,13 @@ class LensProcesses(
       if (input != null) inputs[process] = input.also { it.attach(process) }
       return process
     }
+  }
+
+  /** Called under the lock: why a program asked for with [timeout] is not started now, or null when it is. */
+  private fun refusal(timeout: Long?): String? = when {
+    timeout == 0L && unlimitedStopped -> "stopped"
+    running.size + starting >= MAX_RUNNING -> "busy"
+    else -> null
   }
 
   /** Called under the lock once a start call stops waiting for its launch, whether it launched or not. */
@@ -161,10 +172,16 @@ class LensProcesses(
     chosen.forEach(::stop)
   }
 
+  /** Stops the programs started without a time limit and refuses such programs until [allowUnlimited]. */
   fun stopUnlimited() {
-    val chosen = synchronized(running) { unlimited.toList().also { stopped += it } }
+    val chosen = synchronized(running) {
+      unlimitedStopped = true
+      unlimited.toList().also { stopped += it }
+    }
     chosen.forEach(::stop)
   }
+
+  fun allowUnlimited() = synchronized(running) { unlimitedStopped = false }
 
   fun stopAll() {
     val stopped = synchronized(running) {
