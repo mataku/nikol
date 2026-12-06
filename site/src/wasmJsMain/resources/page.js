@@ -13,6 +13,16 @@
 
   const nav = document.getElementById("nav");
   const groups = [...new Set(examples.map((example) => example.group))];
+  const picker = element("select", { id: "picker", "aria-label": "Component" });
+  for (const group of groups) {
+    const options = element("optgroup", { label: group });
+    for (const example of examples.filter((e) => e.group === group)) {
+      options.append(element("option", { value: example.id }, example.title));
+    }
+    picker.append(options);
+  }
+  picker.addEventListener("change", () => { location.hash = picker.value; });
+  nav.append(picker);
   for (const group of groups) {
     nav.append(element("h2", {}, group));
     const list = element("ul");
@@ -40,6 +50,7 @@
     for (const link of nav.querySelectorAll("a")) {
       link.toggleAttribute("aria-current", link.dataset.id === example.id);
     }
+    picker.value = example.id;
     document.getElementById("title").textContent = example.title;
     document.getElementById("summary").textContent = example.summary;
     document.getElementById("guide").href = `${GUIDE}#${example.id === "panel" ? "the-title-row" : "components"}`;
