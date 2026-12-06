@@ -28,6 +28,10 @@ The sidebar lists every agent in your tabs with its state: working, done, error,
 
 Orchestrate with Agents, in the tab bar's `+` menu, starts a coding agent that hands work to other agents. Each worker is the same TUI you would start by hand, running in a tab of its own on your own Claude Code or Codex login, and reports back through a file it writes, so any agent you add under `agents` in `settings.json` can be a worker as well as Claude Code and Codex. Roles you write as Markdown files decide which agent, model and instructions each kind of task gets; Nikol ships template sets you can copy in from Settings. See [Orchestrate with Agents](docs/orchestration.md).
 
+### Scheduler
+
+The Scheduler button in the tab bar opens a pane of tasks that start Claude Code or Codex with a prompt in a folder of your choice, every 15, 30 or 60 minutes or at a time on chosen days. Each run opens as a tab of the Scheduler workspace without taking the screen, and the last five ended runs of a task stay there to read. Tasks run only while Nikol is open, and are kept in `scheduled-tasks.json` next to `settings.json`. See [Scheduler](docs/scheduler.md).
+
 ### Lenses
 
 ![A side lens showing a Markdown file, a header button and a popup lens listing Docker containers, from the examples in examples/lenses](docs/images/lenses.png)
