@@ -105,13 +105,15 @@ class LensServerClient(
     Thread(::writeFrames, "nikol-lens-server-writer").apply { isDaemon = true }.start()
     val said = hello.poll(helloMillis, TimeUnit.MILLISECONDS)
     val version = said?.getOrNull()?.version
-    if (version != LENS_SERVER_PROTOCOL_VERSION) {
+    val sandboxFailure = said?.getOrNull()?.sandboxFailure
+    if (version != LENS_SERVER_PROTOCOL_VERSION || sandboxFailure != null) {
       kill()
       throw LensServerUnavailable(
         when {
           said == null -> "the lens server did not start within $helloMillis ms"
           version == null -> "the lens server did not start: ${said.exceptionOrNull()?.message}"
-          else -> "the lens server speaks version $version, not $LENS_SERVER_PROTOCOL_VERSION"
+          version != LENS_SERVER_PROTOCOL_VERSION -> "the lens server speaks version $version, not $LENS_SERVER_PROTOCOL_VERSION"
+          else -> "the lens server could not enter its sandbox: ${sandboxFailure.orEmpty().take(MAX_SANDBOX_FAILURE_CHARS)}"
         },
       )
     }
@@ -222,6 +224,7 @@ class LensServerClient(
 
   private companion object {
     const val HELLO_MILLIS = 5_000L
+    const val MAX_SANDBOX_FAILURE_CHARS = 500
 
     // Two frames of the largest size, so that one large reply behind one large post still fits.
     const val MAX_QUEUED_BYTES = 2L * MAX_FRAME_BODY_BYTES

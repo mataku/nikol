@@ -6,8 +6,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 object TestLensServers {
   val path: String = checkNotNull(System.getProperty("nikol.lensServer")) { "nikol.lensServer is not set" }
 
-  fun process(): Process {
-    val builder = ProcessBuilder(path, "--parent", ProcessHandle.current().pid().toString()).redirectError(ProcessBuilder.Redirect.INHERIT)
+  /** Starts the server, after [wrapper] when given, a command that runs the server as its last arguments. */
+  fun process(wrapper: List<String> = emptyList()): Process {
+    val builder = ProcessBuilder(wrapper + listOf(path, "--parent", ProcessHandle.current().pid().toString())).redirectError(ProcessBuilder.Redirect.INHERIT)
     builder.environment().clear()
     // Under macOS's malloc checks, which stop the server on a heap overrun that would otherwise go unseen, such as quickjs-kt's with an object result.
     builder.environment()["MallocStackLogging"] = "1"

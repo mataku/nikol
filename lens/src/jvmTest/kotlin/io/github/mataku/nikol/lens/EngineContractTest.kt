@@ -86,6 +86,17 @@ abstract class EngineContractTest {
     assertEquals("""{"tree":{"type":"text","text":"count 1"}}""", engine.dispatch("""{"state":{"count":1}}""").reply())
   }
 
+  // A lens server in a sandbox that cannot read the time zone files shows every clock in UTC, which no other test notices.
+  @Test
+  fun aLensKeepsTheLocalTimeZone() {
+    val instant = 1_767_225_600_000L
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.text(String(new Date($instant).getTimezoneOffset())); } });""").reply()
+
+    val offset = -java.util.TimeZone.getDefault().getOffset(instant) / 60_000
+    assertEquals("""{"tree":{"type":"text","text":"$offset"}}""", engine.dispatch("""{"state":{}}""").reply())
+  }
+
   @Test
   fun theRegistrationOutlivesLaterCalls() {
     val engine = engine()

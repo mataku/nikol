@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
 @Serializable
-data class Hello(val version: Int)
+data class Hello(val version: Int, val sandboxFailure: String? = null)
 
 /** What a lens is made with: its limits, as `LensLimits` gives them, and the values of `nikol.home` and `nikol.place`. */
 @Serializable

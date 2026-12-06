@@ -2,11 +2,15 @@
 
 package io.github.mataku.nikol.lensserver
 
+import io.github.mataku.nikol.lensserver.sandbox.nikol_enter_sandbox
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toKString
 import platform.darwin.EVFILT_PROC
 import platform.darwin.EV_ADD
 import platform.darwin.NOTE_EXIT
@@ -23,10 +27,14 @@ import platform.posix.getppid
 import platform.posix.signal
 
 private const val PARENT_THREAD_STACK_BYTES = 512L * 1024
+private const val SANDBOX_REASON_BYTES = 512
+
+// Nothing is allowed: the server uses only the pipes it was started with, which a sandbox does not take away, and asks the app for every file.
+private const val SANDBOX_PROFILE = "(version 1) (deny default)"
 
 /**
  * Runs the lenses of the app that started it, speaking frames over stdin and stdout, and ends when the app goes.
- * It opens no file: the app reads every file a lens names and checks the path, so that the server could later run in a sandbox without file access.
+ * It opens no file and runs in a sandbox that allows none: the app reads every file a lens names and checks the path.
  */
 fun main(args: Array<String>) {
   // The app says who it is: by the time this runs, an app that already ended would have left launchd as the parent, which never ends.
@@ -37,6 +45,11 @@ fun main(args: Array<String>) {
   // Frames go to a copy of stdout and stdout itself to stderr, so that whatever the runtime or quickjs-kt prints cannot break a frame.
   val output = FrameOutput(dup(1))
   dup2(2, 1)
+  // Going on outside the sandbox would leave a server taken over by a lens's data with the user's rights while the app counts on the sandbox.
+  enterSandbox()?.let { why ->
+    output.write(FrameKind.HELLO, SERVER_LENS, encodeMessage(Hello(LENS_SERVER_PROTOCOL_VERSION, sandboxFailure = why)))
+    exit(4)
+  }
   // The end of stdin ends the server when the app goes; this also ends it if another process came to hold the app's end of the pipe, which would keep that end of file from coming.
   if (!startThread(PARENT_THREAD_STACK_BYTES) { endWithParent(parent) }) exit(3)
   val router = LensRouter {
@@ -58,6 +71,11 @@ private fun route(frame: Frame, router: LensRouter<LensWorker>, output: FrameOut
     FrameKind.CLOSE -> router.close(frame.lens)?.queue?.put(frame)
     else -> router.workerOf(frame.lens)?.queue?.put(frame)
   }
+}
+
+private fun enterSandbox(): String? = memScoped {
+  val why = allocArray<ByteVar>(SANDBOX_REASON_BYTES)
+  if (nikol_enter_sandbox(SANDBOX_PROFILE, why, SANDBOX_REASON_BYTES.convert()) == 0) null else why.toKString()
 }
 
 // Told by kqueue the moment the parent ends, rather than asking for the parent on a timer, which would wake for nothing and notice late.

@@ -110,6 +110,18 @@ class LensRuntimeServerTest {
   }
 
   @Test
+  fun aUsersLensSaysWhenTheServerCouldNotEnterItsSandbox() {
+    lens(lenses.resolve("panel"), LensSlot.RIGHT, "mine")
+    // A process already in a sandbox may not enter another.
+    val inASandbox = listOf("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)")
+    val runtime = runtime(LensSlot.RIGHT, servers { TestLensServers.process(inASandbox).also(started::add) }).apply { start() }
+    val panel = runtime.awaitPanel { it?.error != null }
+    assertNull(panel?.tree)
+    assertTrue("could not enter its sandbox" in panel?.error.orEmpty(), panel?.error)
+    assertEquals(1, started.size)
+  }
+
+  @Test
   fun withoutAServerAUsersLensSaysWhy() {
     lens(lenses.resolve("panel"), LensSlot.RIGHT, "mine")
     val runtime = runtime(LensSlot.RIGHT, servers { throw IOException("no lens server here") }).apply { start() }
