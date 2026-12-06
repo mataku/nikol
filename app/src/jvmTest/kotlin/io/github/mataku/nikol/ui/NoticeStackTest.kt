@@ -11,11 +11,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.github.mataku.nikol.notice.NoticeKind
+import io.github.mataku.nikol.state.BlockedReason
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.LensNotice
 import io.github.mataku.nikol.state.Notice
 import io.github.mataku.nikol.state.NoticeId
 import io.github.mataku.nikol.state.TabId
+import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,6 +35,14 @@ class NoticeStackTest {
     onNodeWithText("Claude Code").assertExists()
     onNodeWithText("Done in nikol").assertExists()
     onNodeWithText("Waiting for you in dotfiles").assertExists()
+  }
+
+  @Test
+  fun aBlockedNoticeShowsWhyUnderWhere() = runComposeUiTest {
+    val asking = blocked.copy(blocked = BlockedReason(ProgramStatus.Kind.PERMISSION, "trust this folder"))
+    setContent { NoticeStack(listOf(asking), emptyList(), true, Theme.DEFAULT, { commands += it }) }
+    onNodeWithText("Waiting for approval in dotfiles").assertExists()
+    onNodeWithText("trust this folder").assertExists()
   }
 
   @Test

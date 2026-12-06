@@ -28,6 +28,8 @@ import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.state.LensNotice
 import io.github.mataku.nikol.state.Notice
+import io.github.mataku.nikol.state.line
+import io.github.mataku.nikol.state.reason
 import io.github.mataku.nikol.terminal.Theme
 import kotlinx.coroutines.delay
 
@@ -44,9 +46,10 @@ fun NoticeStack(notices: List<Notice>, lensNotices: List<LensNotice>, windowFocu
         NoticeCard(
           "notice-${notice.id.value}",
           notice.agent,
-          "${verb(notice.kind)} in ${notice.workspace}",
+          notice.line,
           markColor(notice.kind, theme),
           theme,
+          detail = notice.reason,
           onOpen = { onCommand(Command.OpenNotice(notice.id)) },
           onClose = { onCommand(Command.DismissNotice(notice.id)) },
         )
@@ -89,6 +92,7 @@ private fun NoticeCard(
   mark: Int?,
   theme: Theme,
   label: String? = null,
+  detail: String? = null,
   onOpen: () -> Unit,
   onClose: () -> Unit,
 ) {
@@ -136,6 +140,15 @@ private fun NoticeCard(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
+      detail?.let {
+        BasicText(
+          it,
+          style = type.style(type.type.small, muted),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.testTag(tag.replace("notice-", "notice-detail-")),
+        )
+      }
     }
     BasicText(
       "×",
@@ -146,12 +159,6 @@ private fun NoticeCard(
         .padding(horizontal = Spacing.s, vertical = Spacing.xs),
     )
   }
-}
-
-private fun verb(kind: NoticeKind): String = when (kind) {
-  NoticeKind.DONE -> "Done"
-  NoticeKind.ERROR -> "Failed"
-  NoticeKind.BLOCKED -> "Waiting for you"
 }
 
 private fun markColor(kind: NoticeKind, theme: Theme): Int = when (kind) {

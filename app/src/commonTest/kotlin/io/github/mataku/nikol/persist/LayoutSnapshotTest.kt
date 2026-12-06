@@ -73,7 +73,7 @@ class LayoutSnapshotTest {
 
   @Test
   fun anEndedRecordIsNotAnAgent() {
-    val ended = reported("claude-code", ProgramStatus.State.DONE).promptStarted()
+    val ended = reported("claude-code", ProgramStatus.State.DONE).programEnded()
     assertNull(tabAgent(TerminalInfo(agent = ended), claude))
   }
 

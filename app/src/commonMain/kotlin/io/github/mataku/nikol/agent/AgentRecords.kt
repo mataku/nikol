@@ -90,7 +90,10 @@ data class AgentRecords(val records: Map<String, StatusRecord> = emptyMap()) {
     return AgentRecords(next)
   }
 
-  fun promptStarted(): AgentRecords = AgentRecords(records.filterValues { it.isUnread }.mapValues { (_, record) -> record.copy(ended = true) })
+  fun programEnded(): AgentRecords {
+    if (records.values.all { it.ended && it.isUnread }) return this
+    return AgentRecords(records.filterValues { it.isUnread }.mapValues { (_, record) -> record.copy(ended = true) })
+  }
 
   fun seen(): AgentRecords {
     if (!hasUnread) return this

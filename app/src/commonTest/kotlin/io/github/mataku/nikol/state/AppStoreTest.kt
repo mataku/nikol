@@ -517,6 +517,38 @@ class AppStoreTest {
   }
 
   @Test
+  fun theShellBackInFrontRemovesWorkingAndBlockedRecords() {
+    val id = create()
+    send(id, TerminalEvent.ForegroundChanged("claude", isShell = false))
+    send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.WORKING, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "")))
+    send(id, TerminalEvent.StatusReported(ProgramStatus(ProgramStatus.State.BLOCKED, ProgramStatus.Kind.PERMISSION, null, "sub", "claude-code", "", "")))
+    assertTrue(state.terminals.getValue(id).agent.isBlocked)
+    send(id, TerminalEvent.ForegroundChanged("zsh", isShell = true))
+    assertTrue(state.terminals.getValue(id).agent.isEmpty)
+  }
+
+  @Test
+  fun theShellBackInFrontKeepsAnUnreadDone() {
+    val id = create()
+    create()
+    send(id, TerminalEvent.ForegroundChanged("claude", isShell = false))
+    send(id, report(ProgramStatus.State.DONE))
+    send(id, TerminalEvent.ForegroundChanged("zsh", isShell = true))
+    val agent = state.terminals.getValue(id).agent
+    assertTrue(agent.hasUnread)
+    assertFalse(agent.isRunning)
+  }
+
+  @Test
+  fun theShellBackInFrontMakesNoNotice() {
+    val id = create()
+    send(id, TerminalEvent.ForegroundChanged("claude", isShell = false))
+    send(id, report(ProgramStatus.State.WORKING))
+    send(id, TerminalEvent.ForegroundChanged("zsh", isShell = true))
+    assertTrue(state.notices.isEmpty())
+  }
+
+  @Test
   fun theDirectoryNamesTheWorkspaceBeforeTheTitle() {
     val id = create()
     val workspace = state.workspaces.single()
@@ -870,7 +902,7 @@ class AppStoreTest {
   @Test
   fun aTabBackAtTheShellIsNamedAfterTheShellEvenWithARecordLeft() {
     val id = create()
-    send(id, report(ProgramStatus.State.WORKING))
+    send(id, report(ProgramStatus.State.DONE))
     send(id, TerminalEvent.ForegroundChanged("zsh", isShell = true))
     val workspace = state.workspaces.single()
     assertEquals("zsh", state.tabName(workspace, workspace.tabs.single()))

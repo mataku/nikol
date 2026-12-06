@@ -249,7 +249,7 @@ class AppStore(
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
       }
       is Command.TerminalPlaces -> placed(command.places)
-      is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.promptStarted()) }
+      is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.programEnded()) }
       is Command.TerminalReplay -> replay(command.id, command.events)
       is Command.TerminalForeground -> foregroundChanged(command.id, command.process, command.isShell, clock())
       is Command.WindowFocus -> mutableState.update { it.copy(windowFocused = command.focused) }
@@ -507,7 +507,12 @@ class AppStore(
   private fun foregroundChanged(id: TerminalId, process: String, isShell: Boolean, time: Long, replayed: Boolean = false, closesWorkers: Boolean = true) {
     val before = state.value.terminals[id]
     change(id) {
-      it.copy(process = process, foregroundIsShell = isShell, agentReportedSinceShell = it.agentReportedSinceShell && !isShell)
+      it.copy(
+        process = process,
+        foregroundIsShell = isShell,
+        agentReportedSinceShell = it.agentReportedSinceShell && !isShell,
+        agent = if (isShell) it.agent.programEnded() else it.agent,
+      )
     }
     changeRuns(id, checksIdle = !replayed) { it.foreground(isShell, time) }
     // Only an agent heard from before the shell came back counts: nikol typed into the shell, and a restored tab before its resume, also go back to it.
@@ -524,7 +529,7 @@ class AppStore(
       val time = clock() - event.ageMillis
       when (event) {
         is PastEvent.Status -> takeStatus(id, event.status, wallClock() - event.ageMillis, time, checksIdle = false)
-        is PastEvent.Prompt -> change(id) { it.copy(agent = it.agent.promptStarted()) }
+        is PastEvent.Prompt -> change(id) { it.copy(agent = it.agent.programEnded()) }
         is PastEvent.Foreground -> foregroundChanged(id, event.process, event.isShell, time, replayed = true, closesWorkers = index > seenUntil)
         is PastEvent.Detached -> Unit
       }

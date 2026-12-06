@@ -17,7 +17,10 @@ fun terminalNotices(state: AppState, terminal: TerminalId, found: List<FoundNoti
   if (shown.isEmpty()) return null
   val tab = workspace.tabs.first { it.terminal == terminal }.id
   val rows = info.agentRows().associateBy { it.id }
-  val notices = shown.mapIndexed { index, notice -> Notice(NoticeId(firstId + index), notice.kind, tab, rows[notice.id]?.name.orEmpty(), state.workspaceName(workspace)) }
+  val notices = shown.mapIndexed { index, notice ->
+    val blocked = info.agent.records[notice.id]?.takeIf { notice.kind == NoticeKind.BLOCKED }?.let { BlockedReason(it.kind, it.message) }
+    Notice(NoticeId(firstId + index), notice.kind, tab, rows[notice.id]?.name.orEmpty(), state.workspaceName(workspace), blocked)
+  }
   val watched = state.windowFocused && state.active == terminal
   return TerminalNotices(notices, soundKindOf(shown, quietDone = watched || info.worker))
 }
