@@ -54,6 +54,32 @@ fun MacTextField(value: String, onValueChange: (String) -> Unit, tag: String, mo
   }
 }
 
+/** A text field of several lines in the settings' style that reports each change, for text such as a prompt. */
+@Composable
+fun MacTextArea(value: String, onValueChange: (String) -> Unit, tag: String, modifier: Modifier = Modifier, placeholder: String = "", minLines: Int = 4, maxLines: Int = 12) {
+  val colors = LocalMacColors.current
+  val text = TextStyle(color = colors.text, fontSize = 13.sp)
+  val field = remember { TextFieldState(value) }
+  val empty by remember { derivedStateOf { field.text.isEmpty() } }
+  val change by rememberUpdatedState(onValueChange)
+  LaunchedEffect(value) {
+    if (field.text.toString() != value) field.setTextAndPlaceCursorAtEnd(value)
+  }
+  LaunchedEffect(field) {
+    snapshotFlow { field.text.toString() }.drop(1).collect { change(it) }
+  }
+  Box(modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs)) {
+    if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
+    BasicTextField(
+      field,
+      lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines),
+      textStyle = text,
+      cursorBrush = SolidColor(colors.text),
+      modifier = Modifier.fillMaxWidth().testTag(tag),
+    )
+  }
+}
+
 private val WithoutLineBreaks = InputTransformation {
   val text = asCharSequence()
   for (i in text.indices.reversed()) if (text[i] == '\n') replace(i, i + 1, "")
