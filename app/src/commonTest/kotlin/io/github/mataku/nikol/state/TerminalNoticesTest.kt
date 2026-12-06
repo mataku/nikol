@@ -1,10 +1,12 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.agent.AgentRecords
 import io.github.mataku.nikol.notice.FoundNotice
 import io.github.mataku.nikol.notice.NoticeKind
 import io.github.mataku.nikol.settings.NoticeSetting
 import io.github.mataku.nikol.settings.NoticeSettings
 import io.github.mataku.nikol.settings.Settings
+import io.github.mataku.nikol.terminal.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -13,8 +15,8 @@ class TerminalNoticesTest {
   private val shown = TerminalId(1)
   private val behind = TerminalId(2)
 
-  private fun state(worker: Boolean = false, focused: Boolean = true, settings: Settings = Settings()) = AppState(
-    terminals = mapOf(shown to TerminalInfo(), behind to TerminalInfo(worker = worker)),
+  private fun state(worker: Boolean = false, focused: Boolean = true, settings: Settings = Settings(), agent: AgentRecords = AgentRecords()) = AppState(
+    terminals = mapOf(shown to TerminalInfo(), behind to TerminalInfo(worker = worker, agent = agent)),
     workspaces = listOf(Workspace(WorkspaceId(1), listOf(Tab(TabId(1), shown), Tab(TabId(2), behind)), TabId(1), name = "api")),
     activeWorkspace = WorkspaceId(1),
     windowFocused = focused,
@@ -55,5 +57,19 @@ class TerminalNoticesTest {
     val off = Settings(notices = NoticeSettings(done = NoticeSetting(enabled = false)))
     assertNull(terminalNotices(state(settings = off), behind, listOf(done), 1))
     assertNull(terminalNotices(state(), TerminalId(3), listOf(done), 1))
+  }
+
+  @Test
+  fun aBlockedNoticeKeepsWhatTheProgramWaitsForAndWhy() {
+    val status = ProgramStatus(ProgramStatus.State.BLOCKED, ProgramStatus.Kind.PERMISSION, null, "", "claude-code", "", "approve Bash: rm -rf build\u202E")
+    val result = terminalNotices(state(agent = AgentRecords().report(status, 1)), behind, listOf(FoundNotice(NoticeKind.BLOCKED, "")), 1)!!
+    assertEquals(BlockedReason(ProgramStatus.Kind.PERMISSION, "approve Bash: rm -rf build"), result.notices.single().blocked)
+  }
+
+  @Test
+  fun aNoticeOtherThanBlockedHasNoReason() {
+    val status = ProgramStatus(ProgramStatus.State.DONE, ProgramStatus.Kind.NONE, null, "", "claude-code", "", "Fixed the build")
+    val result = terminalNotices(state(agent = AgentRecords().report(status, 1)), behind, listOf(FoundNotice(NoticeKind.DONE, "")), 1)!!
+    assertNull(result.notices.single().blocked)
   }
 }

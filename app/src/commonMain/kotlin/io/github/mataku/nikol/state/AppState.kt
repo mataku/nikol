@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.terminal.ProgramStatus
+
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.git.PanePlace
 import io.github.mataku.nikol.agent.AgentRecords
@@ -28,7 +30,10 @@ value class TabId(val value: Int)
 value class NoticeId(val value: Int)
 
 // The names are taken when the notice is made, so that its text stays whole after the tab closes or the agent clears.
-data class Notice(val id: NoticeId, val kind: NoticeKind, val tab: TabId, val agent: String, val workspace: String)
+data class Notice(val id: NoticeId, val kind: NoticeKind, val tab: TabId, val agent: String, val workspace: String, val blocked: BlockedReason? = null)
+
+/** What a blocked program waits for and why, in its own words: [message] is the program's text, already stripped of invisible characters. */
+data class BlockedReason(val kind: ProgramStatus.Kind, val message: String)
 
 /** A notice a lens showed with `notice.show`; it belongs to no tab, so it only goes away. Its ids are counted apart from [Notice]'s. */
 data class LensNotice(val id: NoticeId, val lens: String, val text: String)
