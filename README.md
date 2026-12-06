@@ -32,7 +32,9 @@ Orchestrate with Agents, in the tab bar's `+` menu, starts a coding agent that h
 
 ![A side lens showing a Markdown file, a header button and a popup lens listing Docker containers, from the examples in examples/lenses](docs/images/lenses.png)
 
-Lenses add features in parts that look like the rest of Nikol: a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. A lens is a small JavaScript program that reads what Nikol knows, such as workspaces, tabs and agents, and builds its view from Nikol's own components, with colors named rather than given, so it follows the theme as Nikol's own parts do; a panel lens can also show a web page, such as a dev server's. A lens runs with your rights, so put in only lenses whose code you have read or whose author you trust. See [Lenses](docs/lenses/README.md), the examples in [`examples/lenses/`](examples/lenses/), and the [component catalog](https://mataku.github.io/nikol/lens/), which runs an example of each component in the browser.
+Lenses add features in parts that look like the rest of Nikol: a panel beside the terminal, a popup opened by a key, a button in the tab bar, or the footer. A lens is a small JavaScript program that reads what Nikol knows, such as workspaces, tabs and agents, and builds its view from Nikol's own components, with colors named rather than given, so it follows the theme as Nikol's own parts do; a panel lens can also show a web page, such as a dev server's. A lens runs with your rights, so put in only lenses whose code you have read or whose author you trust. See [Lenses](docs/lenses/README.md) and the examples in [`examples/lenses/`](examples/lenses/).
+
+Try each component in the browser in the [lens component catalog](https://mataku.github.io/nikol/lens/).
 
 A plugin for Claude Code and Codex, `nikol-lens`, teaches a coding agent to write lenses without this repository at hand. In Claude Code (for Codex, see the Lenses docs):
 
