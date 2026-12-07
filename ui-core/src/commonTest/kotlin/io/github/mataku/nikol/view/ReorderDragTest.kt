@@ -118,6 +118,23 @@ class ReorderDragTest {
   }
 
   @Test
+  fun aPointerAwayFromTheEdgesScrollsNothing() {
+    assertEquals(0f, edgeScroll(at = 150f, length = 300f, zone = 30f, most = 10f))
+  }
+
+  @Test
+  fun aPointerNearAnEdgeScrollsTowardItFasterTheCloserItIs() {
+    assertEquals(-5f, edgeScroll(at = 15f, length = 300f, zone = 30f, most = 10f))
+    assertEquals(10f, edgeScroll(at = 300f, length = 300f, zone = 30f, most = 10f))
+  }
+
+  @Test
+  fun aPointerPastAnEdgeScrollsAtMost() {
+    assertEquals(-10f, edgeScroll(at = -80f, length = 300f, zone = 30f, most = 10f))
+    assertEquals(10f, edgeScroll(at = 500f, length = 300f, zone = 30f, most = 10f))
+  }
+
+  @Test
   fun aCancelPutsEverySlotBack() {
     val drag = drag(50f, 260f)
     drag.cancel()

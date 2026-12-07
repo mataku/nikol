@@ -6,6 +6,16 @@ data class ReorderSlot<K>(val key: K, val start: Float, val size: Float) {
   val middle: Float get() = start + size / 2
 }
 
+/**
+ * How far a list [length] long scrolls in one step while a drag holds the pointer at [at] along it: toward an edge the pointer is within [zone] of,
+ * by up to [most] at the edge and beyond it, and not at all elsewhere.
+ */
+fun edgeScroll(at: Float, length: Float, zone: Float, most: Float): Float = when {
+  at < zone -> -most * ((zone - at) / zone).coerceAtMost(1f)
+  at > length - zone -> most * ((at - (length - zone)) / zone).coerceAtMost(1f)
+  else -> 0f
+}
+
 /** A finished drag: [key] goes right before [before], or to the end without one. */
 data class ReorderMove<K>(val key: K, val before: K?)
 
