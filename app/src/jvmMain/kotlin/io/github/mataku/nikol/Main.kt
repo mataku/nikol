@@ -85,20 +85,37 @@ import java.nio.file.Path
 import javax.swing.SwingUtilities
 
 
+/**
+ * What sets a launch apart from the user's own: how a tab's program starts, and whether the window is [throwaway],
+ * one for a benchmark or a test command that must neither open the saved workspaces nor replace them, nor answer `nikol agent`.
+ * [onStarted] gets the store before the window opens. Without [exitProcessOnExit], [launchApp] returns once the app has quit.
+ */
+class AppLaunch(
+  val newProcess: (directory: String?) -> TerminalProcess,
+  val throwaway: Boolean,
+  val probe: LatencyProbe? = null,
+  val onStarted: (AppStore) -> Unit = {},
+  val exitProcessOnExit: Boolean = true,
+)
+
 fun main() {
+  val command = System.getenv("NIKOL_COMMAND")
+  val probe = LatencyProbe.fromEnvironment()
+  launchApp(AppLaunch({ directory -> newShell(command, directory) }, throwaway = command != null || probe != null, probe))
+}
+
+fun launchApp(launch: AppLaunch) {
   val webViewOverlay = WebViewOverlay.of(System.getenv("NIKOL_WEBVIEW_OVERLAY"))
   // Set before the first window: Compose reads it once, when it makes its first popup layer.
   if (webViewOverlay == WebViewOverlay.WINDOW) System.setProperty("compose.layers.type", "WINDOW")
-  val command = System.getenv("NIKOL_COMMAND")
-  val host = SessionHost(Theme.DEFAULT, TerminalServers, ForegroundWatch(ProcessPlatform.current.processEvents())) { directory -> newShell(command, directory) }
+  val host = SessionHost(Theme.DEFAULT, TerminalServers, ForegroundWatch(ProcessPlatform.current.processEvents()), launch.newProcess)
   // Looked for off the UI thread before the first tab: restoring asks the server which programs it kept, and a server busy after a quit that kept them is waited for.
   val serverLooked = CompletableFuture.runAsync({ TerminalServers.current() }, { thread(name = "terminal-server-look", isDaemon = true) { it.run() } })
   val settingsFile = SettingsFile(defaultSettingsPath())
   val settings = loadSettings(settingsFile)
   val saver = SettingsSaver(settingsFile, settings.load)
-  val probe = LatencyProbe.fromEnvironment()
-  // A benchmark or a test command runs in a throwaway window, which must neither open the saved workspaces nor replace them.
-  val layoutFile = if (command == null && probe == null) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
+  val probe = launch.probe
+  val layoutFile = if (!launch.throwaway) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
   val savedLayout = layoutFile?.let { (it.load as? LayoutLoad.Loaded)?.layout }?.takeIf { settings.settings.restoreWorkspaces }
   // Without a layout to restore no tab comes back to kept programs, which would otherwise run unseen until the next quit.
   if (layoutFile != null && savedLayout == null) thread(name = "nikol-discard-kept", isDaemon = true) { host.discard(host.kept().running) }
@@ -154,9 +171,10 @@ fun main() {
   keyMap(settings.settings.keys).problems.forEach { lensLog.write("settings.json keys: $it") }
   val appLenses = AppLenses(store.state, { host.probe(it)?.foreground }, agentSessions, home, lensLog, run)
   val popups = appLenses.popups
-  val control = if (command == null && probe == null) agentRunControl(store, host, roleFiles, answersAgents, run) else null
+  val control = if (!launch.throwaway) agentRunControl(store, host, roleFiles, answersAgents, run) else null
+  launch.onStarted(store)
 
-  application {
+  application(exitProcessOnExit = launch.exitProcessOnExit) {
     val state by store.state.collectAsState()
     val popupLenses by popups.popupLenses.collectAsState()
     val keys = remember(state.settings.keys, popupLenses) { keyMap(state.settings.keys, popupLenses.map { PopupLens(it.id, it.name) }) }
@@ -183,7 +201,7 @@ fun main() {
           serverLooked.whenComplete { _, _ -> SwingUtilities.invokeLater { run(first) } }
         },
         probe = probe,
-        alwaysOnTop = probe != null || command != null,
+        alwaysOnTop = launch.throwaway,
         webViewOverlay = webViewOverlay,
       )
     }
