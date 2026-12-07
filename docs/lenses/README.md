@@ -4,7 +4,7 @@ A lens is a small JavaScript program that draws a panel on the right of the Niko
 
 A lens runs with your rights, so put in the lenses folder only lenses whose code you have read or whose author you trust; [What a lens may do](basics.md#what-a-lens-may-do) says why.
 
-Seven examples come with Nikol: `examples/lenses/agents` draws your workspaces and tabs as a tree with the state of the agent in each tab, `examples/lenses/hello` shows the state a lens receives, clicks and timers, with workspaces that fold under `ui.disclosure` and a Parts tab with the other components a lens holds a value for, `examples/lenses/containers` is a popup that lists your Docker containers with `exec` and starts or stops the one you pick (it needs `docker` on your PATH), `examples/lenses/footer` is the footer Nikol ships (see [The footer](footer.md#the-footer)), `examples/lenses/sidebar` is the sidebar Nikol ships (see [The sidebar](sidebar.md#the-sidebar)), `examples/lenses/preview` is a side lens that shows a dev server's page (see [Web pages](web-pages.md#web-pages)), and `examples/lenses/markdown` is a side lens that shows a Markdown file, with a popup that picks one of the files in the shown tab's repository (see [A side lens with a popup](side.md#a-side-lens-with-a-popup)). Copy one into the lenses folder below and set `"enabled": true` in its manifest.
+Example lenses come with Nikol in [`examples/lenses/`](../../examples/lenses/), each with a comment at the top of its `main.js` that says what it shows. Copy one into the lenses folder (see [Where lenses live](basics.md#where-lenses-live)) and set `"enabled": true` in its manifest. The [component catalog](https://mataku.github.io/nikol/lens/) runs each part a lens draws with in the browser.
 
 ## Contents
 
