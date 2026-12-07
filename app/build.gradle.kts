@@ -261,6 +261,26 @@ tasks.register<JavaExec>("runDocShots") {
   workingDir = rootDir
 }
 
+// A copy of its own, since the server's folder follows the executable's path (TerminalServers.folder):
+// with run's executable, the watch would measure, and its script then end, the programs a run of the same checkout kept after Quit.
+val memoryWatchTerminalServer = tasks.register<Copy>("memoryWatchTerminalServer") {
+  dependsOn(":terminal-server:linkReleaseExecutableMacosArm64")
+  from(project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe"))
+  into(layout.buildDirectory.dir("memory-watch"))
+}
+
+// With the test classes, so that the watch does not ship in the app; scripts/memory/run.sh runs it.
+tasks.register<JavaExec>("runMemoryWatch") {
+  val test = kotlin.jvm().compilations.getByName("test")
+  dependsOn(prepareRunBundle, memoryWatchTerminalServer, ":lens-server:linkReleaseExecutableMacosArm64")
+  classpath(test.output.allOutputs, test.runtimeDependencyFiles)
+  mainClass.set("io.github.mataku.nikol.memorywatch.MemoryWatchKt")
+  systemProperty("nikol.lensServer", project(":lens-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
+  systemProperty("nikol.terminalServer", layout.buildDirectory.file("memory-watch/nikol-terminal-server.kexe").get().asFile.absolutePath)
+  jvmArgs(nativeArgs(nativeDir))
+  javaLauncher.set(runBundleLauncher)
+}
+
 class RunBundleJavaLauncher(private val toolchain: JavaLauncher, private val executable: RegularFile) : JavaLauncher {
   override fun getMetadata(): JavaInstallationMetadata = toolchain.metadata
 
