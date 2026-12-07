@@ -1,4 +1,4 @@
-# Lenses
+# Lens
 
 A lens is a small JavaScript program that draws a panel on the right of the Nikol window, the sidebar on its left, the footer under the terminal, or a popup that a key opens over the window, like a command palette. It reads what Nikol knows (workspaces, tabs, the agents in them) and files under your home folder, and builds its view from Nikol's own components. Nikol draws those components; a lens never draws by itself.
 
