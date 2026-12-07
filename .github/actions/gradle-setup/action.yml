@@ -1,0 +1,28 @@
+name: Set up Gradle
+description: Installs the JDK and Gradle and restores the Gradle home that the macos job saved on develop.
+
+outputs:
+  cache-key:
+    description: The key to save the Gradle home under.
+    value: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: jetbrains
+        java-version: '25'
+    # Not setup-gradle's own cache: it saves an entry per job and commit, which fills the repository's 10 GB, so only the macos job saves the Gradle home and the others read it.
+    - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      with:
+        cache-disabled: true
+    # A key cannot be overwritten, so each run saves under its own and prune-caches deletes the older entries.
+    - id: gradle-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-home-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: gradle-home-${{ runner.os }}-${{ runner.arch }}-
