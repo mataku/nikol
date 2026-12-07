@@ -11,8 +11,10 @@ class NikolRuleSetProvider : RuleSetProvider {
   override fun instance() = RuleSet(
     ruleSetId,
     mapOf(
+      RuleName("ClickTwiceConfirmation") to ::ClickTwiceConfirmation,
       RuleName("ComposableParameterType") to ::ComposableParameterType,
       RuleName("ForbiddenApi") to ::ForbiddenApi,
+      RuleName("FormButtonLabel") to ::FormButtonLabel,
       RuleName("PlatformApi") to ::PlatformApi,
       RuleName("PlatformPath") to ::PlatformPath,
     ),

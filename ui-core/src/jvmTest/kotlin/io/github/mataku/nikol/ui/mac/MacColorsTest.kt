@@ -23,6 +23,14 @@ class MacColorsTest {
   }
 
   @Test
+  fun aProminentButtonsTextStaysReadableOnABrightAccent() {
+    assertEquals(Color.White, MacColors.from(Theme.DEFAULT).onAccent)
+    assertEquals(Color.White, MacColors.from(Theme.NEON).onAccent)
+    val lime = Theme(0xFFFFFF, 0x000000, 0x000000, 0, 0, 0, Theme.DEFAULT.ansi, Theme.DEFAULT.agentMarks, accent = 0xC0CA33)
+    assertEquals(Color.Black, MacColors.from(lime).onAccent)
+  }
+
+  @Test
   fun aDarkAccentFillsRowsUnchanged() {
     for (theme in listOf(Theme.NEON, Theme.LIGHT, Theme.DARK)) {
       val colors = MacColors.from(theme)

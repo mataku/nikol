@@ -297,7 +297,6 @@ private fun paneWants(state: AppState, sidebarShown: Boolean, sideWidth: Int?, p
 )
 
 /** The sidebar lens's column, with the menus and the text field the sidebar alone gets. */
-// Takes the width as a function rather than a sized Modifier: widthDp makes a new Modifier on every call, which would redraw the sidebar on every change of the state.
 @Composable
 private fun AppSidebar(lenses: AppLenses, theme: Theme, run: (Command) -> Unit, width: () -> Int, titleBar: Dp) {
   val panel by lenses.sidebar.panel.collectAsState()

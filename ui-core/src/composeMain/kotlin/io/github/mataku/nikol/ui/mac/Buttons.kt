@@ -39,18 +39,24 @@ private val DisclosureChevronStroke = 1.5.dp
 
 @Composable
 fun MacPushButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  PushButton(text, onClick, prominent = false, modifier)
+}
+
+@Composable
+internal fun PushButton(text: String, onClick: () -> Unit, prominent: Boolean, modifier: Modifier = Modifier) {
   val colors = LocalMacColors.current
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
+  val fill = if (prominent) colors.accentButtonFill(pressed) else colors.buttonFill(pressed)
   Box(
     modifier = modifier
       .height(24.dp)
-      .buttonSurface(colors, colors.buttonFill(pressed))
+      .buttonSurface(colors, fill)
       .macClickable(interactionSource, role = Role.Button, onClick = onClick)
       .padding(horizontal = Spacing.m),
     contentAlignment = Alignment.Center,
   ) {
-    BasicText(text = text, maxLines = 1, style = TextStyle(color = colors.text, fontSize = 13.sp))
+    BasicText(text = text, maxLines = 1, style = TextStyle(color = if (prominent) colors.onAccent else colors.text, fontSize = 13.sp))
   }
 }
 
