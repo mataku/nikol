@@ -254,7 +254,7 @@ class LensSideTest {
   fun aSideLensGetsTheTtyOfItsTerminalAndLosesItWithTheTree() {
     lens(
       "simulators",
-      """{ "slot": "side", "side": { "background": true }, "permissions": { "exec": ["sh"] } }""",
+      """{ "slot": "side", "side": { "background": true }, "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""",
       """
         let tty = null;
         let open = true;
@@ -281,12 +281,12 @@ class LensSideTest {
   fun aSideLensWithoutBackgroundRunsOnlyWhileShownAndFinishesWhatItStartsOnHiding() {
     lens(
       "simulators",
-      """{ "slot": "side", "permissions": { "exec": ["sleep"] } }""",
+      """{ "slot": "side", "permissions": { "exec": { "sleep": { "program": "sleep", "args": "*" } } } }""",
       """
         nikol.register({
           event(name, payload) {
-            if (name === "shown") nikol.exec("viewer", "sleep", ["30"], { timeout: 0 });
-            if (name === "hidden") nikol.exec("shutdown", "sleep", ["0.3"]);
+            if (name === "shown") nikol.exec("sleep", ["30"], { id: "viewer", timeout: 0 });
+            if (name === "hidden") nikol.exec("sleep", ["0.3"], { id: "shutdown" });
             if (name === "exec" && payload.id === "shutdown") nikol.data.write("shut.txt", String(payload.code));
           },
           render() { return nikol.ui.text("devices"); },

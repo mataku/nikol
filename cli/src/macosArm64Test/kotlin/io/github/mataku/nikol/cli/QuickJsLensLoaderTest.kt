@@ -61,7 +61,7 @@ class QuickJsLensLoaderTest {
 
   @Test
   fun hostFunctionsDoNothingAtLoad() {
-    assertNull(problem("nikol.exec('e', 'rm', ['-rf', '/tmp/x']); if (nikol.readTextFile('~/.ssh/id_rsa') !== null) throw 1; nikol.register({});"))
+    assertNull(problem("nikol.exec('rm', ['-rf', '/tmp/x']); if (nikol.readTextFile('~/.ssh/id_rsa') !== null) throw 1; nikol.register({});"))
   }
 
   @Test

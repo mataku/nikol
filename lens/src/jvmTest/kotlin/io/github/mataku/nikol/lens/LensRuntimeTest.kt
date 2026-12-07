@@ -149,7 +149,7 @@ class LensRuntimeTest {
         retained[lens] = ids
       }
     }
-    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""", """{ "exec": ["sh"] }""")
+    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""", """{ "exec": { "sh": { "program": "sh", "args": "*" } } }""")
     val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
     holding.start()
     runBlocking { withTimeout(10_000) { while (retained["note"] != setOf("screen")) kotlinx.coroutines.delay(10) } }
@@ -163,18 +163,79 @@ class LensRuntimeTest {
       """
         let shown = [];
         nikol.register({
-          start() { nikol.exec("echo", "echo", ["hi"]); nikol.exec("date", "date", []); nikol.exec("full", "/bin/echo", ["hi"]); },
+          start() { nikol.exec("echo", ["hi"]); nikol.exec("date", []); nikol.exec("/bin/echo", ["hi"], { id: "full" }); },
           event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + payload.error); },
           render() { return nikol.ui.text(shown.sort().join(",")); },
         });
       """,
-      """{ "exec": ["echo"] }""",
+      """{ "exec": { "echo": { "program": "echo", "args": "*" } } }""",
     )
     runtime.start()
     awaitPanel { (it?.tree as? LensNode.Text)?.text == "date:permission-denied,echo:null,full:permission-denied" }
     // The log tells Nikol's refusal from a program that failed on its own.
     val lines = synchronized(logged) { logged.toList() }
     assertTrue(lines.any { "\"date\" is not in \"permissions.exec\"" in it }, lines.toString())
+  }
+
+  @Test
+  fun aNamedCommandRunsWithTheParametersTheLensPasses() {
+    lens(
+      """
+        let shown = [];
+        nikol.register({
+          start() {
+            nikol.exec("say", { text: "a; b" });
+            nikol.exec("say", {}, { id: "missing" });
+            nikol.exec("say", ["x"], { id: "list" });
+            nikol.exec("say", { text: "-n" }, { id: "option" });
+            nikol.exec("echo", ["hi"], { id: "other" });
+          },
+          event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.command + " " + payload.params.text + " printed " + payload.stdout.trim())); },
+          render() { return nikol.ui.text(shown.sort().join(",")); },
+        });
+      """,
+      """{ "exec": { "say": { "program": "echo", "args": ["{text}"] } } }""",
+    )
+    runtime.start()
+    awaitPanel { (it?.tree as? LensNode.Text)?.text == "list:invalid-params,missing:invalid-params,option:invalid-params,other:permission-denied,say:say a; b printed a; b" }
+    val lines = synchronized(logged) { logged.toList() }
+    assertTrue(lines.any { "\"say\" needs the parameter \"text\"" in it }, lines.toString())
+  }
+
+  // Another tab's terminal would give the program the keys typed there.
+  @Test
+  fun aParameterMayNameOnlyATerminalOfTheLens() {
+    val terminals = object : TerminalHost {
+      val started = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+      override fun retain(lens: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
+        started.retainAll(ids)
+        ids.filter(started::add).forEach { onStarted(it, "/dev/ttys999") }
+      }
+    }
+    lens(
+      """
+        let shown = [];
+        nikol.register({
+          event(name, payload) {
+            if (name === "terminal") { nikol.exec("view", { tty: payload.tty }, { id: "own" }); nikol.exec("view", { tty: "/dev/ttys000" }, { id: "other" }); }
+            if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.stdout.trim()));
+          },
+          render() { return nikol.ui.column([nikol.ui.text(shown.sort().join(",")), nikol.ui.terminal("screen")]); },
+        });
+      """,
+      """{ "exec": { "view": { "program": "echo", "args": ["{tty}"] } } }""",
+    )
+    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
+    holding.start()
+    runBlocking {
+      withTimeout(10_000) {
+        holding.panel.first { panel ->
+          ((panel?.tree as? LensNode.Column)?.children?.firstOrNull() as? LensNode.Text)?.text == "other:invalid-params,own:/dev/ttys999"
+        }
+      }
+    }
+    holding.close()
   }
 
   @Test

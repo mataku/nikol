@@ -66,18 +66,36 @@ fun isLensFilePath(path: String): Boolean = path.isNotEmpty() && !path.startsWit
 
 fun isSvgIcon(name: String): Boolean = name.endsWith(".svg") && isLensFilePath(name)
 
-/** The most programs one lens may name in "permissions.exec". */
+/** The most commands one lens may name in "permissions.exec". */
 const val MAX_EXEC_PERMISSIONS = 32
 
 const val MAX_PROGRAM_NAME = 256
 
+const val MAX_COMMAND_NAME = 64
+
+/** The most arguments one command may list. */
+const val MAX_COMMAND_ARGS = 64
+
+/** The value of a command's "args" that lets the lens pass any arguments. */
+const val ANY_ARGS = "*"
+
+internal val PARAM = Regex("""\{([A-Za-z_][A-Za-z0-9_]*)\}""")
+
 /**
- * What a lens may ask of Nikol beyond drawing and reading files: the programs it may run, which `ui.terminal` needs too, and whether it may show a web page.
+ * A program a lens may run: with exactly [args], where an argument that is only `{name}` takes the value the lens passes for name, or with any arguments when [args] is null.
+ * A parameter fills a whole argument and never part of one, so that an argument such as docker's `{{json .}}` stays as written.
+ */
+data class LensCommand(val program: String, val args: List<String>?) {
+  val params: Set<String> = args.orEmpty().mapNotNullTo(LinkedHashSet()) { PARAM.matchEntire(it)?.groupValues?.get(1) }
+}
+
+/**
+ * What a lens may ask of Nikol beyond drawing and reading files: the commands it may run, which `ui.terminal` needs too, and whether it may show a web page.
  * A lens without them runs with every other undeclared lens in one lens server; a lens with them runs in a server of its own, so that one taken over gets only its own.
  */
-/** [programs] holds the manifest's "permissions.exec". */
-data class LensPermissions(val programs: List<String> = emptyList(), val webview: Boolean = false) {
-  val declared: Boolean get() = programs.isNotEmpty() || webview
+/** [commands] holds the manifest's "permissions.exec" by name. */
+data class LensPermissions(val commands: Map<String, LensCommand> = emptyMap(), val webview: Boolean = false) {
+  val declared: Boolean get() = commands.isNotEmpty() || webview
 }
 
 data class LensManifest(
@@ -123,13 +141,28 @@ fun lensManifest(text: String, folderName: String): LensManifest? {
 
 // Compared with the program a lens runs as it is written: a name the settings would show without its invisible characters is left out, so that what the user reads is what is allowed.
 private fun lensPermissions(fields: JsonObject?): LensPermissions {
-  val programs = (fields?.get("exec") as? JsonArray).orEmpty()
-    .mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
-    .filter { it.isNotEmpty() && it.length <= MAX_PROGRAM_NAME && visibleText(it) == it }
-    .distinct()
+  val commands = (fields?.get("exec") as? JsonObject)?.entries.orEmpty().asSequence()
+    .filter { (name, _) -> isCommandName(name) }
+    .mapNotNull { (name, value) -> (value as? JsonObject)?.let(::lensCommand)?.let { name to it } }
     .take(MAX_EXEC_PERMISSIONS)
+    .toMap()
   val webview = (fields?.get("webview") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false
-  return LensPermissions(programs, webview)
+  return LensPermissions(commands, webview)
+}
+
+internal fun isProgramName(name: String): Boolean = name.isNotEmpty() && name.length <= MAX_PROGRAM_NAME && visibleText(name) == name
+
+internal fun isCommandName(name: String): Boolean = name.isNotEmpty() && name.length <= MAX_COMMAND_NAME && visibleText(name) == name
+
+private fun lensCommand(fields: JsonObject): LensCommand? {
+  val program = (fields["program"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(::isProgramName) ?: return null
+  val args = when (val value = fields["args"]) {
+    null -> emptyList()
+    is JsonPrimitive -> if (value.isString && value.content == ANY_ARGS) null else return null
+    is JsonArray -> value.map { (it as? JsonPrimitive)?.takeIf { arg -> arg.isString }?.content ?: return null }.takeIf { it.size <= MAX_COMMAND_ARGS } ?: return null
+    else -> return null
+  }
+  return LensCommand(program, args)
 }
 
 private fun sidebarLayout(slot: LensSlot, fields: JsonObject?): String? =

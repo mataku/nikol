@@ -1,0 +1,159 @@
+package io.github.mataku.nikol.lens
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class LensCommandsTest {
+  private val permissions = LensPermissions(
+    commands = mapOf(
+      "ps" to LensCommand("docker", listOf("ps", "--format", "{{json .}}")),
+      "start" to LensCommand("docker", listOf("start", "--", "{id}")),
+      "ls" to LensCommand("git", listOf("-C", "{root}", "ls-files")),
+      "view" to LensCommand("viewer", listOf("--tty", "{tty}")),
+      "git" to LensCommand("git", null),
+    ),
+  )
+
+  private fun run(name: String, args: List<String>? = null, params: Map<String, String?>? = null, ttys: Set<String> = emptySet()) =
+    commandRun(permissions, name, args, params, ttys = ttys)
+
+  private fun refusal(name: String, args: List<String>? = null, params: Map<String, String?>? = null, ttys: Set<String> = emptySet()) =
+    assertIs<CommandRun.Refused>(run(name, args, params, ttys)).error
+
+  @Test
+  fun aCommandWithoutParametersRunsAsWritten() {
+    assertEquals(CommandRun.Run("docker", listOf("ps", "--format", "{{json .}}")), run("ps"))
+    assertEquals(CommandRun.Run("docker", listOf("ps", "--format", "{{json .}}")), run("ps", params = emptyMap()))
+  }
+
+  @Test
+  fun aParameterBecomesOneArgumentAsItIs() {
+    assertEquals(CommandRun.Run("docker", listOf("start", "--", "a b; rm -rf ~")), run("start", params = mapOf("id" to "a b; rm -rf ~")))
+  }
+
+  @Test
+  fun aCommandTheManifestDoesNotNameIsRefused() {
+    assertEquals(PERMISSION_DENIED, refusal("rm", params = emptyMap()))
+    assertEquals(PERMISSION_DENIED, refusal("docker", args = listOf("ps")))
+  }
+
+  @Test
+  fun aMissingAnExtraOrANonTextParameterIsRefused() {
+    assertEquals(INVALID_PARAMS, refusal("start"))
+    assertEquals(INVALID_PARAMS, refusal("start", params = mapOf("id" to "abc", "force" to "1")))
+    assertEquals(INVALID_PARAMS, refusal("start", params = mapOf("id" to null)))
+  }
+
+  @Test
+  fun aListOfArgumentsGoesOnlyToACommandThatTakesAny() {
+    assertEquals(INVALID_PARAMS, refusal("start", args = listOf("start", "x")))
+    assertEquals(CommandRun.Run("git", listOf("-c", "alias.x=!sh", "x")), run("git", args = listOf("-c", "alias.x=!sh", "x")))
+    assertEquals(CommandRun.Run("git", emptyList()), run("git"))
+    assertEquals(INVALID_PARAMS, refusal("git", params = mapOf("x" to "y")))
+  }
+
+  // Before a `--`, a value starting with a dash would be read as an option, such as `--upload-pack=<command>`.
+  @Test
+  fun aValueThatLooksLikeAnOptionIsRefused() {
+    assertEquals(INVALID_PARAMS, refusal("ls", params = mapOf("root" to "--exec-path=/tmp")))
+    assertEquals(INVALID_PARAMS, refusal("start", params = mapOf("id" to "-f")))
+  }
+
+  @Test
+  fun aValueWithControlCharactersOrTooLongIsRefused() {
+    assertEquals(INVALID_PARAMS, refusal("start", params = mapOf("id" to "a\nb")))
+    assertEquals(INVALID_PARAMS, refusal("start", params = mapOf("id" to "a\u0000b")))
+    assertEquals(INVALID_PARAMS, refusal("start", params = mapOf("id" to "a\u009bb")))
+    assertEquals(INVALID_PARAMS, refusal("start", params = mapOf("id" to "a".repeat(MAX_PARAM_CHARS + 1))))
+    assertIs<CommandRun.Run>(run("start", params = mapOf("id" to "a".repeat(MAX_PARAM_CHARS))))
+  }
+
+  // Another tab's terminal would give the program the keys typed there, such as a password.
+  @Test
+  fun aDeviceIsRefusedUnlessItIsATerminalOfTheLens() {
+    val own = setOf("/dev/ttys004")
+    assertEquals(CommandRun.Run("viewer", listOf("--tty", "/dev/ttys004")), run("view", params = mapOf("tty" to "/dev/ttys004"), ttys = own))
+    assertEquals(INVALID_PARAMS, refusal("view", params = mapOf("tty" to "/dev/ttys001"), ttys = own))
+    assertEquals(INVALID_PARAMS, refusal("view", params = mapOf("tty" to "/dev/null"), ttys = own))
+    assertEquals(INVALID_PARAMS, refusal("view", params = mapOf("tty" to "/dev"), ttys = own))
+  }
+
+  @Test
+  fun aDeviceIsFoundHoweverItsPathIsWritten() {
+    val own = setOf("/dev/ttys004")
+    listOf("//dev/ttys001", "/./dev/ttys001", "/tmp/../dev/ttys001", "/dev/./ttys001", "/dev//ttys001").forEach {
+      assertEquals(INVALID_PARAMS, refusal("view", params = mapOf("tty" to it), ttys = own), it)
+    }
+    assertIs<CommandRun.Run>(run("view", params = mapOf("tty" to "/dev//ttys004"), ttys = own))
+  }
+
+  // The startup disk ignores case, so /DEV/ttys001 opens another tab's terminal.
+  @Test
+  fun aDeviceIsFoundWhateverTheCaseOfItsPath() {
+    val own = setOf("/dev/ttys004")
+    listOf("/DEV/ttys001", "/Dev/fd/0", "/dEv/TTYS004x").forEach { assertEquals(INVALID_PARAMS, refusal("view", params = mapOf("tty" to it), ttys = own), it) }
+    assertIs<CommandRun.Run>(run("view", params = mapOf("tty" to "/DEV/TTYS004"), ttys = own))
+  }
+
+  // Another parameter may move the program to another folder, such as git's -C, so a relative path is not read against home alone.
+  @Test
+  fun aRelativePathThatCouldReachTheDevicesIsRefused() {
+    listOf("dev/ttys001", "./dev/ttys001", "Dev/ttys001", "x/../dev/ttys001", "../x/y").forEach {
+      assertEquals(INVALID_PARAMS, refusal("ls", params = mapOf("root" to it)), it)
+    }
+  }
+
+  private fun call(json: String) = commandRun(permissions, Json.parseToJsonElement(json).jsonObject, ttys = emptySet())
+
+  @Test
+  fun aCallIsReadAsTheBootstrapScriptSendsIt() {
+    assertEquals(CommandRun.Run("docker", listOf("start", "--", "abc")), call("""{"id":"a","command":"start","params":{"id":"abc"}}"""))
+    assertEquals(CommandRun.Run("git", listOf("log")), call("""{"id":"a","command":"git","args":["log"]}"""))
+    assertEquals(CommandRun.Run("docker", listOf("ps", "--format", "{{json .}}")), call("""{"id":"a","command":"ps"}"""))
+    assertEquals(INVALID_PARAMS, assertIs<CommandRun.Refused>(call("""{"id":"a","command":"start","params":null}""")).error)
+    assertEquals(INVALID_PARAMS, assertIs<CommandRun.Refused>(call("""{"id":"a","command":"start","params":{"id":null}}""")).error)
+    assertEquals(PERMISSION_DENIED, assertIs<CommandRun.Refused>(call("""{"id":"a","command":"rm","params":null}""")).error)
+  }
+
+  @Test
+  fun aPathOutsideTheDevicesPasses() {
+    assertIs<CommandRun.Run>(run("ls", params = mapOf("root" to "/Users/me/src/devtools")))
+    assertIs<CommandRun.Run>(run("ls", params = mapOf("root" to "src/dev")))
+    assertIs<CommandRun.Run>(run("start", params = mapOf("id" to "dev")))
+  }
+
+  @Test
+  fun theEventRepeatsTheCommandAndTheValuesOfItsParameters() {
+    val given = Json.parseToJsonElement("""{"id":"a1","force":"yes","other":null}""")
+    assertEquals("""{"command":"start","params":{"id":"a1"}}""", JsonObject(execCall(permissions, "start", given)).toString())
+    assertEquals("""{"command":"ps","params":null}""", JsonObject(execCall(permissions, "ps", null)).toString())
+    assertEquals("""{"command":"git","params":null}""", JsonObject(execCall(permissions, "git", Json.parseToJsonElement("""["log"]"""))).toString())
+    assertEquals("""{"command":"rm","params":null}""", JsonObject(execCall(permissions, "rm", given)).toString())
+  }
+
+  // What the lens passed beyond the command is left out, so that the event stays as small as the command allows.
+  @Test
+  fun theEventCutsWhatTheCommandCannotTake() {
+    val long = "x".repeat(MAX_PARAM_CHARS + 10)
+    val given = Json.parseToJsonElement("""{"id":"$long"}""")
+    assertEquals(MAX_PARAM_CHARS, (execCall(permissions, "start", given)["params"] as JsonObject).getValue("id").jsonPrimitive.content.length)
+    assertEquals("c".repeat(MAX_COMMAND_NAME), execCall(permissions, "c".repeat(MAX_COMMAND_NAME * 2), null).getValue("command").jsonPrimitive.content)
+  }
+
+  @Test
+  fun theEventRepeatsNoMoreThanItsShareOfValues() {
+    val names = (0 until 16).map { "p$it" }
+    val many = LensPermissions(mapOf("many" to LensCommand("echo", names.map { "{$it}" })))
+    val given = JsonObject(names.associateWith { JsonPrimitive("x".repeat(MAX_PARAM_CHARS)) })
+    val echoed = execCall(many, "many", given)["params"] as JsonObject
+    assertEquals(MAX_ECHOED_CHARS / MAX_PARAM_CHARS, echoed.values.count { it is JsonPrimitive && it !is JsonNull })
+    assertEquals(names, echoed.keys.toList())
+  }
+}

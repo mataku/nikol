@@ -140,7 +140,8 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val given = lintFolder(options)
     val folder = given?.let(::absolute) ?: "${configFolder()}/lenses"
     val problems = lintLenses(folder, platform.lensFiles, platform.lensLoader) ?: throw CliException("no folder at ${given ?: folder}")
-    return report(given, folder, problems.map { it.path to it.message })
+    report(given, folder, problems.map { it.path to if (it.warning) "warning: ${it.message}" else it.message })
+    return if (problems.all { it.warning }) 0 else EXIT_ERROR
   }
 
   private fun settings(args: List<String>): Int = when (val command = args.firstOrNull()) {
