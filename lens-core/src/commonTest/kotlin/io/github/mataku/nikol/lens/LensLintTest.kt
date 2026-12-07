@@ -305,9 +305,9 @@ class LensLintTest {
   fun reportsACommandOrAPartTheManifestDoesNotDeclare() {
     files.lens("repo", GIT_LOG)
     files.texts["/lenses/repo/main.js"] = """
-      nikol.exec("log", "log", {});
-      nikol.exec('ps', 'ps', {});
-      nikol.exec("x", command, {});
+      nikol.exec("log", {});
+      nikol.exec('ps', {});
+      nikol.exec(command, {});
       const page = ui.webview("page", { url: "https://example.com" });
       /^ref: (.+)$/.exec(text, "sh");
     """
@@ -324,7 +324,7 @@ class LensLintTest {
   @Test
   fun aCommandNameTooLongForAManifestIsReportedWithoutIt() {
     files.lens("repo", GIT_LOG)
-    files.texts["/lenses/repo/main.js"] = """nikol.exec("x", "${"c".repeat(MAX_COMMAND_NAME + 1)}");"""
+    files.texts["/lenses/repo/main.js"] = """nikol.exec("${"c".repeat(MAX_COMMAND_NAME + 1)}");"""
     assertEquals(
       listOf(LintProblem("repo/main.js", "calls a command whose name is longer than $MAX_COMMAND_NAME characters, which no manifest can name")),
       lint(),
@@ -338,16 +338,16 @@ class LensLintTest {
       """{"permissions":{"exec":{"start":{"program":"docker","args":["start","--","{id}"]},"ps":{"program":"docker","args":["ps"]},"git":{"program":"git","args":"*"}}}}""",
     )
     files.texts["/lenses/repo/main.js"] = """
-      nikol.exec("a", "start", { id });
-      nikol.exec("b", "start", { id: container.id, force: true });
-      nikol.exec("c", "start", {});
-      nikol.exec("d", "start");
-      nikol.exec("e", "start", ["start", id]);
-      nikol.exec("f", "start", params);
-      nikol.exec("g", "start", { ...params });
-      nikol.exec("h", "ps");
-      nikol.exec("i", "git", ["log"]);
-      nikol.exec("j", "git", { args: "log" });
+      nikol.exec("start", { id }, { id: `act:${'$'}{id}` });
+      nikol.exec("start", { id: container.id, force: true });
+      nikol.exec("start", {});
+      nikol.exec("start");
+      nikol.exec("start", ["start", id]);
+      nikol.exec("start", params);
+      nikol.exec("start", { ...params });
+      nikol.exec("ps");
+      nikol.exec("git", ["log"]);
+      nikol.exec("git", { args: "log" });
     """
     assertEquals(
       listOf(
@@ -374,10 +374,10 @@ class LensLintTest {
       import { register, exec, ui } from "nikol";
       import { exec as start } from "nikol";
       const { exec: run } = nikol;
-      exec("log", "log");
-      exec("now", "date", []);
-      start("sync", "rsync", ["-a"]);
-      run("up", "uptime", []);
+      exec("log");
+      exec("date", []);
+      start("rsync", ["-a"]);
+      run("uptime", []);
     """
     assertEquals(listOf(undeclared("date"), undeclared("rsync"), undeclared("uptime")), lint())
   }
@@ -388,9 +388,9 @@ class LensLintTest {
     files.texts["/lenses/repo/main.js"] = """
       const LOG = "log";
       const PS = 'ps';
-      nikol.exec("log", LOG);
-      nikol.exec("ps", PS);
-      nikol.exec("x", command, {});
+      nikol.exec(LOG);
+      nikol.exec(PS);
+      nikol.exec(command, {});
     """
     assertEquals(listOf(undeclared("ps")), lint())
   }
@@ -399,7 +399,7 @@ class LensLintTest {
   fun reportsAProgramRunInAFileTheLensImports() {
     files.lens("repo", """{"main":"src/main.js"}""")
     files.texts["/lenses/repo/src/main.js"] = """import { list } from "./lib/docker.js"; import "../outside.js"; nikol.register({});"""
-    files.texts["/lenses/repo/src/lib/docker.js"] = """import { DOCKER } from "./names.js"; export const list = () => nikol.exec("ps", DOCKER, []);"""
+    files.texts["/lenses/repo/src/lib/docker.js"] = """import { DOCKER } from "./names.js"; export const list = () => nikol.exec(DOCKER, []);"""
     files.texts["/lenses/repo/src/lib/names.js"] = """export const DOCKER = "docker";"""
     assertEquals(listOf(undeclared("docker", "repo/src/lib/docker.js")), lint())
   }
@@ -407,7 +407,7 @@ class LensLintTest {
   @Test
   fun readsExecDestructuredInsideAFunction() {
     files.lens("repo", "{}")
-    files.texts["/lenses/repo/main.js"] = """nikol.register({ start() { const { exec: run } = nikol; run("up", "uptime", []); } });"""
+    files.texts["/lenses/repo/main.js"] = """nikol.register({ start() { const { exec: run } = nikol; run("uptime", []); } });"""
     assertEquals(listOf(undeclared("uptime")), lint())
   }
 
@@ -415,7 +415,7 @@ class LensLintTest {
   @Test
   fun takesAConstantOnlyFromItsOwnFileOrAnImport() {
     files.lens("repo", "{}")
-    files.texts["/lenses/repo/main.js"] = """import "./names.js"; const start = (program) => nikol.exec("x", program, []);"""
+    files.texts["/lenses/repo/main.js"] = """import "./names.js"; const start = (program) => nikol.exec(program, []);"""
     files.texts["/lenses/repo/names.js"] = """const program = "foo";"""
     assertEquals(emptyList(), lint())
   }
@@ -436,7 +436,7 @@ class LensLintTest {
       function exec(pattern, text) { return pattern.exec(text); }
       exec(/x/, "sh");
       /^ref: (.+)$/.exec(text, "sh");
-      helpers.exec("x", "sh");
+      helpers.exec("sh");
     """
     assertEquals(emptyList(), lint())
   }

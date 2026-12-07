@@ -210,7 +210,7 @@ class LensPopupTest {
       """
       let shown = "waiting";
       nikol.register({
-        start() { nikol.exec("hello", "echo", ["hi there"]); },
+        start() { nikol.exec("echo", ["hi there"], { id: "hello" }); },
         event(name, payload) { if (name === "exec") shown = payload.id + ":" + payload.code + ":" + payload.stdout.trim(); },
         render() { return nikol.ui.text(shown); },
       });
@@ -227,7 +227,7 @@ class LensPopupTest {
     lens(
       "sleeper",
       """{ "slot": "popup", "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""",
-      """nikol.register({ start() { nikol.exec("s", "sh", ["-c", "echo $$ > '$marker'; exec sleep 30"], { timeout: 60000 }); }, render() { return nikol.ui.text("x"); } });""",
+      """nikol.register({ start() { nikol.exec("sh", ["-c", "echo $$ > '$marker'; exec sleep 30"], { id: "s", timeout: 60000 }); }, render() { return nikol.ui.text("x"); } });""",
     )
     val popup = runtime(LensSlot.POPUP).apply { start() }
     selected.value = "sleeper"

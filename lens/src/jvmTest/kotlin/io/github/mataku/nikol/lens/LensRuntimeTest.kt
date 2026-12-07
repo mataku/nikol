@@ -163,7 +163,7 @@ class LensRuntimeTest {
       """
         let shown = [];
         nikol.register({
-          start() { nikol.exec("echo", "echo", ["hi"]); nikol.exec("date", "date", []); nikol.exec("full", "/bin/echo", ["hi"]); },
+          start() { nikol.exec("echo", ["hi"]); nikol.exec("date", []); nikol.exec("/bin/echo", ["hi"], { id: "full" }); },
           event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + payload.error); },
           render() { return nikol.ui.text(shown.sort().join(",")); },
         });
@@ -184,20 +184,20 @@ class LensRuntimeTest {
         let shown = [];
         nikol.register({
           start() {
-            nikol.exec("ok", "say", { text: "a; b" });
-            nikol.exec("missing", "say", {});
-            nikol.exec("list", "say", ["x"]);
-            nikol.exec("option", "say", { text: "-n" });
-            nikol.exec("other", "echo", ["hi"]);
+            nikol.exec("say", { text: "a; b" });
+            nikol.exec("say", {}, { id: "missing" });
+            nikol.exec("say", ["x"], { id: "list" });
+            nikol.exec("say", { text: "-n" }, { id: "option" });
+            nikol.exec("echo", ["hi"], { id: "other" });
           },
-          event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.stdout.trim())); },
+          event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.command + " " + payload.params.text + " printed " + payload.stdout.trim())); },
           render() { return nikol.ui.text(shown.sort().join(",")); },
         });
       """,
       """{ "exec": { "say": { "program": "echo", "args": ["{text}"] } } }""",
     )
     runtime.start()
-    awaitPanel { (it?.tree as? LensNode.Text)?.text == "list:invalid-params,missing:invalid-params,ok:a; b,option:invalid-params,other:permission-denied" }
+    awaitPanel { (it?.tree as? LensNode.Text)?.text == "list:invalid-params,missing:invalid-params,option:invalid-params,other:permission-denied,say:say a; b printed a; b" }
     val lines = synchronized(logged) { logged.toList() }
     assertTrue(lines.any { "\"say\" needs the parameter \"text\"" in it }, lines.toString())
   }
@@ -218,7 +218,7 @@ class LensRuntimeTest {
         let shown = [];
         nikol.register({
           event(name, payload) {
-            if (name === "terminal") { nikol.exec("own", "view", { tty: payload.tty }); nikol.exec("other", "view", { tty: "/dev/ttys000" }); }
+            if (name === "terminal") { nikol.exec("view", { tty: payload.tty }, { id: "own" }); nikol.exec("view", { tty: "/dev/ttys000" }, { id: "other" }); }
             if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.stdout.trim()));
           },
           render() { return nikol.ui.column([nikol.ui.text(shown.sort().join(",")), nikol.ui.terminal("screen")]); },

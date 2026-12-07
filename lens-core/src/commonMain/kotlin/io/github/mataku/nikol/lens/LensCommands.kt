@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.lens
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -12,6 +14,9 @@ const val INVALID_PARAMS = "invalid-params"
 
 /** The longest value a lens may pass for a parameter, the longest path macOS opens. */
 const val MAX_PARAM_CHARS = 1024
+
+/** The most characters of parameter values an "exec" event repeats; a value past them comes back as null. */
+const val MAX_ECHOED_CHARS = 8 * 1024
 
 sealed interface CommandRun {
   data class Run(val program: String, val args: List<String>) : CommandRun
@@ -86,4 +91,23 @@ private fun devicePath(value: String): String? {
     }
   }
   return if (parts.firstOrNull()?.equals("dev", ignoreCase = true) == true) parts.joinToString("/", prefix = "/") else null
+}
+
+/**
+ * What the "exec" event repeats of a call to [name], so that a lens tells its calls apart by what it ran: the command's name, and the values passed for the parameters the command takes, or null for a command the manifest does not name or a call without an object.
+ * Keys the command does not take are left out, since a lens may pass any number of them.
+ */
+fun execCall(permissions: LensPermissions, name: String, params: JsonElement?): Map<String, JsonElement> {
+  val wanted = permissions.commands[name]?.params
+  val values = (params as? JsonObject)?.takeIf { wanted != null }?.let { given ->
+    // A call refused as busy keeps what it repeats until its event is sent, and a lens may make a thousand such calls in one go.
+    var left = MAX_ECHOED_CHARS
+    JsonObject(
+      given.filterKeys { it in wanted.orEmpty() }.mapValues { (_, value) ->
+        val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.take(MAX_PARAM_CHARS)?.takeIf { it.length <= left }
+        if (text == null) JsonNull else JsonPrimitive(text).also { left -= text.length }
+      },
+    )
+  }
+  return mapOf("command" to JsonPrimitive(name.take(MAX_COMMAND_NAME)), "params" to (values ?: JsonNull))
 }

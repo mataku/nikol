@@ -1,6 +1,10 @@
 package io.github.mataku.nikol.lens
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -123,5 +127,33 @@ class LensCommandsTest {
     assertIs<CommandRun.Run>(run("ls", params = mapOf("root" to "/Users/me/src/devtools")))
     assertIs<CommandRun.Run>(run("ls", params = mapOf("root" to "src/dev")))
     assertIs<CommandRun.Run>(run("start", params = mapOf("id" to "dev")))
+  }
+
+  @Test
+  fun theEventRepeatsTheCommandAndTheValuesOfItsParameters() {
+    val given = Json.parseToJsonElement("""{"id":"a1","force":"yes","other":null}""")
+    assertEquals("""{"command":"start","params":{"id":"a1"}}""", JsonObject(execCall(permissions, "start", given)).toString())
+    assertEquals("""{"command":"ps","params":null}""", JsonObject(execCall(permissions, "ps", null)).toString())
+    assertEquals("""{"command":"git","params":null}""", JsonObject(execCall(permissions, "git", Json.parseToJsonElement("""["log"]"""))).toString())
+    assertEquals("""{"command":"rm","params":null}""", JsonObject(execCall(permissions, "rm", given)).toString())
+  }
+
+  // What the lens passed beyond the command is left out, so that the event stays as small as the command allows.
+  @Test
+  fun theEventCutsWhatTheCommandCannotTake() {
+    val long = "x".repeat(MAX_PARAM_CHARS + 10)
+    val given = Json.parseToJsonElement("""{"id":"$long"}""")
+    assertEquals(MAX_PARAM_CHARS, (execCall(permissions, "start", given)["params"] as JsonObject).getValue("id").jsonPrimitive.content.length)
+    assertEquals("c".repeat(MAX_COMMAND_NAME), execCall(permissions, "c".repeat(MAX_COMMAND_NAME * 2), null).getValue("command").jsonPrimitive.content)
+  }
+
+  @Test
+  fun theEventRepeatsNoMoreThanItsShareOfValues() {
+    val names = (0 until 16).map { "p$it" }
+    val many = LensPermissions(mapOf("many" to LensCommand("echo", names.map { "{$it}" })))
+    val given = JsonObject(names.associateWith { JsonPrimitive("x".repeat(MAX_PARAM_CHARS)) })
+    val echoed = execCall(many, "many", given)["params"] as JsonObject
+    assertEquals(MAX_ECHOED_CHARS / MAX_PARAM_CHARS, echoed.values.count { it is JsonPrimitive && it !is JsonNull })
+    assertEquals(names, echoed.keys.toList())
   }
 }

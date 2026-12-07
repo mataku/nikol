@@ -91,7 +91,7 @@ class LensPopupViewTest {
       assertIs<LensResult.Reply>(engine.load(File("examples/lenses/containers/main.js").readText()))
       engine.dispatch("""{"start":true,"state":{"workspaces":[],"focused":true}}""")
       val printed = """{"ID":"a1","Names":"web","Image":"node:22","State":"running","Status":"Up 2 hours","Labels":"com.docker.compose.project=shop"}"""
-      val payload = JsonObject(mapOf("id" to JsonPrimitive("ps"), "code" to JsonPrimitive(0), "stdout" to JsonPrimitive(printed), "stderr" to JsonPrimitive("")))
+      val payload = JsonObject(mapOf("id" to JsonPrimitive("ps"), "command" to JsonPrimitive("ps"), "code" to JsonPrimitive(0), "stdout" to JsonPrimitive(printed), "stderr" to JsonPrimitive("")))
       val listed = engine.dispatch(JsonObject(mapOf("event" to JsonObject(mapOf("name" to JsonPrimitive("exec"), "payload" to payload)))).toString())
       assertIs<LensTree.Shown>(lensTree(assertIs<LensResult.Reply>(listed).json)).node
     }

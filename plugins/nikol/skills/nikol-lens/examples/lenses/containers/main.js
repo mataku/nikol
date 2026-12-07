@@ -88,7 +88,7 @@ export function createContainers(nikol) {
       return;
     }
     model.loading = true;
-    nikol.exec("ps", "ps");
+    nikol.exec("ps");
   }
 
   function listed(result) {
@@ -106,7 +106,7 @@ export function createContainers(nikol) {
     const container = find(id);
     if (!container || model.busy.has(id)) return;
     model.busy.add(id);
-    nikol.exec(`act:${id}`, container.active ? "stop" : "start", { id });
+    nikol.exec(container.active ? "stop" : "start", { id });
   }
 
   function rowView(container) {
@@ -157,9 +157,9 @@ export function createContainers(nikol) {
     },
     event(name, payload) {
       if (name === "key" && !["down", "up", "enter", "r"].includes(payload.key)) return;
-      if (name === "exec" && payload.id === "ps") listed(payload);
-      if (name === "exec" && payload.id.startsWith("act:")) {
-        model.busy.delete(payload.id.slice(4));
+      if (name === "exec" && payload.command === "ps") listed(payload);
+      if (name === "exec" && (payload.command === "start" || payload.command === "stop")) {
+        model.busy.delete(payload.params.id);
         const failure = failureOf(payload);
         if (failure !== null) model.failure = failure;
         list();

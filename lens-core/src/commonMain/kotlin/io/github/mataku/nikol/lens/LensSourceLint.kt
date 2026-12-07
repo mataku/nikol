@@ -22,7 +22,7 @@ private val STRING_CONSTANT = Regex("""\b(?:const|let|var)\s+($IDENTIFIER)\s*=\s
 // One scan for every call, whatever name the file gave Nikol's exec: a regular expression per name would scan the file again for each.
 // After the command it reads how the call goes on: `)`, or `,` and maybe a list or an object without braces inside, whose keys are the parameters.
 private val CALL = Regex(
-  """(?<![.\w$])(nikol\.exec|$IDENTIFIER)\s*\(\s*[^,()\n]*,\s*(?:(["'`])([^"'`$\n]+)\2|($IDENTIFIER))\s*(?:(\))|,\s*(?:(\[)|\{([^{}]*)\})?)""",
+  """(?<![.\w$])(nikol\.exec|$IDENTIFIER)\s*\(\s*(?:(["'`])([^"'`$\n]+)\2|($IDENTIFIER))\s*(?:(\))|,\s*(?:(\[)|\{([^{}]*)\})?)""",
 )
 private val OBJECT_KEY = Regex("""^\s*(?:($IDENTIFIER)|"([^"]*)"|'([^']*)')\s*(?::|$)""")
 private val WEBVIEW_PART = Regex("""\bui\.webview\s*\(""")

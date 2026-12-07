@@ -120,13 +120,17 @@ const val LENS_BOOTSTRAP = """
       timer: { after: (millis, id) => host("timerAfter", JSON.stringify({ millis: Number(millis), id: String(id) })) },
       run: (name, args) => host("run", JSON.stringify({ name: String(name), args: args || {} })),
       exec: Object.assign(
-        (id, command, given, options) =>
+        (command, given, options) =>
           host(
             "exec",
             JSON.stringify(
               withOptions(
                 withOptions(
-                  { id: String(id), command: String(command), timeout: options && options.timeout !== undefined ? Number(options.timeout) : null },
+                  {
+                    id: String(options && options.id !== undefined && options.id !== null ? options.id : command),
+                    command: String(command),
+                    timeout: options && options.timeout !== undefined ? Number(options.timeout) : null,
+                  },
                   given === undefined || given === null
                     ? null
                     : Array.isArray(given)

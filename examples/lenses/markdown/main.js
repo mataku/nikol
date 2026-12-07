@@ -74,14 +74,14 @@ function createPicker(nikol) {
   }
 
   function listed(result) {
-    if (result.id === "root") {
+    if (result.command === "root") {
       if (result.code !== 0) {
         model.note = rootNote(result, labelOf(model.where, nikol.home));
         return;
       }
       model.root = result.stdout.trim();
-      nikol.exec("list", "list", { root: model.root });
-    } else if (result.id === "list") {
+      nikol.exec("list", { root: model.root });
+    } else if (result.command === "list") {
       model.files = result.code === 0 ? parseFiles(result.stdout) : [];
       model.note = model.files.length === 0 ? "No Markdown files in this repository" : null;
     }
@@ -91,7 +91,7 @@ function createPicker(nikol) {
     start(state) {
       model.where = shownDirectory(state) ?? nikol.home;
       // The commands in manifest.json set core.fsmonitor to false, since a repository's own config may name a program there that git would run.
-      nikol.exec("root", "root", { where: model.where });
+      nikol.exec("root", { where: model.where });
       tree = view();
     },
     event(name, payload) {

@@ -815,9 +815,10 @@ class LensRuntime(
       val command = (fields["command"] as? JsonPrimitive)?.contentOrNull ?: return
       val id = (fields["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
       val input = (fields["input"] as? JsonPrimitive)?.booleanOrNull == true
+      val call = execCall(owner.manifest.permissions, command, fields["params"])
       val onDone = { result: JsonObject ->
         scope.launch {
-          if (loaded === owner) send(owner, eventJson("exec", result))
+          if (loaded === owner) send(owner, eventJson("exec", JsonObject(result + call)))
           leaveWhenIdle()
         }
         Unit
