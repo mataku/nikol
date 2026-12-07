@@ -1,0 +1,13 @@
+# App state
+
+How commands become state changes, and where the rules behind them live. Read it before changing `state/` or `agent/AgentRecords.kt`, or adding a command. The rule that every change goes through a named command stays in `AGENTS.md`.
+
+## Rules behind app state
+
+`state.AppStore` turns commands into state changes. The workspace and agent rules it applies are plain functions over immutable values in `commonMain`, each with its own tests, and the store calls them and stores the result. For example, `agent.AgentRecords` keeps a terminal's program status records (OSC 7501) by the rules in libghostty-vt's `terminal.h`, and `state/Workspaces.kt` decides which workspace becomes active after a step or a removal. When the store needs a new rule, add it this way rather than as a private method of the store.
+
+Values that only combine state for display, such as `shownTabs` and `workspaceName`, are extension functions of `AppState` in files per area (`state/AgentGroups.kt`, `state/TabNames.kt`), so that the tab bar and the state lenses get read the same answer; lookups they need on every call, such as `workerTabs`, stay cached members of `AppState`. Dialogs and popups that show over the window sit together in `AppState.overlays`.
+
+## Closing
+
+Closing follows the same split: `state/CloseRequest.kt` decides whether a tab closes at once or asks first, and `state/Workspaces.kt` gives the state after a tab, a workspace or a terminal goes. The store keeps only the order of effects that need the host, such as saving the layout before it sets `quitting` and closes the terminals, and sending a confirmed paste.
