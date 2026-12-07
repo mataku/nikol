@@ -84,6 +84,14 @@ nikol:
   PlatformPath:
     active: true
     excludes: *platform
+  # The buttons that answer a form go into FormButtons in ui/mac, which orders them and fills the answer with the accent as macOS does.
+  FormButtonLabel:
+    active: true
+    excludes: ['**/io/github/mataku/nikol/ui/mac/**']
+    labels: ['OK', 'Save', 'Cancel', 'Delete', 'Remove', 'Add', 'Apply', 'Done']
+  # A confirmation asks with Alert in ui/mac, not by changing a button's label until a second click.
+  ClickTwiceConfirmation:
+    active: true
 complexity:
   active: true
   CyclomaticComplexMethod:
