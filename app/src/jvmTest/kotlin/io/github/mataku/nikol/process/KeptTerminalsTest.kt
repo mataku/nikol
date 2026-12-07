@@ -63,7 +63,7 @@ class KeptTerminalsTest {
       val seen = look(client)
       if (ready(seen) || System.nanoTime() > deadline) return seen
       leave(client)
-      Thread.sleep(20)
+      @Suppress("SleepCall") Thread.sleep(20)
     }
   }
 
@@ -184,7 +184,7 @@ class KeptTerminalsTest {
     second.hangUp()
     waitUntil { !second.isAlive }
     // Long enough for the output to fill a socket nobody reads (2 MiB of buffers at about 4 MB a second).
-    Thread.sleep(1500)
+    @Suppress("SleepCall") Thread.sleep(1500)
     val third = reconnect()
     attach(third, live)
   }
@@ -514,7 +514,7 @@ class KeptTerminalsTest {
     val (process, recorder) = open(first, "echo up; sleep 30")
     recorder.awaitText("up")
     first.discard(checkNotNull(process.liveId()))
-    Thread.sleep(500)
+    @Suppress("SleepCall") Thread.sleep(500)
     assertTrue(ProcessHandle.of(checkNotNull(process.processId()).toLong()).isPresent)
   }
 
@@ -539,5 +539,5 @@ class KeptTerminalsTest {
 
 private fun waitUntil(seconds: Long = 10, condition: () -> Boolean) {
   val deadline = System.nanoTime() + seconds * 1_000_000_000
-  while (!condition() && System.nanoTime() < deadline) Thread.sleep(20)
+  while (!condition() && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(20)
 }

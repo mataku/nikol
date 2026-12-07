@@ -94,7 +94,8 @@ class UnixSocketServer<P : Any>(
       val client = SocketLibc.accept.invoke(socket, MemorySegment.NULL, MemorySegment.NULL) as Int
       // Out of descriptors, accept fails at once for as long as the socket stays readable.
       if (client < 0) {
-        Thread.sleep(ACCEPT_RETRY_MILLIS)
+        // No event says a descriptor was freed, and poll reports the socket readable at once, so the retry waits a fixed time.
+        @Suppress("SleepCall") Thread.sleep(ACCEPT_RETRY_MILLIS)
         continue
       }
       if (!connections.tryAcquire()) {

@@ -31,12 +31,13 @@ class LatencyProbe private constructor(private val result: File) {
     keyAt = 0L
   }
 
+  // Not polls: the probe waits for the window to settle and then types at a person's pace, so the pauses are what it measures under.
   fun run(window: Window, onDone: () -> Unit) = thread(name = "latency-probe", isDaemon = true) {
-    Thread.sleep(3000)
+    @Suppress("SleepCall") Thread.sleep(3000)
     val random = Random(1)
     repeat(KEYS) { i ->
       EventQueue.invokeLater { pressKey(window, i % 26) }
-      Thread.sleep(60L + random.nextLong(40))
+      @Suppress("SleepCall") Thread.sleep(60L + random.nextLong(40))
     }
     EventQueue.invokeLater {
       result.writeText("key to drawn ${summary(latencies)}\nframe gap ${summary(frames.zipWithNext { a, b -> b - a })}\n")

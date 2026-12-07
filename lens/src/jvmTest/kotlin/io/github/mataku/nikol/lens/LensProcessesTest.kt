@@ -67,7 +67,7 @@ class LensProcessesTest {
   @Test
   fun writingToAProgramThatReadsNothingDoesNotBlock() {
     run("a", "sleep", "5", input = true)
-    Thread.sleep(200)
+    @Suppress("SleepCall") Thread.sleep(200)
     val before = System.nanoTime()
     repeat(1_000) { processes.write("a", "x".repeat(64 * 1024)) }
     assertTrue(System.nanoTime() - before < 1_000_000_000)
@@ -108,7 +108,7 @@ class LensProcessesTest {
   @Test
   fun aProgramThatReadsNothingIsQueuedAtMostAMegabyteHoweverLargeEachWrite() {
     run("a", "sleep", "5", input = true)
-    Thread.sleep(200)
+    @Suppress("SleepCall") Thread.sleep(200)
     repeat(8) { processes.write("a", "x".repeat(1024 * 1024)) }
     assertTrue(processes.queuedBytes("a") <= LensProcesses.MAX_PENDING_BYTES + 1024 * 1024, "queued ${processes.queuedBytes("a")}")
   }
@@ -141,7 +141,7 @@ class LensProcessesTest {
     assertEquals("timeout", result.text("error"))
     val child = Files.readString(marker).trim().toLong()
     val deadline = System.currentTimeMillis() + 5_000
-    while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) @Suppress("SleepCall") Thread.sleep(20)
     assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the timeout")
   }
 
@@ -228,7 +228,7 @@ class LensProcessesTest {
   @Test
   fun stoppingEndsTheProgramsAndSendsNothing() {
     run("a", "sleep", "30")
-    Thread.sleep(200)
+    @Suppress("SleepCall") Thread.sleep(200)
     processes.stopAll()
     assertNull(results.poll(500, TimeUnit.MILLISECONDS))
     run("b", "echo", "again")
@@ -254,20 +254,20 @@ class LensProcessesTest {
     run("viewer", "sh", "-c", "sleep 30 & echo \$! > '$marker'; wait", timeout = 0)
     run("other", "sleep", "0.2")
     val deadline = System.currentTimeMillis() + 5_000
-    while (!Files.exists(marker) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    while (!Files.exists(marker) && System.currentTimeMillis() < deadline) @Suppress("SleepCall") Thread.sleep(20)
     processes.stop("viewer")
     val results = listOf(next(), next()).associateBy { it.text("id") }
     assertEquals("stopped", results.getValue("viewer").text("error"))
     assertEquals(0, results.getValue("other")["code"]?.jsonPrimitive?.intOrNull)
     val child = Files.readString(marker).trim().toLong()
-    while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) @Suppress("SleepCall") Thread.sleep(20)
     assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the stop")
   }
 
   @Test
   fun aLensWritesToTheInputOfAProgramStartedWithInput() {
     run("viewer", "sh", "-c", "read line; echo got \$line", timeout = 0, input = true)
-    Thread.sleep(200)
+    @Suppress("SleepCall") Thread.sleep(200)
     processes.write("viewer", "h\n")
     assertEquals("got h", next().text("stdout")?.trim())
   }

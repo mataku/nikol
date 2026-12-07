@@ -63,7 +63,7 @@ class TerminalServerTest {
 
     fun awaitText(expected: String) {
       val deadline = System.nanoTime() + 5_000_000_000
-      while (expected !in text && System.nanoTime() < deadline) Thread.sleep(5)
+      while (expected !in text && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(5)
       assertContains(text, expected)
     }
   }
@@ -93,7 +93,7 @@ class TerminalServerTest {
     assertTrue(recorder.awaitExit(6))
     assertFalse(server.isAlive)
     val deadline = System.nanoTime() + 6_000_000_000
-    while (ProcessHandle.of(pid.toLong()).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
+    while (ProcessHandle.of(pid.toLong()).isPresent && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(50)
     assertFalse(ProcessHandle.of(pid.toLong()).isPresent)
   }
 
@@ -102,7 +102,7 @@ class TerminalServerTest {
     val pid = checkNotNull(server.serverPid).toLong()
     server.hangUp()
     val deadline = System.nanoTime() + 6_000_000_000
-    while (ProcessHandle.of(pid).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
+    while (ProcessHandle.of(pid).isPresent && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(50)
     assertFalse(ProcessHandle.of(pid).isPresent)
   }
 

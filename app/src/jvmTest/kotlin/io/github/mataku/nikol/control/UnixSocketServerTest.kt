@@ -105,7 +105,7 @@ class UnixSocketServerTest {
     val gone = CountDownLatch(1)
     UnixSocketServer(path, admits = { it }, handle = { _, _, peerGone ->
       handling.countDown()
-      while (!peerGone()) Thread.sleep(20)
+      while (!peerGone()) @Suppress("SleepCall") Thread.sleep(20)
       gone.countDown()
       ""
     }).also { servers += it }.start()
@@ -135,7 +135,7 @@ class UnixSocketServerTest {
       val closed = runCatching {
         repeat(20) {
           channel.write(ByteBuffer.wrap("x".toByteArray()))
-          Thread.sleep(250)
+          @Suppress("SleepCall") Thread.sleep(250)
           if (channel.read(ByteBuffer.allocate(16)) < 0) return@runCatching true
         }
         false

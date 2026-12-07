@@ -57,7 +57,7 @@ class ServerRepliesTest {
     session.resize(GridSize(80, 24), 9, 18)
     if (paste != null) assertEquals(PasteResult.PASTED, session.paste(paste, allowUnsafe = true))
     val deadline = System.nanoTime() + 10_000_000_000
-    while (":END" !in tee.text && System.nanoTime() < deadline) Thread.sleep(10)
+    while (":END" !in tee.text && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
     val reply = tee.text.substringAfter("REPLY:", "").substringBefore(":END", "")
     if (":END" !in tee.text) fail("no reply in ${tee.text}")
     return reply
@@ -143,9 +143,9 @@ class ServerRepliesTest {
     val session = TerminalSession(tee, GridSize(80, 24), Theme.DARK) {}.also { synchronized(sessions) { sessions += it } }
     session.start()
     val deadline = System.nanoTime() + 10_000_000_000
-    while ("ready" !in tee.text && System.nanoTime() < deadline) Thread.sleep(10)
+    while ("ready" !in tee.text && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
     session.setTheme(Theme.LIGHT)
-    while (":END" !in tee.text && System.nanoTime() < deadline) Thread.sleep(10)
+    while (":END" !in tee.text && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
     if (":END" !in tee.text) fail("no reply in ${tee.text}")
     return tee.text.substringAfter("REPLY:").substringBefore(":END")
   }

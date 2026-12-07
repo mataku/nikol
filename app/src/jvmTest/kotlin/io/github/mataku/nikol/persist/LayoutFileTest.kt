@@ -24,7 +24,7 @@ class LayoutFileTest {
 
   private fun await(condition: () -> Boolean) {
     val deadline = System.nanoTime() + 5_000_000_000
-    while (!condition() && System.nanoTime() < deadline) Thread.sleep(10)
+    while (!condition() && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
     assertTrue(condition())
   }
 

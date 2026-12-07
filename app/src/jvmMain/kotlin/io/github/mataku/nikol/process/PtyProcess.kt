@@ -92,7 +92,8 @@ class PtyProcess(
       signal(Libc.SIGHUP)
     }
     thread(name = "pty-kill", isDaemon = true) {
-      Thread.sleep(killAfterMillis)
+      // Not a poll: the program gets a fixed time to end on SIGHUP before SIGKILL.
+      @Suppress("SleepCall") Thread.sleep(killAfterMillis)
       synchronized(lock) { signal(Libc.SIGKILL) }
     }
   }

@@ -78,7 +78,7 @@ class AgentRunEndToEndTest {
     val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
     while (!done()) {
       check(System.nanoTime() < until) { "timed out waiting for $what" }
-      Thread.sleep(100)
+      @Suppress("SleepCall") Thread.sleep(100)
     }
   }
 

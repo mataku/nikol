@@ -131,7 +131,7 @@ class LensPopupTest {
     popup.awaitQueued()
     val before = synchronized(logged) { logged.size }
     // Twice the lens's 125 ms timer: a timer still set would have fired by then.
-    Thread.sleep(250)
+    @Suppress("SleepCall") Thread.sleep(250)
     assertEquals(before, synchronized(logged) { logged.size })
   }
 

@@ -44,7 +44,7 @@ class TerminalSessionTest {
     val deadline = System.nanoTime() + seconds * 1_000_000_000L
     while (System.nanoTime() < deadline) {
       if (condition()) return
-      Thread.sleep(5)
+      @Suppress("SleepCall") Thread.sleep(5)
     }
     fail("timed out waiting for $what")
   }

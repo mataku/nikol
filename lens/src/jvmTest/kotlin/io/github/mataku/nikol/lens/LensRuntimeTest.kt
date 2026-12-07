@@ -132,7 +132,7 @@ class LensRuntimeTest {
     awaitPanel { it.text() == "first" }
     runBlocking { withTimeout(10_000) { while (notes.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
     // Long enough for a late report of the lens's own files, written before the watch began.
-    Thread.sleep(300)
+    @Suppress("SleepCall") Thread.sleep(300)
     val listings = runtime.listings
 
     write(notes.resolve("today.txt"), "second")
@@ -577,7 +577,7 @@ class LensRuntimeTest {
     runtime.start()
     awaitPanel { it.text() == "64" }
     // Twice the shortest timer the runtime allows (125 ms): any timer past the limit has fired by then.
-    Thread.sleep(250)
+    @Suppress("SleepCall") Thread.sleep(250)
     assertEquals("64", runtime.panel.value.text())
   }
 

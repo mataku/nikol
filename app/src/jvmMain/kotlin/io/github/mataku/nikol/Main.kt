@@ -231,7 +231,8 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   val server = UnixSocketServer(socket, admits = service::admits, handle = service::handleFrom)
   thread(name = "nikol-control-start", isDaemon = true) {
     // Opened once the tabs are back: a call that came before would find no tab for its caller and fail, while one that cannot connect waits and is sent again.
-    while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) Thread.sleep(CONTROL_START_POLL_MILLIS)
+    // Polls AppState, which reports its changes through a StateFlow: existing work to replace with a wait on that flow.
+    while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) @Suppress("SleepCall") Thread.sleep(CONTROL_START_POLL_MILLIS)
     try {
       if (server.start()) {
         answers.set(true)

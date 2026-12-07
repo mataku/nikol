@@ -18,7 +18,7 @@ class FolderWatcherTest {
 
       folder.resolve("index").writeText("written by git status")
       val deadline = System.nanoTime() + WAIT_SECONDS * 1_000_000_000
-      while (watcher.batches == 0 && System.nanoTime() < deadline) Thread.sleep(10)
+      while (watcher.batches == 0 && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
       assertTrue(watcher.batches > 0, "the change to index never reached the watcher")
       assertFalse(calls.tryAcquire(), "a change to index woke the watcher")
 

@@ -59,7 +59,7 @@ private fun ImageComposeScene.awaitDifferentFrom(before: ByteArray) {
   val until = System.currentTimeMillis() + DRAWS_LATER_TIMEOUT_MILLIS
   while (png().contentEquals(before)) {
     check(System.currentTimeMillis() < until) { "the scene still looked as before in $DRAWS_LATER_TIMEOUT_MILLIS ms" }
-    Thread.sleep(20)
+    @Suppress("SleepCall") Thread.sleep(20)
   }
 }
 

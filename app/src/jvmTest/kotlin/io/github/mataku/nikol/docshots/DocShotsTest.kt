@@ -36,7 +36,7 @@ class DocShotsTest {
     val deadline = System.nanoTime() + 5_000_000_000L
     while (firstRow(session) != expected) {
       if (System.nanoTime() > deadline) fail("first row is '${firstRow(session)}', not '$expected'")
-      Thread.sleep(10)
+      @Suppress("SleepCall") Thread.sleep(10)
     }
   }
 
@@ -83,7 +83,7 @@ class DocShotsTest {
       val deadline = System.nanoTime() + 5_000_000_000L
       while (cursorRowText(session) != input.trimEnd()) {
         if (System.nanoTime() > deadline) fail("the cursor is on '${cursorRowText(session)}', not the input line '$input'")
-        Thread.sleep(10)
+        @Suppress("SleepCall") Thread.sleep(10)
       }
     }
   }

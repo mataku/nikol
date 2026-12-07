@@ -295,7 +295,7 @@ class LensSideTest {
     )
     val side = sideLenses()
     awaitValue(side.views) { it.singleOrNull() != null }
-    Thread.sleep(300)
+    @Suppress("SleepCall") Thread.sleep(300)
     assertEquals(null, side.views.value.single().panel)
     shown.value = "simulators"
     awaitValue(side.views) { (it.single().panel?.tree as? LensNode.Text)?.text == "devices" }
@@ -379,7 +379,7 @@ class LensSideTest {
     lens("markdown", markdownManifest, """var f = "none"; nikol.register({ event(n, p) { if (n === "open") f = p.props.file; }, render() { return nikol.ui.text(f); } });""")
     val side = SideLenses(lister) { id -> runtime(LensSlot.SIDE, only = id) }.also { closing += it; sides = it }
     side.open("markdown", """{"file":"/a.md"}""")
-    Thread.sleep(200)
+    @Suppress("SleepCall") Thread.sleep(200)
     shown.value = "markdown"
     lister.value = listOf(io.github.mataku.nikol.lens.ListedLens("markdown", "Markdown"))
     awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? LensNode.Text)?.text == "/a.md" }

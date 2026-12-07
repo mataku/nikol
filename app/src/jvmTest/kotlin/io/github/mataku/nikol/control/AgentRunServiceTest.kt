@@ -117,7 +117,7 @@ class AgentRunServiceTest {
     val until = System.nanoTime() + 5_000_000_000L
     while (!done()) {
       check(System.nanoTime() < until) { "timed out" }
-      Thread.sleep(20)
+      @Suppress("SleepCall") Thread.sleep(20)
     }
   }
 

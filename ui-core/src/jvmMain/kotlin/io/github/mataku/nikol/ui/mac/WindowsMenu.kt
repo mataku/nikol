@@ -49,7 +49,7 @@ object WindowsMenu {
   // AWT builds the native menu bar after the window comes to the front, so a menu that is not there yet is looked for again a little later.
   private val retry = BoundedRetry(
     MAX_TRIES,
-    later = { attempt -> Thread({ Thread.sleep(RETRY_MILLIS); attempt() }, "nikol-windows-menu").apply { isDaemon = true }.start() },
+    later = { attempt -> Thread({ @Suppress("SleepCall") Thread.sleep(RETRY_MILLIS); attempt() }, "nikol-windows-menu").apply { isDaemon = true }.start() },
     attempt = { dispatchAsync.invokeExact(mainQueue, MemorySegment.NULL, registerStub) as Unit },
   )
 

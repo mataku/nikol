@@ -79,7 +79,7 @@ class TerminalViewTest {
     while (System.nanoTime() < deadline) {
       val image = render()
       if (condition(image)) return image
-      Thread.sleep(5)
+      @Suppress("SleepCall") Thread.sleep(5)
     }
     fail("timed out waiting for $what")
   }
@@ -95,7 +95,7 @@ class TerminalViewTest {
       var red = false
       session.readFrame(true) { _, row -> if (row.codepoints.joinToString("") { if (it == 0) " " else String(Character.toChars(it)) }.contains("red")) red = true }
       if (red) return
-      Thread.sleep(5)
+      @Suppress("SleepCall") Thread.sleep(5)
     }
     fail("the hidden terminal never read its output")
   }
@@ -121,7 +121,7 @@ class TerminalViewTest {
   @Test
   fun aViewAttachedLateShowsWhatWasPrintedBefore() {
     val session = start("printf '\\033[41mred\\033[0m'; sleep 20")
-    Thread.sleep(300)
+    @Suppress("SleepCall") Thread.sleep(300)
     show(session)
     renderUntil("the red cells") { textRowHeight(it) > 0 }
   }
@@ -157,7 +157,7 @@ class TerminalViewTest {
   @Test
   fun theShellFollowsTheSizeOfTheView() {
     val session = start("trap 'stty size > /dev/null; printf \"\\033[41m \\033[0m\"' WINCH; while :; do sleep 0.05; done")
-    Thread.sleep(200)
+    @Suppress("SleepCall") Thread.sleep(200)
     show(session)
     renderUntil("the resize") { textRowHeight(it) > 0 }
     val expected = Glyphs(14f).cells(inset = 8f).gridFor(800, 400)
@@ -208,7 +208,7 @@ class TerminalViewTest {
     scene.sendPointerEvent(PointerEventType.Release, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertEquals("hello", session.selectedText())
     // Waits out the double-click interval: a press right after the last one would select the word under it.
-    Thread.sleep(800)
+    @Suppress("SleepCall") Thread.sleep(800)
     scene.sendPointerEvent(PointerEventType.Press, Offset(9f, y), buttons = pressed, button = PointerButton.Primary)
     scene.sendPointerEvent(PointerEventType.Release, Offset(9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertNull(session.selectedText())

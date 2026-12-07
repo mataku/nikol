@@ -45,7 +45,7 @@ abstract class TerminalProcessContract {
 
     fun awaitText(expected: String) {
       val deadline = System.nanoTime() + 5_000_000_000
-      while (expected !in text && System.nanoTime() < deadline) Thread.sleep(5)
+      while (expected !in text && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(5)
       assertContains(text, expected)
     }
   }
@@ -153,7 +153,7 @@ abstract class TerminalProcessContract {
     process.write(payload)
     // Not tighter: a CI runner once took over 0.5 s here, while a write that blocks would wait out the 30 s sleep.
     assertTrue(System.nanoTime() - before < 1_000_000_000)
-    Thread.sleep(200)
+    @Suppress("SleepCall") Thread.sleep(200)
     assertFalse(recorder.awaitExit(0))
     process.close()
     assertTrue(recorder.awaitExit(6))
@@ -243,7 +243,7 @@ abstract class TerminalProcessContract {
 
   private fun awaitForeground(process: TerminalProcess, expected: String) {
     val deadline = System.nanoTime() + 5_000_000_000
-    while (process.foreground()?.name != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    while (process.foreground()?.name != expected && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
     assertEquals(expected, process.foreground()?.name)
   }
 
@@ -281,7 +281,7 @@ abstract class TerminalProcessContract {
 
   private fun awaitDirectory(process: TerminalProcess, expected: String) {
     val deadline = System.nanoTime() + 5_000_000_000
-    while (process.directory() != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    while (process.directory() != expected && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
     assertEquals(expected, process.directory())
   }
 
