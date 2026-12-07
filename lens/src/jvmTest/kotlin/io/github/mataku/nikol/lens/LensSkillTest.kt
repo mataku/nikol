@@ -3,14 +3,28 @@ package io.github.mataku.nikol.lens
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class LensSkillTest {
   private val skill = File("plugins/nikol/skills/nikol-lens")
   private val stale = "the nikol-lens skill is out of date; run scripts/sync-lens-skill.sh"
 
   @Test
-  fun theSkillCarriesTheGuide() {
-    assertEquals(File("docs/lenses/README.md").readText(), skill.resolve("references/lenses.md").readText(), stale)
+  fun theSkillCarriesEveryPageOfTheGuideButItsContents() {
+    val pages = File("docs/lenses").listFiles { file -> file.name.endsWith(".md") && file.name != "README.md" }.orEmpty().map { it.name }.sorted()
+    assertEquals(pages, skill.resolve("references").list().orEmpty().sorted(), stale)
+    for (page in pages) {
+      assertEquals(File("docs/lenses/$page").readText(), skill.resolve("references/$page").readText(), "$page: $stale")
+    }
+  }
+
+  // SKILL.md is the agent's table of contents, so a page it does not name would never be read.
+  @Test
+  fun theSkillNamesEveryPageItCarries() {
+    val text = skill.resolve("SKILL.md").readText()
+    for (page in skill.resolve("references").list().orEmpty()) {
+      assertTrue("references/$page" in text, "SKILL.md does not name references/$page")
+    }
   }
 
   @Test

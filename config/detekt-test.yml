@@ -1,0 +1,23 @@
+# Laid over detekt.yml for the tests' code (lintTest): only the rules about how tests wait run there.
+# The others are about the app's code: a test may start a process or use the toolkit directly.
+nikol:
+  ClickTwiceConfirmation:
+    active: false
+  ComposableParameterType:
+    active: false
+  ContinuousAnimation:
+    active: false
+  ForbiddenApi:
+    active: false
+  FormButtonLabel:
+    active: false
+  PlatformApi:
+    active: false
+  PlatformPath:
+    active: false
+  SpacingLiteral:
+    active: false
+complexity:
+  active: false
+potential-bugs:
+  active: false

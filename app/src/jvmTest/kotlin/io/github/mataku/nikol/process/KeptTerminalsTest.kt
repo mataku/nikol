@@ -56,6 +56,7 @@ class KeptTerminalsTest {
   private fun waitFor(mark: File) = "while [ ! -e '${mark.path}' ]; do sleep 0.05; done"
 
   // A program's file mark can appear while its last output is still in the PTY; an app that looks too early leaves and looks again.
+  // Polled: the server tells a client nothing about a terminal it is not attached to.
   private fun <T> lookUntil(look: (TerminalServerClient) -> T, ready: (T) -> Boolean): T {
     val deadline = System.nanoTime() + 10_000_000_000
     while (true) {
@@ -63,22 +64,20 @@ class KeptTerminalsTest {
       val seen = look(client)
       if (ready(seen) || System.nanoTime() > deadline) return seen
       leave(client)
-      Thread.sleep(20)
+      @Suppress("SleepCall") Thread.sleep(20)
     }
   }
 
   private class Recorder : TerminalProcess.Listener {
-    private val output = ByteArrayOutputStream()
+    private val output = AwaitedOutput()
     private val exited = CountDownLatch(1)
 
     @Volatile var code: Int? = null
 
-    val bytes: ByteArray get() = synchronized(output) { output.toByteArray() }
-    val text: String get() = bytes.toString(Charsets.UTF_8)
+    val bytes: ByteArray get() = output.bytes
+    val text: String get() = output.text
 
-    override fun onOutput(buffer: ByteArray, length: Int) {
-      synchronized(output) { output.write(buffer, 0, length) }
-    }
+    override fun onOutput(buffer: ByteArray, length: Int) = output.write(buffer, length)
 
     override fun onExit(code: Int) {
       this.code = code
@@ -87,10 +86,11 @@ class KeptTerminalsTest {
 
     fun awaitExit(seconds: Long = 5) = exited.await(seconds, TimeUnit.SECONDS)
 
-    fun awaitText(expected: String) {
-      waitUntil { expected in text }
-      assertContains(text, expected)
-    }
+    fun exitsWithin(millis: Long) = exited.await(millis, TimeUnit.MILLISECONDS)
+
+    fun awaitText(expected: String) = assertTrue(output.await(10) { expected in it }, "no <$expected> in <$text>")
+
+    fun awaitOutput(done: (String) -> Boolean) = output.await(10, done)
   }
 
   private object Quiet : TerminalEngine.Events {
@@ -107,7 +107,12 @@ class KeptTerminalsTest {
 
   private fun client(): TerminalServerClient = startServer(folder).also { clients += it }
 
-  private fun reconnect(): TerminalServerClient = assertNotNull(TerminalServerClient.connect(folder.path)).also { clients += it }
+  // Asked again, as the app does: the server refuses a new app until it has seen the last one leave, which it tells no one.
+  private fun reconnect(): TerminalServerClient {
+    var again: TerminalServerClient? = null
+    waitUntil { TerminalServerClient.connect(folder.path)?.also { again = it } != null }
+    return assertNotNull(again, "the server never took the app back").also { clients += it }
+  }
 
   private fun open(client: TerminalServerClient, script: String): Pair<RemoteProcess, Recorder> {
     val process = RemoteProcess(client, listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"))
@@ -183,8 +188,8 @@ class KeptTerminalsTest {
     )
     second.hangUp()
     waitUntil { !second.isAlive }
-    // Long enough for the output to fill a socket nobody reads (2 MiB of buffers at about 4 MB a second).
-    Thread.sleep(1500)
+    // Long enough for the output to fill a socket nobody reads (2 MiB of buffers at about 4 MB a second); the server reports no full socket.
+    @Suppress("SleepCall") Thread.sleep(1500)
     val third = reconnect()
     attach(third, live)
   }
@@ -226,7 +231,7 @@ class KeptTerminalsTest {
     val (again, snapshot) = attach(second, live)
     val later = Recorder()
     again.start(size, later)
-    waitUntil { "199999" in later.text || "199999" in screen(snapshot) }
+    if ("199999" !in screen(snapshot)) assertTrue(later.awaitOutput { "199999" in it }, "the output never reached 199999")
     val numbers = screen(snapshot, later.bytes).filter { it.isNotEmpty() }.map { it.toInt() }
     assertEquals((numbers.first()..numbers.last()).toList(), numbers)
     assertEquals(199999, numbers.last())
@@ -325,7 +330,7 @@ class KeptTerminalsTest {
     recorder.awaitText("up")
     val pid = checkNotNull(process.processId()).toLong()
     first.hangUp()
-    waitUntil { !ProcessHandle.of(pid).isPresent }
+    assertTrue(awaitGone(pid))
     assertFalse(ProcessHandle.of(pid).isPresent)
     waitUntil { !File(folder, SOCKET_FILE).exists() }
     assertEquals(null, TerminalServerClient.connect(folder.path))
@@ -345,13 +350,13 @@ class KeptTerminalsTest {
     val probe = "import socket,time\ns=socket.socket(socket.AF_UNIX)\ns.connect('$socket')\ns.settimeout(2)\n" +
       "try:\n  print('refused' if s.recv(1)==b'' else 'answered')\nexcept socket.timeout:\n  print('admitted')\n"
     val go = File(marks, "go")
-    val probed = File(marks, "probed")
-    val (process, recorder) = open(first, "echo up; ${waitFor(go)}; /usr/bin/python3 -c \"$probe\"; touch '${probed.path}'; sleep 30")
+    val probed = File(marks, "probed").also { makeFifo(it.toPath()) }
+    val (process, recorder) = open(first, "echo up; ${waitFor(go)}; /usr/bin/python3 -c \"$probe\"; : > '${probed.path}'; sleep 30")
     recorder.awaitText("up")
     val live = checkNotNull(process.liveId())
     leave(first)
     go.createNewFile()
-    waitUntil { probed.exists() }
+    readFifo(probed.toPath())
     val answers = listOf("refused", "answered", "admitted")
     val screen = lookUntil({ screen(attach(it, live).second) }) { lines -> answers.any { answer -> lines.any { answer in it } } }
     assertContains(screen, "refused")
@@ -421,14 +426,14 @@ class KeptTerminalsTest {
     // The status is printed by a child that is in front, as an agent's would be; the shell's own report is not taken.
     val report = "printf '\\033]7501;state=working:app=fake\\007'"
     val go = File(marks, "go")
-    val reported = File(marks, "reported")
+    val reported = File(marks, "reported").also { makeFifo(it.toPath()) }
     // set -m comes only now, so that the child gets a process group of its own and is the program in front, while the loop's sleep before it is not.
-    val (process, recorder) = open(first, "$report; echo up; ${waitFor(go)}; set -m; /bin/sh -c \"$report; touch '${reported.path}'; sleep 2\"; sleep 30")
+    val (process, recorder) = open(first, "$report; echo up; ${waitFor(go)}; set -m; /bin/sh -c \"$report; : > '${reported.path}'; sleep 2\"; sleep 30")
     recorder.awaitText("up")
     val live = checkNotNull(process.liveId())
     leave(first)
     go.createNewFile()
-    waitUntil { reported.exists() }
+    readFifo(reported.toPath())
     val log = lookUntil({ attachWithEvents(it, live) }) { log -> log.events.any { it is RecordedEvent.Status } }
     val kinds = log.events.map {
       when (it) {
@@ -442,6 +447,25 @@ class KeptTerminalsTest {
     assertEquals("program", kinds[kinds.indexOf("status:fake") - 1], kinds.toString())
     assertTrue(kinds.indexOf("detached") in 0 until kinds.indexOf("status:fake"), kinds.toString())
     assertTrue(log.events.zipWithNext().all { (a, b) -> a.ageMillis >= b.ageMillis })
+    assertFalse(log.cut)
+  }
+
+  @Test
+  fun aProgramThatStartsAndEndsWhileTheAppIsAwayIsRecordedByTheServerItself() {
+    val first = client()
+    val go = File(marks, "go")
+    val done = File(marks, "done").also { makeFifo(it.toPath()) }
+    // set -m comes only after the wait, whose own sleeps would otherwise each be a program in front. The sleep is shorter than the second a timer would take to notice it.
+    val (process, recorder) = open(first, "echo up; ${waitFor(go)}; set -m; sleep 0.3; : > '${done.path}'; read line")
+    recorder.awaitText("up")
+    val live = checkNotNull(process.liveId())
+    leave(first)
+    go.createNewFile()
+    readFifo(done.toPath())
+    val log = lookUntil({ attachWithEvents(it, live) }) { log ->
+      val away = log.events.dropWhile { it !is RecordedEvent.Detached }.filterIsInstance<RecordedEvent.Foreground>()
+      away.any { !it.isShell } && away.lastOrNull()?.isShell == true
+    }
     assertFalse(log.cut)
   }
 
@@ -485,7 +509,7 @@ class KeptTerminalsTest {
     val live = checkNotNull(process.liveId())
     leave(first)
     discard(reconnect(), setOf(live))
-    waitUntil { !ProcessHandle.of(pid).isPresent }
+    assertTrue(awaitGone(pid))
     assertFalse(ProcessHandle.of(pid).isPresent)
   }
 
@@ -495,7 +519,8 @@ class KeptTerminalsTest {
     val (process, recorder) = open(first, "echo up; sleep 30")
     recorder.awaitText("up")
     first.discard(checkNotNull(process.liveId()))
-    Thread.sleep(500)
+    // Bounded by a time: nothing marks the moment after which a wrong discard could no longer end the program.
+    assertFalse(recorder.exitsWithin(500))
     assertTrue(ProcessHandle.of(checkNotNull(process.processId()).toLong()).isPresent)
   }
 
@@ -518,7 +543,8 @@ class KeptTerminalsTest {
   }
 }
 
+// For what reports no event to the test: a socket file removed, a connection the server closed, what the server tells a new client.
 private fun waitUntil(seconds: Long = 10, condition: () -> Boolean) {
   val deadline = System.nanoTime() + seconds * 1_000_000_000
-  while (!condition() && System.nanoTime() < deadline) Thread.sleep(20)
+  while (!condition() && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(20)
 }

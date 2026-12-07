@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.session
 
+import io.github.mataku.nikol.process.AwaitedOutput
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CompletableFuture
 import io.github.mataku.nikol.ffi.nativeFile
@@ -11,7 +12,6 @@ import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
-import java.io.ByteArrayOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,15 +29,17 @@ class ServerRepliesTest {
   }
 
   private class Tee(private val delegate: TerminalProcess) : TerminalProcess by delegate {
-    private val output = ByteArrayOutputStream()
+    private val output = AwaitedOutput()
 
-    val text: String get() = synchronized(output) { output.toString(Charsets.UTF_8) }
+    val text: String get() = output.text
+
+    fun await(expected: String) = output.await(10) { expected in it }
 
     override fun start(size: GridSize, listener: TerminalProcess.Listener) = delegate.start(
       size,
       object : TerminalProcess.Listener {
         override fun onOutput(buffer: ByteArray, length: Int) {
-          synchronized(output) { output.write(buffer, 0, length) }
+          output.write(buffer, length)
           listener.onOutput(buffer, length)
         }
 
@@ -56,10 +58,8 @@ class ServerRepliesTest {
     session.start()
     session.resize(GridSize(80, 24), 9, 18)
     if (paste != null) assertEquals(PasteResult.PASTED, session.paste(paste, allowUnsafe = true))
-    val deadline = System.nanoTime() + 10_000_000_000
-    while (":END" !in tee.text && System.nanoTime() < deadline) Thread.sleep(10)
+    if (!tee.await(":END")) fail("no reply in ${tee.text}")
     val reply = tee.text.substringAfter("REPLY:", "").substringBefore(":END", "")
-    if (":END" !in tee.text) fail("no reply in ${tee.text}")
     return reply
   }
 
@@ -142,11 +142,9 @@ class ServerRepliesTest {
     val tee = Tee(process(listOf("/bin/zsh", "-f", "-c", script("\\033[?2031hready"))))
     val session = TerminalSession(tee, GridSize(80, 24), Theme.DARK) {}.also { synchronized(sessions) { sessions += it } }
     session.start()
-    val deadline = System.nanoTime() + 10_000_000_000
-    while ("ready" !in tee.text && System.nanoTime() < deadline) Thread.sleep(10)
+    if (!tee.await("ready")) fail("no ready in ${tee.text}")
     session.setTheme(Theme.LIGHT)
-    while (":END" !in tee.text && System.nanoTime() < deadline) Thread.sleep(10)
-    if (":END" !in tee.text) fail("no reply in ${tee.text}")
+    if (!tee.await(":END")) fail("no reply in ${tee.text}")
     return tee.text.substringAfter("REPLY:").substringBefore(":END")
   }
 

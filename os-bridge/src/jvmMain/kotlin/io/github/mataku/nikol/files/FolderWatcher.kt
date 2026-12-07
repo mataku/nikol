@@ -19,7 +19,7 @@ class FolderWatcher(name: String = "nikol-lens-watch", private val accepts: (Pat
   private val service = FileSystems.getDefault().newWatchService()
   private val keys = mutableMapOf<Path, WatchKey>()
 
-  @Volatile internal var batches = 0
+  @Volatile internal var afterBatch: () -> Unit = {}
 
   init {
     thread(name = name, isDaemon = true) {
@@ -29,7 +29,7 @@ class FolderWatcher(name: String = "nikol-lens-watch", private val accepts: (Pat
           val changed = key.pollEvents().any { event -> (event.context() as? Path)?.let(accepts) ?: true }
           key.reset()
           if (changed) onChange()
-          batches++
+          afterBatch()
         }
       } catch (e: ClosedWatchServiceException) {
         // closed

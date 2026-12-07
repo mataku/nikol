@@ -1,5 +1,9 @@
 package io.github.mataku.nikol
 
+import io.github.mataku.nikol.scheduler.SchedulerClock
+import io.github.mataku.nikol.scheduler.SchedulerFolder
+import io.github.mataku.nikol.scheduler.TASK_FILE_NAME
+import io.github.mataku.nikol.ui.mac.onSystemWake
 import io.github.mataku.nikol.ui.mac.MenuBarContent
 import io.github.mataku.nikol.ui.mac.LocalMenuBar
 import io.github.mataku.nikol.state.workspaceName
@@ -30,6 +34,7 @@ import io.github.mataku.nikol.process.TerminalServers
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.process.localHostName
 import io.github.mataku.nikol.session.FileAgentSessions
+import io.github.mataku.nikol.session.ForegroundWatch
 import io.github.mataku.nikol.process.loginShell
 import io.github.mataku.nikol.session.SessionHost
 import io.github.mataku.nikol.ui.mac.AppMenuHandlers
@@ -79,7 +84,6 @@ import kotlin.concurrent.thread
 import java.nio.file.Path
 import javax.swing.SwingUtilities
 
-private const val FOREGROUND_WATCH_MILLIS = 1000L
 
 /**
  * What sets a launch apart from the user's own: how a tab's program starts, and whether the window is [throwaway],
@@ -104,8 +108,7 @@ fun launchApp(launch: AppLaunch) {
   val webViewOverlay = WebViewOverlay.of(System.getenv("NIKOL_WEBVIEW_OVERLAY"))
   // Set before the first window: Compose reads it once, when it makes its first popup layer.
   if (webViewOverlay == WebViewOverlay.WINDOW) System.setProperty("compose.layers.type", "WINDOW")
-  val host = SessionHost(Theme.DEFAULT, TerminalServers, launch.newProcess)
-  host.watchForegrounds(FOREGROUND_WATCH_MILLIS)
+  val host = SessionHost(Theme.DEFAULT, TerminalServers, ForegroundWatch(ProcessPlatform.current.processEvents()), launch.newProcess)
   // Looked for off the UI thread before the first tab: restoring asks the server which programs it kept, and a server busy after a quit that kept them is waited for.
   val serverLooked = CompletableFuture.runAsync({ TerminalServers.current() }, { thread(name = "terminal-server-look", isDaemon = true) { it.run() } })
   val settingsFile = SettingsFile(defaultSettingsPath())
@@ -124,6 +127,9 @@ fun launchApp(launch: AppLaunch) {
   val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
   val orchestratorFolder = defaultLayoutPath().parent.resolve("orchestrator")
   val hostName = localHostName()
+  // Posts only after start(), below, by which time the store exists.
+  lateinit var schedulerStore: AppStore
+  val schedulerFolder = SchedulerFolder(defaultConfigDirectory().resolve(TASK_FILE_NAME)) { command -> SwingUtilities.invokeLater { schedulerStore.run(command) } }
   val store = AppStore(
     host,
     AwtClipboard(),
@@ -136,9 +142,14 @@ fun launchApp(launch: AppLaunch) {
     themeFolder,
     orchestratorFiles = OrchestratorFolder(roleFiles, orchestratorFolder),
     resumeScripts = defaultResumeScriptFolder(),
+    schedulerFiles = schedulerFolder,
   ) {
     SwingUtilities.invokeLater(it)
   }
+  schedulerStore = store
+  schedulerFolder.start()
+  val schedulerClock = SchedulerClock(store.state, { names -> SwingUtilities.invokeLater { store.run(Command.SchedulerFire(names)) } })
+  onSystemWake(schedulerClock::rearm)
   layoutFile?.source = store::snapshot
   val answersAgents = AtomicBoolean(false)
   val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultRunsFolder(), { store.state.value }, answersAgents::get), CliLink.current.command())
@@ -172,6 +183,8 @@ fun launchApp(launch: AppLaunch) {
         appLenses.close()
         control?.close()
         saver.close()
+        schedulerClock.close()
+        schedulerFolder.close()
         layoutFile?.close()
         exitApplication()
       }
@@ -236,7 +249,8 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   val server = UnixSocketServer(socket, admits = service::admits, handle = service::handleFrom)
   thread(name = "nikol-control-start", isDaemon = true) {
     // Opened once the tabs are back: a call that came before would find no tab for its caller and fail, while one that cannot connect waits and is sent again.
-    while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) Thread.sleep(CONTROL_START_POLL_MILLIS)
+    // Polls AppState, which reports its changes through a StateFlow: existing work to replace with a wait on that flow.
+    while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) @Suppress("SleepCall") Thread.sleep(CONTROL_START_POLL_MILLIS)
     try {
       if (server.start()) {
         answers.set(true)

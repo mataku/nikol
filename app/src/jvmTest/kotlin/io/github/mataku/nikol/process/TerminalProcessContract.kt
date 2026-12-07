@@ -24,16 +24,14 @@ abstract class TerminalProcessContract {
   private val started = ArrayList<TerminalProcess>()
 
   protected class Recorder : TerminalProcess.Listener {
-    private val output = ByteArrayOutputStream()
+    private val output = AwaitedOutput()
     private val exited = CountDownLatch(1)
     @Volatile var code: Int? = null
     @Volatile var exits = 0
 
-    val text: String get() = synchronized(output) { output.toString(Charsets.UTF_8) }
+    val text: String get() = output.text
 
-    override fun onOutput(buffer: ByteArray, length: Int) {
-      synchronized(output) { output.write(buffer, 0, length) }
-    }
+    override fun onOutput(buffer: ByteArray, length: Int) = output.write(buffer, length)
 
     override fun onExit(code: Int) {
       this.code = code
@@ -43,11 +41,9 @@ abstract class TerminalProcessContract {
 
     fun awaitExit(seconds: Long = 5) = exited.await(seconds, TimeUnit.SECONDS)
 
-    fun awaitText(expected: String) {
-      val deadline = System.nanoTime() + 5_000_000_000
-      while (expected !in text && System.nanoTime() < deadline) Thread.sleep(5)
-      assertContains(text, expected)
-    }
+    fun exitsWithin(millis: Long) = exited.await(millis, TimeUnit.MILLISECONDS)
+
+    fun awaitText(expected: String) = assertTrue(output.await { expected in it }, "no <$expected> in <$text>")
   }
 
   protected fun run(script: String, size: GridSize = GridSize(80, 24)): Pair<TerminalProcess, Recorder> {
@@ -153,8 +149,7 @@ abstract class TerminalProcessContract {
     process.write(payload)
     // Not tighter: a CI runner once took over 0.5 s here, while a write that blocks would wait out the 30 s sleep.
     assertTrue(System.nanoTime() - before < 1_000_000_000)
-    Thread.sleep(200)
-    assertFalse(recorder.awaitExit(0))
+    assertFalse(recorder.exitsWithin(200))
     process.close()
     assertTrue(recorder.awaitExit(6))
   }
@@ -175,6 +170,7 @@ abstract class TerminalProcessContract {
   }
 
   // Nikol takes the shell back in front as the program's exit and drops its working and blocked records, so no command an agent runs may look like the shell.
+  // The interactive zsh ends with a builtin: zsh execs a last command such as `sleep`, so the terminal stays with that ended group, and the script's `read` then stops it with SIGTTIN, which brings the shell back as Ctrl+Z would.
   @Test
   fun commandsAProgramRunsNeverPutTheShellInFront() {
     val folder = Files.createTempDirectory("nikol-agent").toFile()
@@ -187,8 +183,9 @@ abstract class TerminalProcessContract {
         sh -c 'sleep 0.2'
         sleep 0.2 | cat
         sleep 0.2 & wait
-        /bin/zsh -f -i -c 'sleep 0.2'
+        /bin/zsh -f -i -c 'sleep 0.2; :'
         printf 'agent-%s\n' end
+        read done
         """.trimIndent(),
       )
       val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
@@ -223,6 +220,8 @@ abstract class TerminalProcessContract {
       assertEquals(0, end.count)
       assertTrue(samples > 10)
       if (shellSeen != null) fail("the shell was in front while the program ran: $shellSeen")
+      // The program waits to be told to end: through the terminal server its output and the answers about the foreground come over different sockets, so a program ending right after its last line could be seen gone before the line arrives.
+      process.write("done\n".toByteArray())
       awaitForeground(process, "zsh")
       assertEquals(true, process.foreground()?.isShell)
     } finally {
@@ -237,9 +236,10 @@ abstract class TerminalProcessContract {
     assertNull(process.foreground()?.name)
   }
 
+  // Polled, as the app does: the system tells no one when a terminal's foreground group or a process's directory changes.
   private fun awaitForeground(process: TerminalProcess, expected: String) {
     val deadline = System.nanoTime() + 5_000_000_000
-    while (process.foreground()?.name != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    while (process.foreground()?.name != expected && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
     assertEquals(expected, process.foreground()?.name)
   }
 
@@ -277,7 +277,7 @@ abstract class TerminalProcessContract {
 
   private fun awaitDirectory(process: TerminalProcess, expected: String) {
     val deadline = System.nanoTime() + 5_000_000_000
-    while (process.directory() != expected && System.nanoTime() < deadline) Thread.sleep(10)
+    while (process.directory() != expected && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
     assertEquals(expected, process.directory())
   }
 

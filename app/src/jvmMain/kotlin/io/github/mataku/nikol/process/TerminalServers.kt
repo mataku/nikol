@@ -101,7 +101,8 @@ object TerminalServers : KeptServer {
 internal class ServerLookup(
   private val find: () -> TerminalServerClient.Found,
   private val start: () -> TerminalServerClient,
-  private val pause: (Long) -> Unit = Thread::sleep,
+  // The server tells no one when the earlier app has left it, so a busy server is asked again after a pause.
+  @Suppress("SleepCall") private val pause: (Long) -> Unit = Thread::sleep,
 ) {
   private var client: TerminalServerClient? = null
 

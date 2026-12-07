@@ -1,5 +1,9 @@
 package io.github.mataku.nikol.ui
 
+import io.github.mataku.nikol.scheduler.AGENTS
+import io.github.mataku.nikol.scheduler.TASK_FILE_NAME
+import io.github.mataku.nikol.scheduler.scheduledLine
+import io.github.mataku.nikol.settings.defaultConfigDirectory
 import io.github.mataku.nikol.control.RoleEditor
 import io.github.mataku.nikol.control.RoleList
 import androidx.compose.runtime.Stable
@@ -94,6 +98,12 @@ internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: R
     }
   }
   BasicText(SHELL_HISTORY_NOTE, style = note)
+  Section("Scheduler") {
+    SettingRow("Save scheduled runs' history", SCHEDULER_HISTORY_NOTE) {
+      MacSwitch(settings.scheduler.saveHistory, { onCommand(Command.SetSaveSchedulerHistory(it)) }, Modifier.testTag("scheduler-history"))
+    }
+  }
+  BasicText(schedulerNote(settings), style = note)
   Section("Notices") {
     SettingRow("When a worker finishes", "Show a notice in the window; no sound plays, since the agent you talk to reports the result") {
       MacSwitch(settings.notices.workerDone, { onCommand(Command.SetWorkerDoneNotice(it)) }, Modifier.testTag("notice-worker-done"))
@@ -144,6 +154,14 @@ private fun copyText(text: String) {
 const val WORKER_HISTORY_NOTE =
   "When off, Claude Code workers keep no conversation or prompt history: they are not in /resume, and they do not come back after Nikol restarts. " +
     "Codex workers keep no prompt history, but Codex has no way to keep its sessions off disk, so they stay in codex resume and come back after a restart."
+
+const val SCHEDULER_HISTORY_NOTE =
+  "Scheduled runs start from the Scheduler button in the tab bar. When off, a Claude Code run keeps no conversation or prompt history and is not in /resume; " +
+    "a Codex run keeps no prompt history, but its session stays in codex resume."
+
+private fun schedulerNote(settings: Settings): String =
+  "Tasks are read from and saved to ${defaultConfigDirectory().resolve(TASK_FILE_NAME)}. A run types the path of a script in Nikol's folder into a new tab of the " +
+    "Scheduler workspace, behind a space as for workers; the script runs: ${AGENTS.joinToString("; ") { settings.scheduledLine(it) }}"
 
 const val SHELL_HISTORY_NOTE =
   "The line that starts a worker begins with a space, so fish leaves it out of its history; zsh and bash do so only when set to " +

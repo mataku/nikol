@@ -1,0 +1,20 @@
+name: Save the Gradle home
+description: Stops the Gradle daemon and saves the Gradle home under the key gradle-setup gave.
+
+inputs:
+  cache-key:
+    description: The cache-key output of gradle-setup.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - run: ./gradlew --stop
+      shell: bash
+    # Not deleted here before saving: that would give the build, and every plugin and dependency it runs, a token that can delete caches.
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: ${{ inputs.cache-key }}

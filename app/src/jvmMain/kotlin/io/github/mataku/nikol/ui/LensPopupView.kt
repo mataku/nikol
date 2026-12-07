@@ -87,7 +87,8 @@ fun LensPopupView(
         .onGloballyPositioned { onBounds(it.boundsInRoot()) }
         .background(colors.background, Corners.surfaceShape)
         .border(1.dp, colors.of("fg").copy(alpha = 0.18f), Corners.surfaceShape)
-        .padding(1.dp)
+        // The width of the border above, so that the content does not draw over it.
+        .padding(@Suppress("SpacingLiteral") 1.dp)
         .focusRequester(focusRequester)
         .focusable()
         .testTag("lens-popup")

@@ -110,17 +110,76 @@ class TopPageTest {
   }
 
   @Test
-  fun everyLinkAndPictureOfTheReadmeLeadsSomewhere() {
-    val page = topPage(Path.of("README.md").readText())
-    copyPictures(Path.of("").toAbsolutePath(), repository(), page.pictures)
-    for (href in hrefs(page.html)) {
-      when {
-        href.startsWith(REPOSITORY_FILE) -> assertTrue(Path.of(href.removePrefix(REPOSITORY_FILE)).isRegularFile(), "$href is not a file")
-        href.startsWith(REPOSITORY_FOLDER) -> assertTrue(Path.of(href.removePrefix(REPOSITORY_FOLDER)).isDirectory(), "$href is not a folder")
-        href.startsWith("lens/") || href.startsWith("http") -> {}
-        href.startsWith("#") -> assertContains(page.html, "id=\"${href.drop(1)}\"")
-        else -> assertTrue(Path.of(href).exists(), "$href does not lead anywhere on the site")
+  fun everyLinkAndPictureOfEveryPageLeadsSomewhere() {
+    val texts = MARKDOWN_PAGES.associateWith { Path.of(it.source).readText() }
+    val guide = MARKDOWN_PAGES.filter { it.inGuide }.map { it to markdownTitle(texts.getValue(it)) }
+    val rendered = MARKDOWN_PAGES.associate { it.path to markdownPage(texts.getValue(it), it, guide) }
+    for (page in MARKDOWN_PAGES) {
+      val html = rendered.getValue(page.path).html
+      copyPictures(Path.of("").toAbsolutePath(), repository(), rendered.getValue(page.path).pictures)
+      for (href in hrefs(html)) {
+        // Read from the page's own folder, as a browser does, back to a path from the site's root; a folder is its index.html.
+        val written = href.substringBefore('#')
+        val onSite = (Path.of(page.path).parent?.resolve(written) ?: Path.of(written)).normalize().toString()
+        val target = if (written.endsWith("/")) Path.of(onSite, "index.html").toString() else onSite
+        when {
+          href.startsWith(REPOSITORY_FILE) -> assertTrue(Path.of(href.removePrefix(REPOSITORY_FILE)).isRegularFile(), "${page.path}: $href is not a file")
+          href.startsWith(REPOSITORY_FOLDER) -> assertTrue(Path.of(href.removePrefix(REPOSITORY_FOLDER)).isDirectory(), "${page.path}: $href is not a folder")
+          href.startsWith("http") || onSite.startsWith("lens/") || onSite == "lens" -> {}
+          href.startsWith("#") -> assertContains(html, "id=\"${href.drop(1)}\"", message = "${page.path}: $href")
+          target in rendered -> if ('#' in href) assertContains(rendered.getValue(target).html, "id=\"${href.substringAfter('#')}\"", message = "${page.path}: $href")
+          else -> assertTrue(Path.of(onSite).exists(), "${page.path}: $href does not lead anywhere on the site")
+        }
       }
+    }
+  }
+
+  @Test
+  fun aTitleIsTextInThePage() {
+    assertEquals("Using &lt;ui.x&gt; &amp; more", markdownTitle("# Using `<ui.x>` & more\n\ntext"))
+  }
+
+  // A new page in docs/lenses would otherwise be left off the site without a word.
+  @Test
+  fun everyPageOfTheGuideIsOnTheSite() {
+    val files = Path.of("docs/lenses").toFile().list { _, name -> name.endsWith(".md") }.orEmpty().sorted()
+    assertEquals(files, GUIDE_FILES.sorted())
+  }
+
+  @Test
+  fun aHeadingHasTheIdGitHubGivesIt() {
+    val html = topPage("## Run a program\n\n### `ui.item` trees\n\n## Run a program\n").html
+    assertContains(html, "<h2 id=\"run-a-program\">")
+    assertContains(html, "<h3 id=\"uiitem-trees\">")
+    assertContains(html, "<h2 id=\"run-a-program-1\">")
+  }
+
+  @Test
+  fun aLinkToTheFileOfAnotherPageGoesToThatPage() {
+    val basics = MARKDOWN_PAGES.first { it.source == "docs/lenses/basics.md" }
+    val links = hrefs(markdownPage("# Basics\n\n[api](api.md) [state](api.md#state) [contents](README.md) [example](../../examples/lenses/) [catalog](https://mataku.github.io/nikol/lens/)", basics, emptyList()).html)
+    assertEquals(listOf("../guide/api.html", "../guide/api.html#state", "../guide/", "https://github.com/mataku/nikol/tree/develop/examples/lenses/", "../lens/"), links)
+    assertEquals(listOf("guide/"), hrefs(topPage("[guide](docs/lenses/README.md)").html))
+  }
+
+  @Test
+  fun aPageOfTheGuideListsEveryPageWithItsOwnMarked() {
+    val pages = MARKDOWN_PAGES.filter { it.inGuide }
+    val guide = pages.mapIndexed { at, page -> page to "Page $at" }
+    val html = markdownPage("# Title", pages[2], guide).html
+    val list = html.substringAfter("class=\"guide-list\"").substringBefore("</nav>")
+    assertEquals(pages.size, Regex("<li>").findAll(list).count())
+    assertContains(list, "<a href=\"../${pages[2].path}\" aria-current=\"page\">Page 2</a>")
+    assertTrue("class=\"guide-list\"" !in topPage("text").html)
+  }
+
+  @Test
+  fun everyPageHasTheBarWithItsSectionMarked() {
+    for (page in MARKDOWN_PAGES) {
+      val html = markdownPage("# Title", page, emptyList()).html
+      assertContains(html, "class=\"site-bar\"")
+      val marked = Regex("<a href=\"([^\"]*)\" aria-current").findAll(html.substringAfter("site-bar").substringBefore("</header>")).map { it.groupValues[1] }.toList()
+      assertEquals(if (page.inGuide) listOf("../guide/") else emptyList(), marked, page.path)
     }
   }
 

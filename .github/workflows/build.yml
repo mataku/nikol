@@ -18,13 +18,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: jetbrains
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
+      - id: gradle
+        uses: ./.github/actions/gradle-setup
       - id: vt-version
         run: |
           echo "version=$(sed -n 's/^VERSION=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
@@ -54,7 +49,11 @@ jobs:
       # Kotlin/Native links with 4 backend threads unless told otherwise, more than the runner's 3 cores; 0 uses as many as there are cores.
       # Set here rather than in gradle.properties, where it would let every link of a local parallel build take all of a larger machine's cores.
       # A push to develop runs the tests too: it is the only run that writes the build cache pull requests read, and a test result it does not write is one every pull request runs again.
-      - run: ./gradlew lintMain jvmTest macosArm64Test createDistributable -Pkotlin.native.parallelThreads=0
+      - run: ./gradlew jvmTest macosArm64Test createDistributable -Pkotlin.native.parallelThreads=0
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
+        uses: ./.github/actions/gradle-save
+        with:
+          cache-key: ${{ steps.gradle.outputs.cache-key }}
       # Saved also when a test fails, since the bundle is complete by then and a flaky test would otherwise keep the cache from being written.
       - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && steps.konan-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -64,18 +63,27 @@ jobs:
             !~/.konan/dependencies/cache
           key: ${{ steps.konan-cache.outputs.cache-primary-key }}
 
+  lint:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: gradle
+        uses: ./.github/actions/gradle-setup
+        with:
+          cache: lint
+      - run: ./gradlew lintMain lintTest
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
+        uses: ./.github/actions/gradle-save
+        with:
+          cache-key: ${{ steps.gradle.outputs.cache-key }}
+
   golden:
     runs-on: xcode-27
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: jetbrains
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
+      - uses: ./.github/actions/gradle-setup
       - run: ./gradlew :lens:goldenTest
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -83,3 +91,21 @@ jobs:
           name: golden-diffs
           path: lens/build/outputs/roborazzi/
           retention-days: 7
+
+  # Keeps only the newest develop entry of each kind, so that the caches stay within the repository's 10 GB without the monthly cleanup.
+  prune-caches:
+    needs: [macos, lint]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: |
+          for prefix in gradle-home-macos- gradle-home-lint- konan- libghostty-vt-; do
+            gh cache list --repo "$REPO" --ref refs/heads/develop --key "$prefix" --sort created_at --order desc --limit 100 --json id --jq '.[1:][].id' |
+              xargs -r -n1 gh cache delete --repo "$REPO"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}

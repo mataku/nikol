@@ -254,7 +254,7 @@ class LensSideTest {
   fun aSideLensGetsTheTtyOfItsTerminalAndLosesItWithTheTree() {
     lens(
       "simulators",
-      """{ "slot": "side", "side": { "background": true }, "permissions": { "exec": ["sh"] } }""",
+      """{ "slot": "side", "side": { "background": true }, "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""",
       """
         let tty = null;
         let open = true;
@@ -281,12 +281,12 @@ class LensSideTest {
   fun aSideLensWithoutBackgroundRunsOnlyWhileShownAndFinishesWhatItStartsOnHiding() {
     lens(
       "simulators",
-      """{ "slot": "side", "permissions": { "exec": ["sleep"] } }""",
+      """{ "slot": "side", "permissions": { "exec": { "sleep": { "program": "sleep", "args": "*" } } } }""",
       """
         nikol.register({
           event(name, payload) {
-            if (name === "shown") nikol.exec("viewer", "sleep", ["30"], { timeout: 0 });
-            if (name === "hidden") nikol.exec("shutdown", "sleep", ["0.3"]);
+            if (name === "shown") nikol.exec("sleep", ["30"], { id: "viewer", timeout: 0 });
+            if (name === "hidden") nikol.exec("sleep", ["0.3"], { id: "shutdown" });
             if (name === "exec" && payload.id === "shutdown") nikol.data.write("shut.txt", String(payload.code));
           },
           render() { return nikol.ui.text("devices"); },
@@ -295,7 +295,8 @@ class LensSideTest {
     )
     val side = sideLenses()
     awaitValue(side.views) { it.singleOrNull() != null }
-    Thread.sleep(300)
+    // Bounded by a time: a lens that is not started gives no event that says so.
+    @Suppress("SleepCall") Thread.sleep(300)
     assertEquals(null, side.views.value.single().panel)
     shown.value = "simulators"
     awaitValue(side.views) { (it.single().panel?.tree as? LensNode.Text)?.text == "devices" }
@@ -372,14 +373,14 @@ class LensSideTest {
   }
 
   // The collector of the listing starts on another thread and may first read the empty listing after the open, which must not drop the props.
-  // The sleep lets it read that listing; without it the test passes either way, so it never fails for the wrong reason.
+  // The sleep lets it read that listing, which the collector reports to no one; without it the test passes either way, so it never fails for the wrong reason.
   @Test
   fun propsWaitThroughTheListingFromBeforeTheOpen() {
     val lister = MutableStateFlow<List<io.github.mataku.nikol.lens.ListedLens>>(emptyList())
     lens("markdown", markdownManifest, """var f = "none"; nikol.register({ event(n, p) { if (n === "open") f = p.props.file; }, render() { return nikol.ui.text(f); } });""")
     val side = SideLenses(lister) { id -> runtime(LensSlot.SIDE, only = id) }.also { closing += it; sides = it }
     side.open("markdown", """{"file":"/a.md"}""")
-    Thread.sleep(200)
+    @Suppress("SleepCall") Thread.sleep(200)
     shown.value = "markdown"
     lister.value = listOf(io.github.mataku.nikol.lens.ListedLens("markdown", "Markdown"))
     awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? LensNode.Text)?.text == "/a.md" }

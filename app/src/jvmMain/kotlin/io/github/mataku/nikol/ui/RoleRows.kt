@@ -31,6 +31,8 @@ import io.github.mataku.nikol.terminal.visibleText
 import io.github.mataku.nikol.ui.mac.Alert
 import io.github.mataku.nikol.ui.mac.AlertQuestion
 import io.github.mataku.nikol.ui.mac.ChoicePicker
+import io.github.mataku.nikol.ui.mac.FormButton
+import io.github.mataku.nikol.ui.mac.FormButtons
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacPushButton
 import io.github.mataku.nikol.ui.mac.GroupDivider
@@ -187,12 +189,11 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
       style = note,
     )
     problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("sheet-problem")) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-      if (!current.isNew) MacPushButton("Show in Finder", { roles.reveal(current.name) }, Modifier.testTag("sheet-reveal"))
-      Box(Modifier.weight(1f))
-      MacPushButton("Cancel", roles::cancel, Modifier.testTag("sheet-cancel"))
-      MacPushButton("Save", roles::save, Modifier.testTag("sheet-save"))
-    }
+    FormButtons(
+      cancel = FormButton("Cancel", roles::cancel, "sheet-cancel"),
+      primary = FormButton("Save", roles::save, "sheet-save"),
+      leading = if (current.isNew) emptyList() else listOf(FormButton("Show in Finder", { roles.reveal(current.name) }, "sheet-reveal")),
+    )
   }
 }
 
@@ -233,12 +234,11 @@ internal fun TemplateSetSheet(roles: RoleList) {
       },
       style = note,
     )
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-      MacPushButton("Show Templates", roles::showTemplates, Modifier.testTag("template-show"))
-      Box(Modifier.weight(1f))
-      MacPushButton("Cancel", roles::cancelTemplateSet, Modifier.testTag("template-cancel"))
-      if (adds) MacPushButton("Add", roles::addTemplateSet, Modifier.testTag("template-add"))
-    }
+    FormButtons(
+      cancel = FormButton("Cancel", roles::cancelTemplateSet, "template-cancel"),
+      primary = if (adds) FormButton("Add", roles::addTemplateSet, "template-add") else null,
+      leading = listOf(FormButton("Show Templates", roles::showTemplates, "template-show")),
+    )
   }
 }
 

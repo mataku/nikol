@@ -4,8 +4,40 @@ nikol:
   # A composable given all of AppState runs again on every change of it, several times a second while agents work (AGENTS.md). The rule is in lint/.
   ComposableParameterType:
     active: true
+    # Also collections that change in place: config/compose-stability.conf declares collections stable, so Compose would treat a changed one as the same value and skip.
     types:
-      - 'io.github.mataku.nikol.state.AppState'
+      - value: 'io.github.mataku.nikol.state.AppState'
+        reason: 'pass the values it shows instead, built from AppState outside the composable.'
+      - value: 'kotlin.collections.MutableList'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+      - value: 'kotlin.collections.MutableSet'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+      - value: 'kotlin.collections.MutableMap'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+      - value: 'kotlin.collections.MutableCollection'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+      - value: 'java.util.ArrayList'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+      - value: 'java.util.HashMap'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+      - value: 'java.util.HashSet'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+      - value: 'java.util.LinkedHashMap'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+      - value: 'java.util.LinkedHashSet'
+        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
+  # Each frame rebuilds the drawing of the whole window, so an animation that runs every frame costs CPU for as long as it shows (AGENTS.md, Performance). The rule is in lint/.
+  ContinuousAnimation:
+    active: true
+    forbidden:
+      - value: 'androidx.compose.animation.core.rememberInfiniteTransition'
+        reason: 'Step what moves on a timer and change only layer properties, as the working mark does.'
+      - value: 'androidx.compose.animation.core.InfiniteTransition'
+        reason: 'Step what moves on a timer and change only layer properties, as the working mark does.'
+      - value: 'androidx.compose.animation.core.infiniteRepeatable'
+        reason: 'Step what moves on a timer and change only layer properties, as the working mark does.'
+      - value: 'androidx.compose.animation.core.withInfiniteAnimationFrameNanos'
+        reason: 'Step what moves on a timer and change only layer properties, as the working mark does.'
   # nikol's own components live in ui/mac, in the ui-core module; outside it, the toolkit's ready-made ones are not used. The rule is in lint/.
   ForbiddenApi:
     active: true
@@ -84,6 +116,33 @@ nikol:
   PlatformPath:
     active: true
     excludes: *platform
+  # The buttons that answer a form go into FormButtons in ui/mac, which orders them and fills the answer with the accent as macOS does.
+  FormButtonLabel:
+    active: true
+    excludes: ['**/io/github/mataku/nikol/ui/mac/**']
+    labels: ['OK', 'Save', 'Cancel', 'Delete', 'Remove', 'Add', 'Apply', 'Done']
+  # Polling wakes for nothing and adds its interval to every answer (AGENTS.md, Waiting for something to happen). The rule is in lint/.
+  # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
+  # The Kotlin/Native code (terminal-server, cli, lens-server) is not checked: its lint runs without type resolution, which the rule needs, so its sleeps (platform.posix.usleep) are left to review.
+  # kotlinx.coroutines.delay is left out: stepping something on a timer, such as the working mark, is how the UI moves.
+  SleepCall:
+    active: true
+    forbidden:
+      - value: 'java.lang.Thread.sleep'
+        reason: 'Wait for the event: a latch, a future, Process.onExit or FolderWatcher, with a deadline.'
+      - value: 'java.util.concurrent.TimeUnit.sleep'
+        reason: 'Wait for the event: a latch, a future, Process.onExit or FolderWatcher, with a deadline.'
+      - value: 'java.util.concurrent.locks.LockSupport.parkNanos'
+        reason: 'Wait for the event: a latch, a future, Process.onExit or FolderWatcher, with a deadline.'
+  # Paddings and gaps come from Spacing and corners from Corners (docs/development/ui.md, Spacing and corners). The rule is in lint/.
+  # Sizes of controls, lines and shapes drawn on a canvas keep their own values, so only the calls that lay out space or round corners are checked.
+  SpacingLiteral:
+    active: true
+    excludes: ['**/io/github/mataku/nikol/ui/Spacing.kt']
+    calls: ['padding', 'absolutePadding', 'PaddingValues', 'spacedBy', 'RoundedCornerShape']
+  # A confirmation asks with Alert in ui/mac, not by changing a button's label until a second click.
+  ClickTwiceConfirmation:
+    active: true
 complexity:
   active: true
   CyclomaticComplexMethod:

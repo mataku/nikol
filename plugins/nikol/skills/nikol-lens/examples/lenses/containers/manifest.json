@@ -1,1 +1,13 @@
-{ "name": "Containers", "slot": "popup", "popup": { "width": 760, "maxHeight": 0.7 }, "permissions": { "exec": ["docker"] }, "enabled": false }
+{
+  "name": "Containers",
+  "slot": "popup",
+  "popup": { "width": 760, "maxHeight": 0.7 },
+  "permissions": {
+    "exec": {
+      "ps": { "program": "docker", "args": ["ps", "-a", "--format", "{{json .}}"] },
+      "start": { "program": "docker", "args": ["start", "--", "{id}"] },
+      "stop": { "program": "docker", "args": ["stop", "--", "{id}"] }
+    }
+  },
+  "enabled": false
+}

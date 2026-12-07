@@ -2,7 +2,12 @@
 
 package io.github.mataku.nikol.server
 
+import io.github.mataku.nikol.server.vt.GHOSTTY_SUCCESS
+import io.github.mataku.nikol.server.vt.GHOSTTY_TERMINAL_DATA_KITTY_IMAGE_MEDIUM_FILE
+import io.github.mataku.nikol.server.vt.GHOSTTY_TERMINAL_DATA_KITTY_IMAGE_MEDIUM_SHARED_MEM
 import io.github.mataku.nikol.server.vt.ghostty_terminal_free
+import io.github.mataku.nikol.server.vt.ghostty_terminal_get
+import kotlinx.cinterop.BooleanVar
 import io.github.mataku.nikol.server.vt.ghostty_terminal_resize
 import io.github.mataku.nikol.server.vt.ghostty_terminal_vt_write
 import io.github.mataku.nikol.server.vt.nikol_vt_colors
@@ -152,6 +157,19 @@ class VtEngine(
       } finally {
         nikol_vt_free(data, length.value)
       }
+    }
+  }
+
+  /** Whether the terminal accepts the Kitty image media that read files or shared memory: the file medium and shared memory. */
+  // Not the temporary file medium's folder: ghostty_terminal_get answers GHOSTTY_INVALID_VALUE here for every string it holds, the title too, so that medium is checked in the app's engine only.
+  internal fun kittyImageMedia(): Pair<Boolean, Boolean> = monitor.locked {
+    check(!closed) { "the terminal is closed" }
+    memScoped {
+      val file = alloc<BooleanVar>()
+      val shared = alloc<BooleanVar>()
+      ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_KITTY_IMAGE_MEDIUM_FILE, file.ptr).let { check(it == GHOSTTY_SUCCESS) { "kitty_image_medium_file: $it" } }
+      ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_KITTY_IMAGE_MEDIUM_SHARED_MEM, shared.ptr).let { check(it == GHOSTTY_SUCCESS) { "kitty_image_medium_shared_mem: $it" } }
+      file.value to shared.value
     }
   }
 

@@ -38,6 +38,11 @@ import io.github.mataku.nikol.terminal.ProgramStatus.State
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Executors
+import io.github.mataku.nikol.state.AppState
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -54,7 +59,8 @@ class AgentRunServiceTest {
   private val rolesDir = Files.createDirectories(root.resolve("roles"))
   private val work = Files.createDirectories(root.resolve("work"))
   private val storeThread = Executors.newSingleThreadExecutor()
-  private val host = FakeHost()
+  private val closing = LinkedBlockingQueue<TerminalId>()
+  private val host = FakeHost().apply { onClose = closing::add }
   private val store = AppStore(host, FakeClipboard()) { storeThread.execute(it) }
   private val parents = mutableMapOf(CALLER_PID to SHELL_PID, SHELL_PID to 1)
   private val service = AgentRunService(
@@ -113,12 +119,12 @@ class AgentRunServiceTest {
     report(terminal, State.DONE)
   }
 
-  private fun waitUntil(done: () -> Boolean) {
-    val until = System.nanoTime() + 5_000_000_000L
-    while (!done()) {
-      check(System.nanoTime() < until) { "timed out" }
-      Thread.sleep(20)
-    }
+  private fun awaitClosed(terminal: TerminalId) {
+    while (true) if ((closing.poll(5, TimeUnit.SECONDS) ?: error("$terminal was never closed")) == terminal) return
+  }
+
+  private fun awaitState(done: (AppState) -> Boolean) {
+    val _ = runBlocking { withTimeout(5_000) { store.state.first(done) } }
   }
 
   private fun agentInForeground(terminal: TerminalId) {
@@ -361,7 +367,7 @@ class AgentRunServiceTest {
     agentInForeground(terminal)
     report(terminal, State.WORKING)
     assertTrue(close(run).ok)
-    waitUntil { terminal in host.closed }
+    awaitClosed(terminal)
     val state = store.state.value
     assertTrue(state.workspaces.none { workspace -> workspace.tabs.any { it.terminal == terminal } })
     assertEquals(null, state.overlays.pendingClose)
@@ -373,7 +379,7 @@ class AgentRunServiceTest {
     val run = started().run
     finished(run, "Done.")
     assertTrue(close(run).ok)
-    waitUntil { worker(run) in host.closed }
+    awaitClosed(worker(run))
     event(worker(run), TerminalEvent.Exited(0))
     assertEquals(WaitResult(WaitOutcome.ENDED, "Done.", run), waitFor(run))
   }
@@ -385,7 +391,7 @@ class AgentRunServiceTest {
     agentInForeground(terminal)
     report(terminal, State.DONE)
     assertTrue(close(run).ok)
-    waitUntil { terminal in host.closed }
+    awaitClosed(terminal)
     val response = call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(run, "More.")))
     assertEquals(ErrorCodes.NOT_RUNNING, response.error?.code)
     onStore { store.run(Command.SendToRun(RunId(run), "More.", agentInFront = true)) }
@@ -396,7 +402,7 @@ class AgentRunServiceTest {
   fun closingARunAgainSucceeds() {
     val run = started().run
     assertTrue(close(run).ok)
-    waitUntil { worker(run) in host.closed }
+    awaitClosed(worker(run))
     event(worker(run), TerminalEvent.Exited(0))
     assertTrue(close(run).ok)
     assertEquals(1, host.closed.count { it == worker(run) })
@@ -668,7 +674,12 @@ class AgentRunServiceTest {
     val holder = Executors.newSingleThreadExecutor()
     try {
       val held = holder.submit<String> { limited.handle(CALLER_PID, heldLine) }
-      waitUntil { limited.waitsHeld == 1 }
+      // Polled: the service tells no one when a wait takes its place.
+      val until = System.nanoTime() + 5_000_000_000L
+      while (limited.waitsHeld != 1) {
+        check(System.nanoTime() < until) { "the wait never took its place" }
+        @Suppress("SleepCall") Thread.sleep(20)
+      }
       assertEquals(ErrorCodes.FAILED, Codec.decodeResponse(limited.handle(CALLER_PID, waitLine)).error?.code)
       assertTrue(Codec.decodeResponse(limited.handle(CALLER_PID, Codec.request(Methods.LIST))).ok)
       assertEquals(WaitOutcome.TIMEOUT, Codec.result(Codec.decodeResponse(held.get(5, TimeUnit.SECONDS)), WaitResult.serializer()).outcome)
@@ -705,7 +716,7 @@ class AgentRunServiceTest {
       assertEquals(WaitResult(WaitOutcome.QUESTION, "String or number?", run), waitFor(run))
       assertTrue(answer(run, "A string.").ok)
       assertEquals(AskResult(AskOutcome.ANSWER, "A string."), Codec.result(asked.get(5, TimeUnit.SECONDS), AskResult.serializer()))
-      waitUntil { store.state.value.runs.getValue(RunId(run)).question == null }
+      awaitState { it.runs.getValue(RunId(run)).question == null }
     } finally {
       asking.shutdownNow()
     }
@@ -742,7 +753,7 @@ class AgentRunServiceTest {
     val asking = Executors.newSingleThreadExecutor()
     try {
       val held = asking.submit<Response> { ask(pid, "String or number?", seconds = 15) }
-      waitUntil { store.state.value.runs.getValue(RunId(run)).question != null }
+      awaitState { it.runs.getValue(RunId(run)).question != null }
       assertEquals(ErrorCodes.FAILED, ask(pid, "String or number?").error?.code)
       assertEquals(AskOutcome.TIMEOUT, Codec.result(held.get(5, TimeUnit.SECONDS), AskResult.serializer()).outcome)
     } finally {

@@ -457,6 +457,16 @@ class RunTest {
   }
 
   @Test
+  fun lensLintPrintsAWarningWithoutFailing() {
+    platform.lens("/Users/me/src/app/lenses/repo", """{"permissions":{"exec":{"git":{"program":"git","args":"*"}}}}""")
+    assertEquals(0, run("lens", "lint", "lenses"))
+    assertEquals(
+      listOf("lenses/repo/manifest.json: warning: the command \"git\" runs git with any arguments, which most programs can turn into running any command; list its arguments instead"),
+      out,
+    )
+  }
+
+  @Test
   fun lensLintEscapesWhatWouldActOnTheTerminal() {
     platform.lens("/Users/me/src/app/lenses/a", "{\"\\u001b]0;pwned\\u0007\u202e\":1}")
     assertEquals(1, run("lens", "lint", "lenses"))

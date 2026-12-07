@@ -131,8 +131,8 @@ class LensRuntimeTest {
     runtime.start()
     awaitPanel { it.text() == "first" }
     runBlocking { withTimeout(10_000) { while (notes.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
-    // Long enough for a late report of the lens's own files, written before the watch began.
-    Thread.sleep(300)
+    // Long enough for a late report of the lens's own files, written before the watch began: FSEvents can deliver it after the watch starts, and nothing says that it will not come.
+    @Suppress("SleepCall") Thread.sleep(300)
     val listings = runtime.listings
 
     write(notes.resolve("today.txt"), "second")
@@ -149,7 +149,7 @@ class LensRuntimeTest {
         retained[lens] = ids
       }
     }
-    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""", """{ "exec": ["sh"] }""")
+    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""", """{ "exec": { "sh": { "program": "sh", "args": "*" } } }""")
     val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
     holding.start()
     runBlocking { withTimeout(10_000) { while (retained["note"] != setOf("screen")) kotlinx.coroutines.delay(10) } }
@@ -163,18 +163,96 @@ class LensRuntimeTest {
       """
         let shown = [];
         nikol.register({
-          start() { nikol.exec("echo", "echo", ["hi"]); nikol.exec("date", "date", []); nikol.exec("full", "/bin/echo", ["hi"]); },
+          start() { nikol.exec("echo", ["hi"]); nikol.exec("date", []); nikol.exec("/bin/echo", ["hi"], { id: "full" }); },
           event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + payload.error); },
           render() { return nikol.ui.text(shown.sort().join(",")); },
         });
       """,
-      """{ "exec": ["echo"] }""",
+      """{ "exec": { "echo": { "program": "echo", "args": "*" } } }""",
     )
     runtime.start()
     awaitPanel { (it?.tree as? LensNode.Text)?.text == "date:permission-denied,echo:null,full:permission-denied" }
     // The log tells Nikol's refusal from a program that failed on its own.
     val lines = synchronized(logged) { logged.toList() }
     assertTrue(lines.any { "\"date\" is not in \"permissions.exec\"" in it }, lines.toString())
+  }
+
+  @Test
+  fun aNamedCommandRunsWithTheParametersTheLensPasses() {
+    lens(
+      """
+        let shown = [];
+        nikol.register({
+          start() {
+            nikol.exec("say", { text: "a; b" });
+            nikol.exec("say", {}, { id: "missing" });
+            nikol.exec("say", ["x"], { id: "list" });
+            nikol.exec("say", { text: "-n" }, { id: "option" });
+            nikol.exec("echo", ["hi"], { id: "other" });
+          },
+          event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.command + " " + payload.params.text + " printed " + payload.stdout.trim())); },
+          render() { return nikol.ui.text(shown.sort().join(",")); },
+        });
+      """,
+      """{ "exec": { "say": { "program": "echo", "args": ["{text}"] } } }""",
+    )
+    runtime.start()
+    awaitPanel { (it?.tree as? LensNode.Text)?.text == "list:invalid-params,missing:invalid-params,option:invalid-params,other:permission-denied,say:say a; b printed a; b" }
+    val lines = synchronized(logged) { logged.toList() }
+    assertTrue(lines.any { "\"say\" needs the parameter \"text\"" in it }, lines.toString())
+  }
+
+  @Test
+  fun aListParameterTakesTheValuesTheLensPassesAsArguments() {
+    lens(
+      """
+        let shown = "waiting";
+        nikol.register({
+          start() { nikol.exec("say", { words: ["a b", "c"] }); },
+          event(name, payload) { if (name === "exec") shown = (payload.error ?? payload.stdout.trim()) + "|" + JSON.stringify(payload.params); },
+          render() { return nikol.ui.text(shown); },
+        });
+      """,
+      """{ "exec": { "say": { "program": "printf", "args": ["%s,", "{words...}"] } } }""",
+    )
+    runtime.start()
+    awaitPanel { (it?.tree as? LensNode.Text)?.text == "a b,c,|{\"words\":[\"a b\",\"c\"]}" }
+  }
+
+  // Another tab's terminal would give the program the keys typed there.
+  @Test
+  fun aParameterMayNameOnlyATerminalOfTheLens() {
+    val terminals = object : TerminalHost {
+      val started = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+      override fun retain(lens: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
+        started.retainAll(ids)
+        ids.filter(started::add).forEach { onStarted(it, "/dev/ttys999") }
+      }
+    }
+    lens(
+      """
+        let shown = [];
+        nikol.register({
+          event(name, payload) {
+            if (name === "terminal") { nikol.exec("view", { tty: payload.tty }, { id: "own" }); nikol.exec("view", { tty: "/dev/ttys000" }, { id: "other" }); }
+            if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.stdout.trim()));
+          },
+          render() { return nikol.ui.column([nikol.ui.text(shown.sort().join(",")), nikol.ui.terminal("screen")]); },
+        });
+      """,
+      """{ "exec": { "view": { "program": "echo", "args": ["{tty}"] } } }""",
+    )
+    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
+    holding.start()
+    runBlocking {
+      withTimeout(10_000) {
+        holding.panel.first { panel ->
+          ((panel?.tree as? LensNode.Column)?.children?.firstOrNull() as? LensNode.Text)?.text == "other:invalid-params,own:/dev/ttys999"
+        }
+      }
+    }
+    holding.close()
   }
 
   @Test
@@ -489,18 +567,22 @@ class LensRuntimeTest {
     lens(
       """
       let fired = 0;
+      let done = false;
       nikol.register({
         start() { for (let i = 0; i < 100; i++) nikol.timer.after(0, "t"); },
-        event(name) { if (name === "timer") fired++; },
-        render() { return nikol.ui.button("7", [nikol.ui.text(String(fired))]); },
+        event(name, payload) {
+          if (name !== "timer") return;
+          if (payload.id === "done") done = true;
+          else if (++fired === 64) nikol.timer.after(0, "done");
+        },
+        render() { return nikol.ui.button("7", [nikol.ui.text(fired + (done ? " done" : ""))]); },
       });
       """,
     )
     runtime.start()
-    awaitPanel { it.text() == "64" }
-    // Twice the shortest timer the runtime allows (125 ms): any timer past the limit has fired by then.
-    Thread.sleep(250)
-    assertEquals("64", runtime.panel.value.text())
+    // Set once the 64th fired, "done" waits the shortest timer again, so any timer past the limit, set before it, would have fired first.
+    awaitPanel { it.text()?.endsWith("done") == true }
+    assertEquals("64 done", runtime.panel.value.text())
   }
 
   // The app's states arrive through a SharedFlow, which conflate hands over through a coroutine of its own; the first render must not show the empty state in their place.

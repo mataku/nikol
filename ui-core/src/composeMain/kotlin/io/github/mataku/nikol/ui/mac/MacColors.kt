@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.terminal.Theme
@@ -32,7 +33,10 @@ class MacColors(
 
   /** The text drawn over [rowFill]. */
   // White on any fill would leave a light one such as a lime or neon cyan unreadable, so the shade follows the fill.
-  val onRowFill: Color = if (rowFill.luminance() > ON_FILL_DARK_ABOVE) Color.Black else Color.White
+  val onRowFill: Color = readableOn(rowFill)
+
+  /** The text drawn over [accent], such as a prominent button's. */
+  val onAccent: Color = readableOn(accent)
 
   companion object {
     fun from(theme: Theme): MacColors {
@@ -60,6 +64,8 @@ class MacColors(
 
 // Not the shade with the higher contrast ratio, which would turn the text on macOS's blue (luminance 0.24) black, unlike macOS.
 private const val ON_FILL_DARK_ABOVE = 0.26f
+
+private fun readableOn(fill: Color): Color = if (fill.luminance() > ON_FILL_DARK_ABOVE) Color.Black else Color.White
 
 // Above macOS's blue (0.24) and Neon's pink, so that they fill rows unchanged, and below a lime such as #C0CA33 (0.54), which glares over a whole row.
 private const val ROW_FILL_LUMINANCE_AT_MOST = 0.33f
@@ -93,3 +99,5 @@ internal fun Modifier.buttonSurface(colors: MacColors, fill: Color, shape: Shape
 } else {
   shadow(1.dp, shape, clip = false).background(fill, shape).border(0.5.dp, LightBorder, shape)
 }
+
+internal fun MacColors.accentButtonFill(pressed: Boolean): Color = if (pressed) lerp(accent, Color.Black, 0.15f) else accent

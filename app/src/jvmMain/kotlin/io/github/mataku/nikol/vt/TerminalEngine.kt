@@ -246,6 +246,17 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     }
   }
 
+  /** Which Kitty image media other than direct data the terminal accepts: the file medium, the folder the temporary file medium may read ("" when off), and shared memory. */
+  internal fun kittyImageMedia(): Triple<Boolean, String, Boolean> = lock.withLock {
+    check(!closed) { "the terminal is closed" }
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_KITTY_IMAGE_MEDIUM_FILE, valueOut) as Int, "kitty_image_medium_file")
+    val file = valueOut.get(JAVA_BOOLEAN, 0)
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_KITTY_IMAGE_MEDIUM_TEMP_FILE, titleOut) as Int, "kitty_image_medium_temp_file")
+    val temporary = string(titleOut, 0)
+    checkOk(Vt.terminalGet.invoke(terminal, Vt.DATA_KITTY_IMAGE_MEDIUM_SHARED_MEM, valueOut) as Int, "kitty_image_medium_shared_mem")
+    Triple(file, temporary, valueOut.get(JAVA_BOOLEAN, 0))
+  }
+
   /** The title and the reported directory (OSC 7) the terminal holds, which a terminal built from a snapshot has from the start without a change to report. */
   fun titleAndDirectory(): Pair<String, String> = lock.withLock {
     if (closed) return@withLock "" to ""

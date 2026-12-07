@@ -646,6 +646,30 @@ class TerminalEngineTest {
     assertEquals(emptyList(), frame.pixels)
   }
 
+  // With these media, output from any program, one over ssh included, could make Nikol read local files and learn from the reply whether they exist.
+  @Test
+  fun readsNoImageFromAFileATemporaryFileOrSharedMemory() {
+    // Read from the terminal as well as tried below: a sent image shows only the file medium, since shared memory needs a name of its own and the temporary file medium reads only the folder it is given.
+    assertEquals(Triple(false, "", false), engine.kittyImageMedia())
+    engine.resize(GridSize(20, 5), 10, 20)
+    val folder = java.nio.file.Files.createTempDirectory("nikol-kitty")
+    try {
+      val file = folder.resolve("tty-graphics-protocol-image.rgb")
+      java.nio.file.Files.write(file, twoByTwo)
+      val path = java.util.Base64.getEncoder().encodeToString(file.toString().toByteArray())
+      events.replies.clear()
+      for ((id, medium) in listOf(11 to "f", 12 to "t", 13 to "s")) {
+        feed("\u001b_Ga=T,t=$medium,f=24,i=$id,s=2,v=2,c=2,r=1;$path\u001b\\")
+      }
+      assertEquals(emptyList(), frame().images)
+      assertFalse("OK" in events.replies, "replies: ${events.replies}")
+      // A temporary file that was read is deleted, which would also tell the sender it was there.
+      assertTrue(java.nio.file.Files.exists(file))
+    } finally {
+      folder.toFile().deleteRecursively()
+    }
+  }
+
   // The viewer learns the size of its cells from these, and maps a click in pixels onto the device's screen.
   @Test
   fun reportsItsSizeInPixelsAndMousePositionsInPixelsWhenAsked() {

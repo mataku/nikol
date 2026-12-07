@@ -106,11 +106,14 @@ val renderTopPage = tasks.register<JavaExec>("renderTopPage") {
   classpath(main.output.allOutputs, main.runtimeDependencyFiles)
   mainClass.set("io.github.mataku.nikol.site.TopPageKt")
   javaLauncher.set(javaToolchains.launcherFor { useJbr() })
-  // The only folders the README's pictures may come from (PICTURE_FOLDERS in TopPage.kt), so that a changed picture runs the task again.
+  // The Markdown files of MARKDOWN_PAGES, and the only folders their pictures may come from (PICTURE_FOLDERS in TopPage.kt), so that a changed one runs the task again.
   inputs.file(rootDir.resolve("README.md"))
+  inputs.dir(rootDir.resolve("docs/lenses"))
   inputs.dir(rootDir.resolve("docs/images"))
   inputs.dir(rootDir.resolve("packaging"))
   outputs.dir(topPage)
+  // A page whose file was removed or renamed would otherwise stay in the folder and be published with the rest.
+  doFirst { delete(topPage) }
   val root = rootDir.absolutePath
   val into = topPage.map { it.asFile.absolutePath }
   argumentProviders.add(CommandLineArgumentProvider { listOf(root, into.get()) })
@@ -132,7 +135,7 @@ val versionCatalogPages = tasks.register<JavaExec>("versionCatalogPages") {
   argumentProviders.add(CommandLineArgumentProvider { listOf(from.get(), into.get()) })
 }
 
-// The site GitHub Pages serves: the README as the top page, and the lens component catalog under lens/.
+// The site GitHub Pages serves: the README as the top page, the lens guides beside it, and the lens component catalog under lens/.
 tasks.register<Sync>("assembleSite") {
   from(renderTopPage)
   from(catalogDistribution) {

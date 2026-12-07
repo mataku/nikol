@@ -250,7 +250,8 @@ class AgentRunService(
     val until = clock() + APPLY_MILLIS
     while (clock() < until) {
       if (done(state())) return true
-      Thread.sleep(pollMillis / 4)
+      // Polls AppState, which reports its changes through a StateFlow: existing work to replace with a wait on that flow.
+      @Suppress("SleepCall") Thread.sleep(pollMillis / 4)
     }
     return false
   }
@@ -278,7 +279,8 @@ class AgentRunService(
         return Codec.success(WaitResult.serializer(), WaitResult(chosen.outcome.wire, text, run.id.value))
       }
       if (now >= until) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT))
-      Thread.sleep(pollMillis)
+      // Polls AppState, which reports its changes through a StateFlow: existing work to replace with a wait on that flow.
+      @Suppress("SleepCall") Thread.sleep(pollMillis)
     }
   }
 
@@ -317,7 +319,8 @@ class AgentRunService(
         return Codec.success(AskResult.serializer(), AskResult(AskOutcome.ANSWER, answer))
       }
       if (peerGone() || clock() >= until) return Codec.success(AskResult.serializer(), AskResult(AskOutcome.TIMEOUT))
-      Thread.sleep(pollMillis)
+      // Polls AppState, which reports its changes through a StateFlow: existing work to replace with a wait on that flow.
+      @Suppress("SleepCall") Thread.sleep(pollMillis)
     }
   }
 

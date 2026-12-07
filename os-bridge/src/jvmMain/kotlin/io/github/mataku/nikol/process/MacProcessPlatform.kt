@@ -54,6 +54,8 @@ internal object MacProcessPlatform : ProcessPlatform {
     info.get(JAVA_LONG, START_SECONDS_OFFSET) * 1000 + info.get(JAVA_LONG, START_MICROS_OFFSET) / 1000
   }
 
+  override fun processEvents(): ProcessEvents = MacProcessEvents()
+
   override fun parent(pid: Int): Int? = Arena.ofConfined().use { arena ->
     val info = arena.allocate(PROC_BSDINFO_SIZE.toLong())
     val length = procPidInfo.invoke(pid, PROC_PIDTBSDINFO, 0L, info, PROC_BSDINFO_SIZE) as Int

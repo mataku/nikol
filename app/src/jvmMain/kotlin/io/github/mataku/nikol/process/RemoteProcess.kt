@@ -45,6 +45,8 @@ class RemoteProcess(
   private val lock = Any()
   private val pending = LinkedBlockingQueue<ByteArray>()
   private val stop = ByteArray(0)
+
+  @Volatile internal var afterSend: (Int) -> Unit = {}
   private var id = 0
   private var pid = -1
   private var socket = -1
@@ -272,6 +274,7 @@ class RemoteProcess(
       if (bytes === stop) return
       val written = TerminalServerClient.writeAll(socket, bytes)
       if (!written) return
+      afterSend(bytes.size)
     }
   }
 

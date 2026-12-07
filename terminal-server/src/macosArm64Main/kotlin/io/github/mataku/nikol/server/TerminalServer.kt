@@ -61,6 +61,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   private val monitor = Monitor()
   private val sending = Monitor()
   private val terminals = HashMap<String, PtyTerminal>()
+  private val foregrounds = ForegroundEvents()
 
   // Exits of terminals no app was attached to, kept until an app is told in its Welcome or, when the server ends first, in the ended file.
   private val ended = ArrayList<EndedTerminal>()
@@ -90,7 +91,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     } else {
       println("nikol-terminal-server: cannot listen at $socketPath, so programs end when the app leaves")
     }
-    startThread { watchForegrounds() }
+    if (!foregrounds.start()) startThread { watchForegrounds() }
     monitor.locked { control = first }
     serve(first)
     monitor.locked { while (control >= 0 || (terminals.isNotEmpty() && !stopping)) monitor.await() }
@@ -103,12 +104,13 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     waitForTerminals()
   }
 
+  // Only where kqueue cannot be had: every terminal is then looked at once a second.
   private fun watchForegrounds() {
     while (true) {
       usleep(FOREGROUND_POLL_MICROS)
       // Caught for each round: the thread ends with an exception, and every kept tab would stop following its foreground program.
       try {
-        monitor.locked { terminals.values.toList() }.forEach(PtyTerminal::watchForeground)
+        monitor.locked { terminals.values.toList() }.forEach { it.watchForeground() }
       } catch (e: Throwable) {
         println("nikol-terminal-server: cannot read the foreground programs: $e")
       }
@@ -220,7 +222,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   private fun refuse(message: ControlMessage) {
     val (id, code) = when (message) {
       is ControlMessage.Open -> monitor.locked {
-        ids.remove(message.id)?.let { terminals.remove(it) }
+        ids.remove(message.id)?.let { terminals.remove(it) }?.let(foregrounds::remove)
         monitor.wakeAll()
         message.id to SPAWN_FAILED
       }
@@ -292,7 +294,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     // Checked before anything is built, so that a failure to build cannot reach refuse with the id of a terminal already open.
     if (monitor.locked { id in ids }) throw ProtocolException("terminal $id is open already")
     val live = newLiveId()
-    val terminal = PtyTerminal(helper, events(live))
+    val terminal = PtyTerminal(helper, events(live), foregrounds::changed)
     val known = monitor.locked {
       if (id in ids) return@locked true
       ids[id] = live
@@ -300,6 +302,8 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       false
     }
     if (known) throw ProtocolException("terminal $id is open already")
+    // Added before the start, which may end the terminal at once, so that its exit always finds it to remove.
+    foregrounds.add(terminal)
     terminal.start(message.argv, message.environment, message.directory, message.fallbackDirectory, message.size, message.colors) { socket, pid ->
       if (!send(ControlMessage.Opened(id, pid, live), socket)) terminal.received()
     }
@@ -336,7 +340,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   private fun events(live: String) = object : TerminalEvents {
     override fun exited(code: Int) {
       val id = monitor.locked {
-        terminals.remove(live)
+        terminals.remove(live)?.let(foregrounds::remove)
         val id = ids.entries.firstOrNull { it.value == live }?.key
         if (id == null) ended += EndedTerminal(live, code) else ids.remove(id)
         monitor.wakeAll()

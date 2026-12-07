@@ -9,7 +9,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import java.awt.Cursor
@@ -50,8 +55,21 @@ fun PaneHandle(width: () -> Int, growsLeft: Boolean, onResize: (Int) -> Unit, on
 }
 
 /** A width in dp read while laying out, so that a change of it moves the layout without recomposing. */
-fun Modifier.widthDp(width: () -> Int): Modifier = layout { measurable, constraints ->
-  val px = width().dp.roundToPx()
-  val placeable = measurable.measure(constraints.copy(minWidth = px, maxWidth = px))
-  layout(px, placeable.height) { placeable.place(0, 0) }
+// Not `layout { }`, whose new lambda on every call makes the Modifier unequal to the last one and recomposes the pane on every change of the state.
+fun Modifier.widthDp(width: () -> Int): Modifier = this then WidthDpElement(width)
+
+private data class WidthDpElement(val width: () -> Int) : ModifierNodeElement<WidthDpNode>() {
+  override fun create() = WidthDpNode(width)
+
+  override fun update(node: WidthDpNode) {
+    node.width = width
+  }
+}
+
+private class WidthDpNode(var width: () -> Int) : Modifier.Node(), LayoutModifierNode {
+  override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+    val px = width().dp.roundToPx()
+    val placeable = measurable.measure(constraints.copy(minWidth = px, maxWidth = px))
+    return layout(px, placeable.height) { placeable.place(0, 0) }
+  }
 }

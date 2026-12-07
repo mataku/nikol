@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/** The steps of "Your first lens" in docs/lenses/README.md run as written, so the guide cannot drift from the API. */
+/** The steps of docs/lenses/first-lens.md run as written, so the guide cannot drift from the API. */
 class LensGuideTest {
   private val files = mutableMapOf<String, String>()
   private val host = object : LensHost {
@@ -31,9 +31,7 @@ class LensGuideTest {
   fun close() = engines.forEach { it.close() }
 
   private val steps: List<String> by lazy {
-    val guide = File("docs/lenses/README.md").readText()
-    val section = guide.substringAfter("## Your first lens").substringBefore("\n## ")
-    Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(section).map { it.groupValues[1] }.toList()
+    Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(File("docs/lenses/first-lens.md").readText()).map { it.groupValues[1] }.toList()
   }
 
   // Steps after the first leave out the import line they share with it.
@@ -68,11 +66,11 @@ class LensGuideTest {
   @Test
   fun thePopupShowsWhatTheProgramPrinted() {
     val source = Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL)
-      .find(File("docs/lenses/README.md").readText().substringAfter("### Run a program"))!!.groupValues[1]
+      .find(File("docs/lenses/programs.md").readText())!!.groupValues[1]
     val engine = QuickJsEngine(host).also { engines += it }
     assertIs<LensResult.Reply>(engine.load(source))
     engine.dispatch("""{"start":true,"state":$state}""")
-    assertEquals(listOf("""{"id":"date","program":"date","args":[],"timeout":null}"""), execs)
+    assertEquals(listOf("""{"id":"date","command":"date","timeout":null}"""), execs)
     val ended = """{"event":{"name":"exec","payload":{"id":"date","code":0,"stdout":"Sat Nov 28\n","stderr":"","truncated":false,"error":null}}}"""
     val tree = assertIs<LensTree.Shown>(lensTree(assertIs<LensResult.Reply>(engine.dispatch(ended)).json)).node
     assertEquals(LensNode.Text("Sat Nov 28"), assertIs<LensNode.Column>(tree).children.first())

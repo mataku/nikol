@@ -6,9 +6,12 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,7 +21,9 @@ import kotlin.test.assertTrue
 class LensProcessesTest {
   private val home = Files.createTempDirectory("nikol-lens-exec").toRealPath()
   private val results = LinkedBlockingQueue<JsonObject>()
+  private val launched = LinkedBlockingQueue<String>()
   private val processes = LensProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 1_000, outputGraceMillis = 500)
+    .also { it.afterLaunch = launched::add }
 
   @AfterTest
   fun cleanUp() {
@@ -30,6 +35,26 @@ class LensProcessesTest {
 
   private fun run(id: String, program: String, vararg args: String, timeout: Long? = null, input: Boolean = false) =
     processes.start(id, program, args.toList(), timeout, input) { results += it }
+
+  private fun awaitLaunch(id: String) {
+    while (true) if ((launched.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("$id never launched")) == id) return
+  }
+
+  private fun awaitEnd(pid: Long) {
+    ProcessHandle.of(pid).ifPresent { val _ = runCatching { it.onExit().get(5, TimeUnit.SECONDS) } }
+  }
+
+  // A FIFO rather than a file: its read waits until the program writes, where a file would have to be checked again until it appears.
+  private fun fifo(name: String): Path = home.resolve(name).also { path ->
+    check(ProcessBuilder("mkfifo", path.toString()).start().onExit().get(5, TimeUnit.SECONDS).exitValue() == 0) { "mkfifo failed" }
+  }
+
+  // Read on a thread of its own rather than a pool's: a read nobody writes to stays blocked after the timeout and would take the pool's thread from later tests.
+  private fun pidFrom(fifo: Path): Long {
+    val read = CompletableFuture<String>()
+    thread(name = "fifo-read", isDaemon = true) { val _ = runCatching { Files.readString(fifo) }.fold(read::complete, read::completeExceptionally) }
+    return read.get(10, TimeUnit.SECONDS).trim().toLong()
+  }
 
   private fun JsonObject.text(key: String) = get(key)?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
 
@@ -67,7 +92,7 @@ class LensProcessesTest {
   @Test
   fun writingToAProgramThatReadsNothingDoesNotBlock() {
     run("a", "sleep", "5", input = true)
-    Thread.sleep(200)
+    awaitLaunch("a")
     val before = System.nanoTime()
     repeat(1_000) { processes.write("a", "x".repeat(64 * 1024)) }
     assertTrue(System.nanoTime() - before < 1_000_000_000)
@@ -108,7 +133,7 @@ class LensProcessesTest {
   @Test
   fun aProgramThatReadsNothingIsQueuedAtMostAMegabyteHoweverLargeEachWrite() {
     run("a", "sleep", "5", input = true)
-    Thread.sleep(200)
+    awaitLaunch("a")
     repeat(8) { processes.write("a", "x".repeat(1024 * 1024)) }
     assertTrue(processes.queuedBytes("a") <= LensProcesses.MAX_PENDING_BYTES + 1024 * 1024, "queued ${processes.queuedBytes("a")}")
   }
@@ -140,15 +165,16 @@ class LensProcessesTest {
     val result = next()
     assertEquals("timeout", result.text("error"))
     val child = Files.readString(marker).trim().toLong()
-    val deadline = System.currentTimeMillis() + 5_000
-    while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    awaitEnd(child)
     assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the timeout")
   }
 
+  // Without the class's one-second timeout, which a loaded CI machine ran out of before the output was written; next() bounds the wait.
   @Test
   fun outputPastTheLimitIsLeftOut() {
-    run("a", "sh", "-c", "head -c 3000000 /dev/zero | tr '\\0' x")
+    run("a", "sh", "-c", "head -c 3000000 /dev/zero | tr '\\0' x", timeout = 0)
     val result = next()
+    assertEquals(null, result.text("error"))
     assertEquals(LensProcesses.MAX_OUTPUT_BYTES, result.text("stdout")?.length)
     assertEquals(true, result["truncated"]?.jsonPrimitive?.booleanOrNull)
   }
@@ -226,7 +252,7 @@ class LensProcessesTest {
   @Test
   fun stoppingEndsTheProgramsAndSendsNothing() {
     run("a", "sleep", "30")
-    Thread.sleep(200)
+    awaitLaunch("a")
     processes.stopAll()
     assertNull(results.poll(500, TimeUnit.MILLISECONDS))
     run("b", "echo", "again")
@@ -248,24 +274,22 @@ class LensProcessesTest {
 
   @Test
   fun aLensStopsItsProgramByIdWithItsChildren() {
-    val marker = home.resolve("child.pid")
-    run("viewer", "sh", "-c", "sleep 30 & echo \$! > '$marker'; wait", timeout = 0)
+    val fifo = fifo("child.pid")
+    run("viewer", "sh", "-c", "sleep 30 & echo \$! > '$fifo'; wait", timeout = 0)
     run("other", "sleep", "0.2")
-    val deadline = System.currentTimeMillis() + 5_000
-    while (!Files.exists(marker) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    val child = pidFrom(fifo)
     processes.stop("viewer")
     val results = listOf(next(), next()).associateBy { it.text("id") }
     assertEquals("stopped", results.getValue("viewer").text("error"))
     assertEquals(0, results.getValue("other")["code"]?.jsonPrimitive?.intOrNull)
-    val child = Files.readString(marker).trim().toLong()
-    while (ProcessHandle.of(child).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    awaitEnd(child)
     assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the stop")
   }
 
   @Test
   fun aLensWritesToTheInputOfAProgramStartedWithInput() {
     run("viewer", "sh", "-c", "read line; echo got \$line", timeout = 0, input = true)
-    Thread.sleep(200)
+    awaitLaunch("viewer")
     processes.write("viewer", "h\n")
     assertEquals("got h", next().text("stdout")?.trim())
   }

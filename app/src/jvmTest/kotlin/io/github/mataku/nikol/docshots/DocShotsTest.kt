@@ -1,5 +1,8 @@
 package io.github.mataku.nikol.docshots
 
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import io.github.mataku.nikol.session.TerminalSession
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.state.leaves
@@ -32,13 +35,14 @@ class DocShotsTest {
 
   private fun text(row: RowData) = row.codepoints.joinToString("") { if (it == 0) " " else String(Character.toChars(it)) }.trimEnd()
 
-  private fun awaitFirstRow(session: TerminalSession, expected: String) {
-    val deadline = System.nanoTime() + 5_000_000_000L
-    while (firstRow(session) != expected) {
-      if (System.nanoTime() > deadline) fail("first row is '${firstRow(session)}', not '$expected'")
-      Thread.sleep(10)
-    }
+  private fun awaitScreen(session: TerminalSession, failure: () -> String, done: () -> Boolean) = try {
+    runBlocking { withTimeout(5_000) { while (!done()) session.changed.receive() } }
+  } catch (e: TimeoutCancellationException) {
+    fail(failure())
   }
+
+  private fun awaitFirstRow(session: TerminalSession, expected: String) =
+    awaitScreen(session, { "first row is '${firstRow(session)}', not '$expected'" }) { firstRow(session) == expected }
 
   @Test
   fun everySceneHasAScreenForEachTerminalItShows() {
@@ -80,11 +84,7 @@ class DocShotsTest {
     for ((draw, input) in listOf(claudeCodeScreen("task", working = true) to "> ", codexScreen("task") to "› ", orchestratorScreen("task") to "> ")) {
       val session = TerminalSession(ScriptedProcess("agent", "/", draw), GridSize(80, 30), Theme.DEFAULT) {}.also { sessions += it }
       session.start()
-      val deadline = System.nanoTime() + 5_000_000_000L
-      while (cursorRowText(session) != input.trimEnd()) {
-        if (System.nanoTime() > deadline) fail("the cursor is on '${cursorRowText(session)}', not the input line '$input'")
-        Thread.sleep(10)
-      }
+      awaitScreen(session, { "the cursor is on '${cursorRowText(session)}', not the input line '$input'" }) { cursorRowText(session) == input.trimEnd() }
     }
   }
 

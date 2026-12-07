@@ -1,5 +1,13 @@
 package io.github.mataku.nikol
 
+import io.github.mataku.nikol.scheduler.SCHEDULER_SIDE
+import io.github.mataku.nikol.scheduler.TASK_FILE_NAME
+import io.github.mataku.nikol.scheduler.needsYou
+import io.github.mataku.nikol.scheduler.schedulerModel
+import io.github.mataku.nikol.scheduler.scheduledLine
+import io.github.mataku.nikol.scheduler.systemCalendar
+import io.github.mataku.nikol.settings.defaultConfigDirectory
+import io.github.mataku.nikol.ui.SchedulerPane
 import io.github.mataku.nikol.ui.mac.AppMenuBar
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalContextMenuRepresentation
@@ -73,6 +81,7 @@ import io.github.mataku.nikol.ui.CloseConfirmation
 import io.github.mataku.nikol.ui.FindBar
 import io.github.mataku.nikol.ui.FooterView
 import io.github.mataku.nikol.ui.Glyphs
+import io.github.mataku.nikol.lens.LensButton
 import io.github.mataku.nikol.ui.HeaderButton
 import io.github.mataku.nikol.ui.LatencyProbe
 import io.github.mataku.nikol.ui.LocalAgentIcons
@@ -228,10 +237,11 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
   val glyphs = rememberGlyphs(state.settings)
   val contextMenu = remember(theme) { MacContextMenuRepresentation(MacColors.from(theme)) }
   val density = LocalDensity.current
-  val shownSide = sideLenses.firstOrNull { it.id == state.sideLens }?.takeIf { it.panel?.isShown == true }
+  val shownSide = shownSideOf(state, sideLenses)
+  val sideId = shownSide?.first
   val shownPanel = lensPanel?.takeIf { it.isShown && !state.panelHidden }
-  val paneDrag = rememberPaneDrag(paneWants(state, sidebarShown, shownSide, shownPanel), shownSide?.id, shownPanel != null)
-  val shownSideId by rememberUpdatedState(shownSide?.id)
+  val paneDrag = rememberPaneDrag(paneWants(state, sidebarShown, shownSide?.second, shownPanel), sideId, shownPanel != null)
+  val shownSideId by rememberUpdatedState(sideId)
   CompositionLocalProvider(LocalContextMenuRepresentation provides contextMenu) {
     Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupLens != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
       Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
@@ -246,6 +256,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
               PaneArea(paneArea, theme, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
               footerPanel?.let { panel -> CompositionLocalProvider(LocalLensInput provides lenses.footer.input) { FooterView(panel, theme, lenses.footer::click) } }
             }
+            if (state.sideLens == SCHEDULER_SIDE) Scheduler(state, theme, run, paneDrag.sideWidth)
             sideLenses.firstOrNull { it.id == state.sideLens }?.let { side -> SideLens(side, lenses, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth) }
           }
         }
@@ -259,7 +270,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
         paneDrag,
         titleBar,
         sidebarShown = sidebarShown,
-        sideShown = shownSide != null,
+        sideShown = sideId != null,
         panelShown = shownPanel != null,
         onSidebarWidth = { run(Command.SetSidebarWidth(it)) },
         onSideWidth = { width -> shownSideId?.let { run(Command.SetSideLensWidth(it, width)) } },
@@ -271,15 +282,21 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
   }
 }
 
+/** The side shown beside the terminal, the scheduler's pane or a side lens, with the width it asks for. */
+private fun shownSideOf(state: AppState, sides: List<SideLensView>): Pair<String, Int>? {
+  if (state.sideLens == SCHEDULER_SIDE) return SCHEDULER_SIDE to (state.sideLensWidths[SCHEDULER_SIDE] ?: SCHEDULER_WIDTH)
+  val side = sides.firstOrNull { it.id == state.sideLens }?.takeIf { it.panel?.isShown == true } ?: return null
+  return side.id to (state.sideLensWidths[side.id] ?: side.width)
+}
+
 /** The widths the columns on screen ask for; a column not shown asks for none. */
-private fun paneWants(state: AppState, sidebarShown: Boolean, side: SideLensView?, panel: LensPanel?) = PaneWants(
+private fun paneWants(state: AppState, sidebarShown: Boolean, sideWidth: Int?, panel: LensPanel?) = PaneWants(
   state.sidebarWidth.takeIf { sidebarShown },
-  side?.let { state.sideLensWidths[it.id] ?: it.width },
+  sideWidth,
   panel?.let { state.panelLensWidth ?: PANEL_LENS_DEFAULT_WIDTH },
 )
 
 /** The sidebar lens's column, with the menus and the text field the sidebar alone gets. */
-// Takes the width as a function rather than a sized Modifier: widthDp makes a new Modifier on every call, which would redraw the sidebar on every change of the state.
 @Composable
 private fun AppSidebar(lenses: AppLenses, theme: Theme, run: (Command) -> Unit, width: () -> Int, titleBar: Dp) {
   val panel by lenses.sidebar.panel.collectAsState()
@@ -457,4 +474,33 @@ private fun headerButtons(popups: List<ListedLens>, panel: LensPanel?, sides: Li
   popups.forEach { lens -> lens.button?.let { add(HeaderButton(lens.id, it, state.overlays.popupLens == lens.id, Command.TogglePopup(lens.id), isPopup = true)) } }
   panel?.takeIf { it.id.isNotEmpty() }?.button?.let { add(HeaderButton(panel.id, it, !state.panelHidden && panel.isShown, Command.TogglePanel, isPopup = false)) }
   sides.forEach { side -> side.button?.let { add(HeaderButton(side.id, it, state.sideLens == side.id, Command.ToggleSide(side.id), isPopup = false, badge = side.badge)) } }
-}.sortedBy { it.id }
+}.sortedBy { it.id } + HeaderButton(SCHEDULER_SIDE, SCHEDULER_BUTTON, state.sideLens == SCHEDULER_SIDE, Command.ToggleScheduler, isPopup = false, badge = state.scheduler.needsYou(state))
+
+private val SCHEDULER_BUTTON = LensButton(
+  icon = "scheduler.svg",
+  label = "Scheduler",
+  tooltip = "Tasks that start an agent on a schedule",
+  svg = object {}.javaClass.getResource("/icon/scheduler.svg")?.readText(),
+)
+
+private const val SCHEDULER_WIDTH = 440
+
+/** The scheduler's side pane, with its model built here from the state. */
+// Takes the whole state, as AppContent does, since the model is built here.
+@Suppress("ComposableParameterType")
+@Composable
+private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, width: () -> Int) {
+  val home = remember { System.getProperty("user.home") }
+  val model = remember(state.scheduler, state.terminals, state.workspaces) { state.schedulerModel(shortPath(TASK_PATH, home), System.currentTimeMillis(), systemCalendar) }
+  val folder = state.active?.let { state.terminals[it]?.directory }?.takeIf { it.isNotEmpty() }?.let { shortPath(it, home) }.orEmpty()
+  val file = state.scheduler.file
+  val settings = state.settings
+  // Remembered: a bound reference made anew is a new value, which would redraw the pane on every change of the state.
+  val problemOf = remember(file) { file::problemOf }
+  val commandLine = remember(settings) { settings::scheduledLine }
+  SchedulerPane(model, theme, run, problemOf, commandLine, folder, Modifier.widthDp(width).fillMaxHeight())
+}
+
+private val TASK_PATH: String = defaultConfigDirectory().resolve(TASK_FILE_NAME).toString()
+
+private fun shortPath(path: String, home: String): String = if (path == home || path.startsWith("$home/")) "~" + path.removePrefix(home) else path

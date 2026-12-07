@@ -34,6 +34,8 @@ fun rememberAgentIcons(svgs: Map<String, String>): Map<String, Painter> {
   }
 }
 
+// Not Corners.control: the corner is part of the 14dp icon's own shape, a quarter of its size, rather than a control's.
+@Suppress("SpacingLiteral")
 private val ICON_SHAPE = RoundedCornerShape(3.5.dp)
 
 // The letters use the bundled font at a size in dp, not the interface font settings: a wide family or a larger size would push them out of the square.

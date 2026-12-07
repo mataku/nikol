@@ -5,6 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private const val GIT_LOG = """{"permissions":{"exec":{"log":{"program":"git","args":["log"]}}}}"""
+
 class LensLintTest {
   private class FakeFiles : LensLintFiles {
     val texts = HashMap<String, String>()
@@ -244,77 +246,169 @@ class LensLintTest {
     assertEquals(
       listOf(
         "unknown field \"permissions.network\"",
-        "\"permissions.exec\" must be an array of program names, such as [\"git\"]",
+        "\"permissions.exec\" must name commands, such as {\"status\": {\"program\": \"git\", \"args\": [\"status\"]}}",
         "\"permissions.webview\" must be true or false",
       ),
       manifestProblems("""{"permissions":{"network":true,"exec":"git","webview":"yes"}}"""),
     )
     assertEquals(
-      listOf(
-        "\"permissions.exec\" holds 3, which is not a program name",
-        "\"permissions.exec\" holds \"\", which is not a program name",
-        "\"permissions.exec\" holds \"sh\" with invisible characters, which Nikol leaves out",
-      ),
-      manifestProblems("""{"permissions":{"exec":["git",3,"","sh\u200B"]}}"""),
+      listOf("\"permissions.exec\" must name commands, such as {\"status\": {\"program\": \"git\", \"args\": [\"status\"]}}"),
+      manifestProblems("""{"permissions":{"exec":["git"]}}"""),
     )
-    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":["git"],"webview":true}}"""))
+    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":{"status":{"program":"git","args":["status"]}},"webview":true}}"""))
   }
 
   @Test
-  fun reportsAProgramOrAPartTheManifestDoesNotDeclare() {
-    files.lens("repo", """{"permissions":{"exec":["git"]}}""")
+  fun reportsAParameterUsedAsOneValueAndAsAList() {
+    assertEquals(
+      listOf("\"permissions.exec.x.args\" uses a parameter both as {name} and as {name...}, so Nikol leaves the command out"),
+      manifestProblems("""{"permissions":{"exec":{"x":{"program":"sh","args":["{a}","{a...}"]}}}}"""),
+    )
+    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":{"x":{"program":"sh","args":["{a...}","--","{b}"]}}}}"""))
+  }
+
+  @Test
+  fun reportsCommandsOfTheWrongShape() {
+    assertEquals(
+      listOf(
+        "\"permissions.exec.a\" must be an object with \"program\" and \"args\"",
+        "unknown field \"permissions.exec.b.shell\"",
+        "\"permissions.exec.b.program\" must be a program name",
+        "\"permissions.exec.c.args\" must be a list of strings or \"*\"",
+        "\"permissions.exec.d.args\" must be a list of strings or \"*\"",
+        "\"permissions.exec.e.args\" holds more than $MAX_COMMAND_ARGS arguments",
+        "\"permissions.exec\" holds the command name \"\", which must be 1 to $MAX_COMMAND_NAME visible characters",
+      ),
+      manifestProblems(
+        """{"permissions":{"exec":{
+          "a":"git",
+          "b":{"shell":true},
+          "c":{"program":"git","args":"all"},
+          "d":{"program":"git","args":["log",3]},
+          "e":{"program":"git","args":[${(0..MAX_COMMAND_ARGS).joinToString(",") { "\"a\"" }}]},
+          "":{"program":"git"}
+        }}}""",
+      ),
+    )
+    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":{"status":{"program":"git","args":["status"]},"git":{"program":"git","args":"*"},"date":{"program":"date"}}}}"""))
+    val many = (0..MAX_EXEC_PERMISSIONS).joinToString(",") { "\"c$it\":{\"program\":\"date\"}" }
+    assertEquals(
+      listOf("\"permissions.exec\" names more than $MAX_EXEC_PERMISSIONS commands, and Nikol reads only the first $MAX_EXEC_PERMISSIONS"),
+      manifestProblems("""{"permissions":{"exec":{$many}}}"""),
+    )
+  }
+
+  // A warning leaves the exit code alone: a lens may need a program with any arguments, and the docs say what that gives it.
+  @Test
+  fun warnsOfACommandThatTakesAnyArguments() {
+    files.lens("repo", """{"slot":"popup","permissions":{"exec":{"status":{"program":"git","args":["status"]},"any":{"program":"git","args":"*"}}}}""", "main.js")
+    assertEquals(
+      listOf(
+        LintProblem("repo/manifest.json", "the command \"any\" runs git with any arguments, which most programs can turn into running any command; list its arguments instead", warning = true),
+      ),
+      lint(),
+    )
+  }
+
+  @Test
+  fun reportsACommandOrAPartTheManifestDoesNotDeclare() {
+    files.lens("repo", GIT_LOG)
     files.texts["/lenses/repo/main.js"] = """
-      nikol.exec("log", "git", ["log"]);
-      nikol.exec('ps', 'docker', ["ps"]);
-      nikol.exec("x", program, []);
+      nikol.exec("log", {});
+      nikol.exec('ps', {});
+      nikol.exec(command, {});
       const page = ui.webview("page", { url: "https://example.com" });
       /^ref: (.+)$/.exec(text, "sh");
     """
     assertEquals(
       listOf(
-        LintProblem("repo/main.js", "runs \"docker\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it"),
+        undeclared("ps"),
         LintProblem("repo/main.js", "draws ui.webview, which Nikol draws only for a lens with \"permissions.webview\": true"),
       ),
       lint(),
     )
   }
 
-  private fun undeclared(program: String, file: String = "repo/main.js") =
-    LintProblem(file, "runs \"$program\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it")
+  // A name no manifest can hold would otherwise be printed in full, twice, for each file that calls it.
+  @Test
+  fun aCommandNameTooLongForAManifestIsReportedWithoutIt() {
+    files.lens("repo", GIT_LOG)
+    files.texts["/lenses/repo/main.js"] = """nikol.exec("${"c".repeat(MAX_COMMAND_NAME + 1)}");"""
+    assertEquals(
+      listOf(LintProblem("repo/main.js", "calls a command whose name is longer than $MAX_COMMAND_NAME characters, which no manifest can name")),
+      lint(),
+    )
+  }
+
+  @Test
+  fun reportsParametersACommandDoesNotTake() {
+    files.lens(
+      "repo",
+      """{"permissions":{"exec":{"start":{"program":"docker","args":["start","--","{id}"]},"ps":{"program":"docker","args":["ps"]},"git":{"program":"git","args":"*"}}}}""",
+    )
+    files.texts["/lenses/repo/main.js"] = """
+      nikol.exec("start", { id }, { id: `act:${'$'}{id}` });
+      nikol.exec("start", { id: container.id, force: true });
+      nikol.exec("start", {});
+      nikol.exec("start");
+      nikol.exec("start", ["start", id]);
+      nikol.exec("start", params);
+      nikol.exec("start", { ...params });
+      nikol.exec("ps");
+      nikol.exec("git", ["log"]);
+      nikol.exec("git", { args: "log" });
+    """
+    assertEquals(
+      listOf(
+        "passes \"force\" to the command \"start\", which has no such parameter",
+        "calls the command \"start\" without the parameter \"id\"",
+        "passes a list of arguments to the command \"start\", which takes parameters",
+        "passes parameters to the command \"git\", which takes a list of arguments",
+      ).map { LintProblem("repo/main.js", it) },
+      lint().orEmpty().filter { !it.warning },
+    )
+  }
+
+  private fun undeclared(command: String, file: String = "repo/main.js") =
+    LintProblem(
+      file,
+      "calls the command \"$command\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it; name it there with its program and arguments, " +
+        "such as \"$command\": { \"program\": \"<program>\", \"args\": [\"<argument>\", \"{parameter}\"] }",
+    )
 
   @Test
   fun reportsExecImportedFromNikolOrTakenFromIt() {
-    files.lens("repo", """{"permissions":{"exec":["git"]}}""")
+    files.lens("repo", GIT_LOG)
     files.texts["/lenses/repo/main.js"] = """
       import { register, exec, ui } from "nikol";
       import { exec as start } from "nikol";
       const { exec: run } = nikol;
-      exec("log", "git", ["log"]);
-      exec("now", "date", []);
-      start("sync", "rsync", ["-a"]);
-      run("up", "uptime", []);
+      exec("log");
+      exec("date", []);
+      start("rsync", ["-a"]);
+      run("uptime", []);
     """
     assertEquals(listOf(undeclared("date"), undeclared("rsync"), undeclared("uptime")), lint())
   }
 
   @Test
   fun reportsAProgramNamedByAConstant() {
-    files.lens("repo", """{"permissions":{"exec":["git"]}}""")
+    files.lens("repo", GIT_LOG)
     files.texts["/lenses/repo/main.js"] = """
-      const GIT = "git";
-      const DOCKER = 'docker';
-      nikol.exec("log", GIT, ["log"]);
-      nikol.exec("ps", DOCKER, ["ps"]);
-      nikol.exec("x", program, []);
+      const LOG = "log";
+      const PS = 'ps';
+      nikol.exec(LOG);
+      nikol.exec(PS);
+      nikol.exec(command, {});
     """
-    assertEquals(listOf(undeclared("docker")), lint())
+    assertEquals(listOf(undeclared("ps")), lint())
   }
 
   @Test
   fun reportsAProgramRunInAFileTheLensImports() {
     files.lens("repo", """{"main":"src/main.js"}""")
     files.texts["/lenses/repo/src/main.js"] = """import { list } from "./lib/docker.js"; import "../outside.js"; nikol.register({});"""
-    files.texts["/lenses/repo/src/lib/docker.js"] = """import { DOCKER } from "./names.js"; export const list = () => nikol.exec("ps", DOCKER, []);"""
+    files.texts["/lenses/repo/src/lib/docker.js"] = """import { DOCKER } from "./names.js"; export const list = () => nikol.exec(DOCKER, []);"""
     files.texts["/lenses/repo/src/lib/names.js"] = """export const DOCKER = "docker";"""
     assertEquals(listOf(undeclared("docker", "repo/src/lib/docker.js")), lint())
   }
@@ -322,7 +416,7 @@ class LensLintTest {
   @Test
   fun readsExecDestructuredInsideAFunction() {
     files.lens("repo", "{}")
-    files.texts["/lenses/repo/main.js"] = """nikol.register({ start() { const { exec: run } = nikol; run("up", "uptime", []); } });"""
+    files.texts["/lenses/repo/main.js"] = """nikol.register({ start() { const { exec: run } = nikol; run("uptime", []); } });"""
     assertEquals(listOf(undeclared("uptime")), lint())
   }
 
@@ -330,7 +424,7 @@ class LensLintTest {
   @Test
   fun takesAConstantOnlyFromItsOwnFileOrAnImport() {
     files.lens("repo", "{}")
-    files.texts["/lenses/repo/main.js"] = """import "./names.js"; const start = (program) => nikol.exec("x", program, []);"""
+    files.texts["/lenses/repo/main.js"] = """import "./names.js"; const start = (program) => nikol.exec(program, []);"""
     files.texts["/lenses/repo/names.js"] = """const program = "foo";"""
     assertEquals(emptyList(), lint())
   }
@@ -351,7 +445,7 @@ class LensLintTest {
       function exec(pattern, text) { return pattern.exec(text); }
       exec(/x/, "sh");
       /^ref: (.+)$/.exec(text, "sh");
-      helpers.exec("x", "sh");
+      helpers.exec("sh");
     """
     assertEquals(emptyList(), lint())
   }
@@ -361,7 +455,7 @@ class LensLintTest {
     files.lens("shell", "{}")
     files.texts["/lenses/shell/main.js"] = """ui.terminal("t");"""
     assertEquals(
-      listOf(LintProblem("shell/main.js", "draws ui.terminal, which Nikol draws only for a lens that names programs in \"permissions.exec\"")),
+      listOf(LintProblem("shell/main.js", "draws ui.terminal, which Nikol draws only for a lens that names commands in \"permissions.exec\"")),
       lint(),
     )
   }

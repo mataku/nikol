@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.state
 
+import io.github.mataku.nikol.scheduler.SchedulerState
+
 import io.github.mataku.nikol.terminal.ProgramStatus
 
 import io.github.mataku.nikol.chrome.SIDEBAR_DEFAULT_WIDTH
@@ -108,6 +110,7 @@ data class AppState(
   val nextRun: Int = 1,
   /** A worker's tab shown over its caller's; it is not a tab of its own in the tab bar. */
   val shownWorker: TabId? = null,
+  val scheduler: SchedulerState = SchedulerState(),
 ) {
   val currentWorkspace: Workspace? get() = workspaces.firstOrNull { it.id == activeWorkspace }
 
