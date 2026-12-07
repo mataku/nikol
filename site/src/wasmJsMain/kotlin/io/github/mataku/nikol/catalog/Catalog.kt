@@ -26,6 +26,7 @@ import io.github.mataku.nikol.ui.LensTextFieldHost
 import io.github.mataku.nikol.ui.LensInput
 import io.github.mataku.nikol.ui.LensPanelView
 import io.github.mataku.nikol.ui.Spacing
+import io.github.mataku.nikol.ui.crossfadeOnChange
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacColors
 import io.github.mataku.nikol.ui.mac.MacSegmentedControl
@@ -51,7 +52,7 @@ fun Catalog(session: CatalogSession, font: FontFamily, light: Boolean) {
     LocalLensShowsMarkdown provides true,
     LocalLensTextField provides field,
   ) {
-    Column(Modifier.fillMaxSize().background(Color(0xFF000000.toInt() or theme.background))) {
+    Column(Modifier.fillMaxSize().crossfadeOnChange(theme).background(Color(0xFF000000.toInt() or theme.background))) {
       MacSegmentedControl(THEME_NAMES, themeIndex, { themeIndex = it }, text.style(text.type.body, colors.text), Modifier.padding(Spacing.s))
       LensPanelView(session.panel, theme, session::click, Modifier.fillMaxWidth().weight(1f))
     }

@@ -27,14 +27,21 @@ private class FadeLayers(private val context: GraphicsContext, var key: Any) {
   // State rather than plain fields: the window draws only when a value read while drawing changes, so a plain field would leave the old frame on screen.
   var fading by mutableStateOf<GraphicsLayer?>(null)
 
-  // The fade starts in a coroutine one frame later; until then the old frame must cover the new one fully.
+  // The fade starts in a coroutine one frame later; until then the old frame must cover the new one as much as it will when the fade starts.
   var waiting by mutableStateOf(false)
+
+  // How much of the last frame the fade starts from: all of it, unless the change came during a fade.
+  var start by mutableStateOf(1f)
   var fade: Job? = null
 
-  fun keepLastFrame() {
+  /** [shown] is how much of the frame fading until now is still on screen, 0 when none is. */
+  fun keepLastFrame(shown: Float) {
     fading?.let(context::releaseGraphicsLayer)
     fading = live
     live = context.createGraphicsLayer()
+    // During a fade the screen shows the live layer through what is left of the older one, so the live layer goes on from the share it had.
+    // Starting from all of it would jump to the frame the fade had not reached yet, which a click back in the catalog's Dark and Light control shows.
+    start = 1f - shown
     waiting = true
   }
 
@@ -63,10 +70,16 @@ fun Modifier.crossfadeOnChange(key: Any): Modifier {
   SideEffect {
     if (layers.key != key) {
       layers.key = key
-      layers.keepLastFrame()
+      layers.keepLastFrame(
+        when {
+          layers.fading == null -> 0f
+          layers.waiting -> layers.start
+          else -> alpha.value
+        },
+      )
       layers.fade?.cancel()
       layers.fade = scope.launch {
-        alpha.snapTo(1f)
+        alpha.snapTo(layers.start)
         layers.waiting = false
         alpha.animateTo(0f, tween(CROSSFADE_MILLIS))
         layers.dropLastFrame()
@@ -78,7 +91,7 @@ fun Modifier.crossfadeOnChange(key: Any): Modifier {
     drawLayer(layers.live)
     val old = layers.fading ?: return@drawWithContent
     val fadingAlpha = alpha.value
-    old.alpha = if (layers.waiting) 1f else fadingAlpha
+    old.alpha = if (layers.waiting) layers.start else fadingAlpha
     drawLayer(old)
   }
 }

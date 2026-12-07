@@ -19,6 +19,7 @@ import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.Theme
 import org.jetbrains.skia.Bitmap
 import java.io.File
+import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,6 +56,20 @@ class CrossfadeTest {
     assertEquals(0xFF, frames.last())
     val fadingFrames = frames.count { it in 1..0xFE }
     assertTrue(fadingFrames * 16 in CROSSFADE_MILLIS - 64..CROSSFADE_MILLIS + 64, "fades over ${fadingFrames * 16} ms")
+  }
+
+  @Test
+  fun aKeyChangedBackDuringTheFadeGoesOnFromWhatIsShown() {
+    redAt(0)
+    redAt(16)
+    color = Color.White
+    val before = (2..10).map { redAt(it * 16L) }.last()
+    assertTrue(before in 1..0xFE, "not fading at the change: $before")
+    color = Color.Black
+    val frames = (11..50).map { redAt(it * 16L) }
+    assertTrue(abs(frames.first() - before) < 0x10, "jumps from $before to ${frames.first()}")
+    assertEquals(frames, frames.sortedDescending(), "not steady: $frames")
+    assertEquals(0, frames.last())
   }
 
   @Test
