@@ -16,12 +16,17 @@
   { "id": "slider", "title": "ui.slider", "group": "Inputs", "summary": "A slider between min and max in steps; moving it sends \"change\"." },
   { "id": "tabs", "title": "ui.tabs", "group": "Inputs", "summary": "A segmented control; a click on another item sends \"select\"." },
   { "id": "select", "title": "ui.select", "group": "Inputs", "summary": "A popup button that lists its items; choosing one sends \"select\"." },
+  { "id": "text-field", "title": "ui.textField", "group": "Inputs", "slot": "popup", "summary": "A one-line text field, for a sidebar or popup lens; in a popup it sends \"change\" with its text as you type." },
   { "id": "disclosure", "title": "ui.disclosure", "group": "Inputs", "summary": "A header that opens and closes what follows it." },
   { "id": "dot", "title": "ui.dot", "group": "Status", "summary": "A dot in one of the theme's status colors." },
   { "id": "item", "title": "ui.item", "group": "Status", "summary": "One row of a list or tree, with a dot, a note and tree lines." },
+  { "id": "rail", "title": "ui.rail", "group": "Status", "summary": "Tree lines on their own, for a row ui.item cannot make; prefer ui.item where it can." },
   { "id": "progress", "title": "ui.progress", "group": "Status", "summary": "A bar of colored segments in proportion to their shares." },
   { "id": "circular-progress", "title": "ui.circularProgress", "group": "Status", "summary": "How much is done, as an arc over a ring." },
   { "id": "spinner", "title": "ui.spinner", "group": "Status", "summary": "A turning mark for work in progress; Nikol turns it." },
   { "id": "age", "title": "ui.age", "group": "Status", "summary": "How long ago something happened, kept current by Nikol." },
-  { "id": "icon", "title": "ui.icon", "group": "Status", "summary": "One of Nikol's icons, in a theme color." }
+  { "id": "icon", "title": "ui.icon", "group": "Status", "summary": "One of Nikol's icons, in a theme color." },
+  { "id": "agent-icon", "title": "ui.agentIcon", "group": "In Nikol only", "runs": false, "summary": "The icon Nikol shows for a coding agent, by the agent's app from the state.", "why": "Not run here: the icons are Nikol's own, or ones you put in Nikol's icon folder, which the browser does not have." },
+  { "id": "terminal", "title": "ui.terminal", "group": "In Nikol only", "runs": false, "summary": "A terminal that takes the height left in its column, for a panel or side lens; a program the lens runs draws into it.", "why": "Not run here: it is Nikol's own terminal, with a program the lens starts behind it, which a browser cannot run." },
+  { "id": "webview", "title": "ui.webview", "group": "In Nikol only", "runs": false, "summary": "A web page that takes the height left in its column, for a panel or side lens whose manifest allows it.", "why": "Not run here: it is macOS's web view inside Nikol's window." }
 ]

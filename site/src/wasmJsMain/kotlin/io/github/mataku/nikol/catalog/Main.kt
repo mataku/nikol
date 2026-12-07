@@ -18,7 +18,7 @@ private fun byteAt(array: JsAny, index: Int): Byte = js("array[index]")
 
 private fun lengthOf(array: JsAny): Int = js("array.length")
 
-private fun attach(bootstrap: String, exports: String, started: (String) -> Unit, failed: (String, String) -> Unit, timer: (String) -> Unit): Unit =
+private fun attach(bootstrap: String, exports: String, started: (String, String) -> Unit, failed: (String, String) -> Unit, timer: (String) -> Unit): Unit =
   js("globalThis.nikolCatalog.attach(bootstrap, exports, started, failed, timer)")
 
 private fun dispatch(message: String): String = js("globalThis.nikolCatalog.dispatch(message)")
