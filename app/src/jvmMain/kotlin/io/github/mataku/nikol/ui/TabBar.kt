@@ -1,6 +1,26 @@
 package io.github.mataku.nikol.ui
 
 import io.github.mataku.nikol.ui.mac.macTap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.layout.onSizeChanged
+import io.github.mataku.nikol.chrome.BarTab
+import io.github.mataku.nikol.state.TabId
+import io.github.mataku.nikol.view.ReorderDrag
+import io.github.mataku.nikol.view.ReorderMove
+import io.github.mataku.nikol.view.ReorderSlot
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +83,8 @@ private val CLOSE_SIZE = Spacing.m
 internal val TAB_PADDING = Spacing.m
 private val CLOSE_ARM = 3.5.dp
 private val PLUS_ARM = 5.dp
+private val REORDER_SLOP = 4.dp
+private const val GIVE_WAY_MILLIS = 150
 
 // Taps go through pointerInput rather than clickable: clickable is focusable and could keep the focus away from the terminal.
 @Composable
@@ -83,10 +105,22 @@ fun TabBar(
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
       // Not a spacer between the tabs and the buttons: with two weights the tabs would be held to half of the width.
       Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-      Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
+      val scroll = rememberScrollState()
+      val order = model.tabs.map { it.key }
+      val slop = with(LocalDensity.current) { REORDER_SLOP.toPx() }
+      val reorder = remember(order, slop) { TabReorder(slop, order) }
+      val tabs by rememberUpdatedState(model.tabs)
+      val command by rememberUpdatedState(onCommand)
+      Row(Modifier.weight(1f, fill = false).reorderingTabs(reorder, scroll, { tabs }, { command(it) }).horizontalScroll(scroll)) {
         model.tabs.forEach { tab ->
           key(tab.key.value) {
+            val shift = givingWay(reorder, tab.key)
+            val follows = reorder.following == tab.key
             TabItem(
+              modifier = Modifier
+                .zIndex(if (follows) 1f else 0f)
+                .onSizeChanged { reorder.widths[tab.key] = it.width.toFloat() }
+                .graphicsLayer { translationX = if (reorder.following == tab.key) reorder.pointerShift else shift.value },
               key = "tab-${tab.key.value}",
               label = tab.label,
               active = tab.active,
@@ -128,6 +162,7 @@ fun TabBar(
 
 @Composable
 private fun TabItem(
+  modifier: Modifier,
   key: String,
   label: TabLabel,
   active: Boolean,
@@ -144,7 +179,7 @@ private fun TabItem(
   val separator = text.color.copy(alpha = 0.12f)
   ContextMenuArea(items = { listOf(ContextMenuItem("Close", onClose)) }) {
     Row(
-      Modifier
+      modifier
         .widthIn(TAB_MIN_WIDTH, TAB_MAX_WIDTH)
         .height(TAB_HEIGHT)
         .titleBarClientRegion(key)
@@ -188,6 +223,98 @@ private fun TabItem(
       }
     }
   }
+}
+
+/**
+ * A drag along the tab bar, as state the tab bar draws from: the tab following the pointer, and where the others give way to.
+ * Made anew whenever the tabs or their order change, which ends a drag that a closed tab or another workspace on screen left behind.
+ */
+private class TabReorder(slop: Float, private val order: List<TabId>) {
+  private val drag = ReorderDrag<TabId>(slop)
+  val widths = HashMap<TabId, Float>()
+  var following by mutableStateOf<TabId?>(null)
+    private set
+  var pointerShift by mutableFloatStateOf(0f)
+    private set
+  var shifts by mutableStateOf<Map<TabId, Float>>(emptyMap())
+    private set
+  var released: TabId? = null
+    private set
+
+  fun press(at: Float): Boolean {
+    released = null
+    var start = 0f
+    return drag.press(order.map { key -> ReorderSlot(key, start, widths[key] ?: 0f).also { start += it.size } }, at)
+  }
+
+  /** The tab that starts following the pointer with this move, if one does. */
+  fun moveTo(at: Float): TabId? {
+    val started = !drag.dragging
+    val target = drag.target
+    if (!drag.moveTo(at)) return null
+    val key = drag.dragged ?: return null
+    following = key
+    pointerShift = drag.shiftOf(key)
+    if (started || drag.target != target) shifts = drag.shifts() - key
+    return key.takeIf { started }
+  }
+
+  fun release(): ReorderMove<TabId>? {
+    val key = following ?: return drag.release()
+    val move = drag.release()
+    released = key
+    shifts = drag.shifts()
+    following = null
+    return move
+  }
+
+  fun cancel() {
+    drag.cancel()
+    shifts = emptyMap()
+    following = null
+  }
+}
+
+// One pointer handler for the whole row rather than one per tab: a tab moved with graphicsLayer carries its own pointer coordinates along, so the pointer would seem to stand still over it.
+// Placed before horizontalScroll, so positions are the row's on screen and the scroll is added to reach the tabs' own.
+private fun Modifier.reorderingTabs(reorder: TabReorder, scroll: ScrollState, tabs: () -> List<BarTab>, onCommand: (Command) -> Unit): Modifier =
+  pointerInput(reorder) {
+    fun idOf(key: TabId): TabId? = tabs().firstOrNull { it.key == key }?.id
+    awaitEachGesture {
+      val down = awaitFirstDown(requireUnconsumed = false)
+      if (!currentEvent.buttons.isPrimaryPressed || !reorder.press(down.position.x + scroll.value)) return@awaitEachGesture
+      try {
+        while (true) {
+          val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+          if (!change.pressed) {
+            val dragged = reorder.following != null
+            reorder.release()?.let { move -> idOf(move.key)?.let { onCommand(Command.MoveTab(it, move.before?.let(::idOf))) } }
+            if (dragged) change.consume()
+            return@awaitEachGesture
+          }
+          val started = reorder.moveTo(change.position.x + scroll.value)
+          if (reorder.following != null) change.consume()
+          started?.let(::idOf)?.let { onCommand(Command.SelectTab(it)) }
+        }
+      } finally {
+        if (reorder.following != null) reorder.cancel()
+      }
+    }
+  }
+
+/** How far a tab that is not following the pointer is drawn from its place: it slides to where it gives way, and from where it was let go. */
+@Composable
+private fun givingWay(reorder: TabReorder, key: TabId): Animatable<Float, AnimationVector1D> {
+  val shift = remember(reorder) { Animatable(0f) }
+  val target = reorder.shifts[key] ?: 0f
+  val follows = reorder.following == key
+  LaunchedEffect(reorder, target, follows) {
+    if (follows) return@LaunchedEffect
+    if (reorder.released == key) shift.snapTo(reorder.pointerShift)
+    // animateTo asks for frames for its whole duration even when the value is already there, and each frame draws the whole window again.
+    if (shift.value != target) shift.animateTo(target, tween(GIVE_WAY_MILLIS))
+  }
+  return shift
 }
 
 @Composable
