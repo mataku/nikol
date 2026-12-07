@@ -50,16 +50,10 @@ jobs:
       # Set here rather than in gradle.properties, where it would let every link of a local parallel build take all of a larger machine's cores.
       # A push to develop runs the tests too: it is the only run that writes the build cache pull requests read, and a test result it does not write is one every pull request runs again.
       - run: ./gradlew jvmTest macosArm64Test createDistributable -Pkotlin.native.parallelThreads=0
-      # Not deleted here before saving: that would give the build, and every plugin and dependency it runs, a token that can delete caches.
       - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
-        run: ./gradlew --stop
-      - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/gradle-save
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ steps.gradle.outputs.cache-key }}
+          cache-key: ${{ steps.gradle.outputs.cache-key }}
       # Saved also when a test fails, since the bundle is complete by then and a flaky test would otherwise keep the cache from being written.
       - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && steps.konan-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -74,8 +68,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/gradle-setup
+      - id: gradle
+        uses: ./.github/actions/gradle-setup
+        with:
+          cache: lint
       - run: ./gradlew lintMain lintTest
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
+        uses: ./.github/actions/gradle-save
+        with:
+          cache-key: ${{ steps.gradle.outputs.cache-key }}
 
   golden:
     runs-on: xcode-27
@@ -93,7 +94,7 @@ jobs:
 
   # Keeps only the newest develop entry of each kind, so that the caches stay within the repository's 10 GB without the monthly cleanup.
   prune-caches:
-    needs: macos
+    needs: [macos, lint]
     if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -101,7 +102,7 @@ jobs:
       actions: write
     steps:
       - run: |
-          for prefix in gradle-home- konan- libghostty-vt-; do
+          for prefix in gradle-home-macos- gradle-home-lint- konan- libghostty-vt-; do
             gh cache list --repo "$REPO" --ref refs/heads/develop --key "$prefix" --sort created_at --order desc --limit 100 --json id --jq '.[1:][].id' |
               xargs -r -n1 gh cache delete --repo "$REPO"
           done
