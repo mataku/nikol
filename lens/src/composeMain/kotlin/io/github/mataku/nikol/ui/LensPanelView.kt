@@ -13,6 +13,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.onSizeChanged
+import io.github.mataku.nikol.view.ReorderSlot
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -276,9 +279,10 @@ private fun DisclosureView(node: LensNode.Disclosure, colors: LensColors, body: 
 
 @Composable
 private fun ColumnView(node: LensNode.Column, colors: LensColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  val reorder = rememberColumnReorder(node.children, node.gap, scroll = null)
   Column(
     // Only as wide as what it holds otherwise, and then there is no room to move a child to the centre or the end.
-    (if (node.align == ColumnAlign.START) modifier else modifier.fillMaxWidth()).padding(node.sides()),
+    (if (node.align == ColumnAlign.START) modifier else modifier.fillMaxWidth()).padding(node.sides()).then(reorder?.gesture ?: Modifier),
     verticalArrangement = Arrangement.spacedBy(node.gap.dp),
     horizontalAlignment = when (node.align) {
       ColumnAlign.START -> Alignment.Start
@@ -300,7 +304,7 @@ private fun ColumnView(node: LensNode.Column, colors: LensColors, body: TextStyl
         else -> stacked(it)
       }
       // A web view follows its id, so that a line shown or dropped above it does not close the page and load it again.
-      key(if (it is LensNode.WebView) "webview:${it.id}" else index) { NodeView(it, colors, body, onClick, child) }
+      key(if (it is LensNode.WebView) "webview:${it.id}" else index) { NodeView(it, colors, body, onClick, child.then(reorder?.item(index, it) ?: Modifier)) }
     }
   }
 }
@@ -375,10 +379,61 @@ private fun ScrollView(node: LensNode.Scroll, colors: LensColors, body: TextStyl
         }
       }
     } else {
-      Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
-        node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+      val scroll = rememberScrollState()
+      val reorder = rememberColumnReorder(node.children, node.gap, scroll)
+      Column(modifier.then(reorder?.gesture ?: Modifier).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
+        node.children.forEachIndexed { index, it -> NodeView(it, colors, body, onClick, stacked(it).then(reorder?.item(index, it) ?: Modifier)) }
       }
     }
+  }
+}
+
+/**
+ * The drag of the columns among [children] that have a `reorder`, among those with the same one as the column pressed; null when no child has one,
+ * or where no "reorder" event can go, as in a popup or the footer.
+ */
+@Composable
+private fun rememberColumnReorder(children: List<LensNode>, gap: Int, scroll: ScrollState?): ColumnReorder? {
+  val onReorder = LocalLensInput.current?.reorder ?: return null
+  // Not remembered by children: a key compares by equals, which for these data classes walks every node under them on each new tree.
+  val ids = children.mapNotNull { child -> (child as? LensNode.Column)?.takeIf { it.reorder != null }?.id }
+  if (ids.isEmpty()) return null
+  val state = rememberReorder(ids)
+  // Kept across orders: a size reaches onSizeChanged only when it changes, not again for the state a new order brings.
+  val heights = remember { HashMap<Int, Float>() }
+  val gapPx = with(LocalDensity.current) { gap.dp.toPx() }
+  val latest by rememberUpdatedState(children)
+  val reorder by rememberUpdatedState(onReorder)
+  return remember(state, gapPx, scroll) {
+    ColumnReorder(state, heights, Modifier.reorderGesture(
+      state,
+      horizontal = false,
+      scroll = scroll,
+      slotsAt = { at -> columnSlots(latest, heights, gapPx, at) },
+      onStart = {},
+      onMove = { move -> reorder(move.key, move.before) },
+    ))
+  }
+}
+
+private class ColumnReorder(val state: ReorderState<String>, val heights: MutableMap<Int, Float>, val gesture: Modifier) {
+  @Composable
+  fun item(index: Int, child: LensNode): Modifier {
+    val measured = Modifier.onSizeChanged { heights[index] = it.height.toFloat() }
+    val id = (child as? LensNode.Column)?.takeIf { it.reorder != null }?.id ?: return measured
+    return measured.reorderItem(state, id, horizontal = false)
+  }
+}
+
+/** The columns with the same `reorder` as the child at [at], where each of [children] sits stacked [gap] apart. */
+private fun columnSlots(children: List<LensNode>, heights: Map<Int, Float>, gap: Float, at: Float): List<ReorderSlot<String>> {
+  var next = 0f
+  val starts = FloatArray(children.size) { i -> next.also { next += (heights[i] ?: 0f) + gap } }
+  val pressed = children.indices.firstOrNull { at >= starts[it] && at < starts[it] + (heights[it] ?: 0f) } ?: return emptyList()
+  val group = (children[pressed] as? LensNode.Column)?.reorder ?: return emptyList()
+  return children.indices.mapNotNull { i ->
+    val column = (children[i] as? LensNode.Column)?.takeIf { it.reorder == group } ?: return@mapNotNull null
+    column.id?.let { ReorderSlot(it, starts[i], heights[i] ?: 0f) }
   }
 }
 
@@ -400,7 +455,17 @@ val LocalLensShowsMarkdown = compositionLocalOf { false }
 /** Draws the icon of a coding agent by its app; the window provides it, since the icons the user put in nikol's folder are read there. */
 val LocalLensAgentIcon = compositionLocalOf<@Composable (app: String, modifier: Modifier) -> Unit> { { _, _ -> } }
 
-class LensInput(val select: (id: String, item: String) -> Unit, val change: (id: String, value: Int) -> Unit)
+/**
+ * [reorder] gets the id of a column dragged into another place and the id of the column it now sits before, or null at the end.
+ * Without it, as in a popup or the footer, which have no room to drag in, no column is dragged.
+ */
+class LensInput(
+  val select: (id: String, item: String) -> Unit,
+  val change: (id: String, value: Int) -> Unit,
+  val reorder: ((id: String, before: String?) -> Unit)? = null,
+) {
+  fun withoutReorder(): LensInput = LensInput(select, change)
+}
 
 val LocalLensInput = compositionLocalOf<LensInput?> { null }
 

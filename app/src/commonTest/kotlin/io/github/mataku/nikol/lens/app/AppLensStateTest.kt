@@ -217,6 +217,23 @@ class AppLensStateTest {
     assertNull(lensCommand("workspace.rename", """{"id":2,"name":3}""", byUser = true))
   }
 
+  @Test
+  fun aLensAnsweringTheUserMayMoveAWorkspaceOrATab() {
+    assertEquals(Command.MoveWorkspace(WorkspaceId(2), WorkspaceId(1)), lensCommand("workspace.move", """{"id":2,"before":1}""", byUser = true))
+    assertEquals(Command.MoveWorkspace(WorkspaceId(2), null), lensCommand("workspace.move", """{"id":2,"before":null}""", byUser = true))
+    assertEquals(Command.MoveWorkspace(WorkspaceId(2), null), lensCommand("workspace.move", """{"id":2}""", byUser = true))
+    assertEquals(Command.MoveTab(TabId(5), TabId(3)), lensCommand("tab.move", """{"id":5,"before":3}""", byUser = true))
+  }
+
+  // A lens reordering on a timer would move the workspaces under the user's pointer.
+  @Test
+  fun movingIsRefusedOutsideTheUsersActOrWithoutWhatToMove() {
+    assertNull(lensCommand("workspace.move", """{"id":2,"before":1}"""))
+    assertNull(lensCommand("tab.move", """{"id":5,"before":3}"""))
+    assertNull(lensCommand("workspace.move", """{"before":1}""", byUser = true))
+    assertNull(lensCommand("workspace.move", """{"id":2,"before":"1"}""", byUser = true))
+  }
+
   private val session = "3ebfc2a0-dbc3-4249-8cba-0368c2577591"
 
   private fun resume(args: String, byUser: Boolean = true) = lensCommand("agent.resume", args, byUser, lens = "History")

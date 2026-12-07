@@ -677,4 +677,24 @@ class LensTreeTest {
     assertEquals(LensNode.Link("https://a b", "https://a\nb"), shown("""{"type":"link","url":"https://a\nb"}"""))
     assertEquals(LensNode.Link("https://example.com", "https://example.com"), shown("""{"type":"link","url":"https://example.com"}"""))
   }
+
+  @Test
+  fun aColumnReadsItsIdAndTheGroupItIsReorderedIn() {
+    val column = assertIs<LensNode.Column>(shown("""{"type":"column","id":"workspace:1","reorder":"workspaces","children":[]}"""))
+    assertEquals("workspace:1", column.id)
+    assertEquals("workspaces", column.reorder)
+    assertEquals(LensNode.Column(emptyList()), shown("""{"type":"column","children":[]}"""))
+  }
+
+  @Test
+  fun aColumnReorderedWithoutAnIdIsInvalid() {
+    assertEquals("a column with reorder needs an id", assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"column","reorder":"w","children":[]}}""")).message)
+  }
+
+  @Test
+  fun aColumnsReorderGroupIsOneShortLine() {
+    val column = assertIs<LensNode.Column>(shown("""{"type":"column","id":"c","reorder":"${"g".repeat(100)}\n","children":[]}"""))
+    assertEquals(MAX_REORDER_GROUP, column.reorder?.length)
+    assertEquals(null, assertIs<LensNode.Column>(shown("""{"type":"column","id":"c","reorder":"  ","children":[]}""")).reorder)
+  }
 }

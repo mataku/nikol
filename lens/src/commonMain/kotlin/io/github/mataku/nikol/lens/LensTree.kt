@@ -25,7 +25,10 @@ enum class ScrollOrientation { VERTICAL, HORIZONTAL }
 enum class ColorScheme { LIGHT, DARK }
 
 sealed interface LensNode {
-  /** [paddingX] and [paddingY], when given, replace [padding] as in a [Row]; [grow] shares the height left in the column around it, as a [Scroll]'s does. */
+  /**
+   * [paddingX] and [paddingY], when given, replace [padding] as in a [Row]; [grow] shares the height left in the column around it, as a [Scroll]'s does.
+   * Columns with the same [reorder] stacked in one column or list can be dragged into another order, which sends `"reorder"` with the dragged one's [id].
+   */
   data class Column(
     val children: List<LensNode>,
     val gap: Int = 0,
@@ -36,6 +39,8 @@ sealed interface LensNode {
     val paddingLeft: Int? = null,
     val paddingRight: Int? = null,
     val align: ColumnAlign = ColumnAlign.START,
+    val id: String? = null,
+    val reorder: String? = null,
   ) : LensNode
 
   /** [paddingX] and [paddingY], when given, replace [padding] on the left and right or the top and bottom, and [paddingLeft] and [paddingRight] replace either on their own side. */
@@ -301,6 +306,9 @@ private const val MAX_URL = 2_048
 /** The most items a button's menu keeps: a menu taller than the window would hide its last items. */
 const val MAX_MENU_ITEMS = 16
 private const val MAX_MENU_LABEL = 60
+
+/** The longest name of a group of columns reordered together. */
+const val MAX_REORDER_GROUP = 32
 private const val MAX_APP = 40
 private const val MAX_GROW = 10
 private const val MAX_TERMINAL_ID = 100
@@ -338,21 +346,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     if (++nodes > MAX_LENS_NODES) throw InvalidTree("the tree has more than $MAX_LENS_NODES nodes")
     val fields = element as? JsonObject ?: throw InvalidTree("a node is not an object")
     return when (val type = fields.string("type")) {
-      "column" -> LensNode.Column(
-        children(fields, depth),
-        fields.int("gap", 0, 64),
-        fields.int("padding", 0, 64),
-        fields.optionalInt("paddingX", 64),
-        fields.optionalInt("paddingY", 64),
-        fields.int("grow", 0, MAX_GROW),
-        fields.optionalInt("paddingLeft", 64),
-        fields.optionalInt("paddingRight", 64),
-        when (fields.string("align")) {
-          "center" -> ColumnAlign.CENTER
-          "end" -> ColumnAlign.END
-          else -> ColumnAlign.START
-        },
-      )
+      "column" -> column(fields, depth)
       "row" -> LensNode.Row(
         children(fields, depth),
         fields.int("gap", 0, 64),
@@ -410,6 +404,29 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
       "link" -> link(fields)
       else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
     }
+  }
+
+  private fun column(fields: JsonObject, depth: Int): LensNode.Column {
+    val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID)
+    val reorder = fields.string("reorder")?.let { oneLine(it, MAX_REORDER_GROUP) }?.ifEmpty { null }
+    if (reorder != null && id == null) throw InvalidTree("a column with reorder needs an id")
+    return LensNode.Column(
+      children(fields, depth),
+      fields.int("gap", 0, 64),
+      fields.int("padding", 0, 64),
+      fields.optionalInt("paddingX", 64),
+      fields.optionalInt("paddingY", 64),
+      fields.int("grow", 0, MAX_GROW),
+      fields.optionalInt("paddingLeft", 64),
+      fields.optionalInt("paddingRight", 64),
+      when (fields.string("align")) {
+        "center" -> ColumnAlign.CENTER
+        "end" -> ColumnAlign.END
+        else -> ColumnAlign.START
+      },
+      id,
+      reorder,
+    )
   }
 
   private fun scroll(fields: JsonObject, depth: Int): LensNode.Scroll {

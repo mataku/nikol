@@ -1031,7 +1031,7 @@ class AppStoreTest {
         "lens.popup.toggle", "lens.popup.close", "settings.keys.set", "settings.keys.reset",
         "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
         "workspace.rename", "lens.field.focus", "sidebar.width.set",
-        "lens.panel.width.set", "lens.side.width.set", "settings.interfaceLetterSpacing.set",
+        "lens.panel.width.set", "lens.side.width.set", "settings.interfaceLetterSpacing.set", "workspace.move", "tab.move",
       ),
       listOf(
         Command.CreateWorkspace(null), Command.SelectWorkspace(WorkspaceId(1)), Command.SelectWorkspaceAt(0), Command.NextWorkspace,
@@ -1045,7 +1045,7 @@ class AppStoreTest {
         Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
         Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetLensFieldFocused("name", true),
         Command.SetSidebarWidth(240), Command.SetPanelLensWidth(280), Command.SetSideLensWidth("inbox", 360),
-        Command.SetInterfaceLetterSpacing(0),
+        Command.SetInterfaceLetterSpacing(0), Command.MoveWorkspace(WorkspaceId(1), null), Command.MoveTab(TabId(1), null),
       ).map { it.name },
     )
   }

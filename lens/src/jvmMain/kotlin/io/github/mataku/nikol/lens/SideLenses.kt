@@ -96,6 +96,10 @@ class SideLenses(private val listed: StateFlow<List<ListedLens>>, private val ne
     synchronized(runtimes) { runtimes[id] }?.slide(slider, value)
   }
 
+  fun reorder(id: String, column: String, before: String?) {
+    synchronized(runtimes) { runtimes[id] }?.reorder(column, before)
+  }
+
   /** [listing] is the listing at the time of the open; only a later one without the lens drops the props. */
   private class WaitingOpen(val propsJson: String, val listing: List<ListedLens>)
 

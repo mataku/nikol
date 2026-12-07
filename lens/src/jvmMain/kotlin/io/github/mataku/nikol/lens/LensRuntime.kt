@@ -24,6 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -311,7 +312,15 @@ class LensRuntime(
     scope.launch { loaded?.let { sendInput(it, event("menu", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item))) } }
   }
 
-  val input = LensInput(::select, ::slide)
+  val input = LensInput(::select, ::slide, ::reorder)
+
+  /** For a popup or the footer, which have no room to drag a column in. */
+  val inputWithoutReorder = input.withoutReorder()
+
+  /** Sends the "reorder" event: the column [id] was dragged to sit right before the column [before], or to the end without one. */
+  fun reorder(id: String, before: String?) {
+    scope.launch { loaded?.let { sendInput(it, event("reorder", "id" to JsonPrimitive(id), "before" to (before?.let(::JsonPrimitive) ?: JsonNull))) } }
+  }
 
   fun select(id: String, item: String) {
     scope.launch { loaded?.let { sendInput(it, event("select", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item))) } }

@@ -143,7 +143,17 @@ private fun userCommand(name: String, args: JsonObject, id: Int?, lens: String):
   "tab.close" -> id?.let { Command.CloseTab(TabId(it)) }
   "workspace.rename" -> (args["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { text -> id?.let { Command.RenameWorkspace(WorkspaceId(it), text) } }
   "agent.run.closeIdle" -> id?.let { Command.CloseIdleWorkers(TabId(it)) }
+  "workspace.move" -> id?.let { moved -> before(args)?.let { Command.MoveWorkspace(WorkspaceId(moved), it.value?.let(::WorkspaceId)) } }
+  "tab.move" -> id?.let { moved -> before(args)?.let { Command.MoveTab(TabId(moved), it.value?.let(::TabId)) } }
   else -> null
+}
+
+private class Before(val value: Int?)
+
+// Wrapped so that a missing or null "before", the end, differs from one that names nothing, which refuses the move.
+private fun before(args: JsonObject): Before? = when (val given = args["before"]) {
+  null, JsonNull -> Before(null)
+  else -> (given as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.let(::Before)
 }
 
 private fun resumeCommand(args: JsonObject, lens: String): Command? {

@@ -9,6 +9,7 @@ import io.github.mataku.nikol.lens.LensTree
 import io.github.mataku.nikol.lens.lensEvent
 import io.github.mataku.nikol.lens.lensTree
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -37,6 +38,8 @@ class CatalogSession(private val dispatch: (String) -> String) {
   fun select(id: String, item: String) = send(lensEvent("select", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item)))
 
   fun change(id: String, value: Int) = send(lensEvent("change", "id" to JsonPrimitive(id), "value" to JsonPrimitive(value)))
+
+  fun reorder(id: String, before: String?) = send(lensEvent("reorder", "id" to JsonPrimitive(id), "before" to (before?.let(::JsonPrimitive) ?: JsonNull)))
 
   /** What a text field sends as its text changes, as in a popup. */
   fun changeText(id: String, text: String) = send(lensEvent("change", "id" to JsonPrimitive(id), "text" to JsonPrimitive(text)))
