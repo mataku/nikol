@@ -58,6 +58,23 @@ class CrossfadeTest {
   }
 
   @Test
+  fun aKeyChangedBackDuringTheFadeGoesOnFromWhatIsShown() {
+    redAt(0)
+    redAt(16)
+    color = Color.White
+    val fading = (2..10).map { redAt(it * 16L) }
+    val before = fading.last()
+    assertTrue(before in 1..0xFE, "not fading at the change: $before")
+    color = Color.Black
+    val frames = (11..50).map { redAt(it * 16L) }
+    // The frame of the change shows the fade one frame further, so it may differ by about a frame's step, far less than the whole of the frame fading in.
+    val step = before - fading[fading.size - 2]
+    assertTrue(frames.first() - before in 0..2 * step, "jumps from $before to ${frames.first()}, a frame's step being $step")
+    assertEquals(frames, frames.sortedDescending(), "not steady: $frames")
+    assertEquals(0, frames.last())
+  }
+
+  @Test
   fun drawsAThemeChangeForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
     var theme by mutableStateOf(Theme.DEFAULT)
