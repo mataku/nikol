@@ -10,6 +10,7 @@ import io.github.mataku.nikol.terminalserver.ProtocolException
 import io.github.mataku.nikol.terminalserver.TerminalColors
 import io.github.mataku.nikol.terminalserver.WindowSize
 import io.github.mataku.nikol.vt.Vt
+import java.io.File
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
@@ -222,6 +223,8 @@ class TerminalServerClient private constructor(private val control: Int, val ser
       // A server that cannot listen at its socket cannot be found again once this app leaves, and programs kept then would run on out of reach.
       // Refused here, the lookup runs the terminals inside the app, where Quit ends them.
       check(socketFits(folder)) { "the terminal server's socket path in $folder is too long" }
+      // The server makes only its own folder, with mode 0700 and checked to be the user's, and exits when its parent is missing, as on a Mac where Nikol never ran.
+      File(folder).parentFile?.mkdirs()
       val (appSide, serverSide) = ServerLibc.pair()
       // The server's end is closed as soon as the server holds its own copy, so that a server that exits at once, such as one that finds another holding the folder's lock, ends the connection rather than leaving greet to wait out its timeout.
       val pid = try {
