@@ -19,7 +19,6 @@ import io.github.mataku.nikol.state.WorkspaceId
 import io.github.mataku.nikol.terminal.Theme
 import org.jetbrains.skia.Bitmap
 import java.io.File
-import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,11 +62,14 @@ class CrossfadeTest {
     redAt(0)
     redAt(16)
     color = Color.White
-    val before = (2..10).map { redAt(it * 16L) }.last()
+    val fading = (2..10).map { redAt(it * 16L) }
+    val before = fading.last()
     assertTrue(before in 1..0xFE, "not fading at the change: $before")
     color = Color.Black
     val frames = (11..50).map { redAt(it * 16L) }
-    assertTrue(abs(frames.first() - before) < 0x10, "jumps from $before to ${frames.first()}")
+    // The frame of the change shows the fade one frame further, so it may differ by about a frame's step, far less than the whole of the frame fading in.
+    val step = before - fading[fading.size - 2]
+    assertTrue(frames.first() - before in 0..2 * step, "jumps from $before to ${frames.first()}, a frame's step being $step")
     assertEquals(frames, frames.sortedDescending(), "not steady: $frames")
     assertEquals(0, frames.last())
   }
