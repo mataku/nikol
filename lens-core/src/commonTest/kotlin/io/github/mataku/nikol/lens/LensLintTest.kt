@@ -252,14 +252,10 @@ class LensLintTest {
       manifestProblems("""{"permissions":{"network":true,"exec":"git","webview":"yes"}}"""),
     )
     assertEquals(
-      listOf(
-        "\"permissions.exec\" holds 3, which is not a program name",
-        "\"permissions.exec\" holds \"\", which is not a program name",
-        "\"permissions.exec\" holds \"sh\" with invisible characters, which Nikol leaves out",
-      ),
-      manifestProblems("""{"permissions":{"exec":["git",3,"","sh\u200B"]}}"""),
+      listOf("\"permissions.exec\" must name commands, such as {\"status\": {\"program\": \"git\", \"args\": [\"status\"]}}"),
+      manifestProblems("""{"permissions":{"exec":["git"]}}"""),
     )
-    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":["git"],"webview":true}}"""))
+    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":{"status":{"program":"git","args":["status"]}},"webview":true}}"""))
   }
 
   @Test
@@ -297,10 +293,8 @@ class LensLintTest {
   @Test
   fun warnsOfACommandThatTakesAnyArguments() {
     files.lens("repo", """{"slot":"popup","permissions":{"exec":{"status":{"program":"git","args":["status"]},"any":{"program":"git","args":"*"}}}}""", "main.js")
-    files.lens("old", """{"slot":"popup","permissions":{"exec":["docker"]}}""", "main.js")
     assertEquals(
       listOf(
-        LintProblem("old/manifest.json", "the command \"docker\" runs docker with any arguments, which most programs can turn into running any command; list its arguments instead", warning = true),
         LintProblem("repo/manifest.json", "the command \"any\" runs git with any arguments, which most programs can turn into running any command; list its arguments instead", warning = true),
       ),
       lint(),
@@ -319,9 +313,20 @@ class LensLintTest {
     """
     assertEquals(
       listOf(
-        LintProblem("repo/main.js", "calls the command \"ps\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it"),
+        undeclared("ps"),
         LintProblem("repo/main.js", "draws ui.webview, which Nikol draws only for a lens with \"permissions.webview\": true"),
       ),
+      lint(),
+    )
+  }
+
+  // A name no manifest can hold would otherwise be printed in full, twice, for each file that calls it.
+  @Test
+  fun aCommandNameTooLongForAManifestIsReportedWithoutIt() {
+    files.lens("repo", GIT_LOG)
+    files.texts["/lenses/repo/main.js"] = """nikol.exec("x", "${"c".repeat(MAX_COMMAND_NAME + 1)}");"""
+    assertEquals(
+      listOf(LintProblem("repo/main.js", "calls a command whose name is longer than $MAX_COMMAND_NAME characters, which no manifest can name")),
       lint(),
     )
   }
@@ -356,7 +361,11 @@ class LensLintTest {
   }
 
   private fun undeclared(command: String, file: String = "repo/main.js") =
-    LintProblem(file, "calls the command \"$command\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it")
+    LintProblem(
+      file,
+      "calls the command \"$command\", which \"permissions.exec\" in manifest.json does not name, so Nikol refuses it; name it there with its program and arguments, " +
+        "such as \"$command\": { \"program\": \"<program>\", \"args\": [\"<argument>\", \"{parameter}\"] }",
+    )
 
   @Test
   fun reportsExecImportedFromNikolOrTakenFromIt() {

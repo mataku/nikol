@@ -186,22 +186,10 @@ private fun permissionsProblems(permissions: JsonObject, problems: MutableList<S
   unknownFields(permissions, PERMISSION_FIELDS, "permissions.", problems)
   when (val exec = permissions["exec"]) {
     null -> Unit
-    is JsonArray -> programListProblems(exec, problems)
     is JsonObject -> commandProblems(exec, problems)
     else -> problems += "\"permissions.exec\" must name commands, such as {\"status\": {\"program\": \"git\", \"args\": [\"status\"]}}"
   }
   if (permissions["webview"] != null && (permissions["webview"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"permissions.webview\" must be true or false"
-}
-
-private fun programListProblems(exec: JsonArray, problems: MutableList<String>) {
-  exec.forEach { item ->
-    val name = (item as? JsonPrimitive)?.takeIf { it.isString }?.content
-    when {
-      name == null || name.isEmpty() || name.length > MAX_PROGRAM_NAME -> problems += "\"permissions.exec\" holds ${item.toString().take(MAX_PROGRAM_NAME)}, which is not a program name"
-      visibleText(name) != name -> problems += "\"permissions.exec\" holds \"${visibleText(name)}\" with invisible characters, which Nikol leaves out"
-    }
-  }
-  if (exec.size > MAX_EXEC_PERMISSIONS) problems += "\"permissions.exec\" names more than $MAX_EXEC_PERMISSIONS programs, and Nikol reads only the first $MAX_EXEC_PERMISSIONS"
 }
 
 private fun commandProblems(exec: JsonObject, problems: MutableList<String>) {

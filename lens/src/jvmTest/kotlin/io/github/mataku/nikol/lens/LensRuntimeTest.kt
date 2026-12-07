@@ -149,7 +149,7 @@ class LensRuntimeTest {
         retained[lens] = ids
       }
     }
-    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""", """{ "exec": ["sh"] }""")
+    lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""", """{ "exec": { "sh": { "program": "sh", "args": "*" } } }""")
     val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
     holding.start()
     runBlocking { withTimeout(10_000) { while (retained["note"] != setOf("screen")) kotlinx.coroutines.delay(10) } }
@@ -168,7 +168,7 @@ class LensRuntimeTest {
           render() { return nikol.ui.text(shown.sort().join(",")); },
         });
       """,
-      """{ "exec": ["echo"] }""",
+      """{ "exec": { "echo": { "program": "echo", "args": "*" } } }""",
     )
     runtime.start()
     awaitPanel { (it?.tree as? LensNode.Text)?.text == "date:permission-denied,echo:null,full:permission-denied" }

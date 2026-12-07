@@ -93,7 +93,7 @@ data class LensCommand(val program: String, val args: List<String>?) {
  * What a lens may ask of Nikol beyond drawing and reading files: the commands it may run, which `ui.terminal` needs too, and whether it may show a web page.
  * A lens without them runs with every other undeclared lens in one lens server; a lens with them runs in a server of its own, so that one taken over gets only its own.
  */
-/** [commands] holds the manifest's "permissions.exec" by name; a list of programs there names each as a command of the same name that takes any arguments. */
+/** [commands] holds the manifest's "permissions.exec" by name. */
 data class LensPermissions(val commands: Map<String, LensCommand> = emptyMap(), val webview: Boolean = false) {
   val declared: Boolean get() = commands.isNotEmpty() || webview
 }
@@ -141,19 +141,11 @@ fun lensManifest(text: String, folderName: String): LensManifest? {
 
 // Compared with the program a lens runs as it is written: a name the settings would show without its invisible characters is left out, so that what the user reads is what is allowed.
 private fun lensPermissions(fields: JsonObject?): LensPermissions {
-  val commands = when (val exec = fields?.get("exec")) {
-    is JsonArray -> exec.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
-      .filter(::isProgramName)
-      .distinct()
-      .take(MAX_EXEC_PERMISSIONS)
-      .associateWith { LensCommand(it, null) }
-    is JsonObject -> exec.entries.asSequence()
-      .filter { (name, _) -> isCommandName(name) }
-      .mapNotNull { (name, value) -> (value as? JsonObject)?.let(::lensCommand)?.let { name to it } }
-      .take(MAX_EXEC_PERMISSIONS)
-      .toMap()
-    else -> emptyMap()
-  }
+  val commands = (fields?.get("exec") as? JsonObject)?.entries.orEmpty().asSequence()
+    .filter { (name, _) -> isCommandName(name) }
+    .mapNotNull { (name, value) -> (value as? JsonObject)?.let(::lensCommand)?.let { name to it } }
+    .take(MAX_EXEC_PERMISSIONS)
+    .toMap()
   val webview = (fields?.get("webview") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false
   return LensPermissions(commands, webview)
 }

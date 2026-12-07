@@ -206,7 +206,7 @@ class LensPopupTest {
   fun aProgramsEndComesBackAsAnEvent() {
     lens(
       "runner",
-      """{ "slot": "popup", "permissions": { "exec": ["echo"] } }""",
+      """{ "slot": "popup", "permissions": { "exec": { "echo": { "program": "echo", "args": "*" } } } }""",
       """
       let shown = "waiting";
       nikol.register({
@@ -226,7 +226,7 @@ class LensPopupTest {
     val marker = home.resolve("pid")
     lens(
       "sleeper",
-      """{ "slot": "popup", "permissions": { "exec": ["sh"] } }""",
+      """{ "slot": "popup", "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""",
       """nikol.register({ start() { nikol.exec("s", "sh", ["-c", "echo $$ > '$marker'; exec sleep 30"], { timeout: 60000 }); }, render() { return nikol.ui.text("x"); } });""",
     )
     val popup = runtime(LensSlot.POPUP).apply { start() }
@@ -284,7 +284,7 @@ class LensPopupTest {
         retained[lens] = ids
       }
     }
-    lens("first", """{ "name": "First", "slot": "popup", "permissions": { "exec": ["sh"] } }""", """nikol.register({ render() { return nikol.ui.column([nikol.ui.text("first"), nikol.ui.terminal("screen")]); } });""")
+    lens("first", """{ "name": "First", "slot": "popup", "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""", """nikol.register({ render() { return nikol.ui.column([nikol.ui.text("first"), nikol.ui.terminal("screen")]); } });""")
     lens("second", """{ "name": "Second", "slot": "popup" }""", textLens("second"))
     val popup = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = LensSlot.POPUP, selected = selected, terminals = terminals)
       .also { runtimes += it }

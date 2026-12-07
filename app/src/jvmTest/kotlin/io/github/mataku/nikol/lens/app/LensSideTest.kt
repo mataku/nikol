@@ -254,7 +254,7 @@ class LensSideTest {
   fun aSideLensGetsTheTtyOfItsTerminalAndLosesItWithTheTree() {
     lens(
       "simulators",
-      """{ "slot": "side", "side": { "background": true }, "permissions": { "exec": ["sh"] } }""",
+      """{ "slot": "side", "side": { "background": true }, "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""",
       """
         let tty = null;
         let open = true;
@@ -281,7 +281,7 @@ class LensSideTest {
   fun aSideLensWithoutBackgroundRunsOnlyWhileShownAndFinishesWhatItStartsOnHiding() {
     lens(
       "simulators",
-      """{ "slot": "side", "permissions": { "exec": ["sleep"] } }""",
+      """{ "slot": "side", "permissions": { "exec": { "sleep": { "program": "sleep", "args": "*" } } } }""",
       """
         nikol.register({
           event(name, payload) {

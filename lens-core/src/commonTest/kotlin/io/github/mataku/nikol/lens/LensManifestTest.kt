@@ -160,12 +160,6 @@ class LensManifestTest {
   }
 
   @Test
-  fun aListOfProgramsNamesEachAsACommandThatTakesAnyArguments() {
-    val permissions = lensManifest("""{"permissions":{"exec":["git","/usr/bin/docker"]}}""", "t")?.permissions
-    assertEquals(mapOf("git" to LensCommand("git", null), "/usr/bin/docker" to LensCommand("/usr/bin/docker", null)), permissions?.commands)
-  }
-
-  @Test
   fun anArgumentOfOnlyANameInBracesIsAParameter() {
     val command = LensCommand("docker", listOf("ps", "--format", "{{json .}}", "{id}", "x{id}", "{ id }", "{a-b}"))
     assertEquals(setOf("id"), command.params)
@@ -176,7 +170,7 @@ class LensManifestTest {
   fun aMalformedPermissionAllowsNothing() {
     assertEquals(LensPermissions(), lensManifest("""{"permissions":"all"}""", "t")?.permissions)
     assertEquals(LensPermissions(), lensManifest("""{"permissions":{"exec":"git","webview":"yes"}}""", "t")?.permissions)
-    assertEquals(mapOf("git" to LensCommand("git", null)), lensManifest("""{"permissions":{"exec":["git",3,"","sh\u200B"]}}""", "t")?.permissions?.commands)
+    assertEquals(LensPermissions(), lensManifest("""{"permissions":{"exec":["git"]}}""", "t")?.permissions)
   }
 
   @Test
@@ -197,8 +191,6 @@ class LensManifestTest {
 
   @Test
   fun aLensNamesABoundedNumberOfCommands() {
-    val many = (1..100).joinToString(",") { "\"p$it\"" }
-    assertEquals(MAX_EXEC_PERMISSIONS, lensManifest("""{"permissions":{"exec":[$many]}}""", "t")?.permissions?.commands?.size)
     val named = (1..100).joinToString(",") { "\"c$it\":{\"program\":\"date\"}" }
     assertEquals(MAX_EXEC_PERMISSIONS, lensManifest("""{"permissions":{"exec":{$named}}}""", "t")?.permissions?.commands?.size)
   }

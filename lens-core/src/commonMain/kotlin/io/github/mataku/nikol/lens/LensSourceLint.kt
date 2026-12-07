@@ -95,8 +95,12 @@ private fun renamed(list: String, separator: String): List<Pair<String, String>>
 private class ExecCall(val command: String, val ends: Boolean, val list: Boolean, val keys: List<String>?)
 
 private fun callProblems(call: ExecCall, allowed: LensPermissions): List<String> {
+  if (call.command.length > MAX_COMMAND_NAME) return listOf("calls a command whose name is longer than $MAX_COMMAND_NAME characters, which no manifest can name")
   val name = visibleText(call.command)
-  val command = allowed.commands[call.command] ?: return listOf("calls the command \"$name\", which \"permissions.exec\" in $MANIFEST_FILE does not name, so Nikol refuses it")
+  val command = allowed.commands[call.command] ?: return listOf(
+    "calls the command \"$name\", which \"permissions.exec\" in $MANIFEST_FILE does not name, so Nikol refuses it; name it there with its program and arguments, " +
+      "such as \"$name\": { \"program\": \"<program>\", \"args\": [\"<argument>\", \"{parameter}\"] }",
+  )
   if (command.args == null) return if (call.keys != null) listOf("passes parameters to the command \"$name\", which takes a list of arguments") else emptyList()
   if (call.list) return listOf("passes a list of arguments to the command \"$name\", which takes parameters")
   val keys = if (call.ends) emptyList() else call.keys ?: return emptyList()
