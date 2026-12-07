@@ -1,0 +1,146 @@
+# Lens basics
+
+## What a lens may do
+
+A lens runs with your rights: it can read any file under your home folder, and it can run the commands its manifest names in `permissions.exec`. Put in the lenses folder only lenses whose code you have read or whose author you trust.
+
+`permissions` is not a promise of safety. It keeps a lens that names nothing, such as Nikol's own sidebar, from running programs or showing web pages even if a page or a file it reads takes over the JavaScript engine it runs in. A command with its arguments written out keeps a lens taken over to those arguments, with only the values it fills in left to the lens (see [Run a program](programs.md)); a command that takes any arguments lets it do anything, since most programs can run others from their arguments: `git -c alias.x='!<command>' x`, `sh -c`, `find -exec`, `docker run`. Even a fixed command does what its program does with the values a lens passes, such as `docker start` on any container. Each lens with `permissions` runs in a lens server of its own, so that one taken over gets only what its own manifest names.
+
+## Where lenses live
+
+Each lens is a folder in `~/.config/nikol/lenses/` (`$XDG_CONFIG_HOME/nikol/lenses/` when `XDG_CONFIG_HOME` is set):
+
+```
+~/.config/nikol/lenses/agents/
+  manifest.json
+  main.js
+```
+
+Nikol runs one panel lens: the first folder, in name order, whose manifest is enabled and whose slot is `right`. To try another one, set `"enabled": false` in the others. It runs one footer lens and one sidebar lens the same way, from the folders whose slot is `footer` or `sidebar`. Popup lenses, whose slot is `popup`, run only while their popup is open, one at a time (see [A popup lens](popup.md#a-popup-lens)).
+
+Nikol watches the lenses folder. Saving a file of the running lens loads it again within about a second, without restarting Nikol. If the new version fails to load, the old one keeps running and the error is logged.
+
+## manifest.json
+
+```json
+{ "name": "Agents", "slot": "right" }
+```
+
+| Field | Meaning | Default |
+|---|---|---|
+| `name` | The title of the panel and the name in error messages | the folder name |
+| `slot` | Where the lens is shown: `right` for the panel, `side` for the side of the terminal, `footer` for the footer, `sidebar` for the sidebar, `popup` for a popup | `right` |
+| `main` | The file to load, inside the lens's folder | `main.js` |
+| `enabled` | `false` keeps the lens from loading | `true` |
+| `popup.width` | For a popup, its width in dp, from 320 to 1200 | `640` |
+| `popup.maxHeight` | For a popup, the most of the window's height it may take, from 0.2 to 0.9 | `0.7` |
+| `side.width` | For a side lens, the width in dp it opens at, from 280 to 640; the user can drag its edge within that range, and Nikol keeps the dragged width until it quits | `360` |
+| `side.background` | For a side lens, `true` keeps it running while it is not shown | `false` |
+| `sidebar.layout` | For a sidebar lens, `split` or `nested`: the layout `state.sidebar.layout` gives the lens, in place of the one chosen in Settings > Appearance, which then shows the lens's name and cannot be changed | the one in Settings |
+| `button` | For a panel, side or popup lens, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon` or an SVG file of the lens, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
+| `permissions.exec` | The commands `exec` may run, up to 32, by name: each a `program` and its `args`, a list of up to 64 strings, where `"{name}"` takes a value and `"{name...}"` a list of them, or `"*"` for any (see [Run a program](programs.md#run-a-program)). A lens with none may not show `ui.terminal` either | none |
+| `permissions.webview` | `true` lets the lens show `ui.webview` | `false` |
+
+## Header buttons
+
+A panel or popup lens with `button` in its manifest gets a button at the right end of the tab bar:
+
+```json
+{ "name": "Containers", "slot": "popup", "button": { "icon": "play", "label": "Containers", "tooltip": "Docker containers" } }
+```
+
+The icon can be an SVG file of your own, next to the manifest:
+
+```json
+{ "name": "Inbox", "slot": "popup", "button": { "icon": "inbox.svg", "label": "Inbox" } }
+```
+
+A click opens the popup, where its key opens it, and closes it again; for the panel, a click hides it and shows it again while the lens keeps running. A hidden panel comes back when Nikol opens again.
+
+## How a lens runs
+
+- `start(state)` runs once after the lens is loaded, `event(name, payload, state)` when something happens, and `render(state)` after `start`, after every `event`, and whenever Nikol's state changes. Each is optional.
+- `event` receives `"terminal"` with `{ id, tty }` when a `ui.terminal` starts, `"click"` with `{ id }`, `"menu"` with `{ id, item }` when an item of a button's menu is chosen, `"folder"` with `{ path }` from `watchFolder`, `"timer"` with `{ id }` from `timer.after`, `"exec"` from `exec` (below), `"change"` with `{ id, text }` from a popup's text field and with `{ id, value }` from a `ui.slider`, `"select"` with `{ id, item }` when an item of `ui.tabs` or `ui.select` is chosen, `"open"` with `{ props }` in a side lens opened by `side.show` (see [A side lens with a popup](side.md#a-side-lens-with-a-popup)), and, in a popup, `"key"` with `{ key, shift, cmd, alt, ctrl }`. `key` is a lowercase letter or digit, a symbol such as `/`, or a name: `up`, `down`, `left`, `right`, `enter`, `tab`, `space`, `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `f1` to `f12`.
+- The panel opens when `render` returns a tree and closes when it returns `null`. Each opening and closing resizes the terminal next to it, so keep showing the last tree rather than switching between a tree and `null` often.
+- `render` runs often, so it should only build the view. Returning the very same object as last time tells Nikol nothing changed, and it skips copying and reading the tree: build a new tree when your data changes, keep it in a variable, and return it.
+- The whole API is also on the global `nikol` (`nikol.ui.text(...)`), which is handy for tests.
+
+For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tabs) and `examples/lenses/hello` (state, clicks, timers and workspaces that fold).
+
+### Imports
+
+- `import { ... } from "nikol"` gives the [API](api.md).
+- Relative imports load other files of the lens, such as `import { parse } from "./lib/parse.js"`. Imports that leave the lens's folder, and bare names other than `"nikol"`, fail to load. So do imports with a `type` attribute, such as `import data from "./data.json" with { type: "json" }`: read data files with `readTextFile` instead.
+- There is no Node.js, no npm and no browser: no `fs`, `process`, `fetch`, `setTimeout` or DOM. Use the [API](api.md). A bundler is not needed; if you use npm packages, bundle them into a single ES module file and point `main` at it.
+- Lenses run in QuickJS, which has standard JavaScript such as `Date`, `JSON`, `Map` and promises, but not `Intl`; format dates and numbers yourself.
+- Nikol loads only `main` and the files it imports. Other files in the lens's folder, such as tests and a `package.json`, are left alone, though saving one loads the lens again.
+
+## State
+
+`state`, passed to every function, describes Nikol's windows as plain JSON:
+
+```json
+{
+  "workspaces": [
+    {
+      "id": 1,
+      "name": "nikol",
+      "active": true,
+      "tabs": [
+        {
+          "id": 3,
+          "name": "Claude Code",
+          "directory": "/Users/me/src/nikol",
+          "active": true,
+          "session": "3ebfc2a0-dbc3-4249-8cba-0368c2577591",
+          "agents": [{ "app": "claude-code", "name": "Fix the build", "status": "working", "unread": false, "message": "", "since": 1764806400000, "children": [] }],
+          "group": 3,
+          "shown": true,
+          "place": "nikol",
+          "branch": "develop",
+          "startedBy": null,
+          "idleWorkers": 0,
+          "app": "claude-code"
+        }
+      ]
+    }
+  ],
+  "focused": true,
+  "sidebar": { "layout": "split" }
+}
+```
+
+- A tab split into panes lists each pane as a tab of its own, so that each has its own agents and `session`. `group` is the same number for the panes of one tab in the tab bar (the `id` of its first pane), and `null` for a worker, which is not in the tab bar. `shown` is whether the pane is on screen: every pane of the tab on screen is, while `active` is the one pane of each workspace that takes input when it shows.
+- `place` and `branch` are what the header over the pane shows: the repository its shell is in (`nikol/.claude/worktrees/fix` in a worktree of `nikol` inside it), or the folder's name outside a repository, and the branch checked out there, or the first 7 characters of the commit when no branch is. Both are `null` until the shell reports its directory, and `branch` is `null` outside a repository. Nikol takes the directory from the shell, so a program that changes its own directory after it starts does not move them.
+- `session` is the session id of the coding agent running in the tab (Claude Code or Codex), or `null`. A plugin on the agent's side can write files named after it, which a lens then reads with `readTextFile`; that is how a lens can show, for example, the task plan of the agent in the shown tab.
+- An agent's `status` is `working`, `blocked`, `done`, `error` or `idle`, from the status the agent reports to the terminal. `since` is when it entered that status, in milliseconds since 1970, or `null`; `ui.age(since)` shows how long ago that was. `children` are the agents it runs itself, such as Claude Code's subagents, in the same shape.
+- A worker, a tab that an agent started with `nikol agent`, has the `id` of that agent's tab in `startedBy`; other tabs have `null`. `idleWorkers` counts the workers of a tab's agent that are done, which `run("agent.run.closeIdle", { id })` closes.
+- `app` is the coding agent running in the tab, as an agent's `app`, or for a worker that has not reported yet the agent it was started with; `null` otherwise. It lets a tab without `agents` show its agent's icon, such as a worker waiting at a trust prompt.
+- `sidebar.layout` is how the sidebar lays out the agents: `split`, in a list of their own below the workspaces, or `nested`, under the workspace each runs in. It is the layout chosen in Settings > Appearance, unless the running sidebar lens's manifest sets `sidebar.layout`.
+- Every field is present in every state, with `null`, `0`, `false` or `[]` when there is nothing to show.
+- `keys` lists Nikol's shortcuts with the keys set now, as Settings shows them: `{ command, description, key }`, where `key` is `null` for a shortcut without a key, such as `{ "command": "app.shortcuts.toggle", "description": "Show shortcuts", "key": "⌘/" }`. A popup's key has `command` `lens.popup.toggle` and the lens's folder name in `id`.
+- Terminal titles are left out: some agents turn a spinner in theirs, and every turn would run `render` again.
+- `focused` is whether the Nikol window has focus.
+
+## Limits
+
+A lens that runs into a limit comes back as an error; it never stops Nikol.
+
+| Limit | Value | When it is reached |
+|---|---|---|
+| `manifest.json` | 64 KB | the lens is not loaded, and the log says why |
+| `main` and each file it imports | 8 MB, inside the lens's folder | the lens is not loaded, or the import fails |
+| Loading a lens and its `start` | 2 s | the lens is stopped |
+| Each `render` and `event` | 500 ms | the lens is stopped |
+| Memory | 64 MB | the call fails with an out-of-memory error |
+| Tree | 16 levels, 2,000 nodes, 1 MB of JSON | the tree is refused and the last one stays |
+| Programs from `exec` | 4 at once, 120 s each unless `timeout` is `0`, 1 MB of `stdout` and of `stderr` | `"busy"` or `"timeout"`, or the output is cut and `truncated` is true |
+| Terminals from `ui.terminal` | 4 in a tree | the tree is refused and the last one stays |
+| Documents from `ui.markdown` | 1 in a tree, 512 K characters each | the tree is refused, or the text is cut and the view says so |
+| Timers from `timer.after` | 64 waiting at once | the timer is not set |
+
+A stopped lens is loaded again when one of its files changes.
+
+## Errors and logs
+
+Errors and `console.log` lines go to `~/Library/Logs/nikol/lenses.log`, one line each with the lens's name (also readable in Console.app); at 1 MB the file moves to `lenses.log.1`. While the panel is open, the latest error also shows under the tree. A lens that fails before it ever draws does not open the panel, so check the log first when nothing appears.

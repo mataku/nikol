@@ -69,19 +69,25 @@ globalThis.nikolCatalog = (() => {
       view = { bootstrap, exports, started, failed, timer };
       attached();
     },
-    show(name, source) {
+    // [slot] is where the example runs in Nikol, such as "popup" for one with a text field, which a panel may not hold.
+    show(name, source, slot) {
       const turn = ++latest;
       queue = queue.then(async () => {
         if (turn !== latest) return;
         clearTimers();
         try {
           await load(source);
-          view.started(name);
+          view.started(name, slot);
         } catch (e) {
           view.failed(name, String(e));
         }
       });
       return queue;
+    },
+    // For a part that does not run: the example shown before stops, and so do its timers, which would otherwise keep drawing a preview no one sees.
+    stop() {
+      ++latest;
+      clearTimers();
     },
     dispatch: (message) => globalThis.nikol.__dispatch(message),
   };

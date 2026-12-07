@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,8 +15,12 @@ import kotlin.test.assertIs
 class CatalogExamplesTest {
   private val folder = File("site/src/wasmJsMain/resources/examples")
 
-  private val ids: List<String> =
-    Json.parseToJsonElement(folder.resolve("index.json").readText()).jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+  private val entries = Json.parseToJsonElement(folder.resolve("index.json").readText()).jsonArray.map { it.jsonObject }
+
+  // An entry with "runs": false, such as ui.terminal, needs Nikol itself and has no example to run.
+  private val runnable = entries.filter { it["runs"]?.jsonPrimitive?.booleanOrNull != false }
+
+  private val ids: List<String> = runnable.map { it.getValue("id").jsonPrimitive.content }
 
   private object QuietHost : LensHost {
     override fun readTextFile(path: String): String? = null
@@ -40,18 +45,21 @@ class CatalogExamplesTest {
   fun theIndexNamesEachExampleFileOnce() {
     val files = folder.listFiles { file -> file.extension == "js" }.orEmpty().map { it.nameWithoutExtension }.sorted()
     assertEquals(files, ids.sorted())
-    assertEquals(ids.size, ids.toSet().size)
+    val all = entries.map { it.getValue("id").jsonPrimitive.content }
+    assertEquals(all.size, all.toSet().size)
   }
 
   @Test
   fun everyExampleDrawsATree() {
-    for (id in ids) {
+    for (entry in runnable) {
+      val id = entry.getValue("id").jsonPrimitive.content
+      val slot = entry["slot"]?.jsonPrimitive?.content?.let { LensSlot.of(it) ?: error("$id: no slot \"$it\"") } ?: LensSlot.RIGHT
       val engine = QuickJsEngine(QuietHost, LensLimits(loadMillis = 10_000, callMillis = 2_000)).also { engines += it }
       val loaded = engine.load(folder.resolve("$id.js").readText())
       assertIs<LensResult.Reply>(loaded, "$id: ${(loaded as? LensResult.Failed)?.message}")
       val reply = engine.dispatch("""{"start":true,"state":{}}""")
       assertIs<LensResult.Reply>(reply, "$id: ${(reply as? LensResult.Failed)?.message}")
-      assertIs<LensTree.Shown>(lensTree(reply.json), "$id: ${lensTree(reply.json)}")
+      assertIs<LensTree.Shown>(lensTree(reply.json, slot), "$id: ${lensTree(reply.json, slot)}")
     }
   }
 }

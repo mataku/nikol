@@ -31,12 +31,13 @@ fun contentVersion(folder: Path, path: String): String? {
 
 private const val VERSION_LENGTH = 12
 
-fun versionPages(from: Path, into: Path) {
+/** Writes each page of [from] into [into] with its assets versioned, and with what [around] adds to a page by its name. */
+fun versionPages(from: Path, into: Path, around: (name: String, html: String) -> String = { _, html -> html }) {
   into.createDirectories()
   into.listDirectoryEntries("*.html").forEach { it.deleteExisting() }
   val versions = HashMap<String, String?>()
   for (page in from.listDirectoryEntries("*.html")) {
-    into.resolve(page.name).writeText(versionAssets(page.readText()) { versions.getOrPut(it) { contentVersion(from, it) } })
+    into.resolve(page.name).writeText(around(page.name, versionAssets(page.readText()) { versions.getOrPut(it) { contentVersion(from, it) } }))
   }
 }
 
@@ -44,6 +45,6 @@ object AssetVersions {
   @JvmStatic
   fun main(args: Array<String>) {
     val (from, into) = args.map { Path.of(it).toAbsolutePath().normalize() }
-    versionPages(from, into)
+    versionPages(from, into) { name, html -> withSiteBar(html, if (name == "index.html") CATALOG_LINK.path else null) }
   }
 }

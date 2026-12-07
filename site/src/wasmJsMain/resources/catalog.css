@@ -35,33 +35,36 @@ body {
   margin: 0;
   display: grid;
   grid-template-columns: 240px 1fr;
+  grid-template-rows: auto 1fr;
   min-height: 100vh;
   background: var(--bg);
   color: var(--fg);
 }
 
-nav {
+/* Below the site's bar, which stays at the top as the page scrolls. */
+#nav {
   border-right: 1px solid var(--line);
   padding: 16px;
   overflow-y: auto;
-  max-height: 100vh;
+  max-height: calc(100vh - var(--site-bar-height, 0px));
   position: sticky;
-  top: 0;
+  top: var(--site-bar-height, 0px);
   box-sizing: border-box;
 }
 
-nav h1 { font-size: 16px; margin: 0 0 4px; }
-nav h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); margin: 20px 0 4px; }
-nav ul { list-style: none; margin: 0; padding: 0; }
-nav a { display: block; padding: 4px 8px; border-radius: 6px; color: var(--fg); text-decoration: none; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
-nav a:hover { background: var(--line); }
-nav a[aria-current] { background: var(--accent); color: #fff; }
+#nav h1 { font-size: 16px; margin: 0 0 4px; }
+#nav h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); margin: 20px 0 4px; }
+#nav ul { list-style: none; margin: 0; padding: 0; }
+#nav a { display: block; padding: 4px 8px; border-radius: 6px; color: var(--fg); text-decoration: none; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+#nav a:hover { background: var(--line); }
+#nav a[aria-current] { background: var(--accent); color: #fff; }
 
 main { padding: 24px 32px; min-width: 0; }
 header h1 { font-family: ui-monospace, Menlo, monospace; font-size: 22px; margin: 0; }
 header p { margin: 4px 0; }
 a { color: var(--accent); }
 
+.example[hidden] { display: none; }
 .example { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; margin-top: 16px; }
 #preview { width: 360px; height: 560px; flex: none; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
 .side { flex: 1; min-width: 320px; }
@@ -79,8 +82,8 @@ pre { margin: 0; padding: 12px; background: var(--code-bg); border: 1px solid va
 /* A phone held upright: the 240px list and the 360px preview side by side are wider than its screen. */
 @media (max-width: 640px) {
   body { display: block; }
-  nav { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--line); }
-  nav h2, nav ul { display: none; }
+  #nav { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--line); }
+  #nav h2, #nav ul { display: none; }
   #picker { display: block; width: 100%; margin-top: 8px; padding: 8px; font: 15px ui-monospace, Menlo, monospace; color: var(--fg); background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; }
   main { padding: 16px; }
   /* The picker above already shows the name; clipped rather than display: none, so that a screen reader still finds the page's heading. */

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mataku.nikol.lens.LensPanel
+import io.github.mataku.nikol.lens.LensSlot
 import io.github.mataku.nikol.lens.LensTree
 import io.github.mataku.nikol.lens.lensEvent
 import io.github.mataku.nikol.lens.lensTree
@@ -17,8 +18,11 @@ class CatalogSession(private val dispatch: (String) -> String) {
   var panel by mutableStateOf(LensPanel("", tree = null, error = null))
     private set
 
-  /** Starts the lens the page has just loaded, named [name], in place of the one before. */
-  fun restart(name: String) {
+  private var slot = LensSlot.RIGHT
+
+  /** Starts the lens the page has just loaded, named [name], in place of the one before, as a lens of [slot], by its manifest's name. */
+  fun restart(name: String, slot: String) {
+    this.slot = LensSlot.of(slot) ?: LensSlot.RIGHT
     panel = LensPanel(name, tree = null, error = null)
     send("""{"start":true,"state":{}}""")
   }
@@ -34,6 +38,9 @@ class CatalogSession(private val dispatch: (String) -> String) {
 
   fun change(id: String, value: Int) = send(lensEvent("change", "id" to JsonPrimitive(id), "value" to JsonPrimitive(value)))
 
+  /** What a text field sends as its text changes, as in a popup. */
+  fun changeText(id: String, text: String) = send(lensEvent("change", "id" to JsonPrimitive(id), "text" to JsonPrimitive(text)))
+
   fun timer(id: String) = send(lensEvent("timer", "id" to JsonPrimitive(id)))
 
   private fun send(message: String) {
@@ -43,7 +50,7 @@ class CatalogSession(private val dispatch: (String) -> String) {
       panel = panel.copy(error = (error as? JsonPrimitive)?.contentOrNull ?: error.toString())
       return
     }
-    panel = when (val tree = lensTree(reply)) {
+    panel = when (val tree = lensTree(reply, slot)) {
       LensTree.Unchanged -> panel.copy(error = null)
       LensTree.Hidden -> panel.copy(tree = null, error = null)
       is LensTree.Shown -> panel.copy(tree = tree.node, error = null)

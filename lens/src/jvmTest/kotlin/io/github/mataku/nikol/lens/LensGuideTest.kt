@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/** The steps of "Your first lens" in docs/lenses/README.md run as written, so the guide cannot drift from the API. */
+/** The steps of docs/lenses/first-lens.md run as written, so the guide cannot drift from the API. */
 class LensGuideTest {
   private val files = mutableMapOf<String, String>()
   private val host = object : LensHost {
@@ -31,9 +31,7 @@ class LensGuideTest {
   fun close() = engines.forEach { it.close() }
 
   private val steps: List<String> by lazy {
-    val guide = File("docs/lenses/README.md").readText()
-    val section = guide.substringAfter("## Your first lens").substringBefore("\n## ")
-    Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(section).map { it.groupValues[1] }.toList()
+    Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(File("docs/lenses/first-lens.md").readText()).map { it.groupValues[1] }.toList()
   }
 
   // Steps after the first leave out the import line they share with it.
@@ -68,7 +66,7 @@ class LensGuideTest {
   @Test
   fun thePopupShowsWhatTheProgramPrinted() {
     val source = Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL)
-      .find(File("docs/lenses/README.md").readText().substringAfter("### Run a program"))!!.groupValues[1]
+      .find(File("docs/lenses/programs.md").readText())!!.groupValues[1]
     val engine = QuickJsEngine(host).also { engines += it }
     assertIs<LensResult.Reply>(engine.load(source))
     engine.dispatch("""{"start":true,"state":$state}""")

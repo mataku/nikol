@@ -21,6 +21,8 @@ import io.github.mataku.nikol.ui.InterfaceText
 import io.github.mataku.nikol.ui.LocalInterfaceText
 import io.github.mataku.nikol.ui.LocalLensInput
 import io.github.mataku.nikol.ui.LocalLensShowsMarkdown
+import io.github.mataku.nikol.ui.LocalLensTextField
+import io.github.mataku.nikol.ui.LensTextFieldHost
 import io.github.mataku.nikol.ui.LensInput
 import io.github.mataku.nikol.ui.LensPanelView
 import io.github.mataku.nikol.ui.Spacing
@@ -40,11 +42,14 @@ fun Catalog(session: CatalogSession, font: FontFamily, light: Boolean) {
   val colors = remember(theme) { MacColors.from(theme) }
   val text = remember(font) { InterfaceText(font, InterfaceType(DEFAULT_INTERFACE_FONT_SIZE)) }
   val input = remember(session) { LensInput(session::select, session::change) }
+  // A field as a popup's search box: it sends its text as it changes and never ends by itself, which needs no keys of the popup around it.
+  val field = remember(session) { LensTextFieldHost(submit = { _, _, _ -> }, cancel = {}, focused = { _, _ -> }, change = session::changeText) }
   CompositionLocalProvider(
     LocalInterfaceText provides text,
     LocalMacColors provides colors,
     LocalLensInput provides input,
     LocalLensShowsMarkdown provides true,
+    LocalLensTextField provides field,
   ) {
     Column(Modifier.fillMaxSize().background(Color(0xFF000000.toInt() or theme.background))) {
       MacSegmentedControl(THEME_NAMES, themeIndex, { themeIndex = it }, text.style(text.type.body, colors.text), Modifier.padding(Spacing.s))

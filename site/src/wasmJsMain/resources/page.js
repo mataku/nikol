@@ -1,6 +1,6 @@
 // The page around the preview: the list of examples, the one shown, its code and its link to the guide.
 (async () => {
-  const GUIDE = "https://github.com/mataku/nikol/blob/develop/docs/lenses/README.md";
+  const GUIDE = "../guide/";
   const element = (tag, attributes = {}, text) => {
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
@@ -53,12 +53,23 @@
     picker.value = example.id;
     document.getElementById("title").textContent = example.title;
     document.getElementById("summary").textContent = example.summary;
-    document.getElementById("guide").href = `${GUIDE}#${example.id === "panel" ? "the-title-row" : "components"}`;
+    document.getElementById("guide").href = `${GUIDE}${example.id === "panel" ? "side.html#the-title-row" : "components.html"}`;
+    // A part that needs Nikol itself is listed with why, rather than shown in a picture someone could take for one that runs.
+    const runs = example.runs !== false;
+    document.querySelector(".example").hidden = !runs;
+    const why = document.getElementById("why");
+    why.hidden = runs;
+    why.textContent = runs ? "" : example.why;
+    if (!runs) {
+      nikolCatalog.stop();
+      document.title = `${example.title} · nikol lens catalog`;
+      return;
+    }
     const source = await (await fetch(`examples/${example.id}.js`)).text();
     if (turn !== latest) return;
     document.getElementById("code").replaceChildren(nikolHighlight.render(source));
     document.title = `${example.title} · nikol lens catalog`;
-    await nikolCatalog.show(example.title, source);
+    await nikolCatalog.show(example.title, source, example.slot ?? "right");
   };
   window.addEventListener("hashchange", show);
   await show();
