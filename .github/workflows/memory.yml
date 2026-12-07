@@ -2,8 +2,7 @@ name: memory
 
 on:
   schedule:
-    # Mondays at 03:00 in Japan.
-    - cron: '0 18 * * 0'
+    - cron: '17 2 * * 6'
   workflow_dispatch:
 
 permissions:
