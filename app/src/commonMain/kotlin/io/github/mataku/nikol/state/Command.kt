@@ -32,6 +32,9 @@ sealed class Command(val name: String) {
 
   data class RenameWorkspace(val id: WorkspaceId, val text: String) : Command("workspace.rename")
 
+  /** Moves workspace [id] right before [before], or to the end without one. */
+  data class MoveWorkspace(val id: WorkspaceId, val before: WorkspaceId?) : Command("workspace.move")
+
   data class SetSidebarWidth(val width: Int) : Command("sidebar.width.set")
 
   data class SetPanelLensWidth(val width: Int) : Command("lens.panel.width.set")
@@ -50,6 +53,9 @@ sealed class Command(val name: String) {
   data object CloseNewTabMenu : Command("tab.menu.close")
 
   data class SelectTab(val id: TabId) : Command("tab.select")
+
+  /** Moves the tab bar item that holds [id] right before the one that holds [before], or to the end of its workspace without one. */
+  data class MoveTab(val id: TabId, val before: TabId?) : Command("tab.move")
 
   data object NextTab : Command("tab.next")
 
