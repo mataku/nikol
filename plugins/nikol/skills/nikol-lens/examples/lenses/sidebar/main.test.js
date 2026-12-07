@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 globalThis.nikol = { register: () => {}, ui: {} };
-const { agentLines, nestedLines, menuOf, workspaceLook } = await import("./main.js");
+const { agentLines, nestedLines, menuOf, workspaceLook, workspaceMove } = await import("./main.js");
 
 const agent = (name, status, children = []) => ({ app: "claude-code", name, status, unread: false, message: "", since: 1000, children });
 const tab = (id, name, agents = [], extra = {}) => ({ id, name, directory: `/src/${name}`, active: false, agents, session: null, shown: false, startedBy: null, idleWorkers: 0, app: null, ...extra });
@@ -67,6 +67,11 @@ test("nested, every workspace is followed by its own agents", () => {
 test("nested, every workspace name is bold, and the ones not active are faded rather than filled", () => {
   assert.deepEqual(workspaceLook({ active: true }, true), { bold: true, opacity: 1, selected: false });
   assert.deepEqual(workspaceLook({ active: false }, true), { bold: true, opacity: 0.5, selected: false });
+});
+
+test("a workspace dragged into another place moves before the one it now sits before, or to the end", () => {
+  assert.deepEqual(workspaceMove({ id: "workspace:3", before: "workspace:1" }), { id: 3, before: 1 });
+  assert.deepEqual(workspaceMove({ id: "workspace:3", before: null }), { id: 3, before: null });
 });
 
 test("split, the active workspace is filled and no name is bold or faded", () => {

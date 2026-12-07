@@ -145,6 +145,16 @@ function workspaceView(workspace, nested) {
   });
 }
 
+/** A workspace's rows, which the user drags as one to put the workspaces in another order. */
+function reorderable(workspace, rows) {
+  return nikol.ui.column(rows, { id: `workspace:${workspace.id}`, reorder: "workspaces" });
+}
+
+/** The arguments of workspace.move for a "reorder" event: the workspace dragged, and the one it now sits before, or null at the end. */
+export function workspaceMove(payload) {
+  return { id: idOf(payload.id), before: payload.before === null ? null : idOf(payload.before) };
+}
+
 function groupView(workspace) {
   return nikol.ui.button(`group:${workspace.id}`, [
     nikol.ui.spacer(4),
@@ -185,7 +195,7 @@ function listView(children, top, bottom) {
 
 function splitView(state, agents) {
   return nikol.ui.column([
-    nikol.ui.column([headingView(), listView(state.workspaces.map((workspace) => workspaceView(workspace, false)), 4, 4)], { grow: 1 }),
+    nikol.ui.column([headingView(), listView(state.workspaces.map((workspace) => reorderable(workspace, [workspaceView(workspace, false)])), 4, 4)], { grow: 1 }),
     nikol.ui.column(
       [
         nikol.ui.column([nikol.ui.divider()], { paddingX: 12 }),
@@ -202,12 +212,17 @@ function splitView(state, agents) {
   ]);
 }
 
+// Each workspace and its agents in one column, so that its agents move with it when it is dragged.
 function nestedView(state, agents) {
-  const lines = nestedLines(state, agents);
+  const groups = [];
+  nestedLines(state, agents).forEach((line, i) => {
+    if (line.workspace) groups.push({ workspace: line.workspace, rows: [workspaceView(line.workspace, true)] });
+    else groups[groups.length - 1].rows.push(agentView(line, i));
+  });
   return nikol.ui.column([
     headingView(),
     listView(
-      lines.map((line, i) => (line.workspace ? workspaceView(line.workspace, true) : agentView(line, i))),
+      groups.map((group) => reorderable(group.workspace, group.rows)),
       4,
       GAP,
     ),
@@ -234,6 +249,7 @@ nikol.register({
       renaming = null;
     }
     if (name === "cancel") renaming = null;
+    if (name === "reorder") nikol.run("workspace.move", workspaceMove(payload));
   },
   render(state) {
     const agents = agentLines(state);
