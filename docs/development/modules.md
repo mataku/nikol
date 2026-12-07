@@ -25,6 +25,12 @@ How Nikol's code is split into Gradle modules, what each one may depend on, and 
 
 The libc functions bound through FFM, the interfaces that differ by OS, and thin helpers built straight on them, such as the bounded file reads in `files/` and `files.FolderWatcher`. Code there depends on neither the UI toolkit nor Nikol's own rules, so that the app and other modules reach the OS through one set of definitions. Code that decides what Nikol does with a call, such as `process.PtyProcess` or `control.UnixSocketServer`, stays in the app. Bindings of the libraries Nikol ships itself, such as libghostty-vt and the web view, stay in the app too, since they are not the OS. The terminal server and the `nikol` command run on Kotlin/Native and call the OS through cinterop, outside this module.
 
+Calls that differ by OS sit behind an interface chosen at run time, as `process.Libc` and `process.ProcessPlatform` do (see "Boundaries" in `AGENTS.md`). The Unix socket of `nikol agent` follows the same split: `control.SocketLibc` and `control.SocketPlatform` (the address layout, the peer's process id, SIGPIPE, and where the socket lives), with `control.MacSocketPlatform` for macOS, and in the command, `cli/src/macosArm64Main/.../MacSocket.kt`. Nikol's own folders come from `files/FolderPlatform.kt`.
+
+### settings-core
+
+The settings, themes, sounds and shortcut rules, with `nikol settings lint`'s checks. The command uses them without the app's `AppState`, so the names of the commands a shortcut runs are in `settings-core` (`KEY_COMMANDS`) while the commands themselves stay in the app's `input/KeyMap.kt`.
+
 ### ui-core
 
 The components in `ui/mac` (`Alert`, `MacPopup`, `MacSwitch`, `macClickable`, `openLink` and the others), `Spacing` and `Corners` in `ui/Spacing.kt`, the interface font (`InterfaceText`, `LocalInterfaceText` and the bundled Figtree files in its resources), the font lookups in `ui/Fonts.kt`, small parts several views draw (`CloseCross`, `drawBranch`, `opaque`), and the title bar's client regions (`TitleBarRegions` and `Modifier.titleBarClientRegion`), which a view in the window's title bar marks so that a click on it reaches the view rather than moving the window. It cannot reach `AppState` or anything else of the app, so a component takes the values it shows and reports what happened through callbacks. Two files of the app's `ui/mac` stay in the app, since they are not components: `WebView.kt`, which draws the app's web views, and `QuitMenu.kt`, which adds an item to the app menu through AppKit. The screen's menu bar is a component here (`AppMenuBar`, with the model in `menu/` and the Window menu handed to AppKit by `WindowsMenu`), so that a window of a feature module can show it too; what the menus hold and the commands they run are the app's (`chrome/AppMenus.kt`), passed in through `LocalMenuBar` with each item's action as a value of the app's choosing. The module applies the Compose compiler with the same settings as the app, `config/compose-stability.conf` included, so that a composable here taking a read-only list still skips.
@@ -37,7 +43,7 @@ Everything of the lens feature that the `nikol` command does not share: the mach
 
 ### site
 
-The site that `.github/workflows/pages.yml` publishes to GitHub Pages, started by hand only. `./gradlew :site:assembleSite` builds it into `site/build/site/`: `README.md` rendered as `index.html`, and the lens component catalog under `lens/`. The module is named for what it builds rather than for one kind of page in it, so that a page added later, such as a manual made from `docs/`, belongs here too; what is not published on the site does not.
+The site that `.github/workflows/pages.yml` publishes to GitHub Pages, started by hand only. `./gradlew :site:assembleSite` builds it into `site/build/site/`: `README.md` rendered as `index.html`, the pages of the lens guide in `docs/lenses/` under `guide/`, and the lens component catalog under `lens/`. The module is named for what it builds rather than for one kind of page in it, so that a page added later, such as a manual made from `docs/`, belongs here too; what is not published on the site does not.
 
 #### The top page
 

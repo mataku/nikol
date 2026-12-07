@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks bench results against the limits in AGENTS.md (Performance) and exits 1 when one is over.
+"""Checks bench results against the limits below and exits 1 when one is over.
 
 Usage: check.py <result file>...
 A result file is either what run.sh writes or what NIKOL_PROBE names; the kind is read from its lines.
