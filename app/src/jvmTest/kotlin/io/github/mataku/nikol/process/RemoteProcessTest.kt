@@ -41,16 +41,14 @@ class TerminalServerTest {
   fun stopServer() = server.hangUp()
 
   private class Recorder : TerminalProcess.Listener {
-    private val output = ByteArrayOutputStream()
+    private val output = AwaitedOutput()
     private val exited = CountDownLatch(1)
 
     @Volatile var code: Int? = null
 
-    val text: String get() = synchronized(output) { output.toString(Charsets.UTF_8) }
+    val text: String get() = output.text
 
-    override fun onOutput(buffer: ByteArray, length: Int) {
-      synchronized(output) { output.write(buffer, 0, length) }
-    }
+    override fun onOutput(buffer: ByteArray, length: Int) = output.write(buffer, length)
 
     override fun onExit(code: Int) {
       this.code = code
@@ -61,11 +59,7 @@ class TerminalServerTest {
 
     override fun toString() = "exit $code, output <$text>"
 
-    fun awaitText(expected: String) {
-      val deadline = System.nanoTime() + 5_000_000_000
-      while (expected !in text && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(5)
-      assertContains(text, expected)
-    }
+    fun awaitText(expected: String) = assertTrue(output.await { expected in it }, "no <$expected> in <$text>")
   }
 
   private fun run(script: String): Pair<RemoteProcess, Recorder> {
@@ -92,8 +86,7 @@ class TerminalServerTest {
     server.hangUp()
     assertTrue(recorder.awaitExit(6))
     assertFalse(server.isAlive)
-    val deadline = System.nanoTime() + 6_000_000_000
-    while (ProcessHandle.of(pid.toLong()).isPresent && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(50)
+    assertTrue(awaitGone(pid.toLong()))
     assertFalse(ProcessHandle.of(pid.toLong()).isPresent)
   }
 
@@ -101,8 +94,7 @@ class TerminalServerTest {
   fun theServerExitsWhenTheAppHangsUp() {
     val pid = checkNotNull(server.serverPid).toLong()
     server.hangUp()
-    val deadline = System.nanoTime() + 6_000_000_000
-    while (ProcessHandle.of(pid).isPresent && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(50)
+    assertTrue(awaitGone(pid))
     assertFalse(ProcessHandle.of(pid).isPresent)
   }
 

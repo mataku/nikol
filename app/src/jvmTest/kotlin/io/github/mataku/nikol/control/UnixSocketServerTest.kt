@@ -105,6 +105,7 @@ class UnixSocketServerTest {
     val gone = CountDownLatch(1)
     UnixSocketServer(path, admits = { it }, handle = { _, _, peerGone ->
       handling.countDown()
+      // Polled, as a handler in the app does: the server hands it a question, not an event.
       while (!peerGone()) @Suppress("SleepCall") Thread.sleep(20)
       gone.countDown()
       ""
@@ -135,6 +136,7 @@ class UnixSocketServerTest {
       val closed = runCatching {
         repeat(20) {
           channel.write(ByteBuffer.wrap("x".toByteArray()))
+          // Not a wait for something: the pause between bytes is the slow caller this test plays.
           @Suppress("SleepCall") Thread.sleep(250)
           if (channel.read(ByteBuffer.allocate(16)) < 0) return@runCatching true
         }

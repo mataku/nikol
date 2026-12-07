@@ -9,7 +9,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class LayoutFileTest {
   private val directory = Files.createTempDirectory("nikol-layout")
@@ -20,12 +19,6 @@ class LayoutFileTest {
   @AfterTest
   fun cleanUp() {
     directory.toFile().deleteRecursively()
-  }
-
-  private fun await(condition: () -> Boolean) {
-    val deadline = System.nanoTime() + 5_000_000_000
-    while (!condition() && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)
-    assertTrue(condition())
   }
 
   @Test
@@ -43,7 +36,7 @@ class LayoutFileTest {
     file.changed()
     file.changed()
     file.changed()
-    await { path.exists() }
+    file.close()
     assertEquals(LayoutLoad.Loaded(layout), loadLayout(path))
     assertEquals(1, reads)
   }

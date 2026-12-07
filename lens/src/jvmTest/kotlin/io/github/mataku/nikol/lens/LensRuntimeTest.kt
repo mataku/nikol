@@ -131,7 +131,7 @@ class LensRuntimeTest {
     runtime.start()
     awaitPanel { it.text() == "first" }
     runBlocking { withTimeout(10_000) { while (notes.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
-    // Long enough for a late report of the lens's own files, written before the watch began.
+    // Long enough for a late report of the lens's own files, written before the watch began: FSEvents can deliver it after the watch starts, and nothing says that it will not come.
     @Suppress("SleepCall") Thread.sleep(300)
     val listings = runtime.listings
 
@@ -567,18 +567,22 @@ class LensRuntimeTest {
     lens(
       """
       let fired = 0;
+      let done = false;
       nikol.register({
         start() { for (let i = 0; i < 100; i++) nikol.timer.after(0, "t"); },
-        event(name) { if (name === "timer") fired++; },
-        render() { return nikol.ui.button("7", [nikol.ui.text(String(fired))]); },
+        event(name, payload) {
+          if (name !== "timer") return;
+          if (payload.id === "done") done = true;
+          else if (++fired === 64) nikol.timer.after(0, "done");
+        },
+        render() { return nikol.ui.button("7", [nikol.ui.text(fired + (done ? " done" : ""))]); },
       });
       """,
     )
     runtime.start()
-    awaitPanel { it.text() == "64" }
-    // Twice the shortest timer the runtime allows (125 ms): any timer past the limit has fired by then.
-    @Suppress("SleepCall") Thread.sleep(250)
-    assertEquals("64", runtime.panel.value.text())
+    // Set once the 64th fired, "done" waits the shortest timer again, so any timer past the limit, set before it, would have fired first.
+    awaitPanel { it.text()?.endsWith("done") == true }
+    assertEquals("64 done", runtime.panel.value.text())
   }
 
   // The app's states arrive through a SharedFlow, which conflate hands over through a coroutine of its own; the first render must not show the empty state in their place.

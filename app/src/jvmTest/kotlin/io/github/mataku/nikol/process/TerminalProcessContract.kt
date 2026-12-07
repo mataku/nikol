@@ -24,16 +24,14 @@ abstract class TerminalProcessContract {
   private val started = ArrayList<TerminalProcess>()
 
   protected class Recorder : TerminalProcess.Listener {
-    private val output = ByteArrayOutputStream()
+    private val output = AwaitedOutput()
     private val exited = CountDownLatch(1)
     @Volatile var code: Int? = null
     @Volatile var exits = 0
 
-    val text: String get() = synchronized(output) { output.toString(Charsets.UTF_8) }
+    val text: String get() = output.text
 
-    override fun onOutput(buffer: ByteArray, length: Int) {
-      synchronized(output) { output.write(buffer, 0, length) }
-    }
+    override fun onOutput(buffer: ByteArray, length: Int) = output.write(buffer, length)
 
     override fun onExit(code: Int) {
       this.code = code
@@ -43,11 +41,9 @@ abstract class TerminalProcessContract {
 
     fun awaitExit(seconds: Long = 5) = exited.await(seconds, TimeUnit.SECONDS)
 
-    fun awaitText(expected: String) {
-      val deadline = System.nanoTime() + 5_000_000_000
-      while (expected !in text && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(5)
-      assertContains(text, expected)
-    }
+    fun exitsWithin(millis: Long) = exited.await(millis, TimeUnit.MILLISECONDS)
+
+    fun awaitText(expected: String) = assertTrue(output.await { expected in it }, "no <$expected> in <$text>")
   }
 
   protected fun run(script: String, size: GridSize = GridSize(80, 24)): Pair<TerminalProcess, Recorder> {
@@ -153,8 +149,7 @@ abstract class TerminalProcessContract {
     process.write(payload)
     // Not tighter: a CI runner once took over 0.5 s here, while a write that blocks would wait out the 30 s sleep.
     assertTrue(System.nanoTime() - before < 1_000_000_000)
-    @Suppress("SleepCall") Thread.sleep(200)
-    assertFalse(recorder.awaitExit(0))
+    assertFalse(recorder.exitsWithin(200))
     process.close()
     assertTrue(recorder.awaitExit(6))
   }
@@ -241,6 +236,7 @@ abstract class TerminalProcessContract {
     assertNull(process.foreground()?.name)
   }
 
+  // Polled, as the app does: the system tells no one when a terminal's foreground group or a process's directory changes.
   private fun awaitForeground(process: TerminalProcess, expected: String) {
     val deadline = System.nanoTime() + 5_000_000_000
     while (process.foreground()?.name != expected && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(10)

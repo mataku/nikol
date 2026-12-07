@@ -36,6 +36,8 @@ class LensProcesses(
   // Kept from stopUnlimited until allowUnlimited and checked again at launch: stopping only what runs would miss an unlimited program asked for before the stop but launched after it, once the environment is read, and one the lens asks for while it is hidden.
   private var unlimitedStopped = false
 
+  @Volatile internal var afterLaunch: (String) -> Unit = {}
+
   /** Answers a program the lens may not run as one that could not start, with [error] as the reason. */
   fun refuse(id: String, error: String, onDone: (JsonObject) -> Unit) = onDone(failure(id.take(MAX_ID_CHARS), error))
 
@@ -54,6 +56,7 @@ class LensProcesses(
     // The caller is the lens's own call, which has a time limit; the environment may come from a login shell that takes seconds.
     thread(name = "nikol-lens-exec", isDaemon = true) {
       val process = launch(name, program, args, waiting, limit == null, owner, onDone) ?: return@thread
+      afterLaunch(name)
       val stdout = Capture(process.inputStream)
       val stderr = Capture(process.errorStream)
       val finished = if (limit == null) {

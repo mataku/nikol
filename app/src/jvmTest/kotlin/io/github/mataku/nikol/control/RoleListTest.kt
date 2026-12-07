@@ -72,6 +72,7 @@ class RoleListTest {
     editor.finishCopy.countDown()
     withTimeout(5_000) { roles.templateSet.first { it == null } }
     editor.finishSecondRead.countDown()
+    // Bounded by a time: RoleList tells no one when it has dropped the answer of a read it no longer wants.
     @Suppress("SleepCall") Thread.sleep(200)
     withContext(ui) { assertNull(roles.templateSet.value) }
     assertEquals(listOf("any-agent"), editor.copied)

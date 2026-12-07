@@ -295,6 +295,7 @@ class LensSideTest {
     )
     val side = sideLenses()
     awaitValue(side.views) { it.singleOrNull() != null }
+    // Bounded by a time: a lens that is not started gives no event that says so.
     @Suppress("SleepCall") Thread.sleep(300)
     assertEquals(null, side.views.value.single().panel)
     shown.value = "simulators"
@@ -372,7 +373,7 @@ class LensSideTest {
   }
 
   // The collector of the listing starts on another thread and may first read the empty listing after the open, which must not drop the props.
-  // The sleep lets it read that listing; without it the test passes either way, so it never fails for the wrong reason.
+  // The sleep lets it read that listing, which the collector reports to no one; without it the test passes either way, so it never fails for the wrong reason.
   @Test
   fun propsWaitThroughTheListingFromBeforeTheOpen() {
     val lister = MutableStateFlow<List<io.github.mataku.nikol.lens.ListedLens>>(emptyList())

@@ -123,16 +123,28 @@ class LensPopupTest {
       });
       """,
     )
+    lens(
+      "later",
+      """{ "slot": "popup" }""",
+      """
+      nikol.register({
+        start() { nikol.timer.after(125, "later"); },
+        event(name) { if (name === "timer") console.log("later fired"); },
+        render() { return nikol.ui.text("later"); },
+      });
+      """,
+    )
     val popup = runtime(LensSlot.POPUP).apply { start() }
     selected.value = "ticker"
     waitFor { synchronized(logged) { logged.any { it.endsWith("tick") } } }
     selected.value = null
     popup.await { it == null }
     popup.awaitQueued()
-    val before = synchronized(logged) { logged.size }
-    // Twice the lens's 125 ms timer: a timer still set would have fired by then.
-    @Suppress("SleepCall") Thread.sleep(250)
-    assertEquals(before, synchronized(logged) { logged.size })
+    val ticks = synchronized(logged) { logged.count { it.endsWith("tick") } }
+    // A timer of the same length set after the close: one the ticker still had, set before it, would have fired first.
+    selected.value = "later"
+    waitFor { synchronized(logged) { logged.any { it.endsWith("later fired") } } }
+    assertEquals(ticks, synchronized(logged) { logged.count { it.endsWith("tick") } })
   }
 
   @Test

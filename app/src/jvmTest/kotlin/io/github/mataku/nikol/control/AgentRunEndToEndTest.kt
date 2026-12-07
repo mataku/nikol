@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.control
 
+import io.github.mataku.nikol.process.readFifo
+import io.github.mataku.nikol.process.makeFifo
 import io.github.mataku.nikol.process.ProcessPlatform
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.delegation.AgentDefinition
@@ -20,7 +22,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -74,13 +75,6 @@ class AgentRunEndToEndTest {
     home.toFile().deleteRecursively()
   }
 
-  private fun await(what: String, seconds: Long = 30, done: () -> Boolean) {
-    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-    while (!done()) {
-      check(System.nanoTime() < until) { "timed out waiting for $what" }
-      @Suppress("SleepCall") Thread.sleep(100)
-    }
-  }
 
   @Test
   fun aCommandInATabStartsAWorkerInTheNextTabAndGetsItsReport() {
@@ -88,12 +82,13 @@ class AgentRunEndToEndTest {
     storeThread.submit { store.run(Command.CreateWorkspace()) }.get(5, TimeUnit.SECONDS)
     val caller: TerminalId = store.state.value.active!!
     val out = home.resolve("out.txt")
+    val code = home.resolve("code.txt").also(::makeFifo)
     val typed = "printf 'Review the branch.' | '$cli' agent start --agent fake --dir '$work' - > '$home/start.txt' 2>&1; " +
       "'$cli' agent wait 1 --timeout 30 > '$out' 2>&1; echo \$? > '$home/code.txt'\r"
     host.session(caller)!!.input(typed.toByteArray())
-    await("the wait to end") { home.resolve("code.txt").exists() }
+    val exitCode = readFifo(code, 30).trim()
     assertEquals("run 1 (tab 2)", home.resolve("start.txt").readText().trim())
-    assertEquals("0", home.resolve("code.txt").readText().trim(), out.readText())
+    assertEquals("0", exitCode, out.readText())
     assertEquals("fake report for: Review the branch.", out.readText().trim())
     val workspace = store.state.value.workspaces.single()
     assertEquals(2, workspace.tabs.size)
