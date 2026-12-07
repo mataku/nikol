@@ -210,6 +210,8 @@ private fun commandProblems(exec: JsonObject, problems: MutableList<String>) {
       is JsonArray -> when {
         args.any { (it as? JsonPrimitive)?.isString != true } -> problems += "\"$path.args\" must be a list of strings or \"$ANY_ARGS\""
         args.size > MAX_COMMAND_ARGS -> problems += "\"$path.args\" holds more than $MAX_COMMAND_ARGS arguments"
+        LensCommand("", args.map { (it as JsonPrimitive).content }).mixesLists ->
+          problems += "\"$path.args\" uses a parameter both as {name} and as {name...}, so Nikol leaves the command out"
       }
       else -> if ((args as? JsonPrimitive)?.takeIf { it.isString }?.content != ANY_ARGS) problems += "\"$path.args\" must be a list of strings or \"$ANY_ARGS\""
     }

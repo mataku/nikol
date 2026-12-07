@@ -55,6 +55,7 @@ const val LENS_BOOTSTRAP = """
     let lens = null;
     let lastState = {};
     let lastTree;
+    const paramText = (value) => (typeof value === "string" || typeof value === "number" ? String(value) : null);
 
     // Plain literals rather than Object.assign: the engine runs slowly enough that a few objects per node show up in render times.
     const withOptions = (node, options) => {
@@ -138,7 +139,7 @@ const val LENS_BOOTSTRAP = """
                       : {
                           params:
                             typeof given === "object"
-                              ? Object.fromEntries(Object.entries(given).map(([key, value]) => [key, typeof value === "string" || typeof value === "number" ? String(value) : null]))
+                              ? Object.fromEntries(Object.entries(given).map(([key, value]) => [key, Array.isArray(value) ? value.map(paramText) : paramText(value)]))
                               : null,
                         },
                 ),

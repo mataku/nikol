@@ -202,6 +202,23 @@ class LensRuntimeTest {
     assertTrue(lines.any { "\"say\" needs the parameter \"text\"" in it }, lines.toString())
   }
 
+  @Test
+  fun aListParameterTakesTheValuesTheLensPassesAsArguments() {
+    lens(
+      """
+        let shown = "waiting";
+        nikol.register({
+          start() { nikol.exec("say", { words: ["a b", "c"] }); },
+          event(name, payload) { if (name === "exec") shown = (payload.error ?? payload.stdout.trim()) + "|" + JSON.stringify(payload.params); },
+          render() { return nikol.ui.text(shown); },
+        });
+      """,
+      """{ "exec": { "say": { "program": "printf", "args": ["%s,", "{words...}"] } } }""",
+    )
+    runtime.start()
+    awaitPanel { (it?.tree as? LensNode.Text)?.text == "a b,c,|{\"words\":[\"a b\",\"c\"]}" }
+  }
+
   // Another tab's terminal would give the program the keys typed there.
   @Test
   fun aParameterMayNameOnlyATerminalOfTheLens() {

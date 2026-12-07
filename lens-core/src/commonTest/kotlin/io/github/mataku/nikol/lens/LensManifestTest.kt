@@ -200,4 +200,16 @@ class LensManifestTest {
     val many = (1..100).joinToString(",") { "\"a$it\"" }
     assertEquals(emptyMap(), lensManifest("""{"permissions":{"exec":{"c":{"program":"date","args":[$many]}}}}""", "t")?.permissions?.commands)
   }
+
+  @Test
+  fun aParameterInBracesWithDotsTakesAList() {
+    val command = lensManifest("""{"permissions":{"exec":{"roots":{"program":"sh","args":["-c","s","{folders...}","{one}"]}}}}""", "t")?.permissions?.commands?.get("roots")
+    assertEquals(setOf("folders", "one"), command?.params)
+    assertEquals(setOf("folders"), command?.lists)
+  }
+
+  @Test
+  fun aCommandThatUsesAParameterBothWaysIsLeftOut() {
+    assertEquals(LensPermissions(), lensManifest("""{"permissions":{"exec":{"x":{"program":"sh","args":["{a}","{a...}"]}}}}""", "t")?.permissions)
+  }
 }

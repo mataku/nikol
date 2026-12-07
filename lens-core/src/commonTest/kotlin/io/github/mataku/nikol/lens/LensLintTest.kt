@@ -259,6 +259,15 @@ class LensLintTest {
   }
 
   @Test
+  fun reportsAParameterUsedAsOneValueAndAsAList() {
+    assertEquals(
+      listOf("\"permissions.exec.x.args\" uses a parameter both as {name} and as {name...}, so Nikol leaves the command out"),
+      manifestProblems("""{"permissions":{"exec":{"x":{"program":"sh","args":["{a}","{a...}"]}}}}"""),
+    )
+    assertEquals(emptyList(), manifestProblems("""{"permissions":{"exec":{"x":{"program":"sh","args":["{a...}","--","{b}"]}}}}"""))
+  }
+
+  @Test
   fun reportsCommandsOfTheWrongShape() {
     assertEquals(
       listOf(
