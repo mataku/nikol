@@ -24,7 +24,7 @@ Modules apply the convention plugins in `build-logic/`: `nikol.multiplatform` (K
 
 ## The app icon
 
-`scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size, and into `app/src/jvmMain/resources/icon/nikol.png`, the image the About window shows. Run it after changing the SVG and commit the results with it. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
+`scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size, into `app/src/jvmMain/resources/icon/nikol.png`, the image the About window shows, and into the site's favicons in `site/src/wasmJsMain/resources/`: `favicon.svg` and `favicon.png` cropped to the icon's body, since the transparent margin of the macOS icon grid would make them look small in a browser tab, and `apple-touch-icon.png`, a square without corners, since iOS rounds the corners itself. Run it after changing the SVG and commit the results with it. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
 
 ## Watching for memory leaks
 

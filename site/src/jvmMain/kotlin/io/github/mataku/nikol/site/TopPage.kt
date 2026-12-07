@@ -128,7 +128,7 @@ private fun page(body: String, page: MarkdownPage, title: String, guide: List<Pa
     |<title>$title</title>
     |<link rel="icon" href="${base}lens/favicon.svg" type="image/svg+xml">
     |<link rel="icon" href="${base}lens/favicon.png" type="image/png">
-    |<link rel="apple-touch-icon" href="${base}lens/favicon.png">
+    |<link rel="apple-touch-icon" href="${base}lens/apple-touch-icon.png">
     |<style>
     |@font-face { font-family: Figtree; font-weight: 400; font-display: swap; src: url("${base}lens/fonts/Figtree-Regular.ttf"); }
     |@font-face { font-family: Figtree; font-weight: 600; font-display: swap; src: url("${base}lens/fonts/Figtree-SemiBold.ttf"); }
