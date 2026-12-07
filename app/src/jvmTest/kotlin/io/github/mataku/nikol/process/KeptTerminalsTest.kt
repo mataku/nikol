@@ -413,7 +413,9 @@ class KeptTerminalsTest {
       val (_, recorder) = open(client(), "echo first")
       assertTrue(recorder.awaitExit())
       assertContains(recorder.text, "first")
-      clients.removeLast().also { it.hangUp() }
+      val server = clients.removeLast().also { it.hangUp() }
+      // The next start shares the folder, and while this server still holds the folder's lock the new one exits at once.
+      assertTrue(awaitGone(checkNotNull(server.serverPid).toLong()), "the terminal server outlived its app")
     }
   }
 
