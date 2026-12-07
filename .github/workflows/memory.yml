@@ -1,0 +1,59 @@
+name: memory
+
+on:
+  schedule:
+    # Mondays at 03:00 in Japan.
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  memory:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Reads the macos job's Gradle home and saves none, as golden does: build.yml is the one that writes the caches.
+      - uses: ./.github/actions/gradle-setup
+      - id: vt-version
+        run: |
+          echo "version=$(sed -n 's/^VERSION=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sed -n 's/^SHA256=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/vt
+          key: libghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ steps.vt-version.outputs.version }}-${{ steps.vt-version.outputs.sha256 }}
+      - run: scripts/build-native.sh
+      - id: kotlin-version
+        run: echo "version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.konan
+            !~/.konan/dependencies/cache
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin-version.outputs.version }}
+      # As in build.yml: Kotlin/Native links with more backend threads than the runner has cores unless told otherwise.
+      - run: scripts/memory/run.sh build/memory.json -Pkotlin.native.parallelThreads=0
+      - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}
+        run: |
+          {
+            echo "### Memory after each cycle (MiB)"
+            echo
+            echo "| Cycle | App heap after GC | App | Terminal server | Lens servers | App threads | App descriptors |"
+            echo "|---|---|---|---|---|---|---|"
+            jq -r '.cycles[] | def mib: if . == null then "-" else (. / 1048576 * 10 | round / 10 | tostring) end;
+              "| \(.cycle) | \(.appHeap | mib) | \(.appFootprint | mib) | \(.terminalServerFootprint | mib) | \(.lensServerFootprints | map(. // 0) | add // null | mib) | \(.appThreads) | \(.appDescriptors // "-") |"' build/memory.json
+            jq -r 'if .error then "\nError: \(.error)" else empty end' build/memory.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory
+          path: build/memory.json
+          retention-days: 90
