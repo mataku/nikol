@@ -145,10 +145,12 @@ class LensProcessesTest {
     assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the timeout")
   }
 
+  // Without the class's one-second timeout, which a loaded CI machine ran out of before the output was written; next() bounds the wait.
   @Test
   fun outputPastTheLimitIsLeftOut() {
-    run("a", "sh", "-c", "head -c 3000000 /dev/zero | tr '\\0' x")
+    run("a", "sh", "-c", "head -c 3000000 /dev/zero | tr '\\0' x", timeout = 0)
     val result = next()
+    assertEquals(null, result.text("error"))
     assertEquals(LensProcesses.MAX_OUTPUT_BYTES, result.text("stdout")?.length)
     assertEquals(true, result["truncated"]?.jsonPrimitive?.booleanOrNull)
   }

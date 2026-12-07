@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,11 +19,12 @@ class LensCommandsTest {
       "ls" to LensCommand("git", listOf("-C", "{root}", "ls-files")),
       "view" to LensCommand("viewer", listOf("--tty", "{tty}")),
       "git" to LensCommand("git", null),
+      "roots" to LensCommand("sh", listOf("-c", "script", "sh", "{folders...}", "--", "{last}")),
     ),
   )
 
   private fun run(name: String, args: List<String>? = null, params: Map<String, String?>? = null, ttys: Set<String> = emptySet()) =
-    commandRun(permissions, name, args, params, ttys = ttys)
+    commandRun(permissions, name, args, params?.mapValues { ParamValue.One(it.value) }, ttys = ttys)
 
   private fun refusal(name: String, args: List<String>? = null, params: Map<String, String?>? = null, ttys: Set<String> = emptySet()) =
     assertIs<CommandRun.Refused>(run(name, args, params, ttys)).error
@@ -155,5 +157,61 @@ class LensCommandsTest {
     val echoed = execCall(many, "many", given)["params"] as JsonObject
     assertEquals(MAX_ECHOED_CHARS / MAX_PARAM_CHARS, echoed.values.count { it is JsonPrimitive && it !is JsonNull })
     assertEquals(names, echoed.keys.toList())
+  }
+
+  @Test
+  fun aListParameterBecomesOneArgumentForEachValue() {
+    assertEquals(
+      CommandRun.Run("sh", listOf("-c", "script", "sh", "/a b", "/c", "--", "x")),
+      call("""{"command":"roots","params":{"folders":["/a b","/c"],"last":"x"}}"""),
+    )
+    assertEquals(CommandRun.Run("sh", listOf("-c", "script", "sh", "--", "x")), call("""{"command":"roots","params":{"folders":[],"last":"x"}}"""))
+  }
+
+  @Test
+  fun eachValueOfAListIsCheckedAsOneValueIs() {
+    for (folders in listOf("""["/a","-c"]""", """["/a","/dev/ttys001"]""", """["/a",null]""", """["/a",{}]""")) {
+      assertEquals(INVALID_PARAMS, assertIs<CommandRun.Refused>(call("""{"command":"roots","params":{"folders":$folders,"last":"x"}}""")).error, folders)
+    }
+  }
+
+  @Test
+  fun aListGoesOnlyWhereTheCommandTakesOne() {
+    assertEquals(INVALID_PARAMS, assertIs<CommandRun.Refused>(call("""{"command":"roots","params":{"folders":"/a","last":"x"}}""")).error)
+    assertEquals(INVALID_PARAMS, assertIs<CommandRun.Refused>(call("""{"command":"roots","params":{"folders":["/a"],"last":["x"]}}""")).error)
+  }
+
+  @Test
+  fun aListHoldsAtMostItsShareOfValues() {
+    val many = (0..MAX_LIST_VALUES).joinToString(",") { "\"/f$it\"" }
+    assertEquals(INVALID_PARAMS, assertIs<CommandRun.Refused>(call("""{"command":"roots","params":{"folders":[$many],"last":"x"}}""")).error)
+  }
+
+  @Test
+  fun theEventRepeatsAListAsAList() {
+    val given = Json.parseToJsonElement("""{"folders":["/a",3],"last":"x"}""")
+    assertEquals("""{"command":"roots","params":{"folders":["/a",null],"last":"x"}}""", JsonObject(execCall(permissions, "roots", given)).toString())
+  }
+
+  @Test
+  fun theEventRepeatsAListOnlyForAListParameterAndWithinItsShare() {
+    val nulls = List(MAX_LIST_VALUES) { "null" }.joinToString(",")
+    val echoed = execCall(permissions, "roots", Json.parseToJsonElement("""{"folders":[$nulls],"last":["x"]}""")).getValue("params") as JsonObject
+    assertEquals(JsonNull, echoed["last"])
+    assertEquals(MAX_LIST_VALUES, (echoed.getValue("folders") as JsonArray).size)
+    val long = "x".repeat(MAX_PARAM_CHARS)
+    val many = List(MAX_LIST_VALUES) { "\"$long\"" }.joinToString(",")
+    val cut = execCall(permissions, "roots", Json.parseToJsonElement("""{"folders":[$many],"last":"x"}""")).getValue("params") as JsonObject
+    assertEquals(MAX_ECHOED_CHARS / MAX_PARAM_CHARS, (cut.getValue("folders") as JsonArray).size)
+  }
+
+  // Past the system's limit the program would fail to start with no word of why.
+  @Test
+  fun argumentsLongerThanTheSystemTakesAreRefused() {
+    val long = "/" + "x".repeat(MAX_PARAM_CHARS - 1)
+    val many = List(MAX_LIST_VALUES) { "\"$long\"" }.joinToString(",")
+    val wide = LensPermissions(mapOf("wide" to LensCommand("sh", listOf("{a...}", "{b...}", "{c...}"))))
+    val refused = commandRun(wide, Json.parseToJsonElement("""{"command":"wide","params":{"a":[$many],"b":[$many],"c":[$many]}}""").jsonObject, ttys = emptySet())
+    assertEquals(INVALID_PARAMS, assertIs<CommandRun.Refused>(refused).error)
   }
 }

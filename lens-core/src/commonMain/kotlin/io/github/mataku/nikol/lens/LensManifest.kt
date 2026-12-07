@@ -79,14 +79,24 @@ const val MAX_COMMAND_ARGS = 64
 /** The value of a command's "args" that lets the lens pass any arguments. */
 const val ANY_ARGS = "*"
 
-internal val PARAM = Regex("""\{([A-Za-z_][A-Za-z0-9_]*)\}""")
+/** The most values a lens may pass for one list parameter. */
+const val MAX_LIST_VALUES = 256
+
+internal val PARAM = Regex("""\{([A-Za-z_][A-Za-z0-9_]*)(\.\.\.)?\}""")
 
 /**
  * A program a lens may run: with exactly [args], where an argument that is only `{name}` takes the value the lens passes for name, or with any arguments when [args] is null.
+ * An argument that is only `{name...}` takes a list of values, each one argument of its own, so that a command can take as many files or folders as the lens has.
  * A parameter fills a whole argument and never part of one, so that an argument such as docker's `{{json .}}` stays as written.
  */
 data class LensCommand(val program: String, val args: List<String>?) {
   val params: Set<String> = args.orEmpty().mapNotNullTo(LinkedHashSet()) { PARAM.matchEntire(it)?.groupValues?.get(1) }
+
+  /** The parameters that take a list. */
+  val lists: Set<String> = args.orEmpty().mapNotNullTo(LinkedHashSet()) { arg -> PARAM.matchEntire(arg)?.takeIf { it.groups[2] != null }?.groupValues?.get(1) }
+
+  /** Whether a parameter is written both as one value and as a list, which Nikol cannot fill. */
+  internal val mixesLists: Boolean get() = args.orEmpty().any { arg -> PARAM.matchEntire(arg)?.let { it.groups[2] == null && it.groupValues[1] in lists } == true }
 }
 
 /**
@@ -162,7 +172,7 @@ private fun lensCommand(fields: JsonObject): LensCommand? {
     is JsonArray -> value.map { (it as? JsonPrimitive)?.takeIf { arg -> arg.isString }?.content ?: return null }.takeIf { it.size <= MAX_COMMAND_ARGS } ?: return null
     else -> return null
   }
-  return LensCommand(program, args)
+  return LensCommand(program, args).takeIf { !it.mixesLists }
 }
 
 private fun sidebarLayout(slot: LensSlot, fields: JsonObject?): String? =
