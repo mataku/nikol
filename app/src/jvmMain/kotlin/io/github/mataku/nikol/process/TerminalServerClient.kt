@@ -79,6 +79,9 @@ class TerminalServerClient private constructor(private val control: Int, val ser
   var isAlive = true
     private set
 
+  /** Completes once the connection has ended and [isAlive] is false. */
+  internal val gone = CompletableFuture<Unit>()
+
   private fun listen() = thread(name = "terminal-server-read", isDaemon = true) {
     val decoder = FrameDecoder()
     val fds = ArrayDeque<Int>()
@@ -176,6 +179,7 @@ class TerminalServerClient private constructor(private val control: Int, val ser
     synchronized(writeLock) { Libc.close.invoke(control) as Int }
     terminals.keys.toList().forEach { id -> terminals.remove(id)?.exited(SERVER_GONE) }
     answers.keys.toList().forEach { id -> answers.remove(id)?.complete(null) }
+    gone.complete(Unit)
   }
 
   /** Stops waiting for terminal [id]: a socket the server sends for it later is closed unread, which leaves its program running. */

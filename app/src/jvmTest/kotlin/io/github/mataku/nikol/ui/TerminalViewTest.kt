@@ -215,6 +215,7 @@ class TerminalViewTest {
     scene.sendPointerEvent(PointerEventType.Release, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertEquals("hello", session.selectedText())
     // Waits out the double-click interval: a press right after the last one would select the word under it, and the view times a press by the clock.
+    // Not the event's own time, which the test could set: on Compose Desktop it is MouseEvent.getWhen(), the wall clock, and libghostty-vt's click counting expects a monotonic time.
     @Suppress("SleepCall") Thread.sleep(800)
     scene.sendPointerEvent(PointerEventType.Press, Offset(9f, y), buttons = pressed, button = PointerButton.Primary)
     scene.sendPointerEvent(PointerEventType.Release, Offset(9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
