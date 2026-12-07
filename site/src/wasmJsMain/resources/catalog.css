@@ -76,6 +76,7 @@ pre { margin: 0; padding: 12px; background: var(--code-bg); border: 1px solid va
 .token-comment { color: var(--token-comment); font-style: italic; }
 .token-function { color: var(--token-function); }
 .note { color: var(--dim); font-size: 12px; max-width: 720px; }
+main footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); max-width: none; }
 
 #picker { display: none; }
 
@@ -85,7 +86,8 @@ pre { margin: 0; padding: 12px; background: var(--code-bg); border: 1px solid va
   #nav { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--line); }
   #nav h2, #nav ul { display: none; }
   #picker { display: block; width: 100%; margin-top: 8px; padding: 8px; font: 15px ui-monospace, Menlo, monospace; color: var(--fg); background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; }
-  main { padding: 16px; }
+  /* More room below than at the sides: the licenses link is the last thing on the page, and a phone's home indicator and the browser's bar sit over the bottom edge. */
+  main { padding: 16px 16px calc(40px + env(safe-area-inset-bottom)); }
   /* The picker above already shows the name; clipped rather than display: none, so that a screen reader still finds the page's heading. */
   header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* A column rather than the wrapping row: on a screen wider than about 410px, .side's min-width: 0 lets the code shrink to a few letters beside the preview instead of moving below it. */
