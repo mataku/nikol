@@ -1,6 +1,6 @@
 # Names in the lens API
 
-A lens's author writes JavaScript and reads `docs/lenses/README.md`; they should not need to know that Nikol draws with Compose. Every name a lens sees follows from that: the functions on `ui`, their options and option values, the events and their payloads, and the functions on `nikol`.
+A lens's author writes JavaScript and reads the lens guide in `docs/lenses/`; they should not need to know that Nikol draws with Compose. Every name a lens sees follows from that: the functions on `ui`, their options and option values, the events and their payloads, and the functions on `nikol`.
 
 ## The rule
 
