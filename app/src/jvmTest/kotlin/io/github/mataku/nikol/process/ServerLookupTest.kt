@@ -34,4 +34,31 @@ class ServerLookupTest {
     assertEquals(0, starts)
     assertTrue(lookup.unavailable)
   }
+
+  @Test
+  fun aStartRefusedTheFolderLooksForTheServerAgain() {
+    var finds = 0
+    var starts = 0
+    val lookup = ServerLookup(
+      find = { finds++; TerminalServerClient.Found.None },
+      start = { if (starts++ == 0) throw TerminalServerClient.FolderHeld() else error("the terminal server did not answer") },
+      pause = {},
+    )
+    assertNull(lookup.current())
+    assertEquals(2, finds)
+    assertEquals(2, starts)
+    assertFalse(lookup.unavailable)
+  }
+
+  @Test
+  fun aFolderHeldForAWhileIsLeftAsUnreachable() {
+    var finds = 0
+    var starts = 0
+    val lookup = ServerLookup(find = { finds++; TerminalServerClient.Found.None }, start = { starts++; throw TerminalServerClient.FolderHeld() }, pause = {})
+    assertNull(lookup.current())
+    assertNull(lookup.current())
+    assertEquals(11, finds)
+    assertEquals(11, starts)
+    assertTrue(lookup.unavailable)
+  }
 }

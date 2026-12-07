@@ -16,6 +16,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -50,6 +51,25 @@ class TerminalServerTest {
       assertTrue(other.isAlive)
     } finally {
       other.hangUp()
+    }
+  }
+
+  @Test
+  fun aLockFileThatCannotBeOpenedIsNotTakenForAHeldFolder() {
+    val folder = serverFolder()
+    Files.createSymbolicLink(File(folder, "lock").toPath(), File(folder, "elsewhere").toPath())
+    val failure = assertFailsWith<IllegalStateException> { startServer(folder) }
+    assertFalse(failure is TerminalServerClient.FolderHeld, failure.toString())
+  }
+
+  @Test
+  fun aServerStartedInAFolderAnotherHoldsSaysSo() {
+    val folder = serverFolder()
+    val first = startServer(folder)
+    try {
+      assertFailsWith<TerminalServerClient.FolderHeld> { startServer(folder) }
+    } finally {
+      first.hangUp()
     }
   }
 

@@ -3,6 +3,7 @@
 package io.github.mataku.nikol.server
 
 import io.github.mataku.nikol.server.system.nikol_ignore_sigpipe
+import io.github.mataku.nikol.terminalserver.FOLDER_HELD_EXIT
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -49,7 +50,13 @@ fun main(args: Array<String>) {
     exit(2)
   }
   // A second server in the folder would take the socket's name, and the first, with its programs, could never be reached again.
-  val lock = lockFolder(args[1]) ?: return exit(3)
+  val lock = open("${args[1]}/lock", O_RDWR or O_CREAT or O_NOFOLLOW or O_CLOEXEC, "600".toUShort(8))
+  if (lock < 0) {
+    println("nikol-terminal-server: cannot open ${args[1]}/lock")
+    exit(2)
+  }
+  // Told apart from a lock file that cannot be opened: the app waits for a held folder to be given up, which an unopenable file never is.
+  if (flock(lock, LOCK_EX or LOCK_NB) != 0) exit(FOLDER_HELD_EXIT)
   // Programs get every signal back at its default when they start, so ignoring SIGPIPE here does not reach them.
   nikol_ignore_sigpipe()
   TerminalServer(args[0], args[1], lock).run(CONTROL_FD)
@@ -62,11 +69,6 @@ private fun privateFolder(path: String): Boolean = memScoped {
   val info = alloc<stat>()
   if (lstat(path, info.ptr) != 0) return false
   info.st_mode.toInt() and S_IFMT == S_IFDIR && info.st_uid == getuid() && info.st_mode.toInt() and "077".toInt(8) == 0
-}
-
-private fun lockFolder(path: String): Int? {
-  val fd = open("$path/lock", O_RDWR or O_CREAT or O_NOFOLLOW or O_CLOEXEC, "600".toUShort(8))
-  return fd.takeIf { it >= 0 && flock(it, LOCK_EX or LOCK_NB) == 0 }
 }
 
 internal fun writePrivateFile(path: String, text: String) {
