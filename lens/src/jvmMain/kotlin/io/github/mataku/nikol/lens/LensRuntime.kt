@@ -69,6 +69,8 @@ class LensRuntime(
   private val terminals: TerminalHost? = null,
   /** Gets a side lens's own id and the props it showed its side with, already checked; the app shows the side and hands the props back through [open]. */
   private val showSide: (id: String, propsJson: String) -> Unit = { _, _ -> },
+  /** Gets a side lens's own id when it hides its side, already checked. */
+  private val hideSide: (id: String) -> Unit = {},
   /** Gets the lens's name and the text of a notice it shows, both already made safe to show. */
   private val showNotice: (name: String, text: String) -> Unit = { _, _ -> },
   /** Gets, in place of [runCommand], a command the lens asks for while it handles a click, a menu item or a key, with the lens's name made safe to show; the app may let only these close, rename or resume an agent. */
@@ -850,6 +852,10 @@ class LensRuntime(
         showSideOf(target(), argsJson)
         return
       }
+      if (name == HIDE_SIDE) {
+        hideSideOf(target())
+        return
+      }
       if (name == SHOW_NOTICE) {
         showNoticeOf(target(), argsJson)
         return
@@ -896,6 +902,14 @@ class LensRuntime(
     showSide(owner.id, text)
   }
 
+  // Only while the lens handles what the user did, as for showing: a timer or a new state hiding the side would take it from under a user reading it.
+  private fun hideSideOf(owner: Loaded) {
+    val name = owner.manifest.name
+    if (owner.manifest.slot != LensSlot.SIDE) return log("$name: $HIDE_SIDE: only a side lens has a side to hide")
+    if (!handlingInput) return log("$name: $HIDE_SIDE runs only while the lens handles a click or a key")
+    hideSide(owner.id)
+  }
+
   private fun shownName(owner: Loaded): String = visibleText(owner.manifest.name).ifBlank { owner.id }.take(MAX_NOTICE_CHARS)
 
   private fun showNoticeOf(owner: Loaded, argsJson: String) {
@@ -923,6 +937,7 @@ class LensRuntime(
     const val BUTTON_BADGE = "lens.button.badge"
     const val DOCK_BADGE = "lens.dock.badge"
     const val SHOW_SIDE = "lens.side.show"
+    const val HIDE_SIDE = "lens.side.hide"
     const val SHOW_NOTICE = "lens.notice.show"
     const val RESUME_AGENT = "agent.resume"
     const val MAX_LOGGED_REFUSALS = 32

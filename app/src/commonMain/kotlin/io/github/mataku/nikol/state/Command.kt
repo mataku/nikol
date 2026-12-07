@@ -139,6 +139,9 @@ sealed class Command(val name: String) {
   /** Shows the side lens [id], leaving it shown when it already is; a side lens runs it for its own side, from its popup. */
   data class ShowSide(val id: String) : Command("lens.side.show")
 
+  /** Hides the side lens [id] when it is the one shown, and leaves another shown as it is; a side lens runs it for its own side. */
+  data class HideSide(val id: String) : Command("lens.side.hide")
+
   data class WriteClipboard(val text: String) : Command("clipboard.write")
 
   /** A null [family] goes back to the default font. */

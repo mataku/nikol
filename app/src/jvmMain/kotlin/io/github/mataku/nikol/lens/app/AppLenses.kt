@@ -121,6 +121,7 @@ class AppLenses(
       sides.open(id, props)
       SwingUtilities.invokeLater { run(Command.ShowSide(id)) }
     },
+    hideSide = { id -> SwingUtilities.invokeLater { run(Command.HideSide(id)) } },
     showNotice = { name, text -> SwingUtilities.invokeLater { run(Command.ShowLensNotice(name, text)) } },
     engines = lensServers,
   )

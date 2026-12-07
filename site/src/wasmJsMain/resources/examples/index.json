@@ -11,6 +11,7 @@
   { "id": "link", "title": "ui.link", "group": "Text", "summary": "Text that opens an https link in your browser after asking." },
   { "id": "markdown", "title": "ui.markdown", "group": "Text", "summary": "A Markdown document that takes the height left and scrolls by itself." },
   { "id": "button", "title": "ui.button", "group": "Inputs", "summary": "Its children, clickable; a click sends \"click\" to the lens." },
+  { "id": "close-button", "title": "ui.closeButton", "group": "Inputs", "summary": "Nikol's ×; a click sends \"click\", and the lens decides what it closes." },
   { "id": "switch", "title": "ui.switch", "group": "Inputs", "summary": "An on/off switch; the lens flips its own value on \"click\"." },
   { "id": "checkbox", "title": "ui.checkbox", "group": "Inputs", "summary": "A checkbox with an optional label." },
   { "id": "slider", "title": "ui.slider", "group": "Inputs", "summary": "A slider between min and max in steps; moving it sends \"change\"." },

@@ -119,6 +119,9 @@ sealed interface LensNode {
     val joinBelow: Boolean = false,
   ) : LensNode
 
+  /** Nikol's ×; a click sends `"click"` with [id], and the lens decides what it closes. */
+  data class CloseButton(val id: String, val size: Int = CLOSE_BUTTON_SIZE, val color: String? = null, val tooltip: String? = null) : LensNode
+
   data class Spacer(val size: Int) : LensNode
 
   /** Takes the width left in a row, so that what follows it sits at the right end; nothing in a column. */
@@ -199,6 +202,12 @@ sealed interface LensNode {
 const val SPINNER_STROKE = 0.16
 
 const val CARD_PADDING = 12
+
+/** The longest tooltip of a close button; a tooltip is a short hint shown under the mouse. */
+const val MAX_TOOLTIP = 200
+
+/** The size of Nikol's own × in a pane's title row, in dp. */
+const val CLOSE_BUTTON_SIZE = 16
 
 // A segmented control wider than a side panel would cut its last items.
 const val MAX_TABS = 8
@@ -366,6 +375,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
       "scroll" -> scroll(fields, depth)
       "item" -> item(fields)
       "button" -> button(fields, depth)
+      "closeButton" -> closeButton(fields)
       "spacer" -> LensNode.Spacer(fields.int("size", 0, 200))
       "fill" -> LensNode.Fill
       "icon" -> icon(fields)
@@ -512,6 +522,13 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     menu(fields),
     fields.boolean("joinAbove") ?: false,
     fields.boolean("joinBelow") ?: false,
+  )
+
+  private fun closeButton(fields: JsonObject) = LensNode.CloseButton(
+    id(fields, "a close button"),
+    fields.int("size", CLOSE_BUTTON_SIZE, 48, min = 8),
+    fields.string("color"),
+    fields.string("tooltip")?.let { oneLine(it, MAX_TOOLTIP) }?.ifBlank { null },
   )
 
   private fun menu(fields: JsonObject): List<LensNode.MenuItem> =

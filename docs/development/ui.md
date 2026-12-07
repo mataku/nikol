@@ -14,7 +14,7 @@ Before building, find the screen below that does the same thing, and build the n
 | The buttons under a form | `FormButtons` | `ui-core/.../ui/mac/FormButtons.kt` |
 | Ask before something that cannot be undone | `Alert`, with `destructive = true` in its `AlertQuestion` when it deletes | `ui-core/.../ui/mac/Alerts.kt`; the Scheduler's `deleteTaskQuestion` |
 | Add an item to a list | A "+" beside the list's heading: the sidebar's workspaces, the Scheduler's tasks | `examples/lenses/sidebar/main.js`, `app/.../ui/SchedulerPane.kt` |
-| A pane beside the terminals | The side lenses' header row: `Spacing.grid(7)` high, the name small and semibold in the foreground color at 70%, `CloseCross` at its end when the pane can be closed, on `theme.chrome` | `PanelView` in `lens/.../ui/LensPanelView.kt` |
+| A pane beside the terminals | The side lenses' header row: `Spacing.grid(7)` high, the name small and semibold in the foreground color at 70%, `CloseCross` at its end when the pane has no tab-bar button to close it or its manifest's `side.closeButton` asks for one, on `theme.chrome` | `PanelView` in `lens/.../ui/LensPanelView.kt` |
 
 A sheet is for the Settings window only. In the main window, a lens's web view in the side panel is a real macOS view drawn above Compose, so it would cover a sheet, and shortcuts such as Cmd+T would still reach the tabs behind it; a form there replaces the pane's content instead.
 

@@ -252,6 +252,34 @@ class LensTreeTest {
   }
 
   @Test
+  fun readsACloseButtonWithItsSizeColorAndTooltip() {
+    val reply = """{"tree":{"type":"row","children":[{"type":"closeButton","id":"dismiss"},{"type":"closeButton","id":"row-1","size":24,"color":"fg","tooltip":"Remove"}]}}"""
+    assertEquals(
+      LensNode.Row(listOf(LensNode.CloseButton("dismiss"), LensNode.CloseButton("row-1", size = 24, color = "fg", tooltip = "Remove"))),
+      assertIs<LensTree.Shown>(lensTree(reply)).node,
+    )
+  }
+
+  @Test
+  fun aCloseButtonSizeIsHeldBetween8And48() {
+    fun size(given: String) = (assertIs<LensTree.Shown>(lensTree("""{"tree":{"type":"closeButton","id":"x","size":$given}}""")).node as LensNode.CloseButton).size
+    assertEquals(listOf(8, 48, 16), listOf(size("2"), size("500"), size("\"big\"")))
+  }
+
+  @Test
+  fun aCloseButtonTooltipIsCutAndCleaned() {
+    val long = "a".repeat(MAX_TOOLTIP + 50)
+    val node = assertIs<LensTree.Shown>(lensTree("""{"tree":{"type":"closeButton","id":"x","tooltip":"‮$long"}}""")).node as LensNode.CloseButton
+    assertEquals("a".repeat(MAX_TOOLTIP), node.tooltip)
+  }
+
+  @Test
+  fun aCloseButtonWithoutAnIdIsRefused() {
+    assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"closeButton"}}"""))
+    assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"closeButton","id":" "}}"""))
+  }
+
+  @Test
   fun aSwitchWithoutAnIdIsRefused() {
     assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"switch","on":true}}"""))
   }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -52,7 +54,10 @@ class LensSideTest {
     states,
     { _, _ -> },
     limits = limits,
-    log = { synchronized(logged) { logged += it } },
+    log = {
+      synchronized(logged) { logged += it }
+      logLines.put(it)
+    },
     slot = slot,
     only = only,
     data = LensData(root.resolve("lens-data")),
@@ -64,7 +69,19 @@ class LensSideTest {
       sides?.open(id, props)
       shown.value = id
     },
+    hideSide = { id -> hiddenSides.put(id) },
   ).also { closing += it }
+
+  private val hiddenSides = LinkedBlockingQueue<String>()
+  private val logLines = LinkedBlockingQueue<String>()
+
+  private fun awaitLogged(part: String) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    while (true) {
+      val line = logLines.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS) ?: throw AssertionError("never logged \"$part\"; logged ${synchronized(logged) { logged.toList() }}")
+      if (part in line) return
+    }
+  }
 
   @AfterTest
   fun cleanUp() {
@@ -118,6 +135,17 @@ class LensSideTest {
     assertEquals(listOf("mail", "phones"), views.map { (it.panel?.tree as? LensNode.Text)?.text })
     assertEquals(listOf(LensButton(label = "Inbox"), null), views.map { it.button })
     assertEquals(listOf(360, 400), views.map { it.width })
+  }
+
+  @Test
+  fun onlyASideLensWithoutATabBarButtonOrThatAsksShowsItsCloseButton() {
+    lens("a-button", """{ "slot": "side", "side": { "background": true }, "button": { "label": "A" } }""", textLens("a"))
+    lens("b-no-button", """{ "slot": "side", "side": { "background": true, "closeButton": false } }""", textLens("b"))
+    lens("c-asks", """{ "slot": "side", "side": { "background": true, "closeButton": true }, "button": { "label": "C" } }""", textLens("c"))
+    lens("d-unreadable-icon", """{ "slot": "side", "side": { "background": true, "closeButton": false }, "button": { "icon": "gone.svg" } }""", textLens("d"))
+    val side = sideLenses()
+    val views = awaitValue(side.views) { views -> views.size == 4 }
+    assertEquals(listOf(false, true, true, true), views.map { it.closeButton })
   }
 
   @Test
@@ -349,6 +377,43 @@ class LensSideTest {
     awaitValue(popup.panel) { (it?.tree as? LensNode.Text)?.text == "popup" }
     waitFor { synchronized(logged) { logged.any { "runs only while the lens handles a click or a key" in it } } }
     assertEquals(emptyList(), synchronized(shownSides) { shownSides.toList() })
+  }
+
+  @Test
+  fun aSideLensHidesItsOwnSideOnAClick() {
+    lens(
+      "inbox",
+      """{ "slot": "side", "side": { "background": true, "closeButton": false }, "button": { "label": "Inbox" } }""",
+      """nikol.register({ event(name, payload) { if (name === "click" && payload.id === "close") nikol.side.hide(); }, render() { return nikol.ui.closeButton("close"); } });""",
+    )
+    val side = sideLenses()
+    awaitValue(side.views) { views -> views.singleOrNull()?.panel?.tree == LensNode.CloseButton("close") }
+    side.click("inbox", "close")
+    assertEquals("inbox", hiddenSides.poll(10, TimeUnit.SECONDS))
+  }
+
+  @Test
+  fun aSideIsHiddenOnlyAsTheAnswerToAClickOrAKey() {
+    lens(
+      "inbox",
+      """{ "slot": "side", "side": { "background": true } }""",
+      """nikol.register({ start() { nikol.side.hide(); }, render() { return nikol.ui.text("mail"); } });""",
+    )
+    val side = sideLenses()
+    awaitValue(side.views) { views -> views.singleOrNull()?.panel?.tree != null }
+    awaitLogged("lens.side.hide runs only while the lens handles a click or a key")
+    assertEquals(emptyList(), hiddenSides.toList())
+  }
+
+  @Test
+  fun aPopupLensHasNoSideToHide() {
+    lens("plain", """{ "slot": "popup" }""", """nikol.register({ event() { nikol.side.hide(); }, render() { return nikol.ui.text("x"); } });""")
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "plain"
+    awaitValue(popup.panel) { (it?.tree as? LensNode.Text)?.text == "x" }
+    popup.click("any")
+    awaitLogged("only a side lens has a side to hide")
+    assertEquals(emptyList(), hiddenSides.toList())
   }
 
   @Test

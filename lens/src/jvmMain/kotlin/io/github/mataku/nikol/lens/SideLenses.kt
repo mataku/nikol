@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 
-data class SideLensView(val id: String, val name: String, val button: LensButton?, val width: Int, val panel: LensPanel?, val badge: Boolean)
+data class SideLensView(val id: String, val name: String, val button: LensButton?, val width: Int, val panel: LensPanel?, val badge: Boolean, val closeButton: Boolean)
 
 class SideLenses(private val listed: StateFlow<List<ListedLens>>, private val newRuntime: (String) -> LensRuntime) : AutoCloseable {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -72,7 +72,7 @@ class SideLenses(private val listed: StateFlow<List<ListedLens>>, private val ne
   }
 
   private fun view(lens: ListedLens, panel: LensPanel?, badge: Boolean) =
-    SideLensView(lens.id, lens.name, lens.button, lens.side?.width ?: LensSide().width, panel, badge)
+    SideLensView(lens.id, lens.name, lens.button, lens.side?.width ?: LensSide().width, panel, badge, (lens.side ?: LensSide()).showsCloseButton(hasTabBarButton = lens.button != null))
 
   /** Hands the side lens [id] the props its popup showed it with. */
   fun open(id: String, propsJson: String) {

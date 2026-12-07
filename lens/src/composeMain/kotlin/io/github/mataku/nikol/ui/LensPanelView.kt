@@ -179,6 +179,9 @@ fun NodeView(node: LensNode, colors: LensColors, body: TextStyle, onClick: (Stri
     is LensNode.Item -> ItemView(node, colors, body, modifier)
     is LensNode.Scroll -> ScrollView(node, colors, body, onClick, modifier)
     is LensNode.Button -> ButtonView(node, colors, body, onClick, modifier)
+    is LensNode.CloseButton -> MacTooltip(node.tooltip, body.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) {
+      CloseCross(colors.of(node.color ?: "dim"), { onClick(node.id) }, modifier.testTag("lens-close-button-${node.id}"), node.size.dp)
+    }
     is LensNode.Spacer -> Spacer(modifier.size(node.size.dp))
     is LensNode.Fill -> Spacer(modifier)
     is LensNode.Icon -> IconView(node, colors, modifier)

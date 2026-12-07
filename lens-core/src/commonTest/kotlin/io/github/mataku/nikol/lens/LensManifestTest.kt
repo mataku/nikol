@@ -118,6 +118,28 @@ class LensManifestTest {
   }
 
   @Test
+  fun aSideLensReadsCloseButtonOnlyAsABoolean() {
+    assertEquals(LensSide(closeButton = true), lensManifest("""{"slot":"side","side":{"closeButton":true}}""", "s")?.side)
+    assertEquals(LensSide(closeButton = false), lensManifest("""{"slot":"side","side":{"closeButton":false}}""", "s")?.side)
+    assertEquals(LensSide(), lensManifest("""{"slot":"side","side":{"closeButton":"false"}}""", "s")?.side)
+    assertEquals(LensSide(), lensManifest("""{"slot":"side","side":{"closeButton":1}}""", "s")?.side)
+  }
+
+  @Test
+  fun aSideLensWithATabBarButtonHidesItsCloseButtonUnlessAsked() {
+    assertEquals(false, LensSide().showsCloseButton(hasTabBarButton = true))
+    assertEquals(false, LensSide(closeButton = false).showsCloseButton(hasTabBarButton = true))
+    assertEquals(true, LensSide(closeButton = true).showsCloseButton(hasTabBarButton = true))
+  }
+
+  @Test
+  fun aSideLensWithoutATabBarButtonAlwaysShowsItsCloseButton() {
+    assertEquals(true, LensSide().showsCloseButton(hasTabBarButton = false))
+    assertEquals(true, LensSide(closeButton = false).showsCloseButton(hasTabBarButton = false))
+    assertEquals(true, LensSide(closeButton = true).showsCloseButton(hasTabBarButton = false))
+  }
+
+  @Test
   fun aSideLensHasAPopupOnlyWhenItsManifestAsks() {
     assertEquals(null, lensManifest("""{"slot":"side"}""", "s")?.popup)
     assertEquals(LensPopup(), lensManifest("""{"slot":"side","popup":{}}""", "s")?.popup)

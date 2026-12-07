@@ -103,6 +103,17 @@ class LensLintTest {
       listOf("\"side.width\" must be a whole number from 280 to 640", "\"side.background\" must be true or false"),
       manifestProblems("""{"slot":"side","side":{"width":360.5,"background":1}}"""),
     )
+    assertEquals(listOf("\"side.closeButton\" must be true or false"), manifestProblems("""{"slot":"side","side":{"closeButton":"false"}}"""))
+  }
+
+  @Test
+  fun warnsOfACloseButtonHiddenWithoutATabBarButton() {
+    files.lens("notes", """{"slot":"side","side":{"closeButton":false}}""", "main.js")
+    files.lens("inbox", """{"slot":"side","side":{"closeButton":false},"button":{"label":"Inbox"}}""", "main.js")
+    assertEquals(
+      listOf(LintProblem("notes/manifest.json", "\"side.closeButton\" is false but the lens has no \"button\", so Nikol shows the × anyway: it is then the only way to close the side", warning = true)),
+      lint(),
+    )
   }
 
   @Test

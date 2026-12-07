@@ -71,6 +71,7 @@ const val LENS_BOOTSTRAP = """
       rail: (rails, options) => withOptions({ type: "rail", rails: rails || [] }, options),
       scroll: (children, options) => withOptions({ type: "scroll", children: children || [] }, options),
       button: (id, children, options) => withOptions({ type: "button", id: String(id), children: children || [] }, options),
+      closeButton: (id, options) => withOptions({ type: "closeButton", id: String(id) }, options),
       item: (title, options) => withOptions({ type: "item", title: String(title) }, options),
       spacer: (size) => ({ type: "spacer", size: Number(size) || 0 }),
       fill: () => ({ type: "fill" }),
@@ -153,7 +154,10 @@ const val LENS_BOOTSTRAP = """
         },
       ),
       popup: { close: () => host("run", JSON.stringify({ name: "lens.popup.close", args: {} })) },
-      side: { show: (props) => host("run", JSON.stringify({ name: "lens.side.show", args: { props: props === undefined ? {} : props } })) },
+      side: {
+        show: (props) => host("run", JSON.stringify({ name: "lens.side.show", args: { props: props === undefined ? {} : props } })),
+        hide: () => host("run", JSON.stringify({ name: "lens.side.hide", args: {} })),
+      },
       data: {
         read: (path) => host("readData", String(path)),
         write: (path, text) => host("writeData", JSON.stringify({ path: String(path), text: String(text) })),
