@@ -54,9 +54,9 @@ class ServerRepliesTest {
 
   private fun answers(process: (List<String>) -> TerminalProcess, queries: String, theme: Theme = Theme.DEFAULT, paste: String? = null): String {
     val tee = Tee(process(listOf("/bin/zsh", "-f", "-c", script(queries))))
-    val session = TerminalSession(tee, GridSize(80, 24), theme) {}.also { synchronized(sessions) { sessions += it } }
+    // Made with the cell size rather than resized after the start: the program asks at once, before a later resize could reach the server.
+    val session = TerminalSession(tee, GridSize(80, 24), theme, cellWidth = 9, cellHeight = 18) {}.also { synchronized(sessions) { sessions += it } }
     session.start()
-    session.resize(GridSize(80, 24), 9, 18)
     if (paste != null) assertEquals(PasteResult.PASTED, session.paste(paste, allowUnsafe = true))
     if (!tee.await(":END")) fail("no reply in ${tee.text}")
     val reply = tee.text.substringAfter("REPLY:", "").substringBefore(":END", "")

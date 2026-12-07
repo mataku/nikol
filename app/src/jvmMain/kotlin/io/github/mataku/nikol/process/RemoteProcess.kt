@@ -61,6 +61,8 @@ class RemoteProcess(
   private var exitCode: Int? = null
   private var reported = false
   private var colors = TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE))
+  private var cellWidth = 0
+  private var cellHeight = 0
 
   override fun start(size: GridSize, listener: TerminalProcess.Listener) {
     val attached = synchronized(lock) {
@@ -82,11 +84,11 @@ class RemoteProcess(
         override fun exited(code: Int) = ended(code)
       },
     )
-    val colors = synchronized(lock) {
+    val (colors, cellWidth, cellHeight) = synchronized(lock) {
       this.id = id
-      colors
+      Triple(colors, cellWidth, cellHeight)
     }
-    val open = ControlMessage.Open(id, WindowSize(size.cols, size.rows, 0, 0), argv, environment.map { "${it.key}=${it.value}" }, directory, fallbackDirectory, colors)
+    val open = ControlMessage.Open(id, WindowSize(size.cols, size.rows, cellWidth, cellHeight), argv, environment.map { "${it.key}=${it.value}" }, directory, fallbackDirectory, colors)
     client.send(open)
   }
 
@@ -100,8 +102,13 @@ class RemoteProcess(
 
   override fun resize(size: GridSize) = resize(size, 0, 0)
 
+  // Kept before the start too, for Open, as setTheme keeps the colors.
   override fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) {
-    val id = synchronized(lock) { id }
+    val id = synchronized(lock) {
+      this.cellWidth = cellWidth
+      this.cellHeight = cellHeight
+      id
+    }
     if (id != 0) client.send(ControlMessage.Resize(id, WindowSize(size.cols, size.rows, cellWidth, cellHeight)))
   }
 
