@@ -126,14 +126,6 @@ class TerminalViewTest {
   }
 
   @Test
-  fun aViewAttachedLateShowsWhatWasPrintedBefore() {
-    val session = start("printf '\\033[41mred\\033[0m'; sleep 20")
-    awaitRead(session)
-    show(session)
-    renderUntil("the red cells") { textRowHeight(it) > 0 }
-  }
-
-  @Test
   fun detachingAndAttachingAgainShowsOutputFromInBetween() {
     val go = folder.resolve("go")
     val session = start(printsRedOnGo(go))

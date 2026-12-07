@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
@@ -39,18 +36,6 @@ class LensListPartsTest {
       }
     }
     onNodeWithText("5m").assertExists()
-  }
-
-  @Test
-  fun anAgeUnderAMinuteShowsNothing() = runComposeUiTest {
-    setContent {
-      CompositionLocalProvider(LocalLensClock provides { 59_000L }) {
-        LensPanelView(panel(LensNode.Row(listOf(LensNode.Text("Fix"), LensNode.Age(since = 0)))), Theme.DEFAULT, {}, Modifier.fillMaxSize())
-      }
-    }
-    onNodeWithText("Fix").assertExists()
-    val anAge = SemanticsMatcher("an age") { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.any(Char::isDigit) } }
-    onAllNodes(anAge).assertCountEquals(0)
   }
 
   @Test

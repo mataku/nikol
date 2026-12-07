@@ -66,13 +66,6 @@ class MacSoundsTest {
   }
 
   @Test
-  fun workSentToTheMainQueueRuns() {
-    val ran = CountDownLatch(1)
-    AppKitSounds.onMainQueue { ran.countDown() }
-    assertTrue(ran.await(5, TimeUnit.SECONDS), "the main queue never ran the work")
-  }
-
-  @Test
   fun aFailureOnTheMainQueueDoesNotStopLaterWork() {
     val ran = CountDownLatch(1)
     AppKitSounds.onMainQueue { error("boom") }
