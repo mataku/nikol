@@ -40,6 +40,8 @@ import io.github.mataku.nikol.ui.mac.Alert
 import io.github.mataku.nikol.ui.mac.AlertQuestion
 import io.github.mataku.nikol.ui.mac.ChoicePicker
 import io.github.mataku.nikol.ui.mac.GroupDivider
+import io.github.mataku.nikol.ui.mac.FormButton
+import io.github.mataku.nikol.ui.mac.FormButtons
 import io.github.mataku.nikol.ui.mac.LocalMacColors
 import io.github.mataku.nikol.ui.mac.MacCheckbox
 import io.github.mataku.nikol.ui.mac.MacColors
@@ -214,12 +216,11 @@ private fun TaskEditor(editing: Editing, commandLine: String, onChange: (Editing
   SettingsGroup { ScheduleLines(form, change) }
   Note("Runs in a tab of the Scheduler workspace as: $commandLine")
   editing.problem?.let { BasicText(it, style = TextStyle(color = colors.warning, fontSize = 12.sp), modifier = Modifier.testTag("scheduler-problem")) }
-  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-    if (editing.base != null) MacPushButton("Delete…", onDelete, Modifier.testTag("scheduler-delete"))
-    Box(Modifier.weight(1f))
-    MacPushButton("Cancel", onCancel, Modifier.testTag("scheduler-cancel"))
-    MacPushButton("Save", onSave, Modifier.testTag("scheduler-save"))
-  }
+  FormButtons(
+    cancel = FormButton("Cancel", onCancel, "scheduler-cancel"),
+    primary = FormButton("Save", onSave, "scheduler-save"),
+    leading = if (editing.base == null) emptyList() else listOf(FormButton("Delete…", onDelete, "scheduler-delete")),
+  )
 }
 
 @Composable
