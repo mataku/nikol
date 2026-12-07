@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.FontMgr
-import java.io.File
 import kotlin.math.abs
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -55,18 +54,17 @@ class BundledInterfaceFontTest {
   @OptIn(ExperimentalTextApi::class)
   @Test
   fun japaneseFallsBackToHiragino() {
-    val hiragino = inkedColumns("日本語の題名", FontFamily(SystemFont("Hiragino Sans")), "hiragino")
-    val bundled = inkedColumns("日本語の題名", interfaceFontFamily(null), "bundled")
+    val hiragino = inkedColumns("日本語の題名", FontFamily(SystemFont("Hiragino Sans")))
+    val bundled = inkedColumns("日本語の題名", interfaceFontFamily(null))
     assertTrue(abs((hiragino.last() - hiragino.first()) - (bundled.last() - bundled.first())) <= 2, "hiragino ${hiragino.first()}..${hiragino.last()}, bundled ${bundled.first()}..${bundled.last()}")
   }
 
-  private fun inkedColumns(text: String, family: FontFamily, name: String): List<Int> {
+  private fun inkedColumns(text: String, family: FontFamily): List<Int> {
     val scene = ImageComposeScene(200, 40, Density(2f)) {
       BasicText(text, style = TextStyle(color = Color.Black, fontSize = 13.sp, fontFamily = family))
     }
     try {
       val image = scene.render()
-      System.getProperty("nikol.shots")?.let { directory -> File(directory, "japanese-$name.png").writeBytes(image.encodeToData()!!.bytes) }
       val bitmap = Bitmap.makeFromImage(image)
       return (0 until bitmap.width).filter { x -> (0 until bitmap.height).any { y -> bitmap.getColor(x, y) ushr 24 > 0x40 } }
     } finally {

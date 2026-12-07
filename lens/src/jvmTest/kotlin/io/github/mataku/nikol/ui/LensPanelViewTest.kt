@@ -31,7 +31,6 @@ import io.github.mataku.nikol.lens.lensTree
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.ui.mac.MacColors
 import org.jetbrains.skia.Bitmap
-import org.jetbrains.skia.Image
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
@@ -201,13 +200,6 @@ class LensPanelViewTest {
     is LensNode.Row -> node.children.flatMap(::buttonIds)
     is LensNode.Scroll -> node.children.flatMap(::buttonIds)
     else -> emptyList()
-  }
-
-  @Test
-  fun writesShotsWhenAsked() {
-    val directory = System.getProperty("nikol.shots") ?: return
-    File(directory).mkdirs()
-    File(directory, "lens-tree.png").writeBytes(Image.makeFromBitmap(draw(plan, 560, 900, 2f)).encodeToData()!!.bytes)
   }
 
   // The inbox icon of the user's herdr lens as it is: only a viewBox, drawn in currentColor.
