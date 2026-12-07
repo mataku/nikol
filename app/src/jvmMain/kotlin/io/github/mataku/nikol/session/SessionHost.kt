@@ -28,6 +28,15 @@ class SessionHost(
   @Volatile
   private var lastSize: GridSize? = null
 
+  // Every tab draws with the same font, so a new tab's cells are the size the last resize reported.
+  @Volatile
+  private var lastCell: Pair<Int, Int> = 0 to 0
+
+  private fun resized(size: GridSize, cellWidth: Int, cellHeight: Int) {
+    lastSize = size
+    if (cellWidth > 0 && cellHeight > 0) lastCell = cellWidth to cellHeight
+  }
+
   // Attaches started together, since each waits for the server to encode a snapshot and for its bytes; the tabs are then created one by one.
   private val prepared = ConcurrentHashMap<String, CompletableFuture<KeptServer.Reattached?>>()
 
@@ -35,7 +44,10 @@ class SessionHost(
     val gridSize = size ?: lastSize ?: GridSize.DEFAULT
     if (live != null && reattach(id, gridSize, live, events)) return
     val process = newProcess(directory?.takeIf { File(it).isAbsolute })
-    val session = TerminalSession(process, gridSize, theme, onResized = { lastSize = it }, mayChangeForeground = { foregrounds?.changed(id) }, events = events)
+    val (cellWidth, cellHeight) = lastCell
+    val session = TerminalSession(
+      process, gridSize, theme, onResized = ::resized, mayChangeForeground = { foregrounds?.changed(id) }, cellWidth = cellWidth, cellHeight = cellHeight, events = events,
+    )
     sessions[id] = session
     session.start()
     foregrounds?.add(id, session)
@@ -51,7 +63,7 @@ class SessionHost(
       is KeptServer.Reattached.Running -> {
         // A snapshot libghostty-vt cannot read leaves the program running for a later launch, and the tab starts a new shell.
         val session = try {
-          TerminalSession(found.process, size, theme, onResized = { lastSize = it }, snapshot = found.snapshot, mayChangeForeground = { foregrounds?.changed(id) }, events = events)
+          TerminalSession(found.process, size, theme, onResized = ::resized, snapshot = found.snapshot, mayChangeForeground = { foregrounds?.changed(id) }, events = events)
         } catch (e: IllegalStateException) {
           System.err.println("nikol: cannot show a kept terminal: ${e.message}")
           found.leave()

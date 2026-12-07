@@ -1,4 +1,4 @@
-name: memory
+name: Weekly memory leak watch
 
 on:
   schedule:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  memory:
+  check_memory:
     runs-on: xcode-27
     timeout-minutes: 40
     steps:

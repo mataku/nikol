@@ -20,14 +20,26 @@ class DeferredProcess(private val choose: () -> TerminalProcess) : TerminalProce
   private var waitingReplyBytes = 0L
   private var size: GridSize? = null
   private var theme: Theme? = null
+  private var cellSize: Pair<Int, Int>? = null
+
+  // A resize before the process is chosen only marks that one came: queued, each would be replayed after the start, taking the program back through sizes it has left.
+  private var resizeWaiting = false
+  private var startedSize: GridSize? = null
+  private var startedCell: Pair<Int, Int>? = null
 
   override fun start(size: GridSize, listener: TerminalProcess.Listener) {
     synchronized(lock) { this.size = size }
     thread(name = "terminal-launch", isDaemon = true) {
       val chosen = try {
         choose().also { chosen ->
-          val (latestSize, latestTheme) = synchronized(lock) { checkNotNull(this.size) to theme }
+          val (latestSize, latestTheme, latestCell) = synchronized(lock) {
+            resizeWaiting = false
+            startedSize = this.size
+            startedCell = cellSize
+            Triple(checkNotNull(this.size), theme, cellSize)
+          }
           latestTheme?.let(chosen::setTheme)
+          latestCell?.let { (width, height) -> chosen.resize(latestSize, width, height) }
           chosen.start(latestSize, listener)
         }
       } catch (e: Exception) {
@@ -47,14 +59,36 @@ class DeferredProcess(private val choose: () -> TerminalProcess) : TerminalProce
   private fun passOn(chosen: TerminalProcess) {
     while (true) {
       val calls = synchronized(lock) {
-        if (waiting.isEmpty()) {
+        val resize = latestResize()
+        if (waiting.isEmpty() && resize == null) {
           process = chosen
           return
         }
         waitingReplyBytes = 0
-        waiting.toList().also { waiting.clear() }
+        (waiting.toList() + listOfNotNull(resize)).also { waiting.clear() }
       }
       calls.forEach { it(chosen) }
+    }
+  }
+
+  // Under the lock: the size and cells the program does not have yet, as one call, or null when it has them.
+  private fun latestResize(): ((TerminalProcess) -> Unit)? {
+    if (!resizeWaiting) return null
+    resizeWaiting = false
+    val size = checkNotNull(size)
+    val cell = cellSize
+    if (size == startedSize && cell == startedCell) return null
+    startedSize = size
+    startedCell = cell
+    return { process -> if (cell == null) process.resize(size) else process.resize(size, cell.first, cell.second) }
+  }
+
+  private fun resizeNowOrLater(size: GridSize, cell: Pair<Int, Int>?): TerminalProcess? = synchronized(lock) {
+    this.size = size
+    if (cell != null) cellSize = cell
+    process ?: run {
+      if (!failed) resizeWaiting = true
+      null
     }
   }
 
@@ -88,13 +122,11 @@ class DeferredProcess(private val choose: () -> TerminalProcess) : TerminalProce
   }
 
   override fun resize(size: GridSize) {
-    synchronized(lock) { this.size = size }
-    later { { it.resize(size) } }?.resize(size)
+    resizeNowOrLater(size, cell = null)?.resize(size)
   }
 
   override fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) {
-    synchronized(lock) { this.size = size }
-    later { { it.resize(size, cellWidth, cellHeight) } }?.resize(size, cellWidth, cellHeight)
+    resizeNowOrLater(size, cellWidth to cellHeight)?.resize(size, cellWidth, cellHeight)
   }
 
   override fun setTheme(theme: Theme) {

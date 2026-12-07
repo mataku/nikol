@@ -7,6 +7,7 @@ import io.github.mataku.nikol.terminal.shellEnvironment
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -340,6 +341,72 @@ class DeferredProcessTest : TerminalProcessContract() {
     assertTrue(recorder.awaitExit())
     assertContains(recorder.text, "ab")
     assertContains(recorder.text, "22 92")
+  }
+
+  private class CallRecorder : TerminalProcess {
+    val calls: MutableList<String> = Collections.synchronizedList(ArrayList())
+    val closed = CountDownLatch(1)
+
+    override fun start(size: GridSize, listener: TerminalProcess.Listener) {
+      calls += "start ${size.cols}x${size.rows}"
+    }
+
+    override fun write(bytes: ByteArray) = Unit
+
+    override fun resize(size: GridSize) {
+      calls += "resize ${size.cols}x${size.rows}"
+    }
+
+    override fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) {
+      calls += "resize ${size.cols}x${size.rows} cell ${cellWidth}x$cellHeight"
+    }
+
+    override fun close() {
+      calls += "close"
+      closed.countDown()
+    }
+
+    override fun foreground(): Foreground? = null
+
+    override fun directory(): String? = null
+
+    override fun processId(): Int? = null
+  }
+
+  // Closed last, so that the close, passed on after every call made before the process was chosen, marks that all of them have reached it.
+  private fun callsWhileChoosing(before: (DeferredProcess) -> Unit): List<String> {
+    val chosen = CallRecorder()
+    val choose = CountDownLatch(1)
+    val process = DeferredProcess {
+      choose.await()
+      chosen
+    }
+    before(process)
+    process.close()
+    choose.countDown()
+    assertTrue(chosen.closed.await(5, TimeUnit.SECONDS))
+    return chosen.calls.toList()
+  }
+
+  @Test
+  fun aCellSizeGivenBeforeTheProcessIsChosenReachesItBeforeItStarts() {
+    val calls = callsWhileChoosing { process ->
+      process.resize(GridSize(80, 24), 9, 18)
+      process.start(GridSize(80, 24), Recorder())
+    }
+
+    assertEquals(listOf("resize 80x24 cell 9x18", "start 80x24", "close"), calls)
+  }
+
+  @Test
+  fun resizesBeforeTheProcessIsChosenAreNotReplayedAfterItStarts() {
+    val calls = callsWhileChoosing { process ->
+      process.resize(GridSize(80, 24), 9, 18)
+      process.start(GridSize(80, 24), Recorder())
+      process.resize(GridSize(40, 24), 9, 18)
+    }
+
+    assertEquals(listOf("resize 40x24 cell 9x18", "start 40x24", "close"), calls)
   }
 
   @Test

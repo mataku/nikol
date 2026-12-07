@@ -168,11 +168,13 @@ class TerminalSessionTest {
 
   private class FakeProcess : TerminalProcess {
     val written = StringBuilder()
+    val calls = ArrayList<String>()
     lateinit var listener: TerminalProcess.Listener
 
     fun output(text: String) = text.toByteArray().let { listener.onOutput(it, it.size) }
 
     override fun start(size: GridSize, listener: TerminalProcess.Listener) {
+      calls += "start ${size.cols}x${size.rows}"
       this.listener = listener
     }
 
@@ -181,6 +183,10 @@ class TerminalSessionTest {
     }
 
     override fun resize(size: GridSize) = Unit
+
+    override fun resize(size: GridSize, cellWidth: Int, cellHeight: Int) {
+      calls += "resize ${size.cols}x${size.rows} cell ${cellWidth}x$cellHeight"
+    }
 
     override fun close() = listener.onExit(0)
 
@@ -195,6 +201,32 @@ class TerminalSessionTest {
     override fun directory(): String? = shellDirectory
 
     override fun processId(): Int? = 42
+  }
+
+  @Test
+  fun aKnownCellSizeReachesTheProcessBeforeItStarts() {
+    val process = FakeProcess()
+    TerminalSession(process, GridSize(80, 24), Theme.DEFAULT, cellWidth = 9, cellHeight = 18, events = record).also { sessions += it }.start()
+
+    assertEquals(listOf("resize 80x24 cell 9x18", "start 80x24"), process.calls)
+  }
+
+  @Test
+  fun withoutACellSizeTheProcessOnlyStarts() {
+    val process = FakeProcess()
+    session(process)
+
+    assertEquals(listOf("start 80x24"), process.calls)
+  }
+
+  @Test
+  fun theFirstResizeWithTheKnownCellSizeIsNotSentAgain() {
+    val process = FakeProcess()
+    val session = TerminalSession(process, GridSize(80, 24), Theme.DEFAULT, cellWidth = 9, cellHeight = 18, events = record).also { sessions += it }
+    session.start()
+    session.resize(GridSize(80, 24), 9, 18)
+
+    assertEquals(listOf("resize 80x24 cell 9x18", "start 80x24"), process.calls)
   }
 
   private val point = GridPoint(2, 1, 25.0, 25.0)

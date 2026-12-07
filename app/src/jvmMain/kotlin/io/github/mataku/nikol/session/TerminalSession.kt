@@ -40,10 +40,12 @@ class TerminalSession(
   private val process: TerminalProcess,
   initialSize: GridSize,
   @Volatile private var theme: Theme,
-  private val onResized: (GridSize) -> Unit = {},
+  private val onResized: (size: GridSize, cellWidth: Int, cellHeight: Int) -> Unit = { _, _, _ -> },
   snapshot: ByteArray? = null,
   private val startMillis: (Int) -> Long? = { ProcessPlatform.current.startMillis(it) },
   private val mayChangeForeground: () -> Unit = {},
+  private var cellWidth: Int = 0,
+  private var cellHeight: Int = 0,
   private val events: (TerminalEvent) -> Unit,
 ) : ViewedTerminal,
   AutoCloseable {
@@ -56,8 +58,6 @@ class TerminalSession(
   var size = initialSize
     private set
   private var exited = false
-  private var cellWidth = 0
-  private var cellHeight = 0
 
   private val engine = TerminalEngine(
     initialSize,
@@ -76,7 +76,7 @@ class TerminalSession(
       override fun onPromptStarted() = emit(TerminalEvent.PromptStarted)
     },
     snapshot,
-  )
+  ).also { if (cellWidth > 0 && cellHeight > 0) it.resize(initialSize, cellWidth, cellHeight) }
 
   @Volatile
   private var foreground: Pair<String, Boolean>? = null
@@ -144,7 +144,11 @@ class TerminalSession(
   var isReleased = false
     private set
 
-  fun start() = process.also { it.setTheme(theme) }.start(
+  // The cell size goes before the start, so that the server opens the terminal with it: a program that asks for the size in pixels at once would get it computed from 1x1 cells.
+  fun start() = process.also {
+    it.setTheme(theme)
+    if (cellWidth > 0 && cellHeight > 0) it.resize(size, cellWidth, cellHeight)
+  }.start(
     size,
     object : TerminalProcess.Listener {
       override fun onOutput(buffer: ByteArray, length: Int) {
@@ -258,7 +262,7 @@ class TerminalSession(
     if (sizeChanged || cellWidth != this.cellWidth || cellHeight != this.cellHeight) process.resize(size, cellWidth, cellHeight)
     this.cellWidth = cellWidth
     this.cellHeight = cellHeight
-    onResized(size)
+    onResized(size, cellWidth, cellHeight)
     changes.trySend(Unit)
   }
 

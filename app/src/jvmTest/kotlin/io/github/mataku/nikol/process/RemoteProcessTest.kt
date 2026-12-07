@@ -41,6 +41,18 @@ class TerminalServerTest {
   @AfterTest
   fun stopServer() = server.hangUp()
 
+  // As on a Mac where Nikol never ran: ~/Library/Application Support/nikol does not exist yet.
+  @Test
+  fun aServerStartsInAFolderWhoseParentIsMissing() {
+    val folder = File(serverFolder(), "nikol/server")
+    val other = startServer(folder)
+    try {
+      assertTrue(other.isAlive)
+    } finally {
+      other.hangUp()
+    }
+  }
+
   private class Recorder : TerminalProcess.Listener {
     private val output = AwaitedOutput()
     private val exited = CountDownLatch(1)
