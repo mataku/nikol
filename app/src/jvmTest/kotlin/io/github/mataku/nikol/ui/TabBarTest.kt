@@ -89,6 +89,71 @@ class TabBarTest {
   @AfterTest
   fun close() = scene.close()
 
+  private fun drag(from: Offset, to: Offset, button: PointerButton = PointerButton.Primary) {
+    val pressed = if (button == PointerButton.Primary) PointerButtons(isPrimaryPressed = true) else PointerButtons(isSecondaryPressed = true)
+    scene.sendPointerEvent(PointerEventType.Move, from)
+    scene.sendPointerEvent(PointerEventType.Press, from, buttons = pressed, button = button)
+    render()
+    scene.sendPointerEvent(PointerEventType.Move, Offset((from.x + to.x) / 2, to.y), buttons = pressed)
+    render()
+    scene.sendPointerEvent(PointerEventType.Move, to, buttons = pressed)
+    render()
+    scene.sendPointerEvent(PointerEventType.Release, to, buttons = PointerButtons(), button = button)
+    render()
+  }
+
+  @Test
+  fun aTabDraggedPastTheNextOneShowsAndMovesAfterIt() {
+    state = tabs(3)
+    render()
+    drag(firstTab, Offset(140f, 24f))
+    assertEquals(listOf(Command.SelectTab(TabId(1)), Command.MoveTab(TabId(1), TabId(3))), commands)
+  }
+
+  @Test
+  fun aTabDraggedPastTheLastOneMovesToTheEnd() {
+    render()
+    drag(firstTab, Offset(300f, 24f))
+    assertEquals(Command.MoveTab(TabId(1), null), commands.last())
+  }
+
+  @Test
+  fun aTabDraggedLeftMovesBeforeTheTabItPassed() {
+    render()
+    drag(secondTab, Offset(20f, 24f))
+    assertEquals(Command.MoveTab(TabId(2), TabId(1)), commands.last())
+  }
+
+  @Test
+  fun aTabDraggedBackToItsPlaceMovesNothingButIsShown() {
+    render()
+    drag(secondTab, Offset(130f, 24f))
+    assertEquals(listOf<Command>(Command.SelectTab(TabId(2))), commands)
+  }
+
+  @Test
+  fun aSlightMoveWhilePressingIsStillAClick() {
+    render()
+    drag(secondTab, Offset(secondTab.x + 2, secondTab.y))
+    assertEquals(listOf<Command>(Command.SelectTab(TabId(2))), commands)
+  }
+
+  @Test
+  fun aDragWithTheSecondaryButtonMovesNothing() {
+    render()
+    drag(firstTab, Offset(300f, 24f), PointerButton.Secondary)
+    assertTrue(commands.none { it is Command.MoveTab })
+  }
+
+  @Test
+  fun aNewTabAsksForNoFramesOnceDrawn() {
+    render()
+    state = tabs(3)
+    render()
+    render()
+    assertFalse(scene.hasInvalidations())
+  }
+
   @Test
   fun aClickOnATabShowsIt() {
     render()

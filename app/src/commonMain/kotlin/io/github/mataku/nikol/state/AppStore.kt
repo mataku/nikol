@@ -152,6 +152,8 @@ class AppStore(
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
       is Command.RenameWorkspace -> mutableState.update { it.withWorkspaceRenamed(command.id, command.text) }
+      is Command.MoveWorkspace -> mutableState.update { it.withWorkspaceMoved(command.id, command.before) }
+      is Command.MoveTab -> mutableState.update { it.withTabMoved(command.id, command.before) }
       is Command.SetLensFieldFocused -> mutableState.update { it.withOverlays { it.copy(focusedLensFields = if (command.focused) it.focusedLensFields + command.field else it.focusedLensFields - command.field) } }
       is Command.CreateTab -> createTab(command.tab)
       is Command.ResumeAgent -> resumeAgent(command)
