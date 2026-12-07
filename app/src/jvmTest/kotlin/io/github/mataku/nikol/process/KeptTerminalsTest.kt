@@ -107,7 +107,12 @@ class KeptTerminalsTest {
 
   private fun client(): TerminalServerClient = startServer(folder).also { clients += it }
 
-  private fun reconnect(): TerminalServerClient = assertNotNull(TerminalServerClient.connect(folder.path)).also { clients += it }
+  // Asked again, as the app does: the server refuses a new app until it has seen the last one leave, which it tells no one.
+  private fun reconnect(): TerminalServerClient {
+    var again: TerminalServerClient? = null
+    waitUntil { TerminalServerClient.connect(folder.path)?.also { again = it } != null }
+    return assertNotNull(again, "the server never took the app back").also { clients += it }
+  }
 
   private fun open(client: TerminalServerClient, script: String): Pair<RemoteProcess, Recorder> {
     val process = RemoteProcess(client, listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"))
