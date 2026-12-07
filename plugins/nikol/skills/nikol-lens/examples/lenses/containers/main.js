@@ -1,7 +1,6 @@
 // Docker containers in a popup, grouped by their Compose project; Enter starts or stops the selected one.
 // It runs `docker` from your PATH, so it shows what `docker ps -a` shows.
 
-const DOCKER = "docker";
 const ACTIVE_STATES = new Set(["running", "paused", "restarting"]);
 const PROJECT_LABEL = /(?:^|,)com\.docker\.compose\.project=([^,]*)/;
 const PUBLISHED_PORT = /^(?:.*:)?([\d-]+)->([\d-]+)\/(\w+)$/;
@@ -89,7 +88,7 @@ export function createContainers(nikol) {
       return;
     }
     model.loading = true;
-    nikol.exec("ps", DOCKER, ["ps", "-a", "--format", "{{json .}}"]);
+    nikol.exec("ps", "ps");
   }
 
   function listed(result) {
@@ -107,7 +106,7 @@ export function createContainers(nikol) {
     const container = find(id);
     if (!container || model.busy.has(id)) return;
     model.busy.add(id);
-    nikol.exec(`act:${id}`, DOCKER, [container.active ? "stop" : "start", "--", id]);
+    nikol.exec(`act:${id}`, container.active ? "stop" : "start", { id });
   }
 
   function rowView(container) {

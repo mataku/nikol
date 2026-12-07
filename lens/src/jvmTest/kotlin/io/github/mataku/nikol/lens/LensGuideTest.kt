@@ -72,7 +72,7 @@ class LensGuideTest {
     val engine = QuickJsEngine(host).also { engines += it }
     assertIs<LensResult.Reply>(engine.load(source))
     engine.dispatch("""{"start":true,"state":$state}""")
-    assertEquals(listOf("""{"id":"date","program":"date","args":[],"timeout":null}"""), execs)
+    assertEquals(listOf("""{"id":"date","command":"date","timeout":null}"""), execs)
     val ended = """{"event":{"name":"exec","payload":{"id":"date","code":0,"stdout":"Sat Nov 28\n","stderr":"","truncated":false,"error":null}}}"""
     val tree = assertIs<LensTree.Shown>(lensTree(assertIs<LensResult.Reply>(engine.dispatch(ended)).json)).node
     assertEquals(LensNode.Text("Sat Nov 28"), assertIs<LensNode.Column>(tree).children.first())

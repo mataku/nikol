@@ -16,7 +16,7 @@ function fakeNikol(place, files = {}) {
     ui,
     place,
     home: "/Users/me",
-    exec: (id, program, args) => calls.push(["exec", id, program, args]),
+    exec: (id, command, params) => calls.push(["exec", id, command, params]),
     side: { show: (props) => calls.push(["side.show", props]) },
     popup: { close: () => calls.push(["popup.close"]) },
     run: (name, args) => calls.push(["run", name, args]),
@@ -46,7 +46,7 @@ test("a pane on screen stands in while the active one has no directory yet", () 
 test("the popup looks in home when no tab knows its directory", () => {
   const nikol = fakeNikol("popup");
   createMarkdown(nikol).start({ workspaces: [] });
-  assert.ok(nikol.calls[0][3].includes("/Users/me"));
+  assert.deepEqual(nikol.calls[0][3], { where: "/Users/me" });
 });
 
 test("git's list keeps Markdown files, shallow ones first", () => {
@@ -80,8 +80,7 @@ test("the popup lists the repository's files and shows the chosen one in the sid
   const nikol = fakeNikol("popup");
   const lens = createMarkdown(nikol);
   lens.start(state);
-  assert.deepEqual(nikol.calls[0].slice(0, 3), ["exec", "root", "git"]);
-  assert.ok(nikol.calls[0][3].includes("/Users/me/src/nikol/docs"));
+  assert.deepEqual(nikol.calls[0], ["exec", "root", "root", { where: "/Users/me/src/nikol/docs" }]);
   lens.event("exec", { id: "root", code: 0, stdout: "/Users/me/src/nikol\n" });
   lens.event("exec", { id: "list", code: 0, stdout: "README.md\0docs/lenses/README.md\0" });
   for (const key of ["m", "o", "d"]) lens.event("key", { key });

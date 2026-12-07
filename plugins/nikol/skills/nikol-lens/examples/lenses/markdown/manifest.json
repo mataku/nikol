@@ -3,6 +3,17 @@
   "slot": "side",
   "side": { "width": 560 },
   "popup": { "width": 640, "maxHeight": 0.6 },
-  "permissions": { "exec": ["git"] },
+  "permissions": {
+    "exec": {
+      "root": {
+        "program": "git",
+        "args": ["-C", "{where}", "--no-optional-locks", "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel"]
+      },
+      "list": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "ls-files", "-z", "-co", "--exclude-standard", "--", "*.md", "*.markdown"]
+      }
+    }
+  },
   "enabled": false
 }

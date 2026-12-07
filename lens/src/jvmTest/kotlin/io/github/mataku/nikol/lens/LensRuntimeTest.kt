@@ -178,6 +178,67 @@ class LensRuntimeTest {
   }
 
   @Test
+  fun aNamedCommandRunsWithTheParametersTheLensPasses() {
+    lens(
+      """
+        let shown = [];
+        nikol.register({
+          start() {
+            nikol.exec("ok", "say", { text: "a; b" });
+            nikol.exec("missing", "say", {});
+            nikol.exec("list", "say", ["x"]);
+            nikol.exec("option", "say", { text: "-n" });
+            nikol.exec("other", "echo", ["hi"]);
+          },
+          event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.stdout.trim())); },
+          render() { return nikol.ui.text(shown.sort().join(",")); },
+        });
+      """,
+      """{ "exec": { "say": { "program": "echo", "args": ["{text}"] } } }""",
+    )
+    runtime.start()
+    awaitPanel { (it?.tree as? LensNode.Text)?.text == "list:invalid-params,missing:invalid-params,ok:a; b,option:invalid-params,other:permission-denied" }
+    val lines = synchronized(logged) { logged.toList() }
+    assertTrue(lines.any { "\"say\" needs the parameter \"text\"" in it }, lines.toString())
+  }
+
+  // Another tab's terminal would give the program the keys typed there.
+  @Test
+  fun aParameterMayNameOnlyATerminalOfTheLens() {
+    val terminals = object : TerminalHost {
+      val started = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+      override fun retain(lens: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
+        started.retainAll(ids)
+        ids.filter(started::add).forEach { onStarted(it, "/dev/ttys999") }
+      }
+    }
+    lens(
+      """
+        let shown = [];
+        nikol.register({
+          event(name, payload) {
+            if (name === "terminal") { nikol.exec("own", "view", { tty: payload.tty }); nikol.exec("other", "view", { tty: "/dev/ttys000" }); }
+            if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.stdout.trim()));
+          },
+          render() { return nikol.ui.column([nikol.ui.text(shown.sort().join(",")), nikol.ui.terminal("screen")]); },
+        });
+      """,
+      """{ "exec": { "view": { "program": "echo", "args": ["{tty}"] } } }""",
+    )
+    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
+    holding.start()
+    runBlocking {
+      withTimeout(10_000) {
+        holding.panel.first { panel ->
+          ((panel?.tree as? LensNode.Column)?.children?.firstOrNull() as? LensNode.Text)?.text == "other:invalid-params,own:/dev/ttys999"
+        }
+      }
+    }
+    holding.close()
+  }
+
+  @Test
   fun aLensThatNamesNoProgramMayNotShowATerminal() {
     val retained = java.util.concurrent.ConcurrentLinkedQueue<String>()
     val terminals = object : TerminalHost {

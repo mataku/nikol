@@ -139,10 +139,36 @@ class LensManifestTest {
   }
 
   @Test
-  fun permissionsNameProgramsAndWebPages() {
-    val permissions = lensManifest("""{"permissions":{"exec":["git","/usr/bin/docker"],"webview":true}}""", "t")?.permissions
-    assertEquals(LensPermissions(programs = listOf("git", "/usr/bin/docker"), webview = true), permissions)
+  fun permissionsNameCommandsAndWebPages() {
+    val permissions = lensManifest(
+      """{"permissions":{"exec":{"ps":{"program":"docker","args":["ps","-a"]},"start":{"program":"docker","args":["start","--","{id}"]}},"webview":true}}""",
+      "t",
+    )?.permissions
+    val commands = mapOf("ps" to LensCommand("docker", listOf("ps", "-a")), "start" to LensCommand("docker", listOf("start", "--", "{id}")))
+    assertEquals(LensPermissions(commands = commands, webview = true), permissions)
     assertEquals(true, permissions?.declared)
+  }
+
+  @Test
+  fun aCommandWithAStarTakesAnyArguments() {
+    assertEquals(mapOf("git" to LensCommand("git", null)), lensManifest("""{"permissions":{"exec":{"git":{"program":"git","args":"*"}}}}""", "t")?.permissions?.commands)
+  }
+
+  @Test
+  fun aCommandWithoutArgsRunsItsProgramAlone() {
+    assertEquals(mapOf("date" to LensCommand("date", emptyList())), lensManifest("""{"permissions":{"exec":{"date":{"program":"date"}}}}""", "t")?.permissions?.commands)
+  }
+
+  @Test
+  fun aListOfProgramsNamesEachAsACommandThatTakesAnyArguments() {
+    val permissions = lensManifest("""{"permissions":{"exec":["git","/usr/bin/docker"]}}""", "t")?.permissions
+    assertEquals(mapOf("git" to LensCommand("git", null), "/usr/bin/docker" to LensCommand("/usr/bin/docker", null)), permissions?.commands)
+  }
+
+  @Test
+  fun anArgumentOfOnlyANameInBracesIsAParameter() {
+    val command = LensCommand("docker", listOf("ps", "--format", "{{json .}}", "{id}", "x{id}", "{ id }", "{a-b}"))
+    assertEquals(setOf("id"), command.params)
   }
 
   // A malformed declaration allows nothing rather than everything; the lint names what is wrong.
@@ -150,12 +176,36 @@ class LensManifestTest {
   fun aMalformedPermissionAllowsNothing() {
     assertEquals(LensPermissions(), lensManifest("""{"permissions":"all"}""", "t")?.permissions)
     assertEquals(LensPermissions(), lensManifest("""{"permissions":{"exec":"git","webview":"yes"}}""", "t")?.permissions)
-    assertEquals(LensPermissions(programs = listOf("git")), lensManifest("""{"permissions":{"exec":["git",3,"","sh\u200B"]}}""", "t")?.permissions)
+    assertEquals(mapOf("git" to LensCommand("git", null)), lensManifest("""{"permissions":{"exec":["git",3,"","sh\u200B"]}}""", "t")?.permissions?.commands)
   }
 
   @Test
-  fun aLensNamesABoundedNumberOfPrograms() {
+  fun aMalformedCommandIsLeftOut() {
+    val manifest = """{"permissions":{"exec":{
+      "ok":{"program":"date"},
+      "noProgram":{"args":[]},
+      "emptyProgram":{"program":""},
+      "hidden":{"program":"sh\u200B"},
+      "argsNotStrings":{"program":"git","args":["log",3]},
+      "argsOtherText":{"program":"git","args":"all"},
+      "notAnObject":"git",
+      "bad\u200Bname":{"program":"date"},
+      "":{"program":"date"}
+    }}}"""
+    assertEquals(mapOf("ok" to LensCommand("date", emptyList())), lensManifest(manifest, "t")?.permissions?.commands)
+  }
+
+  @Test
+  fun aLensNamesABoundedNumberOfCommands() {
     val many = (1..100).joinToString(",") { "\"p$it\"" }
-    assertEquals(MAX_EXEC_PERMISSIONS, lensManifest("""{"permissions":{"exec":[$many]}}""", "t")?.permissions?.programs?.size)
+    assertEquals(MAX_EXEC_PERMISSIONS, lensManifest("""{"permissions":{"exec":[$many]}}""", "t")?.permissions?.commands?.size)
+    val named = (1..100).joinToString(",") { "\"c$it\":{\"program\":\"date\"}" }
+    assertEquals(MAX_EXEC_PERMISSIONS, lensManifest("""{"permissions":{"exec":{$named}}}""", "t")?.permissions?.commands?.size)
+  }
+
+  @Test
+  fun aCommandHasABoundedNumberOfArguments() {
+    val many = (1..100).joinToString(",") { "\"a$it\"" }
+    assertEquals(emptyMap(), lensManifest("""{"permissions":{"exec":{"c":{"program":"date","args":[$many]}}}}""", "t")?.permissions?.commands)
   }
 }

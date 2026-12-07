@@ -10,8 +10,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
-/** A problem with [path], which is relative to the folder the lint was given. */
-data class LintProblem(val path: String, val message: String)
+/** A problem with [path], which is relative to the folder the lint was given; a [warning] names a risk the lens may take on purpose, and does not fail the lint. */
+data class LintProblem(val path: String, val message: String, val warning: Boolean = false)
 
 enum class FileState { REGULAR, MISSING, NOT_A_FILE, OUTSIDE }
 
@@ -44,6 +44,7 @@ private const val MANIFEST = "manifest.json"
 
 private val TOP_FIELDS = setOf("name", "slot", "main", "enabled", "popup", "button", "side", "sidebar", "permissions")
 private val PERMISSION_FIELDS = setOf("exec", "webview")
+private val COMMAND_FIELDS = setOf("program", "args")
 private val SIDEBAR_FIELDS = setOf("layout")
 private val POPUP_FIELDS = setOf("width", "maxHeight")
 private val SIDE_FIELDS = setOf("width", "background")
@@ -93,6 +94,7 @@ private fun lintLens(folder: String, prefix: String, files: LensLintFiles, loade
   } ?: return Linted(null, listOf(LintProblem(manifestPath, "cannot be read or is larger than ${MAX_MANIFEST_BYTES / 1024} KiB")))
   val problems = manifestProblems(text).mapTo(ArrayList()) { LintProblem(manifestPath, it) }
   val manifest = lensManifest(text, folder.substringAfterLast('/'))
+  manifest?.let(::anyArgsWarnings)?.forEach { problems += LintProblem(manifestPath, it, warning = true) }
   // A disabled lens is how the shipped footer is hidden, with a manifest and nothing else.
   if (manifest != null && manifest.enabled) {
     val mainProblems = fileProblems(folder, prefix, manifest.main, null, files)
@@ -182,21 +184,53 @@ private fun sidebarProblems(sidebar: JsonObject, problems: MutableList<String>) 
 
 private fun permissionsProblems(permissions: JsonObject, problems: MutableList<String>) {
   unknownFields(permissions, PERMISSION_FIELDS, "permissions.", problems)
-  permissions["exec"]?.let { exec ->
-    if (exec !is JsonArray) {
-      problems += "\"permissions.exec\" must be an array of program names, such as [\"git\"]"
-      return@let
-    }
-    exec.forEach { item ->
-      val name = (item as? JsonPrimitive)?.takeIf { it.isString }?.content
-      when {
-        name == null || name.isEmpty() || name.length > MAX_PROGRAM_NAME -> problems += "\"permissions.exec\" holds ${item.toString().take(MAX_PROGRAM_NAME)}, which is not a program name"
-        visibleText(name) != name -> problems += "\"permissions.exec\" holds \"${visibleText(name)}\" with invisible characters, which Nikol leaves out"
-      }
-    }
-    if (exec.size > MAX_EXEC_PERMISSIONS) problems += "\"permissions.exec\" names more than $MAX_EXEC_PERMISSIONS programs, and Nikol reads only the first $MAX_EXEC_PERMISSIONS"
+  when (val exec = permissions["exec"]) {
+    null -> Unit
+    is JsonArray -> programListProblems(exec, problems)
+    is JsonObject -> commandProblems(exec, problems)
+    else -> problems += "\"permissions.exec\" must name commands, such as {\"status\": {\"program\": \"git\", \"args\": [\"status\"]}}"
   }
   if (permissions["webview"] != null && (permissions["webview"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"permissions.webview\" must be true or false"
+}
+
+private fun programListProblems(exec: JsonArray, problems: MutableList<String>) {
+  exec.forEach { item ->
+    val name = (item as? JsonPrimitive)?.takeIf { it.isString }?.content
+    when {
+      name == null || name.isEmpty() || name.length > MAX_PROGRAM_NAME -> problems += "\"permissions.exec\" holds ${item.toString().take(MAX_PROGRAM_NAME)}, which is not a program name"
+      visibleText(name) != name -> problems += "\"permissions.exec\" holds \"${visibleText(name)}\" with invisible characters, which Nikol leaves out"
+    }
+  }
+  if (exec.size > MAX_EXEC_PERMISSIONS) problems += "\"permissions.exec\" names more than $MAX_EXEC_PERMISSIONS programs, and Nikol reads only the first $MAX_EXEC_PERMISSIONS"
+}
+
+private fun commandProblems(exec: JsonObject, problems: MutableList<String>) {
+  exec.forEach { (name, value) ->
+    if (!isCommandName(name)) {
+      problems += "\"permissions.exec\" holds the command name \"${visibleText(name).take(MAX_COMMAND_NAME)}\", which must be 1 to $MAX_COMMAND_NAME visible characters"
+      return@forEach
+    }
+    val path = "permissions.exec.$name"
+    if (value !is JsonObject) {
+      problems += "\"$path\" must be an object with \"program\" and \"args\""
+      return@forEach
+    }
+    unknownFields(value, COMMAND_FIELDS, "$path.", problems)
+    if ((value["program"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::isProgramName) != true) problems += "\"$path.program\" must be a program name"
+    when (val args = value["args"]) {
+      null -> Unit
+      is JsonArray -> when {
+        args.any { (it as? JsonPrimitive)?.isString != true } -> problems += "\"$path.args\" must be a list of strings or \"$ANY_ARGS\""
+        args.size > MAX_COMMAND_ARGS -> problems += "\"$path.args\" holds more than $MAX_COMMAND_ARGS arguments"
+      }
+      else -> if ((args as? JsonPrimitive)?.takeIf { it.isString }?.content != ANY_ARGS) problems += "\"$path.args\" must be a list of strings or \"$ANY_ARGS\""
+    }
+  }
+  if (exec.size > MAX_EXEC_PERMISSIONS) problems += "\"permissions.exec\" names more than $MAX_EXEC_PERMISSIONS commands, and Nikol reads only the first $MAX_EXEC_PERMISSIONS"
+}
+
+private fun anyArgsWarnings(manifest: LensManifest): List<String> = manifest.permissions.commands.filterValues { it.args == null }.map { (name, command) ->
+  "the command \"$name\" runs ${command.program} with any arguments, which most programs can turn into running any command; list its arguments instead"
 }
 
 private fun buttonProblems(button: JsonObject, problems: MutableList<String>) {

@@ -4,8 +4,6 @@
 
 const MARKDOWN = /\.(md|markdown)$/i;
 const MAX_ROWS = 200;
-// git reads the repository's config, and core.fsmonitor there names a program it would run.
-const GIT_READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 
 // The tab taking input first, then any tab on screen, so that a pane whose shell has not reported its directory yet does not leave the list empty.
 export function shownDirectory(state) {
@@ -82,7 +80,7 @@ function createPicker(nikol) {
         return;
       }
       model.root = result.stdout.trim();
-      nikol.exec("list", "git", ["-C", model.root, ...GIT_READ, "ls-files", "-z", "-co", "--exclude-standard", "--", "*.md", "*.markdown"]);
+      nikol.exec("list", "list", { root: model.root });
     } else if (result.id === "list") {
       model.files = result.code === 0 ? parseFiles(result.stdout) : [];
       model.note = model.files.length === 0 ? "No Markdown files in this repository" : null;
@@ -92,7 +90,8 @@ function createPicker(nikol) {
   return {
     start(state) {
       model.where = shownDirectory(state) ?? nikol.home;
-      nikol.exec("root", "git", ["-C", model.where, ...GIT_READ, "rev-parse", "--show-toplevel"]);
+      // The commands in manifest.json set core.fsmonitor to false, since a repository's own config may name a program there that git would run.
+      nikol.exec("root", "root", { where: model.where });
       tree = view();
     },
     event(name, payload) {

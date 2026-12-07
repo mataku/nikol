@@ -15,7 +15,7 @@ function fakeNikol() {
   const runs = [];
   const ui = Object.fromEntries(["column", "row", "text", "dot", "scroll", "spinner", "divider", "spacer"].map((type) => [type, element(type)]));
   ui.button = (id, children, options) => ({ type: "button", id, children, ...options });
-  return { runs, ui, exec: (id, program, args) => runs.push({ id, program, args }) };
+  return { runs, ui, exec: (id, command, params) => runs.push({ id, command, params }) };
 }
 
 test("each line of docker ps becomes a container with its project", () => {
@@ -69,9 +69,9 @@ test("enter stops a running container and lists them again when it is done", () 
   lens.event("exec", { id: "ps", code: 0, stdout: PS, stderr: "" });
   assert.equal(lens.model.cursor, "a1");
   lens.event("key", { key: "enter" });
-  assert.deepEqual(nikol.runs.at(-1), { id: "act:a1", program: "docker", args: ["stop", "--", "a1"] });
+  assert.deepEqual(nikol.runs.at(-1), { id: "act:a1", command: "stop", params: { id: "a1" } });
   lens.event("exec", { id: "act:a1", code: 0, stdout: "", stderr: "" });
-  assert.deepEqual(nikol.runs.at(-1).args, ["ps", "-a", "--format", "{{json .}}"]);
+  assert.equal(nikol.runs.at(-1).command, "ps");
 });
 
 test("r while docker ps runs lists once more when it ends, not at once", () => {
@@ -106,11 +106,11 @@ test("a key the popup does not use keeps the same view", () => {
   assert.equal(lens.render(), before);
 });
 
-test("an id that starts with a dash reaches docker as an id, not an option", () => {
+test("an id that starts with a dash goes to Nikol as a parameter, which Nikol refuses rather than pass as an option", () => {
   const nikol = fakeNikol();
   const lens = createContainers(nikol);
   lens.start();
   lens.event("exec", { id: "ps", code: 0, stdout: line({ ID: "--help", Names: "odd", State: "exited" }), stderr: "" });
   lens.event("key", { key: "enter" });
-  assert.deepEqual(nikol.runs.at(-1).args, ["start", "--", "--help"]);
+  assert.deepEqual(nikol.runs.at(-1), { id: "act:--help", command: "start", params: { id: "--help" } });
 });

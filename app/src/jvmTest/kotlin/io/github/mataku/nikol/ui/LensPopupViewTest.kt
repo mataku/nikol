@@ -96,7 +96,7 @@ class LensPopupViewTest {
       assertIs<LensTree.Shown>(lensTree(assertIs<LensResult.Reply>(listed).json)).node
     }
     assertEquals(1, runs.size)
-    assertTrue("\"docker\"" in runs.single())
+    assertTrue("\"command\":\"ps\"" in runs.single(), runs.single())
     val rows = assertIs<LensNode.Scroll>(assertIs<LensNode.Column>(assertIs<LensNode.Column>(tree).children[2]).children.single())
     assertEquals("row:a1", rows.reveal)
     assertEquals(listOf(true), rows.children.filterIsInstance<LensNode.Button>().map { it.selected })

@@ -35,6 +35,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -183,7 +184,11 @@ class LensRuntime(
     val timers = AtomicInteger()
 
     // Logged once each, since a lens that runs a program on every render would otherwise write the same line several times a second.
-    val refusedPrograms = HashSet<String>()
+    val refusedCommands = HashSet<String>()
+
+    // The ttys of the terminals its tree holds, by id: a command's parameter may name one of these devices and no other.
+    // Written from the terminal host's callback as well as this runtime's thread.
+    val ttys = ConcurrentHashMap<String, String>()
 
     // The timers of this version, cancelled with its engine: a timer holds the version it was set by, and a long one left running would keep its source, icons and processes long after it was replaced.
     val timerScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
@@ -583,7 +588,15 @@ class LensRuntime(
   }
 
   // Keyed by the permissions too: after an edit that takes one away, the version that had it must not share a server with the one that does not.
-  private fun ownServer(id: String, manifest: LensManifest): String? = manifest.permissions.takeIf { it.declared }?.let { "$id\u0000${it.programs.joinToString("\u0000")}\u0000${it.webview}" }
+  // The permissions are written as JSON so that no program or argument can make two different sets read the same.
+  private fun ownServer(id: String, manifest: LensManifest): String? = manifest.permissions.takeIf { it.declared }?.let { permissions ->
+    val commands = JsonObject(
+      permissions.commands.mapValues { (_, command) ->
+        JsonArray(listOf(JsonPrimitive(command.program), command.args?.let { args -> JsonArray(args.map(::JsonPrimitive)) } ?: JsonPrimitive(ANY_ARGS)))
+      },
+    )
+    "$id\u0000$commands\u0000${permissions.webview}"
+  }
 
   private fun loadFailed(previous: Loaded?, next: Loaded, message: String) {
     val (folder, stamp) = next.folder to next.stamp
@@ -650,7 +663,9 @@ class LensRuntime(
       LensTree.Hidden -> emptySet()
       else -> return
     }
+    target.ttys.keys.retainAll(ids)
     terminals?.retain(target.terminalOwner, ids) { id, tty ->
+      target.ttys[id] = tty
       scope.launch { if (loaded === target) send(target, event("terminal", "id" to JsonPrimitive(id), "tty" to JsonPrimitive(tty))) }
     }
   }
@@ -722,9 +737,9 @@ class LensRuntime(
   // A terminal runs programs, and a web page can carry what the lens read to any host: a lens taken over must not get either without its manifest naming it.
   private fun permitted(permissions: LensPermissions, tree: LensTree): LensTree {
     val node = (tree as? LensTree.Shown)?.node ?: return tree
-    if (permissions.programs.isNotEmpty() && permissions.webview) return tree
+    if (permissions.commands.isNotEmpty() && permissions.webview) return tree
     val parts = gatedParts(node)
-    if (permissions.programs.isEmpty() && GatedPart.TERMINAL in parts) return LensTree.Invalid("ui.terminal shows only for a lens whose manifest names programs in \"permissions.exec\"")
+    if (permissions.commands.isEmpty() && GatedPart.TERMINAL in parts) return LensTree.Invalid("ui.terminal shows only for a lens whose manifest names commands in \"permissions.exec\"")
     if (!permissions.webview && GatedPart.WEBVIEW in parts) return LensTree.Invalid("ui.webview shows only for a lens whose manifest has \"permissions.webview\": true")
     return tree
   }
@@ -797,8 +812,7 @@ class LensRuntime(
     override fun exec(argsJson: String) {
       val owner = target()
       val fields = Json.parseToJsonElement(argsJson).jsonObject
-      val program = (fields["program"] as? JsonPrimitive)?.contentOrNull ?: return
-      val args = (fields["args"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+      val command = (fields["command"] as? JsonPrimitive)?.contentOrNull ?: return
       val id = (fields["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
       val input = (fields["input"] as? JsonPrimitive)?.booleanOrNull == true
       val onDone = { result: JsonObject ->
@@ -808,13 +822,16 @@ class LensRuntime(
         }
         Unit
       }
-      if (program !in owner.manifest.permissions.programs) {
-        if (owner.refusedPrograms.size < MAX_LOGGED_REFUSALS && owner.refusedPrograms.add(program)) {
-          this@LensRuntime.log("${owner.manifest.name}: exec: \"${visibleText(program).take(MAX_PROGRAM_NAME)}\" is not in \"permissions.exec\" of manifest.json, so Nikol did not run it")
+      when (val run = commandRun(owner.manifest.permissions, fields, owner.ttys.values.toSet())) {
+        is CommandRun.Refused -> {
+          val line = "\"${visibleText(command).take(MAX_COMMAND_NAME)}\" ${run.reason}"
+          if (owner.refusedCommands.size < MAX_LOGGED_REFUSALS && owner.refusedCommands.add(line)) {
+            this@LensRuntime.log("${owner.manifest.name}: exec: $line, so Nikol did not run it")
+          }
+          owner.processes.refuse(id, run.error, onDone)
         }
-        return owner.processes.refuse(id, PERMISSION_DENIED, onDone)
+        is CommandRun.Run -> owner.processes.start(id, run.program, run.args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input, onDone)
       }
-      owner.processes.start(id, program, args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input, onDone)
     }
 
     override fun writeExec(id: String, text: String) {
@@ -907,7 +924,6 @@ class LensRuntime(
     const val SHOW_SIDE = "lens.side.show"
     const val SHOW_NOTICE = "lens.notice.show"
     const val RESUME_AGENT = "agent.resume"
-    const val PERMISSION_DENIED = "permission-denied"
     const val MAX_LOGGED_REFUSALS = 32
     const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024
