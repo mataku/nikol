@@ -1,10 +1,18 @@
 import { ui, register } from "nikol";
 
 let gap = 8;
+let fruits = ["Apple", "Banana", "Cherry"];
 
 register({
   event(name, payload) {
     if (name === "change" && payload.id === "gap") gap = payload.value;
+    // Drag a fruit into another place: Nikol sends where it went, and the lens puts its list in that order.
+    if (name === "reorder") {
+      const moved = payload.id;
+      const rest = fruits.filter((fruit) => fruit !== moved);
+      const at = payload.before === null ? rest.length : rest.indexOf(payload.before);
+      fruits = [...rest.slice(0, at), moved, ...rest.slice(at)];
+    }
   },
   render() {
     return ui.column([
@@ -17,6 +25,11 @@ register({
       ui.column([ui.badge("start")], { align: "start" }),
       ui.column([ui.badge("center")], { align: "center" }),
       ui.column([ui.badge("end")], { align: "end" }),
+      ui.text("Drag to reorder", { style: "label" }),
+      ui.column(
+        fruits.map((fruit) => ui.column([ui.card([ui.text(fruit)], { padding: 8 })], { id: fruit, reorder: "fruits" })),
+        { gap: 4 },
+      ),
     ], { gap: 12 });
   },
 });

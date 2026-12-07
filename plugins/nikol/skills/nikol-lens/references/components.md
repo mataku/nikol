@@ -4,7 +4,7 @@ Every component is a function on `ui` that returns a plain object, so a tree is 
 
 | Component | Options |
 |---|---|
-| `ui.column(children, options)` | `gap`, `padding`, `paddingX`, `paddingY`, `paddingLeft` and `paddingRight` (dp, 0 to 64; multiples of 4 match Nikol's own spacing; they replace `padding` on their sides, as for `ui.row`), `grow` (1 to 10): in a column, columns and lists with a `grow` share the height left in proportion to it, `align` (`start`, `center`, `end`): where children narrower than the column sit, `start` unless given; with `center` or `end` the column takes the width it is given, so that there is room to place them |
+| `ui.column(children, options)` | `gap`, `padding`, `paddingX`, `paddingY`, `paddingLeft` and `paddingRight` (dp, 0 to 64; multiples of 4 match Nikol's own spacing; they replace `padding` on their sides, as for `ui.row`), `grow` (1 to 10): in a column, columns and lists with a `grow` share the height left in proportion to it, `align` (`start`, `center`, `end`): where children narrower than the column sit, `start` unless given; with `center` or `end` the column takes the width it is given, so that there is room to place them. `reorder` (a group name of up to 32 characters, with `id`): columns of one group stacked in the same column or list can be dragged into another order, in the sidebar, a panel or a side lens; see [Reordering](#reordering) |
 | `ui.row(children, options)` | `gap`, `padding`, `paddingX`, `paddingY`, `paddingLeft` and `paddingRight` (dp, 0 to 64; when given, `paddingX` and `paddingY` replace `padding` on the left and right or the top and bottom, and `paddingLeft` and `paddingRight` replace either on their own side, such as a little less on the right alone), `height` (dp; a row with a height centres its children in it), `align` (`top`, `center`, `bottom`): where children shorter than the row sit, `top` unless given. `center` centres them without a fixed height, such as a time and a button beside a title of one or two lines |
 | `ui.text(text, options)` | `style` (`body`, `heading`, `dim`, `label`: small and semibold, as the sidebar's headings, `note`: smaller than `dim`, as the message under an agent's name), `maxLines`, `color`, `opacity` (0 to 1), `bold`, `width` (dp; longer text ends in "…"), `align` (`start`, `end`), `grow`, `lineHeight` (a multiple of the font size, from 0.8 to 3; without it, the font's own line height). In a row, a text without `width` shares the width left with the others unless `grow` is `false` |
 | `ui.dot(color, options)` | `size` (dp, 2 to 24), `filled` |
@@ -54,3 +54,15 @@ An item at depth `d` has `rails` of length `d`. Rows of `ui.item` sit with no ga
 - `branch` draws the line from the parent's line to the dot; set it on the first child only, as the others hang from the child before them.
 
 `rowsOf` and `rowView` in `examples/lenses/agents/main.js` compute these for workspaces and their tabs.
+
+## Reordering
+
+Give `ui.column`s the same `reorder` and an `id` each, and the user can drag them into another order: a column follows the pointer, the others slide aside, and a list scrolls while the pointer is near its top or bottom. Pressing anywhere in a column and moving more than a few pixels starts the drag, so a click on a button inside it still reaches the button. Only columns of the same group, stacked in one column or list, trade places; keep them next to each other, since the rows between them do not move.
+
+Nikol draws the drag and tells the lens once, when the column is let go: `"reorder"` with `{ id, before }`, the dragged column's `id` and the `id` of the column it now sits before, or `null` at the end. The lens puts its own data in that order and renders it; until it does, Nikol keeps drawing the new order, and goes back to the lens's order if the lens has not drawn the move within a second. The shipped sidebar wraps each workspace and the agents under it in one column, `{ id: "workspace:3", reorder: "workspaces" }`, and runs `workspace.move` on `"reorder"`, so that a workspace's agents move with it:
+
+```js
+if (name === "reorder") nikol.run("workspace.move", { id: Number(payload.id.split(":")[1]), before: payload.before === null ? null : Number(payload.before.split(":")[1]) });
+```
+
+A popup and the footer do not reorder: they have no room to drag in.

@@ -254,7 +254,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
           Row(Modifier.fillMaxWidth().weight(1f)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
               PaneArea(paneArea, theme, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
-              footerPanel?.let { panel -> CompositionLocalProvider(LocalLensInput provides lenses.footer.input) { FooterView(panel, theme, lenses.footer::click) } }
+              footerPanel?.let { panel -> CompositionLocalProvider(LocalLensInput provides lenses.footer.inputWithoutReorder) { FooterView(panel, theme, lenses.footer::click) } }
             }
             if (state.sideLens == SCHEDULER_SIDE) Scheduler(state, theme, run, paneDrag.sideWidth)
             sideLenses.firstOrNull { it.id == state.sideLens }?.let { side -> SideLens(side, lenses, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth) }
@@ -424,7 +424,7 @@ private fun PopupAndShortcuts(
   onPopupBounds: (Rect?) -> Unit,
 ) {
   popupLens?.let { id ->
-    CompositionLocalProvider(LocalLensInput provides lenses.popups.input) {
+    CompositionLocalProvider(LocalLensInput provides lenses.popups.inputWithoutReorder) {
       LensPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, lenses.popups::click, lenses.popups::key, lenses.popups::change, onPopupBounds, titleBar)
     }
   }
@@ -443,7 +443,13 @@ private fun SideLens(side: SideLensView, lenses: AppLenses, theme: Theme, glyphs
   // Keyed by the lens, so that the next side lens shown never takes over the page of the one before.
   key(side.id) {
     val menu: (String, String) -> Unit = remember(side.id) { { button, item -> lenses.sides.menu(side.id, button, item) } }
-    val input = remember(side.id) { LensInput({ part, item -> lenses.sides.select(side.id, part, item) }, { slider, value -> lenses.sides.slide(side.id, slider, value) }) }
+    val input = remember(side.id) {
+      LensInput(
+        { part, item -> lenses.sides.select(side.id, part, item) },
+        { slider, value -> lenses.sides.slide(side.id, slider, value) },
+        { column, before -> lenses.sides.reorder(side.id, column, before) },
+      )
+    }
     CompositionLocalProvider(
       LocalLensTerminal provides terminal,
       LocalLensWebView provides webView,

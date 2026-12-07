@@ -41,7 +41,7 @@ fun Catalog(session: CatalogSession, font: FontFamily, light: Boolean) {
   val theme = THEMES[themeIndex].second
   val colors = remember(theme) { MacColors.from(theme) }
   val text = remember(font) { InterfaceText(font, InterfaceType(DEFAULT_INTERFACE_FONT_SIZE)) }
-  val input = remember(session) { LensInput(session::select, session::change) }
+  val input = remember(session) { LensInput(session::select, session::change, session::reorder) }
   // A field as a popup's search box: it sends its text as it changes and never ends by itself, which needs no keys of the popup around it.
   val field = remember(session) { LensTextFieldHost(submit = { _, _, _ -> }, cancel = {}, focused = { _, _ -> }, change = session::changeText) }
   CompositionLocalProvider(
