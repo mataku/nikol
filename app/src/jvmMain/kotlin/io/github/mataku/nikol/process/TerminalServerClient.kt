@@ -4,6 +4,7 @@ import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.ffi.checkOk
 import io.github.mataku.nikol.terminalserver.ControlCodec
 import io.github.mataku.nikol.terminalserver.ControlMessage
+import io.github.mataku.nikol.terminalserver.FOLDER_HELD_EXIT
 import io.github.mataku.nikol.terminalserver.FrameDecoder
 import io.github.mataku.nikol.terminalserver.PROTOCOL_VERSION
 import io.github.mataku.nikol.terminalserver.ProtocolException
@@ -28,6 +29,7 @@ private const val CONTROL_FD = 3
 private const val READ_BUFFER = 65536
 private const val FOREGROUND_TIMEOUT_MILLIS = 1000L
 private const val WELCOME_TIMEOUT_MILLIS = 5000L
+private const val EXIT_TIMEOUT_MILLIS = 1000L
 const val SOCKET_FILE = "terminals.sock"
 
 /** The app's side of a terminal server, which it either started ([start]) or found running from an earlier launch ([connect]). */
@@ -51,6 +53,10 @@ class TerminalServerClient private constructor(private val control: Int, val ser
     // A server of another version, which this app cannot read terminals from; it was told to keep them, so that leaving it ends none.
     data class OtherVersion(val protocol: Int, val vtVersion: String) : Found
   }
+
+  class FolderHeld : IllegalStateException("another terminal server holds the folder")
+
+  private class HungUp : IllegalStateException("the terminal server hung up")
 
   private val welcomed = CompletableFuture<ControlMessage.Welcome>()
   private val lives = ConcurrentHashMap<Int, String>()
@@ -159,7 +165,7 @@ class TerminalServerClient private constructor(private val control: Int, val ser
       hangUp()
       throw IllegalStateException("the terminal server did not answer", e)
     }
-    check(welcome !== EMPTY_WELCOME) { "the terminal server hung up" }
+    if (welcome === EMPTY_WELCOME) throw HungUp()
     return this
   }
 
@@ -235,12 +241,24 @@ class TerminalServerClient private constructor(private val control: Int, val ser
       } finally {
         Libc.close.invoke(serverSide) as Int
       }
+      val exited = CompletableFuture<Int>()
       thread(name = "terminal-server-reap", isDaemon = true) {
-        Arena.ofConfined().use { arena -> Libc.waitpid.invoke(pid, arena.allocate(JAVA_INT), 0) as Int }
+        Arena.ofConfined().use { arena ->
+          val status = arena.allocate(JAVA_INT)
+          exited.complete(if (Libc.waitpid.invoke(pid, status, 0) as Int == pid) exitCode(status.get(JAVA_INT, 0)) else -1)
+        }
       }
       // Not closed here when greet fails: the client's reader closes it once the connection ends, and closing it twice could close a descriptor another thread opened in between.
-      return TerminalServerClient(appSide, pid).greet()
+      return try {
+        TerminalServerClient(appSide, pid).greet()
+      } catch (e: HungUp) {
+        // Only a hang-up waits for the exit status: a server that did not answer still runs, and waiting would add a second to its timeout.
+        val code = runCatching { exited.get(EXIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS) }.getOrNull()
+        throw if (code == FOLDER_HELD_EXIT) FolderHeld() else e
+      }
     }
+
+    private fun exitCode(status: Int): Int = if (status and 0x7f == 0) (status shr 8) and 0xff else -1
 
     /** Looks for a server an earlier launch left running in [folder]. */
     fun find(folder: String): Found {

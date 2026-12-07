@@ -37,6 +37,8 @@ class TerminalColors(val foreground: Int, val background: Int, val cursor: Int, 
 // an app that finds a server of another version must still learn its versions, and leave it running or end it.
 const val PROTOCOL_VERSION = 2
 
+const val FOLDER_HELD_EXIT = 3
+
 data class RunningTerminal(val live: String, val pid: Int)
 
 data class EndedTerminal(val live: String, val code: Int)
