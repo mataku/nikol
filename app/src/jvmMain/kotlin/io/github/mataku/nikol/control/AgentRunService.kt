@@ -112,9 +112,8 @@ class AgentRunService(
   private val pollMillis: Long = POLL_MILLIS,
 ) {
   private val waiting = Semaphore(maxWaiting)
-  private val maxWaiting = maxWaiting
 
-  internal val waitsHeld: Int get() = maxWaiting - waiting.availablePermits()
+  @Volatile internal var afterWaitHeld: () -> Unit = {}
 
   private val nextRun = AtomicInteger(1)
   private val attentions = Attentions()
@@ -169,6 +168,7 @@ class AgentRunService(
   private fun holdingWait(block: () -> String): String {
     if (!waiting.tryAcquire()) return Codec.failure(ErrorCodes.FAILED, "Nikol is holding as many waits and questions as it can; let some finish, then try again")
     return try {
+      afterWaitHeld()
       block()
     } finally {
       waiting.release()

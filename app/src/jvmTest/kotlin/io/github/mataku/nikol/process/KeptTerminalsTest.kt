@@ -124,7 +124,7 @@ class KeptTerminalsTest {
   private fun leave(client: TerminalServerClient) {
     client.keep(true)
     client.hangUp()
-    waitUntil { !client.isAlive }
+    client.gone.get(10, TimeUnit.SECONDS)
   }
 
   private fun attach(client: TerminalServerClient, live: String): Pair<RemoteProcess, ByteArray> =
@@ -187,7 +187,7 @@ class KeptTerminalsTest {
       TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE)),
     )
     second.hangUp()
-    waitUntil { !second.isAlive }
+    second.gone.get(10, TimeUnit.SECONDS)
     // Long enough for the output to fill a socket nobody reads (2 MiB of buffers at about 4 MB a second); the server reports no full socket.
     @Suppress("SleepCall") Thread.sleep(1500)
     val third = reconnect()
@@ -215,7 +215,7 @@ class KeptTerminalsTest {
     val colors = TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE))
     second.attach(ignore, live, window, colors)
     second.attach(ignore, live, window, colors)
-    waitUntil { !second.isAlive }
+    second.gone.get(10, TimeUnit.SECONDS)
     assertFalse(second.isAlive)
   }
 
@@ -545,7 +545,7 @@ class KeptTerminalsTest {
   }
 }
 
-// For what reports no event to the test: a socket file removed, a connection the server closed, what the server tells a new client.
+// For what reports no event to the test: a socket file removed, what the server tells a new client.
 private fun waitUntil(seconds: Long = 10, condition: () -> Boolean) {
   val deadline = System.nanoTime() + seconds * 1_000_000_000
   while (!condition() && System.nanoTime() < deadline) @Suppress("SleepCall") Thread.sleep(20)

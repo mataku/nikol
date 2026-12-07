@@ -10,6 +10,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -72,8 +74,7 @@ class RoleListTest {
     editor.finishCopy.countDown()
     withTimeout(5_000) { roles.templateSet.first { it == null } }
     editor.finishSecondRead.countDown()
-    // Bounded by a time: RoleList tells no one when it has dropped the answer of a read it no longer wants.
-    @Suppress("SleepCall") Thread.sleep(200)
+    withTimeout(5_000) { scope.coroutineContext.job.children.toList().joinAll() }
     withContext(ui) { assertNull(roles.templateSet.value) }
     assertEquals(listOf("any-agent"), editor.copied)
   }

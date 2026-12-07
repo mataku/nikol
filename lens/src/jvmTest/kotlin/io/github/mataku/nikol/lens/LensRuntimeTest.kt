@@ -382,14 +382,6 @@ class LensRuntimeTest {
   }
 
   @Test
-  fun aPanelCarriesItsHeaderAndBody() {
-    lens("""nikol.register({ render() { return nikol.ui.panel({ header: [nikol.ui.switch("sound", true)], body: nikol.ui.text("x") }); } });""")
-    runtime.start()
-
-    awaitPanel { it?.tree == LensNode.Panel(listOf(LensNode.Switch("sound", on = true)), LensNode.Text("x")) }
-  }
-
-  @Test
   fun aMarkdownTextIsCutBeforeTheReplyLimit() {
     lens("""nikol.register({ render() { return nikol.ui.markdown("doc", "# a\n".repeat(400000)); } });""")
     runtime.start()

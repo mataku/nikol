@@ -37,6 +37,7 @@ import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.ProgramStatus.State
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import io.github.mataku.nikol.state.AppState
 import kotlinx.coroutines.withTimeout
@@ -672,17 +673,15 @@ class AgentRunServiceTest {
     val heldLine = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 15))
     val waitLine = Codec.request(Methods.WAIT, WaitParams.serializer(), WaitParams(listOf(run), 1))
     val holder = Executors.newSingleThreadExecutor()
+    val held = CountDownLatch(1)
+    limited.afterWaitHeld = { held.countDown() }
     try {
-      val held = holder.submit<String> { limited.handle(CALLER_PID, heldLine) }
-      // Polled: the service tells no one when a wait takes its place.
-      val until = System.nanoTime() + 5_000_000_000L
-      while (limited.waitsHeld != 1) {
-        check(System.nanoTime() < until) { "the wait never took its place" }
-        @Suppress("SleepCall") Thread.sleep(20)
-      }
+      val heldReply = holder.submit<String> { limited.handle(CALLER_PID, heldLine) }
+      assertTrue(held.await(5, TimeUnit.SECONDS), "the wait never took its place")
+      limited.afterWaitHeld = {}
       assertEquals(ErrorCodes.FAILED, Codec.decodeResponse(limited.handle(CALLER_PID, waitLine)).error?.code)
       assertTrue(Codec.decodeResponse(limited.handle(CALLER_PID, Codec.request(Methods.LIST))).ok)
-      assertEquals(WaitOutcome.TIMEOUT, Codec.result(Codec.decodeResponse(held.get(5, TimeUnit.SECONDS)), WaitResult.serializer()).outcome)
+      assertEquals(WaitOutcome.TIMEOUT, Codec.result(Codec.decodeResponse(heldReply.get(5, TimeUnit.SECONDS)), WaitResult.serializer()).outcome)
       assertEquals(WaitOutcome.TIMEOUT, Codec.result(Codec.decodeResponse(limited.handle(CALLER_PID, waitLine)), WaitResult.serializer()).outcome)
     } finally {
       holder.shutdownNow()
