@@ -21,6 +21,8 @@ import io.github.mataku.nikol.ui.Spacing
 
 private val SegmentedHeight = 24.dp
 private val SegmentInset = 2.dp
+// Not Corners.control: a segment sits SegmentInset inside the control, so its corner is the control's 6dp less that inset, to stay concentric.
+@Suppress("SpacingLiteral")
 private val SegmentShape = RoundedCornerShape(4.dp)
 
 @Composable

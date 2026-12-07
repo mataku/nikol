@@ -11,6 +11,7 @@ import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -41,16 +42,14 @@ class TerminalServerTest {
   fun stopServer() = server.hangUp()
 
   private class Recorder : TerminalProcess.Listener {
-    private val output = ByteArrayOutputStream()
+    private val output = AwaitedOutput()
     private val exited = CountDownLatch(1)
 
     @Volatile var code: Int? = null
 
-    val text: String get() = synchronized(output) { output.toString(Charsets.UTF_8) }
+    val text: String get() = output.text
 
-    override fun onOutput(buffer: ByteArray, length: Int) {
-      synchronized(output) { output.write(buffer, 0, length) }
-    }
+    override fun onOutput(buffer: ByteArray, length: Int) = output.write(buffer, length)
 
     override fun onExit(code: Int) {
       this.code = code
@@ -61,11 +60,7 @@ class TerminalServerTest {
 
     override fun toString() = "exit $code, output <$text>"
 
-    fun awaitText(expected: String) {
-      val deadline = System.nanoTime() + 5_000_000_000
-      while (expected !in text && System.nanoTime() < deadline) Thread.sleep(5)
-      assertContains(text, expected)
-    }
+    fun awaitText(expected: String) = assertTrue(output.await { expected in it }, "no <$expected> in <$text>")
   }
 
   private fun run(script: String): Pair<RemoteProcess, Recorder> {
@@ -92,8 +87,7 @@ class TerminalServerTest {
     server.hangUp()
     assertTrue(recorder.awaitExit(6))
     assertFalse(server.isAlive)
-    val deadline = System.nanoTime() + 6_000_000_000
-    while (ProcessHandle.of(pid.toLong()).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
+    assertTrue(awaitGone(pid.toLong()))
     assertFalse(ProcessHandle.of(pid.toLong()).isPresent)
   }
 
@@ -101,8 +95,7 @@ class TerminalServerTest {
   fun theServerExitsWhenTheAppHangsUp() {
     val pid = checkNotNull(server.serverPid).toLong()
     server.hangUp()
-    val deadline = System.nanoTime() + 6_000_000_000
-    while (ProcessHandle.of(pid).isPresent && System.nanoTime() < deadline) Thread.sleep(50)
+    assertTrue(awaitGone(pid))
     assertFalse(ProcessHandle.of(pid).isPresent)
   }
 
@@ -131,24 +124,36 @@ class TerminalServerTest {
   // A file full of queries, printed while the shell reads nothing, would otherwise queue an answer for each without end.
   @Test
   fun theServerDropsAnAnswerWhileMuchInputWaits() {
-    val waiting = 1_100_000
-    val gate = File(serverFolder(), "gate")
-    assertEquals(0, ProcessBuilder("/usr/bin/mkfifo", gate.path).start().waitFor())
-    // The sleep stays a timer: nothing tells the program that the server has queued all the input.
-    // The gate is not: reading before the server has parsed the query would let the queue fall under its limit first.
-    val script = "stty raw -echo; echo ready; sleep 1; printf '\\033[c'; echo asked; : < ${gate.path}; head -c ${waiting + 1} | tr -d x; " +
+    // More than the server's limit on waiting input (1 MiB) and the socket's send and receive buffers (1 MiB each) together:
+    // once the app has sent it all, the server has read all but what the buffers hold, so more than the limit waits whatever the machine's load.
+    val waiting = 4 shl 20
+    val folder = serverFolder()
+    val sent = File(folder, "sent").also { makeFifo(it.toPath()) }
+    val hold = File(folder, "hold").also { makeFifo(it.toPath()) }
+    val gate = File(folder, "gate").also { makeFifo(it.toPath()) }
+    // The gate holds reading until the server has parsed the query: reading earlier would let the waiting input fall under its limit first.
+    // "parsed" comes after the program held at another FIFO, so in a later read of the output, which the server forwards only after it parsed the earlier ones.
+    val script = "stty raw -echo; echo ready; : < ${sent.path}; printf '\\033[c'; : < ${hold.path}; echo parsed; : < ${gate.path}; head -c ${waiting + 1} | tr -d x; " +
       "s=''; while IFS= read -r -s -t 1 -k 1 c; do s+=\$c; done; print -n 'REST:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
     val process = RemoteProcess(server, listOf("/bin/zsh", "-f", "-c", script), shellEnvironment(System.getenv(), "/bin/zsh"))
+    val allSent = CountDownLatch(1)
+    val bytes = AtomicLong()
+    process.afterSend = { if (bytes.addAndGet(it.toLong()) == waiting + 1L) allSent.countDown() }
     val recorder = Recorder()
     process.start(GridSize(80, 24), recorder)
     recorder.awaitText("ready")
     process.write(ByteArray(waiting) { 'x'.code.toByte() })
     process.write("Z".toByteArray())
-    recorder.awaitText("asked")
-    CompletableFuture.runAsync { gate.outputStream().close() }.get(5, TimeUnit.SECONDS)
+    assertTrue(allSent.await(10, TimeUnit.SECONDS), "the app never sent the input")
+    open(sent)
+    open(hold)
+    recorder.awaitText("parsed")
+    open(gate)
     recorder.awaitText(":END")
     assertContains(recorder.text, "ZREST::END")
   }
+
+  private fun open(fifo: File) = CompletableFuture.runAsync { fifo.outputStream().close() }.get(5, TimeUnit.SECONDS)
 
   @Test
   fun anAnswerReachesTheProgramWhenLittleInputWaits() {

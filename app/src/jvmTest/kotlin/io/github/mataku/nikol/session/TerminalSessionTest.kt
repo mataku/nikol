@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.session
 
+import io.github.mataku.nikol.process.Bell
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.state.TerminalEvent
 import io.github.mataku.nikol.state.TerminalId
@@ -17,6 +18,9 @@ import io.github.mataku.nikol.vt.MouseAction
 import io.github.mataku.nikol.vt.MouseButton
 import io.github.mataku.nikol.vt.RowData
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -32,7 +36,7 @@ class TerminalSessionTest {
   private val sessions = ArrayList<TerminalSession>()
 
   private fun session(process: TerminalProcess, size: GridSize = GridSize(80, 24)) =
-    TerminalSession(process, size, Theme.DEFAULT) { events += it }.also {
+    TerminalSession(process, size, Theme.DEFAULT, events = record).also {
       sessions += it
       it.start()
     }
@@ -40,11 +44,26 @@ class TerminalSessionTest {
   private fun shell(script: String) =
     session(PtyProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh"), killAfterMillis = 200))
 
-  private fun await(what: String, seconds: Int = 10, condition: () -> Boolean) {
-    val deadline = System.nanoTime() + seconds * 1_000_000_000L
+  private val bell = Bell()
+  private val record: (TerminalEvent) -> Unit = {
+    events += it
+    bell.ring()
+  }
+
+  private fun await(what: String, condition: () -> Boolean) = assertTrue(bell.await(10, condition), "timed out waiting for $what")
+
+  private fun awaitScreen(what: String, session: TerminalSession, condition: (List<String>) -> Boolean) = try {
+    runBlocking { withTimeout(10_000) { while (!condition(screen(session))) session.changed.receive() } }
+  } catch (e: TimeoutCancellationException) {
+    fail("timed out waiting for $what")
+  }
+
+  // Polled, as the app does: the system tells no one when a terminal's foreground program changes.
+  private fun poll(what: String, condition: () -> Boolean) {
+    val deadline = System.nanoTime() + 10_000_000_000L
     while (System.nanoTime() < deadline) {
       if (condition()) return
-      Thread.sleep(5)
+      @Suppress("SleepCall") Thread.sleep(5)
     }
     fail("timed out waiting for $what")
   }
@@ -74,34 +93,34 @@ class TerminalSessionTest {
   @Test
   fun repliesDoNotStopTheReaderWhenTheProgramDoesNotReadThem() {
     val session = shell("stty raw -echo; awk 'BEGIN{for(i=0;i<50000;i++) printf \"\\033[6n\"}'; printf 'the end'; sleep 0.3")
-    await("the end") { screen(session).any { "the end" in it } }
+    awaitScreen("the end", session) { rows -> rows.any { "the end" in it } }
   }
 
   @Test
   fun inputReachesTheProgramAndTheEchoReachesTheScreen() {
     val session = shell("read line; echo \"got:\$line\"; sleep 5")
     session.input("日本語\r".toByteArray())
-    await("echo") { screen(session).any { it.startsWith("got:") } }
+    awaitScreen("echo", session) { rows -> rows.any { it.startsWith("got:") } }
   }
 
   @Test
   fun resizeReachesBothTheProgramAndTheScreen() {
     val session = shell("trap 'stty size; sleep 5' WINCH; echo ready; while :; do sleep 0.05; done")
-    await("ready") { screen(session).any { it == "ready" } }
+    awaitScreen("ready", session) { rows -> rows.any { it == "ready" } }
     session.resize(GridSize(100, 30), 10, 20)
-    await("size") { screen(session).any { it == "30 100" } }
+    awaitScreen("size", session) { rows -> rows.any { it == "30 100" } }
     assertEquals(30, screen(session).size)
   }
 
   @Test
   fun signalsChangesForAView() {
     val session = shell("sleep 0.2; printf changed; sleep 5")
-    await("change") { session.changed.tryReceive().isSuccess && screen(session).any { it == "changed" } }
+    runBlocking { withTimeout(10_000) { do session.changed.receive() while (screen(session).none { it == "changed" }) } }
   }
 
   private fun scrolledShell(): TerminalSession {
     val session = shell("i=0; while [ \$i -lt 60 ]; do echo line\$i; i=\$((i+1)); done; echo ready; sleep 5")
-    await("ready") { screen(session).any { it == "ready" } }
+    awaitScreen("ready", session) { rows -> rows.any { it == "ready" } }
     while (session.changed.tryReceive().isSuccess) continue
     session.scroll(-10)
     assertFalse(screen(session).any { it == "ready" })
@@ -132,7 +151,7 @@ class TerminalSessionTest {
   fun typingClearsTheSelection() {
     val session = shell("echo hello; sleep 5")
     session.resize(GridSize(80, 24), 10, 20)
-    await("hello") { screen(session).any { it == "hello" } }
+    awaitScreen("hello", session) { rows -> rows.any { it == "hello" } }
     session.selectPress(GridPoint(0, 0, 2.0, 5.0), 1)
     session.selectDrag(GridPoint(4, 0, 48.0, 5.0))
     assertEquals("hello", session.selectedText())
@@ -144,7 +163,7 @@ class TerminalSessionTest {
   fun pastedTextReachesTheProgram() {
     val session = shell("read line; echo \"got:\$line\"; sleep 5")
     assertEquals(PasteResult.PASTED, session.paste("貼り付け\n", allowUnsafe = true))
-    await("echo") { screen(session).any { it.startsWith("got:貼") } }
+    awaitScreen("echo", session) { rows -> rows.any { it.startsWith("got:貼") } }
   }
 
   private class FakeProcess : TerminalProcess {
@@ -203,7 +222,7 @@ class TerminalSessionTest {
     session.changed.tryReceive()
     process.output("\u001b[?2026hstuck")
     assertTrue(session.changed.tryReceive().isFailure)
-    await("the held frame") { session.changed.tryReceive().isSuccess }
+    runBlocking { withTimeout(10_000) { session.changed.receive() } }
   }
 
   @Test
@@ -267,8 +286,8 @@ class TerminalSessionTest {
   @Test
   fun theHostChecksTheForegroundOfEveryTerminal() {
     val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "exec sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
-    host.create(TerminalId(1), GridSize.DEFAULT, null, null) { events += it }
-    await("sleep in front") {
+    host.create(TerminalId(1), GridSize.DEFAULT, null, null, record)
+    poll("sleep in front") {
       host.checkForegrounds()
       TerminalEvent.ForegroundChanged("sleep", isShell = true) in events
     }
@@ -284,7 +303,7 @@ class TerminalSessionTest {
     }
     val tmp = java.io.File(System.getProperty("java.io.tmpdir")).canonicalPath
     val directories = listOf(tmp, "/nonexistent/place", "relative/path", "/etc/hosts", null)
-    directories.forEachIndexed { i, directory -> host.create(TerminalId(i + 1), GridSize.DEFAULT, directory, null) { events += it } }
+    directories.forEachIndexed { i, directory -> host.create(TerminalId(i + 1), GridSize.DEFAULT, directory, null, record) }
     assertEquals(listOf(tmp, "/nonexistent/place", null, "/etc/hosts", null), asked)
     directories.indices.forEach { host.release(TerminalId(it + 1)) }
   }
@@ -292,7 +311,7 @@ class TerminalSessionTest {
   @Test
   fun inputGivenAtCreationReachesTheShell() {
     val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "read line; printf '\\033]2;%s\\007' \"${'$'}line\"; sleep 0.2"), shellEnvironment(System.getenv(), "/bin/sh")) }
-    host.create(TerminalId(1), GridSize.DEFAULT, null, "typed\r") { events += it }
+    host.create(TerminalId(1), GridSize.DEFAULT, null, "typed\r", record)
     await("title") { TerminalEvent.TitleChanged("typed") in events }
     host.release(TerminalId(1))
   }
@@ -301,8 +320,8 @@ class TerminalSessionTest {
   fun probeTellsWhereTheShellIsAndWhatRunsInFront() {
     val tmp = java.io.File(System.getProperty("java.io.tmpdir")).canonicalPath
     val host = SessionHost(Theme.DEFAULT) { directory -> PtyProcess(listOf("/bin/sh", "-c", "exec sleep 5"), shellEnvironment(System.getenv(), "/bin/sh"), directory) }
-    host.create(TerminalId(1), GridSize.DEFAULT, tmp, null) { events += it }
-    await("sleep in front") { host.probe(TerminalId(1))?.foreground?.name == "sleep" }
+    host.create(TerminalId(1), GridSize.DEFAULT, tmp, null, record)
+    poll("sleep in front") { host.probe(TerminalId(1))?.foreground?.name == "sleep" }
     val probe = host.probe(TerminalId(1))!!
     assertEquals(tmp, probe.directory)
     assertEquals(true, probe.foreground?.isShell)
@@ -329,7 +348,7 @@ class TerminalSessionTest {
   @Test
   fun closeEndsTheProgramAndKeepsTheEngineAndItsLastScreenUntilReleased() {
     val session = shell("trap '' HUP; echo ready; while :; do sleep 0.1; done")
-    await("ready") { screen(session).any { it == "ready" } }
+    awaitScreen("ready", session) { rows -> rows.any { it == "ready" } }
     session.close()
     await("exit") { exited }
     assertFalse(session.isReleased)
@@ -342,7 +361,7 @@ class TerminalSessionTest {
   @Test
   fun releasingARunningSessionAlsoEndsItsProgram() {
     val session = shell("echo ready; sleep 20")
-    await("ready") { screen(session).any { it == "ready" } }
+    awaitScreen("ready", session) { rows -> rows.any { it == "ready" } }
     session.release()
     assertTrue(screen(session).isEmpty())
     await("exit") { exited }
@@ -363,7 +382,7 @@ class TerminalSessionTest {
   fun theHostKeepsOneSessionPerTerminalUntilItIsReleased() {
     val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
     val id = TerminalId(1)
-    host.create(id, GridSize.DEFAULT, null, null) { events += it }
+    host.create(id, GridSize.DEFAULT, null, null, record)
     val session = host.session(id)!!
     assertSame(session, host.session(id))
     host.close(id)
@@ -376,12 +395,12 @@ class TerminalSessionTest {
   @Test
   fun aTerminalCreatedWithoutASizeStartsAtTheSizeTheViewLastSet() {
     val host = SessionHost(Theme.DEFAULT) { PtyProcess(listOf("/bin/sh", "-c", "sleep 5"), shellEnvironment(System.getenv(), "/bin/sh")) }
-    host.create(TerminalId(1), null, null, null) { events += it }
+    host.create(TerminalId(1), null, null, null, record)
     assertEquals(GridSize.DEFAULT, host.session(TerminalId(1))!!.size)
     host.session(TerminalId(1))!!.resize(GridSize(90, 20), 8, 17)
-    host.create(TerminalId(2), null, null, null) { events += it }
+    host.create(TerminalId(2), null, null, null, record)
     assertEquals(GridSize(90, 20), host.session(TerminalId(2))!!.size)
-    host.create(TerminalId(3), GridSize(50, 10), null, null) { events += it }
+    host.create(TerminalId(3), GridSize(50, 10), null, null, record)
     assertEquals(GridSize(50, 10), host.session(TerminalId(3))!!.size)
     (1..3).forEach { host.release(TerminalId(it)) }
   }

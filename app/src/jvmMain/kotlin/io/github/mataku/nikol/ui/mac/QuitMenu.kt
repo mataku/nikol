@@ -81,7 +81,7 @@ object QuitMenu {
       val title = wanted.get() ?: return
       val placed = Arena.ofConfined().use { local -> place(local, title) }
       // AWT may build the app menu after the first window shows, so a menu that is not there yet is looked for again a little later.
-      if (!placed && tries.incrementAndGet() < MAX_TRIES) Thread({ Thread.sleep(RETRY_MILLIS); dispatch() }, "nikol-quit-menu").apply { isDaemon = true }.start()
+      if (!placed && tries.incrementAndGet() < MAX_TRIES) Thread({ @Suppress("SleepCall") Thread.sleep(RETRY_MILLIS); dispatch() }, "nikol-quit-menu").apply { isDaemon = true }.start()
     } catch (e: Throwable) {
       System.err.println("nikol: cannot change the Quit menu: $e")
     }

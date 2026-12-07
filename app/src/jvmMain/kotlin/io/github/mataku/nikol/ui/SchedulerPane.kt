@@ -248,7 +248,8 @@ private fun ScheduleLines(form: TaskForm, change: (TaskForm) -> Unit) {
       Row(
         Modifier.macClickable { change(form.copy(days = if (on) form.days - day else form.days + day)) }.testTag("scheduler-day-$day"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        // Tighter than the grid: a day's checkbox and its label read as one control, apart from the next day.
+        horizontalArrangement = Arrangement.spacedBy(@Suppress("SpacingLiteral") 2.dp),
       ) {
         MacCheckbox(on)
         BasicText(DAY_LABELS[day - 1], style = TextStyle(color = colors.text, fontSize = 11.sp))

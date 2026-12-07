@@ -27,8 +27,9 @@ tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
 // The tasks are picked by name, since matching on Task objects would create every task in the module.
 val lintMain = tasks.register("lintMain") {
   group = "verification"
-  description = "Runs detekt on the main code, with type resolution where the module has a JVM target."
+  description = "Runs detekt on the main code, with type resolution where the module has a JVM target, and checks the modules' dependencies."
   val names = tasks.names
+  dependsOn(":checkModules")
   dependsOn(
     provider {
       if ("detektMainJvm" in names) {
@@ -40,4 +41,30 @@ val lintMain = tasks.register("lintMain") {
   )
 }
 
-tasks.named("check") { dependsOn(lintMain) }
+// The tests' code gets only the rules config/detekt-test.yml leaves on, such as SleepCall: the rest are about the app's code, and a test may start a process or use the toolkit directly.
+val testTasks = setOf("detektTestJvm")
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+  if (name in testTasks || (name.endsWith("TestSourceSet") && !name.startsWith("detektBaseline"))) {
+    config.setFrom(
+      rootProject.layout.projectDirectory.file("config/detekt.yml"),
+      rootProject.layout.projectDirectory.file("config/detekt-test.yml"),
+    )
+  }
+}
+
+val lintTest = tasks.register("lintTest") {
+  group = "verification"
+  description = "Runs detekt on the tests' code with the rules about tests, with type resolution where the module has a JVM target."
+  val names = tasks.names
+  dependsOn(
+    provider {
+      if ("detektTestJvm" in names) {
+        listOf("detektTestJvm")
+      } else {
+        names.filter { it.startsWith("detekt") && it.endsWith("TestSourceSet") && !it.startsWith("detektBaseline") }
+      }
+    },
+  )
+}
+
+tasks.named("check") { dependsOn(lintMain, lintTest) }

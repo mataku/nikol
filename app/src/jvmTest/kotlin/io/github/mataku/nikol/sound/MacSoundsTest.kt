@@ -88,8 +88,8 @@ class MacSoundsTest {
       started = AppKitSounds.startsSilently(Path.of("/System/Library/Sounds/Glass.aiff"))
       ran.countDown()
     }
-    assertTrue(ran.await(5, TimeUnit.SECONDS))
-    assertTrue(started)
+    assertTrue(ran.await(5, TimeUnit.SECONDS), "the main queue did not run the block")
+    assertTrue(started, "NSSound did not start the sound")
   }
 
   @Test

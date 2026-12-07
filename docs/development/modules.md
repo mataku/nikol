@@ -4,22 +4,22 @@ How Nikol's code is split into Gradle modules, what each one may depend on, and 
 
 ## The modules
 
-| Module | Holds | Depends on |
-|---|---|---|
-| `app` | The window, the UI, `AppState` and its commands, terminals, agents, and what ties the modules below to them | `protocol`, `lens-core`, `settings-core`, `terminal-protocol`, `os-bridge`, `ui-core` and `lens`; it builds `cli` and `terminal-server` and ships them in the app |
-| `ui-core` | The components, spacing, corners, colors and interface font that the UI shares, and the title bar's client regions | `settings-core`, `os-bridge` |
-| `protocol` | The shapes of the `nikol agent` socket, shared with the `nikol` command | — |
-| `lens-core` | The lens manifest, the bootstrap script and import rules a lens is loaded with, and `nikol lens lint`'s checks, shared with the command | — |
-| `settings-core` | The settings, themes, sounds and shortcut rules with `nikol settings lint`'s checks, shared with the command | — |
-| `os-bridge` | The layer that connects Nikol to the OS | — |
-| `lens` | The lens feature: the machinery, the bundled lenses, and the views that draw a lens's tree | `lens-core`, `lens-server-protocol`, `os-bridge`, `ui-core` |
-| `cli` | The `nikol` command (Kotlin/Native) | `protocol`, `lens-core`, `settings-core` |
-| `terminal-protocol` | The shapes the app and the terminal server speak; see `terminal-server.md` | — |
-| `terminal-server` | `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY; see `terminal-server.md` | `terminal-protocol` |
-| `lens-server-protocol` | The frames and messages the app and the lens server speak; see `lens-server.md` | — |
-| `lens-server` | `nikol-lens-server` (Kotlin/Native), which runs lenses' JavaScript outside the app; see `lens-server.md` | `lens-core`, `lens-server-protocol` |
-| `lint` | Nikol's own detekt rules | — |
-| `site` | The site GitHub Pages serves: `README.md` as the top page, rendered on the JVM at build time, and the lens component catalog, a web page that runs a lens in the browser and draws it with `lens`'s views; not part of the app | `settings-core`, `ui-core`, `lens` |
+| Module | Holds |
+|---|---|
+| `app` | The window, the UI, `AppState` and its commands, terminals, agents, and what ties the modules below to them; it builds `cli`, `terminal-server` and `lens-server` and ships them in the app |
+| `ui-core` | The components, spacing, corners, colors and interface font that the UI shares, and the title bar's client regions |
+| `protocol` | The shapes of the `nikol agent` socket, shared with the `nikol` command |
+| `lens-core` | The lens manifest, the bootstrap script and import rules a lens is loaded with, and `nikol lens lint`'s checks, shared with the command |
+| `settings-core` | The settings, themes, sounds and shortcut rules with `nikol settings lint`'s checks, shared with the command |
+| `os-bridge` | The layer that connects Nikol to the OS |
+| `lens` | The lens feature: the machinery, the bundled lenses, and the views that draw a lens's tree |
+| `cli` | The `nikol` command (Kotlin/Native) |
+| `terminal-protocol` | The shapes the app and the terminal server speak; see `terminal-server.md` |
+| `terminal-server` | `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY; see `terminal-server.md` |
+| `lens-server-protocol` | The frames and messages the app and the lens server speak; see `lens-server.md` |
+| `lens-server` | `nikol-lens-server` (Kotlin/Native), which runs lenses' JavaScript outside the app; see `lens-server.md` |
+| `lint` | Nikol's own detekt rules |
+| `site` | The site GitHub Pages serves: `README.md` as the top page, rendered on the JVM at build time, and the lens component catalog, a web page that runs a lens in the browser and draws it with `lens`'s views; not part of the app |
 
 ### os-bridge
 
@@ -33,7 +33,7 @@ Its code that uses no JVM API sits in `composeMain`, a source set the JVM and th
 
 ### lens
 
-Everything of the lens feature that the `nikol` command does not share: the machinery that loads lenses into QuickJS, runs their calls and builds the trees they draw, the bundled lenses in its resources, and the views that draw those trees (`ui/LensPanelView.kt`, and `ui/MarkdownView.kt` with the Markdown rules in `markdown/`). It depends only on `lens-core`, `os-bridge` and `ui-core`, so that it cannot reach the app: a reach into the app does not compile. What ties it to the app, such as the terminals and web views a lens shows and the Dock badge, is in the app's `lens/app` and `AppWindow.kt`, which hand the machinery its parts through interfaces such as `lens.TerminalHost` and the views theirs through composition locals such as `LocalLensTerminal` and `LocalLensWebView`. `LensPopupView`, `FooterView` and `HeaderButtons` draw lenses too but stay in the app, since they use the app's keys and commands; they draw a tree with `NodeView` and `LensColors` from here. The views are in `composeMain`, compiled for the JVM and the browser but not for Kotlin/Native, so `commonMain` still builds there; the machinery stays in `jvmMain`. The two things the views need from the platform, opening a link and a button's menu, are `expect` declarations in `ui/LensPlatform.kt`.
+Everything of the lens feature that the `nikol` command does not share: the machinery that loads lenses into QuickJS, runs their calls and builds the trees they draw, the bundled lenses in its resources, and the views that draw those trees (`ui/LensPanelView.kt`, and `ui/MarkdownView.kt` with the Markdown rules in `markdown/`). It depends only on `lens-core`, `lens-server-protocol`, `os-bridge` and `ui-core`, so that it cannot reach the app: a reach into the app does not compile. What ties it to the app, such as the terminals and web views a lens shows and the Dock badge, is in the app's `lens/app` and `AppWindow.kt`, which hand the machinery its parts through interfaces such as `lens.TerminalHost` and the views theirs through composition locals such as `LocalLensTerminal` and `LocalLensWebView`. `LensPopupView`, `FooterView` and `HeaderButtons` draw lenses too but stay in the app, since they use the app's keys and commands; they draw a tree with `NodeView` and `LensColors` from here. The views are in `composeMain`, compiled for the JVM and the browser but not for Kotlin/Native, so `commonMain` still builds there; the machinery stays in `jvmMain`. The two things the views need from the platform, opening a link and a button's menu, are `expect` declarations in `ui/LensPlatform.kt`.
 
 ### site
 
@@ -71,7 +71,7 @@ Split code into a module when at least one of these holds, not only to make the 
 
 Each module costs its own Gradle setup, detekt baseline and test settings, which is the reason for the rule above.
 
-Dependencies point from the app down to the modules. A module does not depend on the app, and feature modules such as `lens` do not depend on each other; they build on the `-core` modules. The code that ties a module to the app lives in the app, as `lens/app` does for lenses, and reaches the module through its public API and interfaces it defines.
+Dependencies point from the app down to the modules. A module does not depend on the app, and feature modules such as `lens` do not depend on each other; they build on the `-core` modules. What each module's main code may depend on is `allowedModuleDependencies` in `build.gradle.kts`, which `checkModules` (run by `lintMain`) holds the modules to; a new module or dependency is added there, with the reason it keeps to these rules. The code that ties a module to the app lives in the app, as `lens/app` does for lenses, and reaches the module through its public API and interfaces it defines.
 
 A feature that uses the app's state or its UI components, such as the settings window, cannot be split off before those are modules of their own, since a module cannot depend on the app.
 

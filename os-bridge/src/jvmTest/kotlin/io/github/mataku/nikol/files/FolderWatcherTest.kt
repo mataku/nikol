@@ -14,12 +14,12 @@ class FolderWatcherTest {
     val folder = Files.createTempDirectory("nikol-watch").toRealPath()
     val calls = Semaphore(0)
     FolderWatcher("test-watch", { it.fileName.toString() == "HEAD" }) { calls.release() }.use { watcher ->
+      val batches = Semaphore(0)
+      watcher.afterBatch = batches::release
       watcher.watch(setOf(folder))
 
       folder.resolve("index").writeText("written by git status")
-      val deadline = System.nanoTime() + WAIT_SECONDS * 1_000_000_000
-      while (watcher.batches == 0 && System.nanoTime() < deadline) Thread.sleep(10)
-      assertTrue(watcher.batches > 0, "the change to index never reached the watcher")
+      assertTrue(batches.tryAcquire(WAIT_SECONDS, TimeUnit.SECONDS), "the change to index never reached the watcher")
       assertFalse(calls.tryAcquire(), "a change to index woke the watcher")
 
       folder.resolve("HEAD").writeText("ref: refs/heads/feature")

@@ -1,5 +1,8 @@
 package io.github.mataku.nikol.ui
 
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.TimeoutCancellationException
 import java.nio.file.Path
 import java.nio.file.Files
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,12 +77,13 @@ class TerminalViewTest {
     return if (rows.isEmpty()) 0 else rows.last() - rows.first() + 1
   }
 
+  // Polled: the view under test takes the session's change signal itself, so the test can only draw again and look.
   private fun renderUntil(what: String, condition: (Image) -> Boolean): Image {
     val deadline = System.nanoTime() + 10_000_000_000
     while (System.nanoTime() < deadline) {
       val image = render()
       if (condition(image)) return image
-      Thread.sleep(5)
+      @Suppress("SleepCall") Thread.sleep(5)
     }
     fail("timed out waiting for $what")
   }
@@ -89,15 +93,18 @@ class TerminalViewTest {
   // The program prints only once the test creates the file, so that the output comes while the view is away.
   private fun printsRedOnGo(go: Path) = "while [ ! -e '$go' ]; do sleep 0.02; done; printf '\\033[41mred\\033[0m'; sleep 20"
 
-  private fun awaitRead(session: TerminalSession) {
-    val deadline = System.nanoTime() + 10_000_000_000
-    while (System.nanoTime() < deadline) {
-      var red = false
-      session.readFrame(true) { _, row -> if (row.codepoints.joinToString("") { if (it == 0) " " else String(Character.toChars(it)) }.contains("red")) red = true }
-      if (red) return
-      Thread.sleep(5)
+  // Only while no view shows the session: a view takes its change signal.
+  private fun awaitRead(session: TerminalSession, text: String = "red") {
+    fun read(): Boolean {
+      var found = false
+      session.readFrame(true) { _, row -> if (row.codepoints.joinToString("") { if (it == 0) " " else String(Character.toChars(it)) }.contains(text)) found = true }
+      return found
     }
-    fail("the hidden terminal never read its output")
+    try {
+      runBlocking { withTimeout(10_000) { while (!read()) session.changed.receive() } }
+    } catch (e: TimeoutCancellationException) {
+      fail("the terminal never read '$text'")
+    }
   }
 
   @AfterTest
@@ -121,7 +128,7 @@ class TerminalViewTest {
   @Test
   fun aViewAttachedLateShowsWhatWasPrintedBefore() {
     val session = start("printf '\\033[41mred\\033[0m'; sleep 20")
-    Thread.sleep(300)
+    awaitRead(session)
     show(session)
     renderUntil("the red cells") { textRowHeight(it) > 0 }
   }
@@ -156,8 +163,8 @@ class TerminalViewTest {
 
   @Test
   fun theShellFollowsTheSizeOfTheView() {
-    val session = start("trap 'stty size > /dev/null; printf \"\\033[41m \\033[0m\"' WINCH; while :; do sleep 0.05; done")
-    Thread.sleep(200)
+    val session = start("trap 'stty size > /dev/null; printf \"\\033[41m \\033[0m\"' WINCH; printf ready; while :; do sleep 0.05; done")
+    awaitRead(session, "ready")
     show(session)
     renderUntil("the resize") { textRowHeight(it) > 0 }
     val expected = Glyphs(14f).cells(inset = 8f).gridFor(800, 400)
@@ -207,8 +214,8 @@ class TerminalViewTest {
     scene.sendPointerEvent(PointerEventType.Move, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = pressed)
     scene.sendPointerEvent(PointerEventType.Release, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertEquals("hello", session.selectedText())
-    // Waits out the double-click interval: a press right after the last one would select the word under it.
-    Thread.sleep(800)
+    // Waits out the double-click interval: a press right after the last one would select the word under it, and the view times a press by the clock.
+    @Suppress("SleepCall") Thread.sleep(800)
     scene.sendPointerEvent(PointerEventType.Press, Offset(9f, y), buttons = pressed, button = PointerButton.Primary)
     scene.sendPointerEvent(PointerEventType.Release, Offset(9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertNull(session.selectedText())

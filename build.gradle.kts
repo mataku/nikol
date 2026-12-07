@@ -43,3 +43,47 @@ val nativeDir: File = run {
 
 extra["nikolNativeDir"] = nativeDir
 extra["nikolNativeNames"] = nativeNames
+
+// The modules each module's main code may depend on, as docs/development/modules.md explains: dependencies point from the app down, and feature modules such as lens build on the -core modules, not on each other.
+// A module missing here, or a dependency not listed for it, fails checkModules, which lintMain runs; a test's dependencies are not checked.
+val allowedModuleDependencies = mapOf(
+  ":app" to setOf(":protocol", ":lens-core", ":settings-core", ":terminal-protocol", ":os-bridge", ":ui-core", ":lens"),
+  ":ui-core" to setOf(":settings-core", ":os-bridge"),
+  ":protocol" to setOf(),
+  ":lens-core" to setOf(),
+  ":settings-core" to setOf(),
+  ":os-bridge" to setOf(),
+  ":lens" to setOf(":lens-core", ":lens-server-protocol", ":os-bridge", ":ui-core"),
+  ":cli" to setOf(":protocol", ":lens-core", ":settings-core"),
+  ":terminal-protocol" to setOf(),
+  ":terminal-server" to setOf(":terminal-protocol"),
+  ":lens-server-protocol" to setOf(),
+  ":lens-server" to setOf(":lens-core", ":lens-server-protocol"),
+  ":lint" to setOf(),
+  ":site" to setOf(":settings-core", ":ui-core", ":lens"),
+)
+
+val moduleDependencies = mutableMapOf<String, Set<String>>()
+gradle.projectsEvaluated {
+  subprojects.forEach { module ->
+    moduleDependencies[module.path] = module.configurations
+      .filter { !it.name.contains("Test") && (it.name.endsWith("Api") || it.name.endsWith("Implementation") || it.name.endsWith("CompileOnly") || it.name == "api" || it.name == "implementation" || it.name == "compileOnly") }
+      .flatMap { configuration -> configuration.dependencies.withType<ProjectDependency>().map { it.path } }
+      .toSet()
+  }
+}
+
+tasks.register("checkModules") {
+  group = "verification"
+  description = "Fails when a module depends on a module docs/development/modules.md does not allow it to."
+  // Worked out here, after every module is evaluated, so that the action holds only strings and the configuration cache can store it.
+  val problems = moduleDependencies.toSortedMap().flatMap { (module, dependencies) ->
+    val allowed = allowedModuleDependencies[module] ?: return@flatMap listOf("$module is not listed in allowedModuleDependencies in build.gradle.kts")
+    (dependencies - allowed).sorted().map { "$module depends on $it, which allowedModuleDependencies does not allow" }
+  }
+  check(moduleDependencies.isNotEmpty()) { "checkModules saw no modules" }
+  inputs.property("problems", problems)
+  doLast {
+    check(problems.isEmpty()) { problems.joinToString("\n") }
+  }
+}

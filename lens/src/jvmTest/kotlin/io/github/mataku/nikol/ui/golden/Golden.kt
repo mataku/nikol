@@ -55,11 +55,12 @@ private const val DRAWS_LATER_TIMEOUT_MILLIS = 5_000L
 private fun ImageComposeScene.png(): ByteArray = settled().use { image -> image.encodeToData()!!.use { it.bytes } }
 
 // Waiting for the picture to change from its first frame would wait forever when the work ends before that frame, so it waits to differ from [before], drawn on its own.
+// Polled: the work, such as parsing Markdown on Dispatchers.Default, belongs to the views under test and tells the scene nothing when it ends.
 private fun ImageComposeScene.awaitDifferentFrom(before: ByteArray) {
   val until = System.currentTimeMillis() + DRAWS_LATER_TIMEOUT_MILLIS
   while (png().contentEquals(before)) {
     check(System.currentTimeMillis() < until) { "the scene still looked as before in $DRAWS_LATER_TIMEOUT_MILLIS ms" }
-    Thread.sleep(20)
+    @Suppress("SleepCall") Thread.sleep(20)
   }
 }
 
