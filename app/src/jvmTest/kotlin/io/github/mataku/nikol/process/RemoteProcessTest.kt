@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.foreign.Arena
 import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -131,7 +132,11 @@ class TerminalServerTest {
   @Test
   fun theServerDropsAnAnswerWhileMuchInputWaits() {
     val waiting = 1_100_000
-    val script = "stty raw -echo; echo ready; sleep 1; printf '\\033[c'; head -c ${waiting + 1} | tr -d x; " +
+    val gate = File(serverFolder(), "gate")
+    assertEquals(0, ProcessBuilder("/usr/bin/mkfifo", gate.path).start().waitFor())
+    // The sleep stays a timer: nothing tells the program that the server has queued all the input.
+    // The gate is not: reading before the server has parsed the query would let the queue fall under its limit first.
+    val script = "stty raw -echo; echo ready; sleep 1; printf '\\033[c'; echo asked; : < ${gate.path}; head -c ${waiting + 1} | tr -d x; " +
       "s=''; while IFS= read -r -s -t 1 -k 1 c; do s+=\$c; done; print -n 'REST:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
     val process = RemoteProcess(server, listOf("/bin/zsh", "-f", "-c", script), shellEnvironment(System.getenv(), "/bin/zsh"))
     val recorder = Recorder()
@@ -139,6 +144,8 @@ class TerminalServerTest {
     recorder.awaitText("ready")
     process.write(ByteArray(waiting) { 'x'.code.toByte() })
     process.write("Z".toByteArray())
+    recorder.awaitText("asked")
+    CompletableFuture.runAsync { gate.outputStream().close() }.get(5, TimeUnit.SECONDS)
     recorder.awaitText(":END")
     assertContains(recorder.text, "ZREST::END")
   }
