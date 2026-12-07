@@ -451,7 +451,7 @@ private fun SideLens(side: SideLensView, lenses: AppLenses, theme: Theme, glyphs
       LocalLensMenu provides menu,
       LocalLensInput provides input,
     ) {
-      LensPanelView(panel, theme, { id -> lenses.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = { run(Command.ToggleSide(side.id)) })
+      LensPanelView(panel, theme, { id -> lenses.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = if (side.closeButton) ({ run(Command.ToggleSide(side.id)) }) else null)
     }
   }
 }

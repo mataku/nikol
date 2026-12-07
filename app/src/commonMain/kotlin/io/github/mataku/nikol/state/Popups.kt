@@ -2,6 +2,9 @@ package io.github.mataku.nikol.state
 
 fun togglePopup(open: String?, id: String): String? = if (open == id) null else id
 
+/** What is open once [id] closes: nothing when it was open, and what was open otherwise. */
+fun closePopup(open: String?, id: String): String? = if (open == id) null else open
+
 /** [floating] opened in place of what was open, or closed when it was what was open. */
 fun toggleFloating(open: Floating?, floating: Floating): Floating? = if (open == floating) null else floating
 

@@ -11,7 +11,11 @@ import kotlinx.serialization.json.intOrNull
 
 data class LensPopup(val width: Int = 640, val maxHeight: Double = 0.7)
 
-data class LensSide(val width: Int = 360, val background: Boolean = false)
+/** [closeButton] is the manifest's "side.closeButton", null when it gives none. */
+data class LensSide(val width: Int = 360, val background: Boolean = false, val closeButton: Boolean? = null) {
+  // A false closeButton is not obeyed without a tab-bar button: the × would then be the only way to close the side, and without it the side would stay open until Nikol quits.
+  fun showsCloseButton(hasTabBarButton: Boolean): Boolean = !hasTabBarButton || closeButton == true
+}
 
 const val MAX_BUTTON_LABEL = 12
 
@@ -189,7 +193,8 @@ private fun lensButton(fields: JsonObject?): LensButton? {
 private fun lensSide(fields: JsonObject?): LensSide {
   val width = (fields?.get("width") as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
   val background = (fields?.get("background") as? JsonPrimitive)?.booleanOrNull ?: false
-  return LensSide(width = width?.coerceIn(SIDE_WIDTHS) ?: LensSide().width, background = background)
+  val closeButton = (fields?.get("closeButton") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+  return LensSide(width = width?.coerceIn(SIDE_WIDTHS) ?: LensSide().width, background = background, closeButton = closeButton)
 }
 
 private fun lensPopup(fields: JsonObject?): LensPopup {

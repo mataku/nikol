@@ -47,7 +47,7 @@ private val PERMISSION_FIELDS = setOf("exec", "webview")
 private val COMMAND_FIELDS = setOf("program", "args")
 private val SIDEBAR_FIELDS = setOf("layout")
 private val POPUP_FIELDS = setOf("width", "maxHeight")
-private val SIDE_FIELDS = setOf("width", "background")
+private val SIDE_FIELDS = setOf("width", "background", "closeButton")
 private val BUTTON_FIELDS = setOf("icon", "label", "tooltip")
 
 /**
@@ -95,6 +95,7 @@ private fun lintLens(folder: String, prefix: String, files: LensLintFiles, loade
   val problems = manifestProblems(text).mapTo(ArrayList()) { LintProblem(manifestPath, it) }
   val manifest = lensManifest(text, folder.substringAfterLast('/'))
   manifest?.let(::anyArgsWarnings)?.forEach { problems += LintProblem(manifestPath, it, warning = true) }
+  manifest?.let(::closeButtonWarning)?.let { problems += LintProblem(manifestPath, it, warning = true) }
   // A disabled lens is how the shipped footer is hidden, with a manifest and nothing else.
   if (manifest != null && manifest.enabled) {
     val mainProblems = fileProblems(folder, prefix, manifest.main, null, files)
@@ -173,8 +174,17 @@ private fun popupProblems(popup: JsonObject, problems: MutableList<String>) {
 private fun sideProblems(side: JsonObject, problems: MutableList<String>) {
   unknownFields(side, SIDE_FIELDS, "side.", problems)
   wholeNumber(side, "width", SIDE_WIDTHS, "side.", problems)
-  if (side["background"] != null && (side["background"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"side.background\" must be true or false"
+  listOf("background", "closeButton").forEach { key ->
+    if (side[key] != null && (side[key] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"side.$key\" must be true or false"
+  }
 }
+
+private fun closeButtonWarning(manifest: LensManifest): String? =
+  if (manifest.side?.closeButton == false && manifest.button == null) {
+    "\"side.closeButton\" is false but the lens has no \"button\", so Nikol shows the × anyway: it is then the only way to close the side"
+  } else {
+    null
+  }
 
 private fun sidebarProblems(sidebar: JsonObject, problems: MutableList<String>) {
   unknownFields(sidebar, SIDEBAR_FIELDS, "sidebar.", problems)

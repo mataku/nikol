@@ -21,4 +21,5 @@
 | `popup.close()` | Closes the popup the lens is drawing; a panel lens cannot close a popup |
 | `place` | Where this copy of the lens runs: `"right"`, `"side"`, `"footer"`, `"sidebar"` or `"popup"`. A side lens with a `popup` section runs as `"popup"` in its popup (see [A side lens with a popup](side.md#a-side-lens-with-a-popup)) |
 | `side.show(props)` | Shows the lens's own side, leaving it shown when it already is, and sends it an `"open"` event with `props`, a JSON object of at most 16 KB. Only a side lens has a side, and only while it handles a `"click"`, a `"menu"` or a `"key"` |
+| `side.hide()` | Hides the lens's own side when it is the one shown, and leaves another side lens shown as it is, such as from a `ui.closeButton` in its title row. Only a side lens, from its side or its popup, and only while it handles a `"click"`, a `"menu"` or a `"key"`, so that a timer or a new state cannot take the side away while you read it |
 | `console.log(...)` | Writes a line to the log (see Errors and logs), as do `info`, `warn`, `error` and `debug`; up to 100 lines of 1,000 characters per call |

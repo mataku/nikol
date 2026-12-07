@@ -6,7 +6,7 @@ A side lens is shown under the tab bar, to the right of the terminal, down to th
 { "name": "Inbox", "slot": "side", "side": { "width": 360, "background": true }, "button": { "icon": "inbox.svg", "label": "Inbox" } }
 ```
 
-A click on its button shows it in place of the side lens shown before, and a click on the button of the one shown, or on the × at the right end of its title row, hides it. Nikol does not remember which was shown when it opens again. A side lens that returns `null` from `render` shows nothing even when it is chosen.
+A click on its button shows it in place of the side lens shown before, and a click on the button of the one shown hides it. A side lens with a button has no × in its title row, since the button already hides it; give it `"closeButton": true` in its `side` section to have one too. Nikol does not remember which was shown when it opens again. A side lens that returns `null` from `render` shows nothing even when it is chosen.
 
 A side lens hears `"shown"` when its button shows it, and `"hidden"` when it is hidden again or another side lens takes its place; a lens loaded while it is shown hears `"shown"` right after `start`. Use them to start and stop what only matters on screen, such as a program that streams a picture, which `exec.stop` ends. A side lens without `background` is dropped once it is hidden: Nikol stops its programs started with `timeout: 0`, waits for the others to end, such as one it started on `"hidden"` to tidy up, and then drops it, so it starts over the next time it is shown.
 
@@ -23,11 +23,22 @@ render() {
 }
 ```
 
-The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.spinner` and `ui.switch`; a `ui.terminal`, `ui.webview` or `ui.markdown` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
+The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.closeButton`, `ui.spinner` and `ui.switch`; a `ui.terminal`, `ui.webview` or `ui.markdown` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
+
+A side lens with a button has no × of Nikol's in its title row. To close it from the row too, for example after asking whether to keep a draft, put a `ui.closeButton` at the end of the header and hide the side yourself:
+
+```js
+event(name, payload) {
+  if (name === "click" && payload.id === "close") nikol.side.hide();
+},
+render() {
+  return ui.panel({ header: [ui.fill(), ui.closeButton("close", { tooltip: "Close" })], body: ui.text("Nothing waiting") });
+}
+```
 
 ## A side lens with a popup
 
-A side lens can also open as a popup: add a `popup` section to its manifest, as a popup lens has, and give the popup a key in Settings like any popup. A `button`, if the lens has one, shows and hides the side; the popup has none of its own. Without a button, the side is shown only from the popup and hidden with the × in its title row:
+A side lens can also open as a popup: add a `popup` section to its manifest, as a popup lens has, and give the popup a key in Settings like any popup. A `button`, if the lens has one, shows and hides the side; the popup has none of its own. Without a button, the side is shown only from the popup and hidden with the × at the right end of its title row, which such a lens always has, since nothing else would hide it:
 
 ```json
 { "name": "Markdown", "slot": "side", "side": { "width": 560 }, "popup": { "width": 640, "maxHeight": 0.6 } }

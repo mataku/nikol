@@ -303,6 +303,17 @@ class LensComponentGoldenTest {
   )
 
   @Test
+  fun closeButton() = golden(
+    "close-button",
+    100,
+    Row(
+      listOf(LensNode.CloseButton("default"), LensNode.CloseButton("larger", size = 32, color = "status.error")),
+      gap = 8,
+      align = RowAlign.CENTER,
+    ),
+  )
+
+  @Test
   fun circularProgress() = golden(
     "circular-progress",
     100,

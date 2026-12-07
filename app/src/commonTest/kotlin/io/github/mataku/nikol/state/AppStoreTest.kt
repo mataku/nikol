@@ -409,6 +409,18 @@ class AppStoreTest {
   }
 
   @Test
+  fun aSideLensHidesOnlyItsOwnSide() {
+    create()
+    store.run(Command.HideSide("markdown"))
+    assertNull(state.sideLens)
+    store.run(Command.ShowSide("inbox"))
+    store.run(Command.HideSide("markdown"))
+    assertEquals("inbox", state.sideLens)
+    store.run(Command.HideSide("inbox"))
+    assertNull(state.sideLens)
+  }
+
+  @Test
   fun aPopupClosesWhenTheTabOnScreenChanges() {
     val first = create()
     store.run(Command.TogglePopup("containers"))
