@@ -27,6 +27,9 @@ import io.github.mataku.nikol.persist.LayoutFile
 import io.github.mataku.nikol.persist.LayoutLoad
 import io.github.mataku.nikol.persist.defaultLayoutPath
 import io.github.mataku.nikol.persist.loadLayout
+import io.github.mataku.nikol.persist.WindowFile
+import io.github.mataku.nikol.persist.defaultWindowPath
+import io.github.mataku.nikol.persist.loadWindow
 import io.github.mataku.nikol.process.DeferredProcess
 import io.github.mataku.nikol.process.PtyProcess
 import io.github.mataku.nikol.process.RemoteProcess
@@ -116,6 +119,9 @@ fun launchApp(launch: AppLaunch) {
   val saver = SettingsSaver(settingsFile, settings.load)
   val probe = launch.probe
   val layoutFile = if (!launch.throwaway) defaultLayoutPath().let { LayoutFile(it, loadLayout(it)) } else null
+  val windowPath = if (!launch.throwaway) defaultWindowPath() else null
+  val savedWindow = windowPath?.let(::loadWindow)
+  val windowFile = windowPath?.let(::WindowFile)
   val savedLayout = layoutFile?.let { (it.load as? LayoutLoad.Loaded)?.layout }?.takeIf { settings.settings.restoreWorkspaces }
   // Without a layout to restore no tab comes back to kept programs, which would otherwise run unseen until the next quit.
   if (layoutFile != null && savedLayout == null) thread(name = "nikol-discard-kept", isDaemon = true) { host.discard(host.kept().running) }
@@ -186,6 +192,7 @@ fun launchApp(launch: AppLaunch) {
         schedulerClock.close()
         schedulerFolder.close()
         layoutFile?.close()
+        windowFile?.close()
         exitApplication()
       }
     }
@@ -203,6 +210,8 @@ fun launchApp(launch: AppLaunch) {
         probe = probe,
         alwaysOnTop = launch.throwaway,
         webViewOverlay = webViewOverlay,
+        savedWindow = savedWindow,
+        onWindowMoved = { windowFile?.changed(it) },
       )
     }
     val menuNames = remember(state) { state.workspaces.mapIndexed { index, workspace -> state.workspaceName(workspace, index) } }
