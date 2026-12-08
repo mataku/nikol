@@ -155,6 +155,11 @@ class LensManifestTest {
   }
 
   @Test
+  fun aFolderNameUsedAsTheNameLosesItsInvisibleCharacters() {
+    assertEquals("tiuq", lensManifest("{}", "\u202Etiuq")?.name)
+  }
+
+  @Test
   fun aLensWithoutPermissionsMayNeitherRunProgramsNorShowWebPages() {
     assertEquals(LensPermissions(), lensManifest("{}", "t")?.permissions)
     assertEquals(false, lensManifest("{}", "t")?.permissions?.declared)

@@ -42,7 +42,12 @@ internal fun commandOf(name: String, index: Int): Command = COMMANDS.getValue(na
 
 internal val COMMAND_NAMES: Set<String> get() = COMMANDS.keys
 
-class KeyMap internal constructor(val rows: List<KeyRow>, val problems: List<String>, private val bindings: Map<KeyChord, Command>) {
+class KeyMap internal constructor(
+  val rows: List<KeyRow>,
+  val problems: List<String>,
+  private val bindings: Map<KeyChord, Command>,
+  internal val popupIds: Set<String> = emptySet(),
+) {
   fun command(chord: KeyChord): Command? = bindings[chord]
 
   fun userOf(chord: KeyChord, except: KeyAction): KeyRow? = rows.firstOrNull { it.action != except && chord in it.keys }
@@ -54,7 +59,7 @@ class KeyMap internal constructor(val rows: List<KeyRow>, val problems: List<Str
 
 fun keyMap(bindings: List<KeyBinding>, popups: List<PopupLens> = emptyList()): KeyMap {
   val layout = keyLayout(bindings, popups)
-  return KeyMap(layout.rows, layout.problems, commandsOf(layout.chords))
+  return KeyMap(layout.rows, layout.problems, commandsOf(layout.chords), popups.mapTo(HashSet()) { it.id })
 }
 
 private fun commandsOf(assigned: Map<KeyAction, List<KeyChord>>): Map<KeyChord, Command> = buildMap {

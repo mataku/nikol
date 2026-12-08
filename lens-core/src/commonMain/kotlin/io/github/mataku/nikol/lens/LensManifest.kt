@@ -137,7 +137,7 @@ fun lensManifest(text: String, folderName: String): LensManifest? {
   if (!isLensFilePath(main)) return null
   val slot = string("slot")?.let { LensSlot.of(it) ?: return null } ?: LensSlot.RIGHT
   return LensManifest(
-    name = string("name")?.let(::visibleText)?.ifEmpty { null } ?: folderName,
+    name = string("name")?.let(::visibleText)?.ifEmpty { null } ?: visibleText(folderName),
     slot = slot,
     main = main,
     enabled = (fields["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
