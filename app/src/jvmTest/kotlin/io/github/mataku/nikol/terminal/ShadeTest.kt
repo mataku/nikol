@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.terminal
 
-import io.github.mataku.nikol.terminalserver.TerminalColors
+import io.github.mataku.nikol.terminal.protocol.TerminalColors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

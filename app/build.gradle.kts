@@ -28,11 +28,11 @@ kotlin {
     commonMain.dependencies {
       implementation(libs.kotlinx.coroutines.core)
       implementation(libs.kotlinx.serialization.json)
-      implementation(project(":protocol"))
-      implementation(project(":lens-core"))
-      implementation(project(":lens"))
+      implementation(project(":agent-protocol"))
+      implementation(project(":lens:core"))
+      implementation(project(":lens:runtime"))
       implementation(project(":settings-core"))
-      implementation(project(":terminal-protocol"))
+      implementation(project(":terminal:protocol"))
       implementation(project(":ui-core"))
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
@@ -93,11 +93,11 @@ tasks.matching { it.name in setOf("createDistributable", "createReleaseDistribut
 }
 
 val cliForTests = project(":cli").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol.kexe")
-val terminalServerForTests = project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-terminal-server.kexe")
-val lensServerForTests = project(":lens-server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-lens-server.kexe")
+val terminalServerForTests = project(":terminal:server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-terminal-server.kexe")
+val lensServerForTests = project(":lens:server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-lens-server.kexe")
 
 tasks.named<Test>("jvmTest") {
-  dependsOn(":cli:linkDebugExecutableMacosArm64", ":terminal-server:linkDebugExecutableMacosArm64", ":lens-server:linkDebugExecutableMacosArm64")
+  dependsOn(":cli:linkDebugExecutableMacosArm64", ":terminal:server:linkDebugExecutableMacosArm64", ":lens:server:linkDebugExecutableMacosArm64")
   systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
   systemProperty("nikol.terminalServer", terminalServerForTests.get().asFile.absolutePath)
   systemProperty("nikol.lensServer", lensServerForTests.get().asFile.absolutePath)
@@ -124,14 +124,14 @@ tasks.withType<Test>().configureEach {
 }
 
 val prepareCliResources = tasks.register<Sync>("prepareCliResources") {
-  dependsOn(":cli:linkReleaseExecutableMacosArm64", ":terminal-server:linkReleaseExecutableMacosArm64", ":lens-server:linkReleaseExecutableMacosArm64")
+  dependsOn(":cli:linkReleaseExecutableMacosArm64", ":terminal:server:linkReleaseExecutableMacosArm64", ":lens:server:linkReleaseExecutableMacosArm64")
   from(project(":cli").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol.kexe")) {
     rename { "nikol" }
   }
-  from(project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe")) {
+  from(project(":terminal:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe")) {
     rename { "nikol-terminal-server" }
   }
-  from(project(":lens-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe")) {
+  from(project(":lens:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe")) {
     rename { "nikol-lens-server" }
   }
   into(layout.buildDirectory.dir("cli-resources/macos-arm64"))
@@ -235,10 +235,10 @@ val runBundleLauncher = javaToolchains.launcherFor { useJbr() }.zip(runBundle.ma
 // Set after evaluation, because the Compose plugin points run at the JBR java while it configures the application.
 afterEvaluate {
   tasks.named<JavaExec>("run") {
-    dependsOn(prepareRunBundle, ":terminal-server:linkReleaseExecutableMacosArm64", ":lens-server:linkReleaseExecutableMacosArm64")
-    systemProperty("nikol.lensServer", project(":lens-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
+    dependsOn(prepareRunBundle, ":terminal:server:linkReleaseExecutableMacosArm64", ":lens:server:linkReleaseExecutableMacosArm64")
+    systemProperty("nikol.lensServer", project(":lens:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
     if (!providers.gradleProperty("noTerminalServer").isPresent) {
-      systemProperty("nikol.terminalServer", project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe").get().asFile.absolutePath)
+      systemProperty("nikol.terminalServer", project(":terminal:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe").get().asFile.absolutePath)
     }
     // Only a development run lets Safari's Web Inspector open the lens web views; the packaged app leaves them closed.
     systemProperty("nikol.webview.inspectable", "true")
@@ -250,11 +250,11 @@ afterEvaluate {
 // The scenes and their scripted terminals sit with the tests, so that none of them ships in the app; scripts/doc-shots.sh runs one scene at a time.
 tasks.register<JavaExec>("runDocShots") {
   val test = kotlin.jvm().compilations.getByName("test")
-  dependsOn(prepareRunBundle, ":lens-server:linkReleaseExecutableMacosArm64")
+  dependsOn(prepareRunBundle, ":lens:server:linkReleaseExecutableMacosArm64")
   classpath(test.output.allOutputs, test.runtimeDependencyFiles)
   mainClass.set("io.github.mataku.nikol.docshots.DocShotsKt")
   // The scenes show the example lenses, which run in the lens server as the user's lenses do.
-  systemProperty("nikol.lensServer", project(":lens-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
+  systemProperty("nikol.lensServer", project(":lens:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
   jvmArgs(nativeArgs(nativeDir))
   javaLauncher.set(runBundleLauncher)
   // The example lenses sit in the repository's root.
@@ -264,18 +264,18 @@ tasks.register<JavaExec>("runDocShots") {
 // A copy of its own, since the server's folder follows the executable's path (TerminalServers.folder):
 // with run's executable, the watch would measure, and its script then end, the programs a run of the same checkout kept after Quit.
 val memoryWatchTerminalServer = tasks.register<Copy>("memoryWatchTerminalServer") {
-  dependsOn(":terminal-server:linkReleaseExecutableMacosArm64")
-  from(project(":terminal-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe"))
+  dependsOn(":terminal:server:linkReleaseExecutableMacosArm64")
+  from(project(":terminal:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe"))
   into(layout.buildDirectory.dir("memory-watch"))
 }
 
 // With the test classes, so that the watch does not ship in the app; scripts/memory/run.sh runs it.
 tasks.register<JavaExec>("runMemoryWatch") {
   val test = kotlin.jvm().compilations.getByName("test")
-  dependsOn(prepareRunBundle, memoryWatchTerminalServer, ":lens-server:linkReleaseExecutableMacosArm64")
+  dependsOn(prepareRunBundle, memoryWatchTerminalServer, ":lens:server:linkReleaseExecutableMacosArm64")
   classpath(test.output.allOutputs, test.runtimeDependencyFiles)
   mainClass.set("io.github.mataku.nikol.memorywatch.MemoryWatchKt")
-  systemProperty("nikol.lensServer", project(":lens-server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
+  systemProperty("nikol.lensServer", project(":lens:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
   systemProperty("nikol.terminalServer", layout.buildDirectory.file("memory-watch/nikol-terminal-server.kexe").get().asFile.absolutePath)
   jvmArgs(nativeArgs(nativeDir))
   javaLauncher.set(runBundleLauncher)

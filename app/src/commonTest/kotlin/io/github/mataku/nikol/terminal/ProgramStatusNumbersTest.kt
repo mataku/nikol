@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.terminal
 
-import io.github.mataku.nikol.terminalserver.STATUS_STATE_CLEAR
+import io.github.mataku.nikol.terminal.protocol.STATUS_STATE_CLEAR
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

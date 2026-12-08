@@ -1,0 +1,158 @@
+package = io.github.mataku.nikol.terminal.server.system
+linkerOpts = -lbsm
+headers = errno.h util.h sys/ioctl.h sys/socket.h sys/un.h sys/stat.h sys/wait.h libproc.h spawn.h signal.h fcntl.h unistd.h pthread.h dlfcn.h stdlib.h string.h bsm/libbsm.h
+---
+
+// The calls below are variadic, take structs Kotlin/Native cannot build, or need CMSG macros, so they are written in C.
+
+static inline int nikol_openpty(int *master, int *slave, char *name, unsigned short cols, unsigned short rows) {
+  struct winsize size = { rows, cols, 0, 0 };
+  return openpty(master, slave, name, NULL, &size);
+}
+
+static inline int nikol_set_window_size(int fd, unsigned short cols, unsigned short rows) {
+  struct winsize size = { rows, cols, 0, 0 };
+  return ioctl(fd, TIOCSWINSZ, &size);
+}
+
+static inline int nikol_socketpair(int *pair) {
+  if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0) return -1;
+  int size = 1 << 20;
+  for (int i = 0; i < 2; i++) {
+    fcntl(pair[i], F_SETFD, FD_CLOEXEC);
+    fcntl(pair[i], F_SETNOSIGPIPE, 1);
+    setsockopt(pair[i], SOL_SOCKET, SO_SNDBUF, &size, sizeof size);
+    setsockopt(pair[i], SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
+  }
+  return 0;
+}
+
+static inline int nikol_send(int socket, const void *data, size_t length, int fd) {
+  size_t sent = 0;
+  while (sent < length) {
+    struct iovec part = { (char *)data + sent, length - sent };
+    union { struct cmsghdr header; char space[CMSG_SPACE(sizeof(int))]; } control;
+    struct msghdr message = { 0 };
+    message.msg_iov = &part;
+    message.msg_iovlen = 1;
+    if (fd >= 0 && sent == 0) {
+      message.msg_control = control.space;
+      message.msg_controllen = sizeof(control.space);
+      struct cmsghdr *header = CMSG_FIRSTHDR(&message);
+      header->cmsg_level = SOL_SOCKET;
+      header->cmsg_type = SCM_RIGHTS;
+      header->cmsg_len = CMSG_LEN(sizeof(int));
+      *(int *)CMSG_DATA(header) = fd;
+    }
+    ssize_t count = sendmsg(socket, &message, 0);
+    if (count < 0) {
+      if (errno == EINTR) continue;
+      return -1;
+    }
+    sent += (size_t)count;
+  }
+  return 0;
+}
+
+static inline int nikol_spawn(const char *helper, char *const argv[], char *const env[], const char *tty, const char *directory, pid_t *pid) {
+  posix_spawn_file_actions_t actions;
+  posix_spawnattr_t attributes;
+  if (posix_spawn_file_actions_init(&actions) != 0) return -1;
+  if (posix_spawnattr_init(&attributes) != 0) {
+    posix_spawn_file_actions_destroy(&actions);
+    return -1;
+  }
+  sigset_t all, none;
+  sigfillset(&all);
+  sigemptyset(&none);
+  int result = posix_spawn_file_actions_addopen(&actions, 0, tty, O_RDWR, 0);
+  if (result == 0) result = posix_spawn_file_actions_adddup2(&actions, 0, 1);
+  if (result == 0) result = posix_spawn_file_actions_adddup2(&actions, 0, 2);
+  if (result == 0 && directory != NULL) result = posix_spawn_file_actions_addchdir_np(&actions, directory);
+  if (result == 0) result = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
+  if (result == 0) result = posix_spawnattr_setsigdefault(&attributes, &all);
+  if (result == 0) result = posix_spawnattr_setsigmask(&attributes, &none);
+  if (result == 0) result = posix_spawn(pid, helper, &actions, &attributes, argv, env);
+  posix_spawn_file_actions_destroy(&actions);
+  posix_spawnattr_destroy(&attributes);
+  return result;
+}
+
+static inline int nikol_exit_code(int status) {
+  return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
+}
+
+static inline void nikol_ignore_sigpipe(void) {
+  signal(SIGPIPE, SIG_IGN);
+}
+
+static inline int nikol_proc_name(int pid, char *buffer, unsigned int size) {
+  return proc_name(pid, buffer, size);
+}
+
+// Listens at path, which only this user may connect to; returns -1 when the path is too long or taken.
+static inline int nikol_listen(const char *path) {
+  struct sockaddr_un address;
+  memset(&address, 0, sizeof address);
+  address.sun_family = AF_UNIX;
+  if (strlen(path) >= sizeof address.sun_path) return -1;
+  strcpy(address.sun_path, path);
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (fd < 0) return -1;
+  fcntl(fd, F_SETFD, FD_CLOEXEC);
+  unlink(path);
+  mode_t old = umask(0077);
+  int bound = bind(fd, (struct sockaddr *)&address, sizeof address);
+  umask(old);
+  if (bound != 0 || chmod(path, 0600) != 0 || listen(fd, 8) != 0) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+static inline int nikol_accept(int listener) {
+  int fd = accept(listener, NULL, NULL);
+  if (fd < 0) return -1;
+  int size = 1 << 20;
+  fcntl(fd, F_SETFD, FD_CLOEXEC);
+  fcntl(fd, F_SETNOSIGPIPE, 1);
+  setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof size);
+  setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
+  // Until the peer says Hello: reads wake every 250 ms, so that a peer that sends nothing cannot keep the one app slot.
+  struct timeval wake = { 0, 250000 };
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wake, sizeof wake);
+  return fd;
+}
+
+static inline int nikol_clear_read_timeout(int fd) {
+  struct timeval none = { 0, 0 };
+  return setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof none);
+}
+
+typedef int (*nikol_sandbox_check_fn)(audit_token_t, const char *, int, ...);
+
+// The peer's pid, and whether it runs in a sandbox: 1 yes, 0 no, -1 unknown.
+// Read from the audit token the kernel took at connect, so that a pid the peer gave up since cannot stand in for another process.
+static inline int nikol_peer(int fd, int *pid) {
+  audit_token_t token;
+  socklen_t length = sizeof token;
+  if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &length) != 0) return -1;
+  *pid = audit_token_to_pid(token);
+  nikol_sandbox_check_fn check = (nikol_sandbox_check_fn)dlsym(RTLD_DEFAULT, "sandbox_check_by_audit_token");
+  if (check == NULL) return -1;
+  int result = check(token, NULL, 0);
+  if (result < 0) return -1;
+  return result != 0 ? 1 : 0;
+}
+
+static inline int nikol_parent(int pid) {
+  struct proc_bsdinfo info;
+  if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info) return -1;
+  return (int)info.pbi_ppid;
+}
+
+static inline void nikol_random(unsigned char *buffer, size_t size) {
+  arc4random_buf(buffer, size);
+}
+

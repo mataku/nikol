@@ -5,10 +5,10 @@ import io.github.mataku.nikol.process.ProcessEvent
 import io.github.mataku.nikol.process.ProcessEvents
 import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.terminal.Foreground
-import io.github.mataku.nikol.terminalserver.FOREGROUND_FALLBACK_MILLIS
-import io.github.mataku.nikol.terminalserver.FOREGROUND_SETTLE_MILLIS
-import io.github.mataku.nikol.terminalserver.lookTimes
-import io.github.mataku.nikol.terminalserver.needsFallback
+import io.github.mataku.nikol.terminal.protocol.FOREGROUND_FALLBACK_MILLIS
+import io.github.mataku.nikol.terminal.protocol.FOREGROUND_SETTLE_MILLIS
+import io.github.mataku.nikol.terminal.protocol.lookTimes
+import io.github.mataku.nikol.terminal.protocol.needsFallback
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ScheduledFuture

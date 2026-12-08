@@ -84,12 +84,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/gradle-setup
-      - run: ./gradlew :lens:goldenTest
+      - run: ./gradlew :lens:runtime:goldenTest
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: golden-diffs
-          path: lens/build/outputs/roborazzi/
+          path: lens/runtime/build/outputs/roborazzi/
           retention-days: 7
 
   # Keeps only the newest develop entry of each kind, so that the caches stay within the repository's 10 GB without the monthly cleanup.

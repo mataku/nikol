@@ -11,8 +11,8 @@ kotlin {
   }
   sourceSets {
     commonMain.dependencies {
-      implementation(project(":protocol"))
-      implementation(project(":lens-core"))
+      implementation(project(":agent-protocol"))
+      implementation(project(":lens:core"))
       implementation(project(":settings-core"))
       implementation(libs.quickjs.kt)
       implementation(libs.kotlinx.coroutines.core)
