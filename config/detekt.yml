@@ -1,32 +1,9 @@
 # Only the rules below run (buildUponDefaultConfig = false in build.gradle.kts).
+# detekt runs without type resolution, so a rule here tells what it looks for by how the code is written; see docs/development/tooling.md, Lint.
+# The rules about how declarations are laid out, such as ModulePackage and ComposableParameterType, are Konsist tests in lint/architecture.
 nikol:
   active: true
-  # A composable given all of AppState runs again on every change of it, several times a second while agents work (AGENTS.md). The rule is in lint/.
-  ComposableParameterType:
-    active: true
-    # Also collections that change in place: config/compose-stability.conf declares collections stable, so Compose would treat a changed one as the same value and skip.
-    types:
-      - value: 'io.github.mataku.nikol.app.state.AppState'
-        reason: 'pass the values it shows instead, built from AppState outside the composable.'
-      - value: 'kotlin.collections.MutableList'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-      - value: 'kotlin.collections.MutableSet'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-      - value: 'kotlin.collections.MutableMap'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-      - value: 'kotlin.collections.MutableCollection'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-      - value: 'java.util.ArrayList'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-      - value: 'java.util.HashMap'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-      - value: 'java.util.HashSet'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-      - value: 'java.util.LinkedHashMap'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-      - value: 'java.util.LinkedHashSet'
-        reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
-  # Each frame rebuilds the drawing of the whole window, so an animation that runs every frame costs CPU for as long as it shows (AGENTS.md, Performance). The rule is in lint/.
+  # Each frame rebuilds the drawing of the whole window, so an animation that runs every frame costs CPU for as long as it shows (AGENTS.md, Performance). The rule is in lint/code.
   ContinuousAnimation:
     active: true
     forbidden:
@@ -38,7 +15,7 @@ nikol:
         reason: 'Step what moves on a timer and change only layer properties, as the working mark does.'
       - value: 'androidx.compose.animation.core.withInfiniteAnimationFrameNanos'
         reason: 'Step what moves on a timer and change only layer properties, as the working mark does.'
-  # nikol's own components live in ui/core/mac, in the ui-core module; outside it, the toolkit's ready-made ones are not used. The rule is in lint/.
+  # nikol's own components live in ui/core/mac, in the ui-core module; outside it, the toolkit's ready-made ones are not used. The rule is in lint/code.
   ForbiddenApi:
     active: true
     excludes: ['**/io/github/mataku/nikol/app/ui/mac/**', '**/io/github/mataku/nikol/ui/core/mac/**']
@@ -88,6 +65,12 @@ nikol:
         reason: 'Use openLink in ui/core/mac, which asks before leaving nikol.'
       - value: 'androidx.compose.ui.text.LinkAnnotation.Url'
         reason: 'Use openLink in ui/core/mac, which asks before leaving nikol.'
+    # A Desktop or a UriHandler can be handed out by the components, so these are reported by name too, whatever they are called on.
+    members:
+      - value: 'browse'
+        reason: 'Use openLink in ui/core/mac, which asks before leaving nikol.'
+      - value: 'openUri'
+        reason: 'Use openLink in ui/core/mac, which asks before leaving nikol.'
   # What differs by OS is reached only from the platform code, so that another OS means new platform classes rather than a search of the whole code.
   # System.getenv is left out: the variables nikol reads have the same names on every OS.
   PlatformApi:
@@ -101,6 +84,8 @@ nikol:
       - '**/io/github/mataku/nikol/ui/core/mac/**'
       - '**/io/github/mataku/nikol/app/webview/*Platform.kt'
       - '**/io/github/mataku/nikol/platform/control/*Platform.kt'
+      # The socket calls of libc, looked up on the platform's linker as process/Libc does.
+      - '**/io/github/mataku/nikol/platform/control/*Libc.kt'
       - '**/io/github/mataku/nikol/platform/ffi/**'
       - '**/io/github/mataku/nikol/platform/file/*Platform.kt'
       - '**/io/github/mataku/nikol/platform/process/**'
@@ -116,6 +101,14 @@ nikol:
         reason: 'Load system libraries in the platform code, such as ffi/ and ui/core/mac.'
       - value: 'java.lang.foreign.Linker.nativeLinker'
         reason: 'Use the linker in ffi/.'
+    # The platform code hands out its linker (platform.ffi.linker), on which these find a function of a system library without SymbolLookup being named.
+    members:
+      - value: 'defaultLookup'
+        reason: 'Load system libraries in the platform code, such as ffi/ and ui/core/mac.'
+      - value: 'libraryLookup'
+        reason: 'Load system libraries in the platform code, such as ffi/ and ui/core/mac.'
+      - value: 'loaderLookup'
+        reason: 'Load system libraries in the platform code, such as ffi/ and ui/core/mac.'
   PlatformPath:
     active: true
     excludes: *platform
@@ -124,25 +117,11 @@ nikol:
     active: true
     excludes: ['**/io/github/mataku/nikol/app/ui/mac/**', '**/io/github/mataku/nikol/ui/core/mac/**']
     labels: ['OK', 'Save', 'Cancel', 'Delete', 'Remove', 'Add', 'Apply', 'Done']
-  # A module's packages start with its path, so that a package tells which module holds the code (docs/development/modules.md, Names). The rule is in lint/.
-  ModulePackage:
-    active: true
-    basePackage: 'io.github.mataku.nikol'
-    packages: []
-  # Polling wakes for nothing and adds its interval to every answer (AGENTS.md, Waiting for something to happen). The rule is in lint/.
+  # Polling wakes for nothing and adds its interval to every answer (AGENTS.md, Waiting for something to happen). The rule is in lint/code.
   # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
-  # The Kotlin/Native code (terminal:server, cli, lens:server) is not checked: its lint runs without type resolution, which the rule needs, so its sleeps (platform.posix.usleep) are left to review.
-  # kotlinx.coroutines.delay is left out: stepping something on a timer, such as the working mark, is how the UI moves.
   SleepCall:
     active: true
-    forbidden:
-      - value: 'java.lang.Thread.sleep'
-        reason: 'Wait for the event: a latch, a future, Process.onExit or FolderWatcher, with a deadline.'
-      - value: 'java.util.concurrent.TimeUnit.sleep'
-        reason: 'Wait for the event: a latch, a future, Process.onExit or FolderWatcher, with a deadline.'
-      - value: 'java.util.concurrent.locks.LockSupport.parkNanos'
-        reason: 'Wait for the event: a latch, a future, Process.onExit or FolderWatcher, with a deadline.'
-  # Paddings and gaps come from Spacing and corners from Corners (docs/development/ui.md, Spacing and corners). The rule is in lint/.
+  # Paddings and gaps come from Spacing and corners from Corners (docs/development/ui.md, Spacing and corners). The rule is in lint/code.
   # Sizes of controls, lines and shapes drawn on a canvas keep their own values, so only the calls that lay out space or round corners are checked.
   SpacingLiteral:
     active: true
@@ -157,7 +136,4 @@ complexity:
     active: true
     allowedComplexity: 14
     ignoreSimpleWhenEntries: true
-potential-bugs:
-  active: true
-  Deprecation:
-    active: true
+# Deprecation is not here: it needs resolved types, which these tasks do not have, and the compiler reports a deprecated use as a warning, which every module's build treats as an error.

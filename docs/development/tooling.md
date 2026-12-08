@@ -4,7 +4,35 @@ The scripts and Gradle tasks that keep generated files, pictures and copies in s
 
 ## Convention plugins
 
-Modules apply the convention plugins in `build-logic/`: `nikol.multiplatform` (Kotlin Multiplatform with the JBR toolchain, `kotlin-test` and compiler warnings treated as errors, plus `nikol.lint`) and `nikol.lint` (detekt with `config/detekt.yml`, a baseline at the module's `config/detekt-baseline-main.xml`, and the rules in `lint/`). A new module applies `nikol.multiplatform` and declares only its targets and dependencies; see `modules.md`.
+Modules apply the convention plugins in `build-logic/`: `nikol.multiplatform` (Kotlin Multiplatform with the JBR toolchain, `kotlin-test` and compiler warnings treated as errors, plus `nikol.lint`) and `nikol.lint` (detekt with `config/detekt.yml`, a baseline at the module's `config/detekt-baseline-main.xml`, and the rules in `lint/code`; see "Lint"). A new module applies `nikol.multiplatform` and declares only its targets and dependencies; see `modules.md`.
+
+## Lint
+
+Lint is two tools, and neither builds one of the app's modules, so that `./gradlew lintMain` takes seconds whatever changed: both read the sources, and only `lint:code`, `lint:architecture` and `build-logic` are compiled for them.
+
+- **`lint:code`** holds detekt rules about what the code inside a file does: a number of dp written into a padding (`SpacingLiteral`), a sleep (`SleepCall`), a use of the toolkit's components outside `ui/core/mac` (`ForbiddenApi`), of the OS outside the platform code (`PlatformApi`, `PlatformPath`), of an animation that runs every frame (`ContinuousAnimation`), a method that is too complex. What each forbids and where is in `config/detekt.yml`. A use that must stay takes `@Suppress("<rule>")` on that statement or declaration, with the reason beside it.
+- **`lint:architecture`** holds the rules about how declarations are laid out: a file's package (`ModulePackage`), an import that names what it brings (`WildcardImport`), what a composable takes (`ComposableParameterType`). `ArchitectureTest` holds every module's sources to them with Konsist, which parses the files and compiles nothing. What they forbid is in `Rules.kt`. A declaration that must stay takes `@Suppress("<rule>")`, or `@file:Suppress` for an import.
+
+A new rule goes to `lint:architecture` when Konsist's declarations answer it: packages, imports, annotations, the parameters and types a function or a class is declared with. A rule about what happens inside a function goes to `lint:code`: Konsist gives a function's body only as text, and a rule built on that text needs a lexer and a search of its own, which is what detekt's syntax tree is for. A rule that would need the type of an expression fits neither: tell it by how it is written, or leave it to review.
+
+detekt runs by source set, without type resolution; resolving types would take a build of every module before lint, which is what made it slow. So a rule of `lint:code` tells what it looks for by how the code is written:
+
+- `ForbiddenReferences`, which `ForbiddenApi`, `PlatformApi` and `ContinuousAnimation` are, finds a class or a function by the full name written, by the file's imports (the name or the alias an import gives, and what is written after it, as in `LinkAnnotation.Url`), and in `java.lang`. A member such as `browse` or `exec` is reported in a file that names its class, whatever it is called on, and the names under `members` in `config/detekt.yml` wherever they are called, since a value of a forbidden class can come from code that may use it.
+- `SleepCall` tells a sleep by the class or the `TimeUnit` constant before it, and reports every `sleep` in a file that imports `TimeUnit`.
+
+What these cannot see is a member reached through a value whose type the file never names, such as a `JFrame`'s `rootPane` on a `ComposeWindow`. That is left out on purpose, as the price of not compiling; where such a member matters, name it under `members`. A rule that needs resolved types does not run in these tasks at all, which is why detekt's `Deprecation` is not on: the compiler reports a deprecated use, and every module's build treats a warning as an error.
+
+The imports are what these rules read, so `WildcardImport` keeps the main code from importing with `*`.
+
+Konsist resolves the types a composable is declared with from the file's imports, its package and the project's files, type aliases included; a type that does not resolve is reported when its name matches. Kotlin's own names for the `java.util` collections (`kotlin.collections.ArrayList`) are listed beside them in `Rules.kt`, since Konsist does not follow those aliases. Konsist takes a source set for the tests' when its name holds "test", and a rule passes on no declarations, so `ArchitectureTest` also checks that it read a file of each kind of main source set.
+
+To add a rule to `lint:code`: write the `Rule` beside the others, without `RequiresAnalysisApi`, name it in `NikolRuleSetProvider`, turn it on in `config/detekt.yml` with the reason as a comment, turn it off in `config/detekt-test.yml` unless it is about tests too, and test it as `SleepCallTest` does. To forbid one more class or function in a part of the code, add it to the `forbidden` list of the rule that names that part; no code is needed.
+
+To add a rule to `lint:architecture`: add a test to `ArchitectureTest` that passes the rule's name as `testName`, which is what `@Suppress` takes, keep what it forbids in `Rules.kt`, and check what it finds on code written for it in `ChecksTest`.
+
+`./gradlew lintMain` runs both, and so does CI's lint job, which needs no change for a new rule. A module's detekt baseline is one file for all of its main code, `config/detekt-baseline-main.xml`; detekt's baseline tasks write one file per source set, so copy what they find into it.
+
+Konsist is pinned in `gradle/libs.versions.toml`; it runs in the test JVM only and is not part of the app. It parses with its own Kotlin compiler (2.4), so after a Kotlin upgrade that adds syntax, run `./gradlew lintMain` before using the syntax. After changing a rule of `lint:code`, run `./gradlew --stop`: the Gradle daemon keeps the rules it loaded.
 
 ## Golden tests
 

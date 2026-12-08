@@ -54,6 +54,8 @@ val allowedModuleDependencies = mapOf(
   ":platform" to setOf(),
   ":cli" to setOf(":agent-protocol", ":lens:core", ":settings-core"),
   ":lint" to setOf(),
+  ":lint:code" to setOf(),
+  ":lint:architecture" to setOf(),
   ":lens" to setOf(),
   ":lens:core" to setOf(),
   ":lens:runtime" to setOf(":lens:core", ":lens:protocol", ":platform", ":ui-core"),

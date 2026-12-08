@@ -9,7 +9,6 @@ import io.github.mataku.nikol.ui.core.opaque
 
 // A Compose window is a JFrame, and its appearance is set only through the root pane's client property.
 // In SideEffect rather than LaunchedEffect: the window shows right after its first composition, before Skia draws a frame, and until then the window's own background and appearance are what is seen.
-@Suppress("ForbiddenApi")
 @Composable
 fun WindowAppearance(window: ComposeWindow, theme: Theme) {
   val background = remember(theme.background) { java.awt.Color(opaque(theme.background), true) }

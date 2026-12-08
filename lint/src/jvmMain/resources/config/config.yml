@@ -1,5 +1,0 @@
-nikol:
-  active: true
-  ForbiddenApi:
-    active: false
-    forbidden: []
