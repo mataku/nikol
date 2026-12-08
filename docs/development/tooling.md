@@ -28,7 +28,7 @@ Modules apply the convention plugins in `build-logic/`: `nikol.multiplatform` (K
 
 ## Watching for memory leaks
 
-`scripts/memory/run.sh <report.json>` watches for memory leaks: through `:app:runMemoryWatch` (`app/src/jvmTest/.../memorywatch/`) it starts the app as `main` builds it (`launchApp`), opens 20 tabs that each print more than their scrollback and end, and after each of 6 cycles writes the app's Java heap after GC, threads and open descriptors, and the `phys_footprint` of the app, the terminal server and the lens servers. The first cycle carries warm-up, so compare the later ones. `.github/workflows/memory.yml` runs it every week and keeps the report as an artifact. It uses an empty config folder and a copy of the terminal server of its own (`app/build/memory-watch/`), whose folder no `./gradlew run` shares.
+`scripts/memory/run.sh <report.json>` watches for memory leaks: through `:app:runMemoryWatch` (`app/src/jvmTest/.../memorywatch/`) it starts the app as `main` builds it (`launchApp`), opens 20 tabs that each print more than their scrollback and end, and after each of 6 cycles writes the app's Java heap after GC, threads and open descriptors, and the `phys_footprint` of the app, the terminal server and the lens servers. The first cycle carries warm-up, so compare the later ones. `.github/workflows/memory.yml` runs it every week and keeps the report as an artifact for 90 days; its summary also sets the report beside those of the last two runs on develop that finished, through `scripts/memory/compare.sh`, so that a run on a branch is read against develop. It uses an empty config folder and a copy of the terminal server of its own (`app/build/memory-watch/`), whose folder no `./gradlew run` shares.
 
 ## Installing
 

@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  # To read the reports of earlier runs, which the summary compares with this one.
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -49,6 +51,23 @@ jobs:
             jq -r '.cycles[] | def mib: if . == null then "-" else (. / 1048576 * 10 | round / 10 | tostring) end;
               "| \(.cycle) | \(.appHeap | mib) | \(.appFootprint | mib) | \(.terminalServerFootprint | mib) | \(.lensServerFootprints | map(. // 0) | add // null | mib) | \(.appThreads) | \(.appDescriptors // "-") |"' build/memory.json
             jq -r 'if .error then "\nError: \(.error)" else empty end' build/memory.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      # The last two runs on develop that finished, so that a run on any branch is read against develop; a report past its 90 days is left out.
+      - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reports=("This run=build/memory.json")
+          while read -r id date; do
+            gh run download "$id" -R "$GITHUB_REPOSITORY" -n memory -D "build/previous/$id" || continue
+            reports+=("[$date]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id)=build/previous/$id/memory.json")
+          done < <(gh run list -R "$GITHUB_REPOSITORY" --workflow memory.yml --branch develop --status success --limit 3 --json databaseId,createdAt \
+            --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | \"\(.databaseId) \(.createdAt[0:10])\"" | head -n 2)
+          {
+            echo
+            echo "### Compared with the last runs on develop"
+            echo
+            scripts/memory/compare.sh "${reports[@]}"
           } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
