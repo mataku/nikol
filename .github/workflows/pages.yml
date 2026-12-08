@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Reads the macos job's Gradle home and saves none, as golden does.
+      # Reads the test job's Gradle home and saves none, as the package job does.
       - uses: ./.github/actions/gradle-setup
       - run: ./gradlew :site:assembleSite
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

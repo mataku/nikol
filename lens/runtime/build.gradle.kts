@@ -60,7 +60,7 @@ tasks.withType<Test>().configureEach {
   inputs.file(rootDir.resolve("app/src/jvmMain/resources/icon/nikol.png")).withPropertyName("appIcon").withPathSensitivity(PathSensitivity.NONE)
 }
 
-// Golden tests run in a task of their own, so that CI runs them in a job of their own, and compare unless asked to record, so that they fail on a changed look rather than pass without looking.
+// Golden tests run in a task of their own, so that CI runs them apart from the other tests, and compare unless asked to record, so that they fail on a changed look rather than pass without looking.
 // The paths are relative to the tests' working folder, the repository's root, so that the system properties, part of the build cache key, are the same in every checkout.
 val goldenPackage = "io.github.mataku.nikol.lens.runtime.ui.golden.*"
 val recordGoldens = providers.gradleProperty("roborazzi.test.record").map { it.toBoolean() }.orElse(false)
