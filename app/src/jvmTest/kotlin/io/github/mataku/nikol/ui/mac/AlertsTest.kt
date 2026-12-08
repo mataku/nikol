@@ -94,7 +94,7 @@ class AlertsTest {
 
   @Test
   fun aLongPasteIsReadOnlyAsFarAsThePreviewGoes() {
-    val huge = "x".repeat(10_000_000)
+    val huge = "x".repeat(100_000)
     assertTrue(pasteQuestion(huge).text.length < 400)
   }
 

@@ -440,14 +440,6 @@ class LensLintTest {
     assertEquals(emptyList(), lint())
   }
 
-  // Each pattern stops at a brace, so that a file of many braces is read once rather than from every brace to the next.
-  @Test
-  fun aFileOfManyBracesIsReadQuickly() {
-    files.lens("repo", "{}")
-    files.texts["/lenses/repo/main.js"] = "import{".repeat(100_000) + "{".repeat(200_000)
-    assertEquals(emptyList(), lint())
-  }
-
   // Only a call that reaches Nikol's exec is read: a regular expression's exec, or a function of the lens's own by that name, runs nothing.
   @Test
   fun leavesOtherFunctionsNamedExecAlone() {

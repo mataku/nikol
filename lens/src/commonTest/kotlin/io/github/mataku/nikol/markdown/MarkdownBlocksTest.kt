@@ -165,7 +165,8 @@ class MarkdownBlocksTest {
   @Test
   fun runsOfInlineMarksAreRead() {
     for (mark in listOf("*", "_", "[", "](", "`", "~~", "<", "![", "\\")) {
-      assertTrue(markdownBlocks(mark.repeat(100_000 / mark.length)).isNotEmpty(), mark)
+      // Up to MAX_INLINE_CHARS, so that the runs go through the inline parse rather than being shown as they are.
+      assertTrue(markdownBlocks(mark.repeat(MAX_INLINE_CHARS / mark.length)).isNotEmpty(), mark)
     }
   }
 
