@@ -20,25 +20,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Reads the macos job's Gradle home and saves none, as golden does: build.yml is the one that writes the caches.
+      # Reads the test job's Gradle home and saves none, as the package job does: build.yml is the one that writes the caches.
       - uses: ./.github/actions/gradle-setup
-      - id: vt-version
-        run: |
-          echo "version=$(sed -n 's/^VERSION=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(sed -n 's/^SHA256=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: native/vt
-          key: libghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ steps.vt-version.outputs.version }}-${{ steps.vt-version.outputs.sha256 }}
-      - run: scripts/build-native.sh
-      - id: kotlin-version
-        run: echo "version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.konan
-            !~/.konan/dependencies/cache
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin-version.outputs.version }}
+      - uses: ./.github/actions/native-setup
       # As in build.yml: Kotlin/Native links with more backend threads than the runner has cores unless told otherwise.
       - run: scripts/memory/run.sh build/memory.json -Pkotlin.native.parallelThreads=0
       - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}

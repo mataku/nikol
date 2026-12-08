@@ -13,58 +13,63 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  macos:
+  test:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: gradle
         uses: ./.github/actions/gradle-setup
-      - id: vt-version
-        run: |
-          echo "version=$(sed -n 's/^VERSION=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(sed -n 's/^SHA256=//p' scripts/build-native.sh)" >> "$GITHUB_OUTPUT"
-      - id: vt-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: native/vt
-          key: libghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ steps.vt-version.outputs.version }}-${{ steps.vt-version.outputs.sha256 }}
-      - run: scripts/build-native.sh
-      - if: github.ref == 'refs/heads/develop' && steps.vt-cache.outputs.cache-hit != 'true'
+      - id: native
+        uses: ./.github/actions/native-setup
+      - if: github.ref == 'refs/heads/develop' && steps.native.outputs.vt-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: native/vt
-          key: ${{ steps.vt-cache.outputs.cache-primary-key }}
-      - id: kotlin-version
-        run: echo "version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
-      # setup-gradle keeps only ~/.gradle, so without this every run unpacks the Kotlin/Native bundle and downloads LLVM again.
-      - id: konan-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.konan
-            !~/.konan/dependencies/cache
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin-version.outputs.version }}
+          key: ${{ steps.native.outputs.vt-key }}
       - run: echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GiB"
       # Kotlin/Native links with 4 backend threads unless told otherwise, more than the runner's 3 cores; 0 uses as many as there are cores.
       # Set here rather than in gradle.properties, where it would let every link of a local parallel build take all of a larger machine's cores.
       # A push to develop runs the tests too: it is the only run that writes the build cache pull requests read, and a test result it does not write is one every pull request runs again.
-      - run: ./gradlew jvmTest macosArm64Test createDistributable -Pkotlin.native.parallelThreads=0
+      - run: ./gradlew jvmTest macosArm64Test -Pkotlin.native.parallelThreads=0
       - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
         uses: ./.github/actions/gradle-save
         with:
           cache-key: ${{ steps.gradle.outputs.cache-key }}
       # Saved also when a test fails, since the bundle is complete by then and a flaky test would otherwise keep the cache from being written.
-      - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && steps.konan-cache.outputs.cache-hit != 'true' }}
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && steps.native.outputs.konan-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.konan
             !~/.konan/dependencies/cache
-          key: ${{ steps.konan-cache.outputs.cache-primary-key }}
+          key: ${{ steps.native.outputs.konan-key }}
 
-  lint:
+  # Builds the packaged app and runs the golden tests.
+  # A job of its own, so that the release links of the packaged app do not take the runner's cores from the tests, whose deadlines then pass.
+  # Reads the test job's caches and saves none: what it builds beyond them, the release links and the bundle, no cache keeps.
+  package:
     runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/gradle-setup
+      - uses: ./.github/actions/native-setup
+      - run: ./gradlew createDistributable -Pkotlin.native.parallelThreads=0
+      # Here rather than in a job of their own, which would take a third macOS runner for a few seconds of work, and not with the tests, whose deadlines they would press on.
+      - id: golden
+        if: ${{ !cancelled() }}
+        run: ./gradlew :lens:runtime:goldenTest
+      - if: ${{ !cancelled() && steps.golden.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golden-diffs
+          path: lens/runtime/build/outputs/roborazzi/
+          retention-days: 7
+
+  # detekt only reads the sources, those of the Kotlin/Native modules included, so it needs no macOS runner, which takes longer to get.
+  lint:
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,23 +83,9 @@ jobs:
         with:
           cache-key: ${{ steps.gradle.outputs.cache-key }}
 
-  golden:
-    runs-on: xcode-27
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/gradle-setup
-      - run: ./gradlew :lens:runtime:goldenTest
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: golden-diffs
-          path: lens/runtime/build/outputs/roborazzi/
-          retention-days: 7
-
   # Keeps the newest develop entry of each kind and deletes every other cache, whatever its key or ref, so that a cache no prefix here names cannot pile up within the repository's 10 GB.
   prune-caches:
-    needs: [macos, lint]
+    needs: [test, lint]
     if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -103,7 +94,7 @@ jobs:
     steps:
       - run: |
           gh cache list --repo "$REPO" --sort created_at --order desc --limit 1000 --json id,key,ref --jq '
-            ["gradle-home-macos-", "gradle-home-lint-", "konan-", "libghostty-vt-"] as $prefixes
+            ["gradle-home-test-", "gradle-home-lint-", "konan-", "libghostty-vt-"] as $prefixes
             | reduce .[] as $c ({seen: {}, drop: []};
                 ([$prefixes[] | select(. as $p | $c.key | startswith($p))][0]) as $p
                 | if $c.ref == "refs/heads/develop" and $p != null and (.seen[$p] | not)

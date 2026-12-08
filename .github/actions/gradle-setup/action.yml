@@ -3,8 +3,8 @@ description: Installs the JDK and Gradle and restores the newest Gradle home sav
 
 inputs:
   cache:
-    description: The name of the job's own Gradle home cache. A job that saves none, such as golden, reads the macos job's.
-    default: macos
+    description: The name of the job's own Gradle home cache. A job that saves none, such as package, reads the test job's.
+    default: test
 
 outputs:
   cache-key:
@@ -30,5 +30,5 @@ runs:
           ~/.gradle/caches
           ~/.gradle/wrapper
         key: gradle-home-${{ inputs.cache }}-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-        # Not falling back to the macos job's: a cache started from it would keep its Kotlin/Native parts, which this job never uses, in every save.
+        # Not falling back to the test job's: a cache started from it would keep its Kotlin/Native parts, which this job never uses, in every save.
         restore-keys: gradle-home-${{ inputs.cache }}-${{ runner.os }}-${{ runner.arch }}-

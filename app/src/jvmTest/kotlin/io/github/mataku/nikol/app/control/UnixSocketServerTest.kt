@@ -150,11 +150,12 @@ class UnixSocketServerTest {
   @Test
   fun aPeerReadingOnManyConnectionsCannotTakeAnotherWhileOtherPeersAreServed() {
     val peer = java.util.concurrent.atomic.AtomicReference("worker")
-    val admitted = CountDownLatch(4)
-    UnixSocketServer(path, admits = { peer.get().also { admitted.countDown() } }, readTimeoutSeconds = 5, handle = { who, line, _ -> "$who:$line" }).also { servers += it }.start()
+    // Counted down once a connection is counted as reading, not in admits: between the two, the fifth connection could be counted as the fourth and served.
+    val reading = CountDownLatch(4)
+    UnixSocketServer(path, admits = { peer.get() }, readTimeoutSeconds = 5, beforeRead = { reading.countDown() }, handle = { who, line, _ -> "$who:$line" }).also { servers += it }.start()
     val idle = List(4) { SocketChannel.open(StandardProtocolFamily.UNIX).apply { connect(UnixDomainSocketAddress.of(path)) } }
     try {
-      assertTrue(admitted.await(5, TimeUnit.SECONDS))
+      assertTrue(reading.await(5, TimeUnit.SECONDS))
       val started = System.nanoTime()
       assertEquals("", requestToAServerThatMayCloseFirst("hello"))
       assertTrue(System.nanoTime() - started < 3_000_000_000L)
