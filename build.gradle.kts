@@ -44,23 +44,25 @@ val nativeDir: File = run {
 extra["nikolNativeDir"] = nativeDir
 extra["nikolNativeNames"] = nativeNames
 
-// The modules each module's main code may depend on, as docs/development/modules.md explains: dependencies point from the app down, and feature modules such as lens build on the -core modules, not on each other.
+// The modules each module's main code may depend on, as docs/development/modules.md explains: dependencies point from the app down, and feature modules such as lens:runtime build on the core modules, not on each other.
 // A module missing here, or a dependency not listed for it, fails checkModules, which lintMain runs; a test's dependencies are not checked.
 val allowedModuleDependencies = mapOf(
-  ":app" to setOf(":protocol", ":lens-core", ":settings-core", ":terminal-protocol", ":os-bridge", ":ui-core", ":lens"),
+  ":app" to setOf(":agent-protocol", ":lens:core", ":settings-core", ":terminal:protocol", ":os-bridge", ":ui-core", ":lens:runtime"),
   ":ui-core" to setOf(":settings-core", ":os-bridge"),
-  ":protocol" to setOf(),
-  ":lens-core" to setOf(),
+  ":agent-protocol" to setOf(),
   ":settings-core" to setOf(),
   ":os-bridge" to setOf(),
-  ":lens" to setOf(":lens-core", ":lens-server-protocol", ":os-bridge", ":ui-core"),
-  ":cli" to setOf(":protocol", ":lens-core", ":settings-core"),
-  ":terminal-protocol" to setOf(),
-  ":terminal-server" to setOf(":terminal-protocol"),
-  ":lens-server-protocol" to setOf(),
-  ":lens-server" to setOf(":lens-core", ":lens-server-protocol"),
+  ":cli" to setOf(":agent-protocol", ":lens:core", ":settings-core"),
   ":lint" to setOf(),
-  ":site" to setOf(":settings-core", ":ui-core", ":lens"),
+  ":lens" to setOf(),
+  ":lens:core" to setOf(),
+  ":lens:runtime" to setOf(":lens:core", ":lens:protocol", ":os-bridge", ":ui-core"),
+  ":lens:protocol" to setOf(),
+  ":lens:server" to setOf(":lens:core", ":lens:protocol"),
+  ":terminal" to setOf(),
+  ":terminal:protocol" to setOf(),
+  ":terminal:server" to setOf(":terminal:protocol"),
+  ":site" to setOf(":settings-core", ":ui-core", ":lens:runtime"),
 )
 
 val moduleDependencies = mutableMapOf<String, Set<String>>()

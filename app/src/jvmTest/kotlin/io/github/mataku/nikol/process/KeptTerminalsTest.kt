@@ -8,10 +8,10 @@ import io.github.mataku.nikol.state.TerminalId
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.TerminalProcess
-import io.github.mataku.nikol.terminalserver.EventLog
-import io.github.mataku.nikol.terminalserver.RecordedEvent
-import io.github.mataku.nikol.terminalserver.TerminalColors
-import io.github.mataku.nikol.terminalserver.WindowSize
+import io.github.mataku.nikol.terminal.protocol.EventLog
+import io.github.mataku.nikol.terminal.protocol.RecordedEvent
+import io.github.mataku.nikol.terminal.protocol.TerminalColors
+import io.github.mataku.nikol.terminal.protocol.WindowSize
 import io.github.mataku.nikol.terminal.Theme
 import io.github.mataku.nikol.terminal.shellEnvironment
 import io.github.mataku.nikol.vt.TerminalEngine

@@ -26,7 +26,7 @@ import io.github.mataku.nikol.notice.MAX_NOTICES
 import io.github.mataku.nikol.notice.noticesBetween
 import io.github.mataku.nikol.sound.Sounds
 import io.github.mataku.nikol.terminal.ProgramStatus
-import io.github.mataku.nikol.terminalserver.takesStatus
+import io.github.mataku.nikol.terminal.protocol.takesStatus
 import io.github.mataku.nikol.input.setKey
 import io.github.mataku.nikol.persist.AgentSessions
 import io.github.mataku.nikol.persist.SavedAgent

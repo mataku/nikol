@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.state
 
 import io.github.mataku.nikol.persist.AgentApp
-import io.github.mataku.nikol.protocol.guideWith
+import io.github.mataku.nikol.agent.protocol.guideWith
 import io.github.mataku.nikol.delegation.Choice
 import io.github.mataku.nikol.delegation.DEFAULT_AGENTS
 import io.github.mataku.nikol.delegation.RESULT_FILE

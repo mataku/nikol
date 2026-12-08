@@ -8,7 +8,7 @@ import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
-import io.github.mataku.nikol.terminalserver.EngineSettings
+import io.github.mataku.nikol.terminal.protocol.EngineSettings
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.MemoryLayout

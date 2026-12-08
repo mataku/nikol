@@ -1,6 +1,6 @@
 # Tools beside the build
 
-The scripts and Gradle tasks that keep generated files, pictures and copies in step with their sources, and the tests that run outside `jvmTest`. Read it before changing a lens component (`composeMain` of `ui-core` or `lens`), `docs/lenses/`, `examples/lenses/`, `plugins/nikol/skills/nikol-lens/`, the UI that `docs/images/` shows, `packaging/`, `build-logic/` or `site/`. The commands every change uses are in `AGENTS.md`.
+The scripts and Gradle tasks that keep generated files, pictures and copies in step with their sources, and the tests that run outside `jvmTest`. Read it before changing a lens component (`composeMain` of `ui-core` or `lens:runtime`), `docs/lenses/`, `examples/lenses/`, `plugins/nikol/skills/nikol-lens/`, the UI that `docs/images/` shows, `packaging/`, `build-logic/` or `site/`. The commands every change uses are in `AGENTS.md`.
 
 ## Convention plugins
 
@@ -8,7 +8,7 @@ Modules apply the convention plugins in `build-logic/`: `nikol.multiplatform` (K
 
 ## Golden tests
 
-`./gradlew :lens:goldenTest` runs the golden tests in `lens/src/jvmTest/.../ui/golden/`, which `jvmTest` leaves out and CI runs in a job of its own: they draw each lens component in the Default and Light themes and compare it with its picture in `lens/src/jvmTest/snapshots/`, so that a Compose upgrade or a change that breaks a component's look fails. `./gradlew check` runs them too. `./gradlew :lens:goldenTest -Proborazzi.test.record=true` records them again; a change that changes a component's look commits the new pictures with it. On a failure, `lens/build/outputs/roborazzi/` holds the picture drawn and one with the recorded picture, the difference and the new one side by side, and CI uploads that folder as the `golden-diffs` artifact. Up to 0.1% of a picture's pixels may differ, for glyph edges that another macOS version rasterizes differently; keep a scene small enough that losing a part shows over that, or draw the part larger. When a component is added, add its scene.
+`./gradlew :lens:runtime:goldenTest` runs the golden tests in `lens/runtime/src/jvmTest/.../ui/golden/`, which `jvmTest` leaves out and CI runs in a job of its own: they draw each lens component in the Default and Light themes and compare it with its picture in `lens/runtime/src/jvmTest/snapshots/`, so that a Compose upgrade or a change that breaks a component's look fails. `./gradlew check` runs them too. `./gradlew :lens:runtime:goldenTest -Proborazzi.test.record=true` records them again; a change that changes a component's look commits the new pictures with it. On a failure, `lens/build/outputs/roborazzi/` holds the picture drawn and one with the recorded picture, the difference and the new one side by side, and CI uploads that folder as the `golden-diffs` artifact. Up to 0.1% of a picture's pixels may differ, for glyph edges that another macOS version rasterizes differently; keep a scene small enough that losing a part shows over that, or draw the part larger. When a component is added, add its scene.
 
 ## The site
 

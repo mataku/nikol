@@ -8,8 +8,8 @@ import io.github.mataku.nikol.state.PastEvent
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.Theme
-import io.github.mataku.nikol.terminalserver.EndedTerminal
-import io.github.mataku.nikol.terminalserver.RecordedEvent
+import io.github.mataku.nikol.terminal.protocol.EndedTerminal
+import io.github.mataku.nikol.terminal.protocol.RecordedEvent
 import io.github.mataku.nikol.files.readUntrusted
 import java.io.File
 import java.nio.file.Files

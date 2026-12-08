@@ -1,6 +1,6 @@
 # The terminal server
 
-The programs in Nikol's tabs run under `nikol-terminal-server`, a Kotlin/Native program in `terminal-server/` that ships inside the app next to the `nikol` command. The app talks to it in the shapes of the `terminal-protocol` module. With **Keep programs running after Quit** on (Settings › General, off by default), Quit leaves the server and its programs running, and the next launch connects each saved tab to its program again. With the setting off, holding Option in the Nikol menu shows the other way to quit, and the reverse when it is on.
+The programs in Nikol's tabs run under `nikol-terminal-server`, a Kotlin/Native program in `terminal/server/` that ships inside the app next to the `nikol` command. The app talks to it in the shapes of the `terminal:protocol` module. With **Keep programs running after Quit** on (Settings › General, off by default), Quit leaves the server and its programs running, and the next launch connects each saved tab to its program again. With the setting off, holding Option in the Nikol menu shows the other way to quit, and the reverse when it is on.
 
 ## Where things are
 

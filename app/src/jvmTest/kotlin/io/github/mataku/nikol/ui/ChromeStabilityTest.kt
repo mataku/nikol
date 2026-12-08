@@ -32,7 +32,7 @@ class ChromeStabilityTest {
     listOf(TabBarModel::class, HeaderButton::class, HeaderBar::class, FindBarModel::class, SplitModel::class, PaneHeaderModel::class, PaneAreaModel::class, ShownWorkerModel::class).forEach { assertEquals(0, stability(it), "${it.simpleName} is not stable") }
   }
 
-  // Classes from lens-core and settings-core carry no stability of their own, so one compiled here that holds them shows what compose-stability.conf makes of them.
+  // Classes from lens:core and settings-core carry no stability of their own, so one compiled here that holds them shows what compose-stability.conf makes of them.
   data class FromOtherModules(
     val theme: Theme,
     val resolved: ResolvedTheme,

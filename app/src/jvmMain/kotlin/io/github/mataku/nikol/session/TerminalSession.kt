@@ -14,7 +14,7 @@ import io.github.mataku.nikol.terminal.PasteResult
 import io.github.mataku.nikol.terminal.ProgramStatus
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
-import io.github.mataku.nikol.terminalserver.asksForeground
+import io.github.mataku.nikol.terminal.protocol.asksForeground
 import io.github.mataku.nikol.vt.Autoscroll
 import io.github.mataku.nikol.vt.FindCount
 import io.github.mataku.nikol.vt.Frame

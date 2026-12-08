@@ -2,14 +2,14 @@ package io.github.mataku.nikol.process
 
 import io.github.mataku.nikol.control.SocketPlatform
 import io.github.mataku.nikol.ffi.checkOk
-import io.github.mataku.nikol.terminalserver.ControlCodec
-import io.github.mataku.nikol.terminalserver.ControlMessage
-import io.github.mataku.nikol.terminalserver.FOLDER_HELD_EXIT
-import io.github.mataku.nikol.terminalserver.FrameDecoder
-import io.github.mataku.nikol.terminalserver.PROTOCOL_VERSION
-import io.github.mataku.nikol.terminalserver.ProtocolException
-import io.github.mataku.nikol.terminalserver.TerminalColors
-import io.github.mataku.nikol.terminalserver.WindowSize
+import io.github.mataku.nikol.terminal.protocol.ControlCodec
+import io.github.mataku.nikol.terminal.protocol.ControlMessage
+import io.github.mataku.nikol.terminal.protocol.FOLDER_HELD_EXIT
+import io.github.mataku.nikol.terminal.protocol.FrameDecoder
+import io.github.mataku.nikol.terminal.protocol.PROTOCOL_VERSION
+import io.github.mataku.nikol.terminal.protocol.ProtocolException
+import io.github.mataku.nikol.terminal.protocol.TerminalColors
+import io.github.mataku.nikol.terminal.protocol.WindowSize
 import io.github.mataku.nikol.vt.Vt
 import java.io.File
 import java.lang.foreign.Arena

@@ -9,7 +9,7 @@ import io.github.mataku.nikol.terminal.Foreground
 import io.github.mataku.nikol.terminal.GridSize
 import io.github.mataku.nikol.terminal.TerminalProcess
 import io.github.mataku.nikol.terminal.Theme
-import io.github.mataku.nikol.terminalserver.FOREGROUND_MIN_GAP_MILLIS
+import io.github.mataku.nikol.terminal.protocol.FOREGROUND_MIN_GAP_MILLIS
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
