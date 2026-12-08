@@ -6,7 +6,7 @@ The programs in Nikol's tabs run under `nikol-terminal-server`, a Kotlin/Native 
 
 - The server: `TerminalServer` serves one app at a time, `PtyTerminal` runs one program, `VtEngine` keeps libghostty-vt's copy of its screen, and `EventRecorder` keeps what happened in it while no app shows it.
 - The protocol: `ControlMessage` and `ControlCodec` (the control socket), `EventLog` and `EventLogCodec` (the events sent after a snapshot), and `admits` (who may connect).
-- The app: `process.TerminalServerClient` (the control socket), `process.RemoteProcess` (one terminal), `process.TerminalServers` (finds or starts the server, and is the app's `session.KeptServer`), and `persist.keptTabs` (which saved tab comes back how).
+- The app: `app.process.TerminalServerClient` (the control socket), `app.process.RemoteProcess` (one terminal), `app.process.TerminalServers` (finds or starts the server, and is the app's `app.session.KeptServer`), and `persist.keptTabs` (which saved tab comes back how).
 
 ## The server's folder
 

@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.lens.LensLimits
+import io.github.mataku.nikol.lens.core.LensLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

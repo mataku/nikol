@@ -1,0 +1,389 @@
+package io.github.mataku.nikol.lens.runtime
+
+import io.github.mataku.nikol.lens.core.LensLimits
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** What every lens engine must do, whether it runs lenses in the app or in a lens server. */
+abstract class EngineContractTest {
+  protected abstract fun newEngine(host: LensHost, limits: LensLimits): LensEngine
+
+  protected abstract fun LensEngine.memoryBytes(): Long
+
+  protected abstract fun LensEngine.awaitReleased(millis: Long): Boolean
+
+  private class RecordingHost : LensHost {
+    val files = mutableMapOf<String, String>()
+    val watched = mutableListOf<String>()
+    val timers = mutableListOf<Pair<Long, String>>()
+    val commands = mutableListOf<Pair<String, String>>()
+    val logged = mutableListOf<String>()
+
+    override fun readTextFile(path: String): String? = files[path]
+
+    override fun home(): String = "/Users/me"
+
+    override fun listFolder(path: String): String? = if (path == "/home") """[{"name":"plan.json","modified":5}]""" else null
+
+    override fun watchFolder(path: String) {
+      watched += path
+    }
+
+    override fun timerAfter(millis: Long, id: String) {
+      timers += millis to id
+    }
+
+    override fun run(name: String, argsJson: String) {
+      commands += name to argsJson
+    }
+
+    override fun log(line: String) {
+      logged += line
+    }
+
+    val data = mutableMapOf<String, String>()
+    val stoppedExecs = mutableListOf<String>()
+
+    override fun stopExec(id: String) {
+      stoppedExecs += id
+    }
+
+    val writtenExecs = mutableListOf<Pair<String, String>>()
+
+    override fun writeExec(id: String, text: String) {
+      writtenExecs += id to text
+    }
+
+    override fun readData(path: String): String? = data[path]
+
+    override fun writeData(path: String, text: String): Boolean {
+      data[path] = text
+      return true
+    }
+  }
+
+  private val host = RecordingHost()
+  private val engines = mutableListOf<LensEngine>()
+
+  private fun engine(limits: LensLimits = LensLimits(loadMillis = 10_000, callMillis = 2_000)): LensEngine =
+    newEngine(host, limits).also { engines += it }
+
+  @AfterTest
+  fun closeEngines() {
+    engines.forEach { it.close() }
+  }
+
+  private fun LensResult.reply(): String = assertIs<LensResult.Reply>(this, (this as? LensResult.Failed)?.message).json
+
+  @Test
+  fun aRegisteredLensRendersTheStateItIsGiven() {
+    val engine = engine()
+    engine.load("""nikol.register({ render(state) { return nikol.ui.text("count " + state.count); } });""").reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"count 1"}}""", engine.dispatch("""{"state":{"count":1}}""").reply())
+  }
+
+  // A lens server in a sandbox that cannot read the time zone files shows every clock in UTC, which no other test notices.
+  @Test
+  fun aLensKeepsTheLocalTimeZone() {
+    val instant = 1_767_225_600_000L
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.text(String(new Date($instant).getTimezoneOffset())); } });""").reply()
+
+    val offset = -java.util.TimeZone.getDefault().getOffset(instant) / 60_000
+    assertEquals("""{"tree":{"type":"text","text":"$offset"}}""", engine.dispatch("""{"state":{}}""").reply())
+  }
+
+  @Test
+  fun theRegistrationOutlivesLaterCalls() {
+    val engine = engine()
+    engine.load("""nikol.register({ render(state) { return nikol.ui.text(String(state.count)); } });""").reply()
+
+    repeat(3) { engine.dispatch("""{"state":{"count":$it}}""").reply() }
+    assertEquals("""{"tree":{"type":"text","text":"9"}}""", engine.dispatch("""{"state":{"count":9}}""").reply())
+  }
+
+  @Test
+  fun anEventIsHandledBeforeTheRenderThatFollowsIt() {
+    val engine = engine()
+    engine.load(
+      """
+      var clicks = 0;
+      nikol.register({
+        event(name, payload) { if (name === "click" && payload.id === "plus") clicks++; },
+        render() { return nikol.ui.text("clicks " + clicks); },
+      });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals(
+      """{"tree":{"type":"text","text":"clicks 1"}}""",
+      engine.dispatch("""{"event":{"name":"click","payload":{"id":"plus"}}}""").reply(),
+    )
+  }
+
+  @Test
+  fun theLastStateIsKeptForAnEventWithoutOne() {
+    val engine = engine()
+    engine.load("""nikol.register({ render(state) { return nikol.ui.text(state.name); } });""").reply()
+
+    engine.dispatch("""{"state":{"name":"kept"}}""").reply()
+    assertEquals("""{"tree":{"type":"text","text":"kept"}}""", engine.dispatch("""{"event":{"name":"timer","payload":{}}}""").reply())
+  }
+
+  @Test
+  fun aLensThatRendersNothingReturnsANullTree() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return null; } });""").reply()
+
+    assertEquals("""{"tree":null}""", engine.dispatch("""{"state":{}}""").reply())
+  }
+
+  @Test
+  fun aLensThatReturnsItsLastTreeAgainIsAnsweredWithoutTheTree() {
+    val engine = engine()
+    engine.load("""var tree = nikol.ui.text("kept"); nikol.register({ render() { return tree; } });""").reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"kept"}}""", engine.dispatch("""{"state":{}}""").reply())
+    assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"other":1}}""").reply())
+  }
+
+  @Test
+  fun aThrowingRenderIsReportedWithoutStoppingTheEngine() {
+    val engine = engine()
+    engine.load("""var fail = true; nikol.register({ render() { if (fail) { fail = false; throw new Error("broken"); } return null; } });""").reply()
+
+    val failed = assertIs<LensResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertTrue("broken" in failed.message, failed.message)
+    assertEquals(false, failed.stopped)
+    assertEquals("""{"tree":null}""", engine.dispatch("""{"state":{}}""").reply())
+  }
+
+  @Test
+  fun aSyntaxErrorFailsTheLoad() {
+    val failed = assertIs<LensResult.Failed>(engine().load("nikol.register({"))
+    assertTrue(failed.stopped)
+  }
+
+  @Test
+  fun aLensMayExportFunctionsForItsTests() {
+    val engine = engine()
+    engine.load("""export function label(n) { return "n=" + n; } nikol.register({ render(s) { return nikol.ui.text(label(s.n)); } });""").reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"n=2"}}""", engine.dispatch("""{"state":{"n":2}}""").reply())
+  }
+
+  @Test
+  fun theHomeFolderIsAValueOfTheApiAndTheModule() {
+    val engine = engine()
+    engine.load(
+      """
+      import { home } from "nikol";
+      nikol.register({ render() { return nikol.ui.text(home + " " + nikol.home); } });
+      """,
+    ).reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"/Users/me /Users/me"}}""", engine.dispatch("""{"state":{}}""").reply())
+  }
+
+  @Test
+  fun hostFunctionsReachTheHost() {
+    host.files["/home/plan.json"] = """{"title":"Ship"}"""
+    val engine = engine()
+    engine.load(
+      """
+      nikol.register({
+        start() { nikol.watchFolder("/home"); nikol.timer.after(250, "tick"); nikol.run("tab.select", { id: 3 }); },
+        render() {
+          const text = nikol.readTextFile("/home/plan.json");
+          const missing = nikol.readTextFile("/home/none.json");
+          return nikol.ui.text(JSON.parse(text).title + " " + missing + " " + nikol.listFolder("/home")[0].name + " " + nikol.listFolder("/none"));
+        },
+      });
+      """,
+    ).reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"Ship null plan.json null"}}""", engine.dispatch("""{"start":true,"state":{}}""").reply())
+    assertEquals(listOf("/home"), host.watched)
+    assertEquals(listOf(250L to "tick"), host.timers)
+    assertEquals(listOf("tab.select" to """{"id":3}"""), host.commands)
+  }
+
+  @Test
+  fun aRunawayRenderIsStoppedAndTheEngineIsNotUsedAgain() {
+    val engine = engine(LensLimits(loadMillis = 10_000, callMillis = 300))
+    engine.load("""nikol.register({ render(s) { if (s.spin) { while (true) {} } return null; } });""").reply()
+    engine.dispatch("""{"state":{"spin":false}}""").reply()
+
+    val started = System.nanoTime()
+    val failed = assertIs<LensResult.Failed>(engine.dispatch("""{"state":{"spin":true}}"""))
+    val waited = (System.nanoTime() - started) / 1_000_000
+
+    assertTrue(failed.stopped)
+    assertTrue(waited < 2_000, "waited $waited ms")
+    assertIs<LensResult.Failed>(engine.dispatch("""{"state":{"spin":false}}"""))
+  }
+
+  @Test
+  fun aLensThatAllocatesWithoutEndStopsAtTheMemoryLimit() {
+    val engine = engine(LensLimits(loadMillis = 10_000, callMillis = 20_000, memoryBytes = 8L * 1024 * 1024))
+    engine.load("""nikol.register({ render() { const all = []; while (true) { all.push(new Array(100000).fill(7)); } } });""").reply()
+
+    val failed = assertIs<LensResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertTrue("memory" in failed.message.lowercase(), failed.message)
+    assertTrue(engine.memoryBytes() <= 8L * 1024 * 1024, "${engine.memoryBytes()} bytes")
+  }
+
+
+  @Test
+  fun consoleLinesReachTheHostUpToALimitPerCall() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { console.log("rendering", 1, { a: 1 }); for (let i = 0; i < 150; i++) console.warn("line " + i + "x".repeat(1100)); return null; } });""").reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals("rendering 1 [object Object]", host.logged.first())
+    assertEquals(101, host.logged.size)
+    assertEquals("(more lines of this call left out)", host.logged.last())
+    assertTrue(host.logged.all { it.length <= 1_000 })
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals(202, host.logged.size)
+  }
+
+  @Test
+  fun manyCallsDoNotGrowTheLensMemory() {
+    val engine = engine()
+    engine.load("""nikol.register({ render(s) { return nikol.ui.column(Array.from({ length: 50 }, (_, i) => nikol.ui.text(s.word + i))); } });""").reply()
+    repeat(200) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
+    val settled = engine.memoryBytes()
+
+    // 2,500 calls find a leak of 27 bytes a call, less than one small string of those each call makes; each call of the server's engine is a round trip.
+    repeat(2_500) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
+    assertTrue(engine.memoryBytes() - settled < 64 * 1024, "${engine.memoryBytes() - settled} bytes over 2,500 calls")
+  }
+
+  // The space beside a panel's body must reach the tree, not only the reader of a tree written by hand.
+  @Test
+  fun aPanelCarriesTheSpaceBesideItsBody() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.panel({ header: [], body: nikol.ui.text("x"), paddingX: 8 }); } });""").reply()
+    assertEquals(
+      """{"tree":{"type":"panel","header":[],"body":{"type":"text","text":"x"},"paddingX":8}}""",
+      engine.dispatch("""{"start":true,"state":{}}""").reply(),
+    )
+  }
+
+  @Test
+  fun aLensShowsANoticeByImportOrThroughNikol() {
+    val engine = engine()
+    engine.load(
+      """
+        import { register, ui, notice } from "nikol";
+        register({
+          start() { notice.show("Copied"); nikol.notice.show(42); },
+          render() { return ui.text("x"); },
+        });
+      """,
+    ).reply()
+    engine.dispatch("""{"start":true,"state":{}}""").reply()
+    assertEquals(listOf("lens.notice.show" to """{"text":"Copied"}""", "lens.notice.show" to """{"text":"42"}"""), host.commands)
+  }
+
+  @Test
+  fun aLensWritesAndReadsItsDataAndCopiesText() {
+    val engine = engine()
+    engine.load(
+      """
+        import { register, ui, data, clipboard } from "nikol";
+        register({
+          start() { data.write("done.json", JSON.stringify({ a: 1 })); clipboard.write("https://example.com"); },
+          render() { return ui.text(String(data.write("x", "y")) + ":" + data.read("done.json") + ":" + data.read("none")); },
+        });
+      """,
+    ).reply()
+    assertEquals("""{"tree":{"type":"text","text":"true:{\"a\":1}:null"}}""", engine.dispatch("""{"start":true,"state":{}}""").reply())
+    assertEquals(listOf("clipboard.write" to """{"text":"https://example.com"}"""), host.commands)
+  }
+
+  @Test
+  fun aLensStopsAProgramItStarted() {
+    engine().load("""import { register, exec } from "nikol"; exec.write("viewer", "h"); exec.stop("viewer"); register({});""").reply()
+    assertEquals(listOf("viewer" to "h"), host.writtenExecs)
+    assertEquals(listOf("viewer"), host.stoppedExecs)
+  }
+
+  @Test
+  fun aLensImportsTheButtonBadge() {
+    engine().load("""import { register, button } from "nikol"; button.badge(true); register({});""").reply()
+    assertEquals(listOf("lens.button.badge" to """{"on":true}"""), host.commands)
+  }
+
+  @Test
+  fun aLensSetsItsDockBadge() {
+    engine().load("""import { register, dock } from "nikol"; dock.badge(3); dock.badge(2.5); dock.badge("4"); dock.badge(-1); dock.badge(1e30); dock.badge(); register({});""").reply()
+    assertEquals(
+      listOf(3, 0, 0, 0, 99999, 0).map { "lens.dock.badge" to """{"count":$it}""" },
+      host.commands,
+    )
+  }
+
+  @Test
+  fun aLensImportsNikolAndItsOwnFiles() {
+    val files = mapOf("lib/label.js" to """export const label = (n) => "n=" + n;""")
+    val engine = engine()
+    engine.load(
+        """
+        import { register, ui } from "nikol";
+        import { label } from "./lib/label.js";
+        register({ render(s) { return ui.text(label(s.n)); } });
+        """,
+        files::get,
+      ).reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"n=3"}}""", engine.dispatch("""{"state":{"n":3}}""").reply())
+  }
+
+  @Test
+  fun anImportOutsideTheLensFolderIsRefused() {
+    val failed = assertIs<LensResult.Failed>(engine().load("""import { x } from "../other/secret.js";""") { "export const x = 1;" })
+    assertTrue("../other/secret.js" in failed.message, failed.message)
+  }
+
+  @Test
+  fun anImportOfDataInsteadOfJavaScriptIsRefused() {
+    for (type in listOf("json", "text", "bytes")) {
+      val source = """import data from "./data.txt" with { type: "$type" }; import { register } from "nikol"; register({});"""
+      val failed = assertIs<LensResult.Failed>(engine().load(source) { "{}" }, type)
+      assertTrue("data.txt" in failed.message, failed.message)
+    }
+  }
+
+
+  @Test
+  fun aLensThatFailsToLoadHasItsRuntimeClosed() {
+    val engine = engine()
+    assertIs<LensResult.Failed>(engine.load("this is not javascript ("))
+    assertTrue(engine.awaitReleased(5_000))
+  }
+
+  @Test
+  fun aLensStoppedForRunningTooLongHasItsRuntimeClosed() {
+    val engine = engine(LensLimits(loadMillis = 10_000, callMillis = 300))
+    engine.load("""nikol.register({ render() { while (true) {} } });""").reply()
+    assertIs<LensResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertTrue(engine.awaitReleased(5_000))
+  }
+
+  @Test
+  fun aLensThatKeepsRunningKeepsItsRuntime() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.text("x"); } });""").reply()
+    engine.dispatch("""{"state":{}}""").reply()
+    assertFalse(engine.awaitReleased(50))
+  }
+}

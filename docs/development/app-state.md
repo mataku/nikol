@@ -4,7 +4,7 @@ How commands become state changes, and where the rules behind them live. Read it
 
 ## Rules behind app state
 
-`state.AppStore` turns commands into state changes. The workspace and agent rules it applies are plain functions over immutable values in `commonMain`, each with its own tests, and the store calls them and stores the result. For example, `agent.AgentRecords` keeps a terminal's program status records (OSC 7501) by the rules in libghostty-vt's `terminal.h`, and `state/Workspaces.kt` decides which workspace becomes active after a step or a removal. When the store needs a new rule, add it this way rather than as a private method of the store.
+`app.state.AppStore` turns commands into state changes. The workspace and agent rules it applies are plain functions over immutable values in `commonMain`, each with its own tests, and the store calls them and stores the result. For example, `app.agent.AgentRecords` keeps a terminal's program status records (OSC 7501) by the rules in libghostty-vt's `terminal.h`, and `state/Workspaces.kt` decides which workspace becomes active after a step or a removal. When the store needs a new rule, add it this way rather than as a private method of the store.
 
 Values that only combine state for display, such as `shownTabs` and `workspaceName`, are extension functions of `AppState` in files per area (`state/AgentGroups.kt`, `state/TabNames.kt`), so that the tab bar and the state lenses get read the same answer; lookups they need on every call, such as `workerTabs`, stay cached members of `AppState`. Dialogs and popups that show over the window sit together in `AppState.overlays`.
 

@@ -2,9 +2,9 @@
 
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.lens.LensLintFiles
-import io.github.mataku.nikol.lens.LensLoader
-import io.github.mataku.nikol.settings.SettingsLintFiles
+import io.github.mataku.nikol.lens.core.LensLintFiles
+import io.github.mataku.nikol.lens.core.LensLoader
+import io.github.mataku.nikol.settings.core.SettingsLintFiles
 import io.github.mataku.nikol.agent.protocol.MAX_PROMPT_KIB
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi

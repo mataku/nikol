@@ -47,16 +47,16 @@ extra["nikolNativeNames"] = nativeNames
 // The modules each module's main code may depend on, as docs/development/modules.md explains: dependencies point from the app down, and feature modules such as lens:runtime build on the core modules, not on each other.
 // A module missing here, or a dependency not listed for it, fails checkModules, which lintMain runs; a test's dependencies are not checked.
 val allowedModuleDependencies = mapOf(
-  ":app" to setOf(":agent-protocol", ":lens:core", ":settings-core", ":terminal:protocol", ":os-bridge", ":ui-core", ":lens:runtime"),
-  ":ui-core" to setOf(":settings-core", ":os-bridge"),
+  ":app" to setOf(":agent-protocol", ":lens:core", ":settings-core", ":terminal:protocol", ":platform", ":ui-core", ":lens:runtime"),
+  ":ui-core" to setOf(":settings-core", ":platform"),
   ":agent-protocol" to setOf(),
   ":settings-core" to setOf(),
-  ":os-bridge" to setOf(),
+  ":platform" to setOf(),
   ":cli" to setOf(":agent-protocol", ":lens:core", ":settings-core"),
   ":lint" to setOf(),
   ":lens" to setOf(),
   ":lens:core" to setOf(),
-  ":lens:runtime" to setOf(":lens:core", ":lens:protocol", ":os-bridge", ":ui-core"),
+  ":lens:runtime" to setOf(":lens:core", ":lens:protocol", ":platform", ":ui-core"),
   ":lens:protocol" to setOf(),
   ":lens:server" to setOf(":lens:core", ":lens:protocol"),
   ":terminal" to setOf(),

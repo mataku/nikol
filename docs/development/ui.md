@@ -1,6 +1,6 @@
 # Building the UI
 
-How a screen of Nikol is laid out, so that it looks like the rest of Nikol and like macOS, and how its composables get their state. Read it before adding or changing a composable, a component in `ui/mac` or how a screen is laid out. Lint catches what a rule can name (the toolkit's components through `ForbiddenApi`, `AppState` passed to a composable through `ComposableParameterType`, a form's buttons laid out by hand through `FormButtonLabel`, a confirmation by a second click through `ClickTwiceConfirmation`, a number of dp in a padding, gap or corner through `SpacingLiteral`, an animation that never ends through `ContinuousAnimation`); this page holds what needs judgement.
+How a screen of Nikol is laid out, so that it looks like the rest of Nikol and like macOS, and how its composables get their state. Read it before adding or changing a composable, a component in `ui/core/mac` or how a screen is laid out. Lint catches what a rule can name (the toolkit's components through `ForbiddenApi`, `AppState` passed to a composable through `ComposableParameterType`, a form's buttons laid out by hand through `FormButtonLabel`, a confirmation by a second click through `ClickTwiceConfirmation`, a number of dp in a padding, gap or corner through `SpacingLiteral`, an animation that never ends through `ContinuousAnimation`); this page holds what needs judgement.
 
 ## Start from a precedent
 
@@ -8,11 +8,11 @@ Before building, find the screen below that does the same thing, and build the n
 
 | Situation | Precedent | Where |
 |---|---|---|
-| Add or edit an item in the Settings window | A sheet over the window: `RoleSheet` and `TemplateSetSheet`, built on `Sheet` | `app/.../ui/RoleRows.kt`, `ui-core/.../ui/mac/Sheet.kt` |
+| Add or edit an item in the Settings window | A sheet over the window: `RoleSheet` and `TemplateSetSheet`, built on `Sheet` | `app/.../ui/RoleRows.kt`, `ui-core/.../ui/core/mac/Sheet.kt` |
 | List, add or edit items in a pane of the main window | The form replaces the list inside the pane, with its name in the pane's header row: the Scheduler | `app/.../ui/SchedulerPane.kt` |
-| Rows of labels and controls | `SettingsGroup` around the rows, `GroupDivider` between them; in the Settings window, `Section` and `SettingRow` | `ui-core/.../ui/mac/Groups.kt`, `app/.../ui/SettingsRows.kt` |
-| The buttons under a form | `FormButtons` | `ui-core/.../ui/mac/FormButtons.kt` |
-| Ask before something that cannot be undone | `Alert`, with `destructive = true` in its `AlertQuestion` when it deletes | `ui-core/.../ui/mac/Alerts.kt`; the Scheduler's `deleteTaskQuestion` |
+| Rows of labels and controls | `SettingsGroup` around the rows, `GroupDivider` between them; in the Settings window, `Section` and `SettingRow` | `ui-core/.../ui/core/mac/Groups.kt`, `app/.../ui/SettingsRows.kt` |
+| The buttons under a form | `FormButtons` | `ui-core/.../ui/core/mac/FormButtons.kt` |
+| Ask before something that cannot be undone | `Alert`, with `destructive = true` in its `AlertQuestion` when it deletes | `ui-core/.../ui/core/mac/Alerts.kt`; the Scheduler's `deleteTaskQuestion` |
 | Add an item to a list | A "+" beside the list's heading: the sidebar's workspaces, the Scheduler's tasks | `examples/lenses/sidebar/main.js`, `app/.../ui/SchedulerPane.kt` |
 | A pane beside the terminals | The side lenses' header row: `Spacing.grid(7)` high, the name small and semibold in the foreground color at 70%, `CloseCross` at its end when the pane has no tab-bar button to close it or its manifest's `side.closeButton` asks for one, on `theme.chrome` | `PanelView` in `lens/.../ui/LensPanelView.kt` |
 
@@ -32,11 +32,11 @@ Paddings, gaps and layout sizes are multiples of 4dp, taken from `Spacing` in `u
 
 ### Decisions live outside `ui`
 
-Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
+Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `app.input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
 
 ### A composable takes the values it shows, not `AppState`
 
-Build what a component shows from `AppState` outside it, as plain data classes in `commonMain`, and pass those, so that Compose skips the component when its part of the state is unchanged. `AppState` changes several times a second while agents work, and a composable given all of it is redrawn on every change. For example, `TabBar` takes a `chrome.TabBarModel`, built in `Main.kt` once per state change. `ComposableParameterType` (`lint/`, set in `config/detekt.yml`) fails `./gradlew check` on a composable that takes `AppState`; only the window's roots, `AppWindow` and `AppContent`, which build the models, take it with `@Suppress`.
+Build what a component shows from `AppState` outside it, as plain data classes in `commonMain`, and pass those, so that Compose skips the component when its part of the state is unchanged. `AppState` changes several times a second while agents work, and a composable given all of it is redrawn on every change. For example, `TabBar` takes a `app.chrome.TabBarModel`, built in `Main.kt` once per state change. `ComposableParameterType` (`lint/`, set in `config/detekt.yml`) fails `./gradlew check` on a composable that takes `AppState`; only the window's roots, `AppWindow` and `AppContent`, which build the models, take it with `@Suppress`.
 
 Compose compares such a value by `equals` only when it is stable; `config/compose-stability.conf` declares the read-only collections and the interfaces they hold stable, which holds because state is copied and never mutated in place. Never pass a collection that is changed in place to a composable, since with that file Compose would treat the same instance as unchanged; `ComposableParameterType` reports a parameter declared with a mutable collection type such as `MutableList` or `ArrayList`, but not a mutable instance passed as a `List`, which only review catches. `ChromeStabilityTest` checks the models stay stable; `./gradlew compileKotlinJvm -PcomposeReports --rerun` writes the compiler reports to `app/build/compose-reports/`, which leave classes from `commonMain` unmarked even when stable.
 

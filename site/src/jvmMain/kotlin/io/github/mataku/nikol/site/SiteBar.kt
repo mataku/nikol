@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.site
 
-import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.settings.core.terminal.Theme
 
 /** A page the bar at the top of every page leads to: where it is served, from the site's root, and its name in the bar. */
 class SiteLink(val path: String, val label: String)

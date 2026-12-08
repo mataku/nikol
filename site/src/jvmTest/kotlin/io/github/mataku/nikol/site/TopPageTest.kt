@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.site
 
-import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.settings.core.terminal.Theme
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories

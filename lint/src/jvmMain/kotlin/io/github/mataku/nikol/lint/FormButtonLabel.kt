@@ -9,7 +9,7 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 
 /**
- * Reports a `MacPushButton` whose label is one that answers a form, such as Save, Cancel or Delete, written outside `ui/mac`: those go
+ * Reports a `MacPushButton` whose label is one that answers a form, such as Save, Cancel or Delete, written outside `ui/core/mac`: those go
  * into `FormButtons`, which lays them out as macOS does. A trailing ellipsis is ignored, so `Delete…` counts as `Delete`.
  */
 // Matched by name rather than resolved: Nikol has one MacPushButton, and the name alone also catches a call in code that does not compile yet.

@@ -1,12 +1,12 @@
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.lens.LensLintFiles
-import io.github.mataku.nikol.lens.LensLoader
-import io.github.mataku.nikol.lens.lintLenses
-import io.github.mataku.nikol.lens.lensManifests
-import io.github.mataku.nikol.input.PopupLens
-import io.github.mataku.nikol.settings.SettingsLintFiles
-import io.github.mataku.nikol.settings.lintSettings
+import io.github.mataku.nikol.lens.core.LensLintFiles
+import io.github.mataku.nikol.lens.core.LensLoader
+import io.github.mataku.nikol.lens.core.lintLenses
+import io.github.mataku.nikol.lens.core.lensManifests
+import io.github.mataku.nikol.settings.core.input.PopupLens
+import io.github.mataku.nikol.settings.core.SettingsLintFiles
+import io.github.mataku.nikol.settings.core.lintSettings
 import io.github.mataku.nikol.agent.protocol.AnswerParams
 import io.github.mataku.nikol.agent.protocol.AskOutcome
 import io.github.mataku.nikol.agent.protocol.AskParams
@@ -28,8 +28,8 @@ import io.github.mataku.nikol.agent.protocol.StartResult
 import io.github.mataku.nikol.agent.protocol.WaitOutcome
 import io.github.mataku.nikol.agent.protocol.WaitParams
 import io.github.mataku.nikol.agent.protocol.WaitResult
-import io.github.mataku.nikol.settings.configDirectory
-import io.github.mataku.nikol.terminal.visibleText
+import io.github.mataku.nikol.settings.core.configDirectory
+import io.github.mataku.nikol.lens.core.visibleText
 
 interface CliPlatform {
   fun cwd(): String
