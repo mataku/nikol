@@ -251,7 +251,7 @@ class LensComponentGoldenTest {
   @Test
   fun disclosure() = golden(
     "disclosure",
-    160,
+    210,
     column(
       LensNode.Disclosure("open", true, listOf(Text("Open", style = TextStyle.LABEL))),
       Item("Parse the config", dot = Dot("status.done", size = 10)),
@@ -260,6 +260,7 @@ class LensComponentGoldenTest {
         false,
         listOf(label("Closed"), LensNode.Progress(listOf(Segment("status.done", 3.0), Segment("dim", 2.0))), Text("3 of 5 done", style = TextStyle.NOTE)),
       ),
+      LensNode.Disclosure("padded", false, listOf(label("Padded"), Text("4dp on every side", style = TextStyle.NOTE)), padding = 4),
     ),
   )
 

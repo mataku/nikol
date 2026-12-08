@@ -325,6 +325,14 @@ class LensRuntimeTest {
   }
 
   @Test
+  fun aDisclosureTakesItsOptionsAfterItsChildren() {
+    lens("""nikol.register({ render() { return nikol.ui.disclosure("plan", true, [], { padding: 4 }); } });""")
+    runtime.start()
+
+    awaitPanel { it?.tree == LensNode.Disclosure("plan", open = true, emptyList(), padding = 4) }
+  }
+
+  @Test
   fun tabsAreChangedByTheLensOnTheirSelectEvent() {
     lens(
       """

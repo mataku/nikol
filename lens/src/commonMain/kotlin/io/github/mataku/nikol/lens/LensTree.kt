@@ -161,7 +161,8 @@ sealed interface LensNode {
    * A header whose [children] sit beside a chevron, pointing down when [open]; a click anywhere on it sends `"click"` with [id].
    * The lens holds whether it is open and puts what it opens after it, so nikol never holds the content.
    */
-  data class Disclosure(val id: String, val open: Boolean, val children: List<LensNode>) : LensNode
+  /** [padding] is the space in dp between the edge its hover fill reaches and the chevron and [children], on every side. */
+  data class Disclosure(val id: String, val open: Boolean, val children: List<LensNode>, val padding: Int = 0) : LensNode
 
   /** Shows [on] as the lens gave it; a click sends `"click"` with [id], and the lens flips its own value and draws again. */
   data class Switch(val id: String, val on: Boolean) : LensNode
@@ -573,7 +574,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     val inside = LensNode.Column(header)
     if (fillsPanel(inside)) throw InvalidTree("a disclosure's header cannot hold a terminal, a web view or a markdown view")
     if (idsOf(inside) { if (it is LensNode.Disclosure) it.id else null }.isNotEmpty()) throw InvalidTree("a disclosure's header cannot hold another disclosure")
-    return LensNode.Disclosure(id, fields.boolean("open") ?: false, header)
+    return LensNode.Disclosure(id, fields.boolean("open") ?: false, header, fields.int("padding", 0, 32))
   }
 
   private fun icon(fields: JsonObject): LensNode.Icon {

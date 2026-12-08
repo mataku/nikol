@@ -264,7 +264,7 @@ private fun DisclosureView(node: LensNode.Disclosure, colors: LensColors, body: 
   val hovered by hover.collectIsHoveredAsState()
   val fill = colors.of("fg").copy(alpha = if (hovered) 0.06f else 0f)
   Row(
-    modifier.background(fill, Corners.controlShape).hoverable(hover).macTap { onClick(node.id) },
+    modifier.background(fill, Corners.controlShape).hoverable(hover).macTap { onClick(node.id) }.padding(node.padding.dp),
     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     verticalAlignment = Alignment.CenterVertically,
   ) {

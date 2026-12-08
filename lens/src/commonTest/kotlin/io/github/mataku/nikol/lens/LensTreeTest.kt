@@ -310,6 +310,15 @@ class LensTreeTest {
   }
 
   @Test
+  fun aDisclosuresPaddingIsReadAndKeptWithinItsRange() {
+    fun padding(value: String) =
+      assertIs<LensNode.Disclosure>(assertIs<LensTree.Shown>(lensTree("""{"tree":{"type":"disclosure","id":"d","padding":$value,"children":[]}}""")).node).padding
+    assertEquals(4, padding("4"))
+    assertEquals(32, padding("99"))
+    assertEquals(0, padding("-4"))
+  }
+
+  @Test
   fun aDisclosureWithoutAnIdIsRefused() {
     assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"disclosure","open":true,"children":[]}}"""))
     assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"disclosure","id":" ","children":[]}}"""))
