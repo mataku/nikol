@@ -129,7 +129,7 @@ nikol:
     active: true
     basePackage: 'io.github.mataku.nikol'
     packages: []
-  # Polling wakes for nothing and adds its interval to every answer (AGENTS.md, Waiting for something to happen). The rule is in lint/.
+  # Polling wakes for nothing and adds its interval to every answer (docs/development/waiting.md). The rule is in lint/.
   # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
   # The Kotlin/Native code (terminal:server, cli, lens:server) is not checked: its lint runs without type resolution, which the rule needs, so its sleeps (platform.posix.usleep) are left to review.
   # kotlinx.coroutines.delay is left out: stepping something on a timer, such as the working mark, is how the UI moves.

@@ -8,6 +8,10 @@ The programs in Nikol's tabs run under `nikol-terminal-server`, a Kotlin/Native 
 - The protocol: `ControlMessage` and `ControlCodec` (the control socket), `EventLog` and `EventLogCodec` (the events sent after a snapshot), and `admits` (who may connect).
 - The app: `app.process.TerminalServerClient` (the control socket), `app.process.RemoteProcess` (one terminal), `app.process.TerminalServers` (finds or starts the server, and is the app's `app.session.KeptServer`), and `persist.keptTabs` (which saved tab comes back how).
 
+## The owner of a terminal's process
+
+What owns a terminal's process sits behind `TerminalProcess` (`app/src/commonMain/.../terminal/`), an interface limited to output, input, resize, exit, the program in the foreground (its name is a tab's label, its process group finds an agent's session), the shell's working directory as the system sees it, and the shell's process id (a `nikol agent` call is matched to its tab by walking up its parent processes to a tab's shell). Keeping it to what a separate process can give is what let the owner move from inside the app to the server, so an addition to it must be something the server can answer over the protocol.
+
 ## The server's folder
 
 The server lives in a folder of its own, created with mode 0700 and checked to belong to the user: `~/Library/Application Support/nikol/server` for the app in `/Applications/Nikol.app` (or `nikol.app`, its name before), and `server-<first 6 bytes of the SHA-256 of its executable's path>` for any other copy, so that a development build never reaches the terminals of the copy the user works in. Tests use a temporary folder. The folder holds the socket `terminals.sock` (0600), a `lock` file the server holds with `flock` so that a second server exits rather than take the socket's name, `ended`, the exits the server could not tell an app before it ended, and `log`, what went wrong while it ran, such as a program that could not start and the system's reason. The server's own output goes to `/dev/null`, so the log is the only place a failure shows; each server starts it afresh and writes at most 256 KiB to it.
