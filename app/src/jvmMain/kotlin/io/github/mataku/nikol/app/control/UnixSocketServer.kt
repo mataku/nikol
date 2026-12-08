@@ -27,12 +27,21 @@ internal const val MAX_CONTROL_CONNECTIONS = 32
  * Both run on a thread of their own per connection.
  */
 // The peer is resolved once, in admits, and handed to handle: resolving it again after the read would let a peer that holds the read open exit and have its process id reused by another process.
-class UnixSocketServer<P : Any>(
+class UnixSocketServer<P : Any> internal constructor(
   private val path: Path,
   private val admits: (peerPid: Int) -> P?,
-  private val readTimeoutSeconds: Int = READ_TIMEOUT_SECONDS,
+  private val readTimeoutSeconds: Int,
+  // Runs once a connection is counted as reading, for a test to wait on: admits returns before the count.
+  private val beforeRead: () -> Unit,
   private val handle: (peer: P, line: String, peerGone: () -> Boolean) -> String,
 ) {
+  constructor(
+    path: Path,
+    admits: (peerPid: Int) -> P?,
+    readTimeoutSeconds: Int = READ_TIMEOUT_SECONDS,
+    handle: (peer: P, line: String, peerGone: () -> Boolean) -> String,
+  ) : this(path, admits, readTimeoutSeconds, {}, handle)
+
   private val platform = SocketPlatform.current
 
   @Volatile
@@ -126,6 +135,7 @@ class UnixSocketServer<P : Any>(
         return
       }
       val line = try {
+        beforeRead()
         readLine(arena, client)
       } finally {
         reading.computeIfPresent(peer) { _, count -> (count - 1).takeIf { it > 0 } }
