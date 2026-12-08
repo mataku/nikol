@@ -86,7 +86,7 @@ const val LENS_BOOTSTRAP = """
           options ? Object.fromEntries(["paddingX", "paddingLeft", "paddingRight"].filter((key) => options[key] !== undefined).map((key) => [key, options[key]])) : null,
         ),
       switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
-      disclosure: (id, open, children) => ({ type: "disclosure", id: String(id), open: Boolean(open), children: children || [] }),
+      disclosure: (id, open, children, options) => withOptions({ type: "disclosure", id: String(id), open: Boolean(open), children: children || [] }, options),
       textField: (id, value, options) => ({ ...options, type: "textField", id: String(id), value: String(value ?? "") }),
       tabs: (id, selected, items) => ({ type: "tabs", id: String(id), selected: selected == null ? null : String(selected), items: items || [] }),
       select: (id, selected, items) => ({ type: "select", id: String(id), selected: selected == null ? null : String(selected), items: items || [] }),

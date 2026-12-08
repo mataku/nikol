@@ -371,9 +371,9 @@ class LensPanelViewTest {
     for (name in listOf("status.done", "status.blocked", "status.error")) assertTrue(colors.of(name).toArgb() in shown, "$name is not drawn")
   }
 
-  private fun disclosureScene(open: Boolean, header: List<LensNode> = listOf(LensNode.Text("Plan")), onClick: (String) -> Unit = {}) =
+  private fun disclosureScene(open: Boolean, header: List<LensNode> = listOf(LensNode.Text("Plan")), padding: Int = 0, onClick: (String) -> Unit = {}) =
     ImageComposeScene(200, 80, Density(1f)) {
-      val tree = LensNode.Column(listOf(LensNode.Disclosure("plan", open, header)))
+      val tree = LensNode.Column(listOf(LensNode.Disclosure("plan", open, header, padding)))
       NodeView(tree, LensColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, androidx.compose.ui.graphics.Color.White), onClick, Modifier.size(200.dp, 80.dp))
     }
 
@@ -410,9 +410,20 @@ class LensPanelViewTest {
   }
 
   @Test
+  fun aDisclosuresPaddingMovesTheChevronAndTheHeaderInOnEverySide() {
+    fun inkBounds(padding: Int): List<Int> {
+      val scene = disclosureScene(open = false, padding = padding)
+      val bitmap = Bitmap.makeFromImage(scene.render()).also { scene.close() }
+      val ink = (0 until bitmap.width).flatMap { x -> (0 until bitmap.height).map { y -> x to y } }.filter { (x, y) -> bitmap.getColor(x, y) ushr 24 > 0x40 }
+      return listOf(ink.minOf { it.first }, ink.minOf { it.second })
+    }
+    assertEquals(inkBounds(0).map { it + 8 }, inkBounds(8))
+  }
+
+  @Test
   fun aClickAnywhereOnADisclosureHeaderSendsItsId() {
     val clicked = mutableListOf<String>()
-    val scene = disclosureScene(open = false) { clicked += it }
+    val scene = disclosureScene(open = false, onClick = { clicked += it })
     scene.render()
     scene.sendPointerEvent(PointerEventType.Press, Offset(190f, 8f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
     scene.sendPointerEvent(PointerEventType.Release, Offset(190f, 8f), buttons = PointerButtons(), button = PointerButton.Primary)
@@ -424,7 +435,7 @@ class LensPanelViewTest {
   fun aButtonInADisclosureHeaderTakesItsOwnClick() {
     val clicked = mutableListOf<String>()
     val header = listOf(LensNode.Button("stop", listOf(LensNode.Text("Stop"))))
-    val scene = disclosureScene(open = false, header) { clicked += it }
+    val scene = disclosureScene(open = false, header, onClick = { clicked += it })
     scene.render()
     scene.sendPointerEvent(PointerEventType.Press, Offset(30f, 8f), buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
     scene.sendPointerEvent(PointerEventType.Release, Offset(30f, 8f), buttons = PointerButtons(), button = PointerButton.Primary)

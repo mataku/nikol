@@ -93,9 +93,14 @@ class LensProcessesTest {
   fun writingToAProgramThatReadsNothingDoesNotBlock() {
     run("a", "sleep", "5", input = true)
     awaitLaunch("a")
-    val before = System.nanoTime()
-    repeat(1_000) { processes.write("a", "x".repeat(64 * 1024)) }
-    assertTrue(System.nanoTime() - before < 1_000_000_000)
+    val chunk = "x".repeat(64 * 1024)
+    val written = CompletableFuture<Unit>()
+    thread(isDaemon = true) {
+      repeat(1_000) { processes.write("a", chunk) }
+      written.complete(Unit)
+    }
+    // Not a time bound on the writes: a loaded CI machine took over a second for them, while a write that blocks never returns at all.
+    written.get(5, TimeUnit.SECONDS)
   }
 
   @Test

@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -264,7 +265,7 @@ private fun DisclosureView(node: LensNode.Disclosure, colors: LensColors, body: 
   val hovered by hover.collectIsHoveredAsState()
   val fill = colors.of("fg").copy(alpha = if (hovered) 0.06f else 0f)
   Row(
-    modifier.background(fill, Corners.controlShape).hoverable(hover).macTap { onClick(node.id) },
+    modifier.background(fill, Corners.controlShape).hoverable(hover).macTap { onClick(node.id) }.padding(node.padding.dp),
     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -272,7 +273,7 @@ private fun DisclosureView(node: LensNode.Disclosure, colors: LensColors, body: 
       MacDisclosureChevron(node.open, colors.of("fg").copy(alpha = 0.7f))
     }
     Column(if (LocalSideways.current) Modifier else Modifier.weight(1f)) {
-      node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+      Over(fill, colors) { node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) } }
     }
   }
 }
@@ -443,6 +444,15 @@ fun stacked(node: LensNode): Modifier =
 
 private val LocalReveal = compositionLocalOf<String?> { null }
 
+// Not the panel's colour alone: a part that paints the colour behind it, as a dot hides the lines under it, would show the panel's colour as a ring on a button's or a card's fill.
+private val LocalLensBehind = compositionLocalOf<Color?> { null }
+
+@Composable
+private fun Over(fill: Color, colors: LensColors, content: @Composable () -> Unit) {
+  val behind = LocalLensBehind.current ?: colors.background
+  CompositionLocalProvider(LocalLensBehind provides fill.compositeOver(behind), content = content)
+}
+
 // Inside a horizontal list the width has no end, and a part weighted to share the width left would get none and not draw.
 private val LocalSideways = compositionLocalOf { false }
 
@@ -525,7 +535,7 @@ private fun ButtonView(node: LensNode.Button, colors: LensColors, body: TextStyl
         .hoverable(hover)
         .macTap { onClick(node.id) },
     ) {
-      node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+      Over(fill, colors) { node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) } }
     }
   }
   val withMenu: @Composable () -> Unit = if (onMenu == null || node.menu.isEmpty()) {
@@ -634,7 +644,7 @@ private fun SpinnerView(node: LensNode.Spinner, colors: LensColors, modifier: Mo
 @Composable
 private fun ItemView(node: LensNode.Item, colors: LensColors, body: TextStyle, modifier: Modifier) {
   val line = colors.of("dim").copy(alpha = 0.45f)
-  val background = colors.background
+  val background = LocalLensBehind.current ?: colors.background
   val dot = node.dot
   val dotColor = dot?.let { colors.of(it.color) }
   val depth = node.rails.size
@@ -809,15 +819,16 @@ private fun BadgeView(node: LensNode.Badge, colors: LensColors, body: TextStyle,
 
 @Composable
 private fun CardView(node: LensNode.Card, colors: LensColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  val fill = colors.of("fg").copy(alpha = 0.04f)
   Column(
     modifier
       .clip(Corners.surfaceShape)
-      .background(colors.of("fg").copy(alpha = 0.04f))
+      .background(fill)
       .border(0.5.dp, colors.mac.border, Corners.surfaceShape)
       .padding(node.padding.dp),
     verticalArrangement = Arrangement.spacedBy(node.gap.dp),
   ) {
-    node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) }
+    Over(fill, colors) { node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) } }
   }
 }
 

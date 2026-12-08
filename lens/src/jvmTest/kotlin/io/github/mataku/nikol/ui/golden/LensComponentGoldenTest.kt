@@ -251,7 +251,7 @@ class LensComponentGoldenTest {
   @Test
   fun disclosure() = golden(
     "disclosure",
-    160,
+    210,
     column(
       LensNode.Disclosure("open", true, listOf(Text("Open", style = TextStyle.LABEL))),
       Item("Parse the config", dot = Dot("status.done", size = 10)),
@@ -260,6 +260,7 @@ class LensComponentGoldenTest {
         false,
         listOf(label("Closed"), LensNode.Progress(listOf(Segment("status.done", 3.0), Segment("dim", 2.0))), Text("3 of 5 done", style = TextStyle.NOTE)),
       ),
+      LensNode.Disclosure("padded", false, listOf(label("Padded"), Text("4dp on every side", style = TextStyle.NOTE)), padding = 4),
     ),
   )
 
@@ -277,7 +278,7 @@ class LensComponentGoldenTest {
   @Test
   fun item() = golden(
     "item",
-    300,
+    380,
     Column(
       listOf(
         Item("nikol", dot = Dot("status.inProgress", size = 10)),
@@ -286,6 +287,14 @@ class LensComponentGoldenTest {
         Item("worker: tests", note = "done", dot = Dot("status.done", size = 10), rails = listOf(false, true), branch = true),
         Item("zsh", dot = Dot("dim", size = 10, filled = false), rails = listOf(false), up = true),
         Item("A title long enough to wrap onto a second line in the panel", note = "and a note", titleColor = "status.error"),
+        Button(
+          "plan",
+          listOf(
+            Item("Read the plan", dot = Dot("status.done", size = 10), down = true),
+            Item("Draw it", dot = Dot("status.pending", size = 10, filled = false), up = true),
+          ),
+          selected = true,
+        ),
       ),
     ),
   )

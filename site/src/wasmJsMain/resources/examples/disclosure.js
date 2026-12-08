@@ -16,7 +16,7 @@ register({
           { color: "dim", share: 2 },
         ]),
         ui.text("3 done, 1 running, 2 to do", { style: "note" }),
-      ]),
+      ], { padding: 4 }),
       ...(open
         ? [
             ui.item("Parse the config", { dot: "status.done" }),
