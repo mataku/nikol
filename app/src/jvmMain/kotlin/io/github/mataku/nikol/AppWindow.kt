@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.rememberWindowState
 import io.github.mataku.nikol.chrome.PANEL_LENS_DEFAULT_WIDTH
 import io.github.mataku.nikol.chrome.PaneAreaModel
 import io.github.mataku.nikol.chrome.PaneWants
@@ -66,6 +65,7 @@ import io.github.mataku.nikol.lens.LensNode
 import io.github.mataku.nikol.lens.LensPanel
 import io.github.mataku.nikol.lens.SideLensView
 import io.github.mataku.nikol.lens.app.AppLenses
+import io.github.mataku.nikol.persist.SavedWindow
 import io.github.mataku.nikol.session.TerminalSession
 import io.github.mataku.nikol.state.AppState
 import io.github.mataku.nikol.state.Command
@@ -154,6 +154,8 @@ class AppWindowHost(
   val webViewOverlay: WebViewOverlay = WebViewOverlay.of(null),
   val onShown: (ComposeWindow) -> Unit = {},
   val windowSize: DpSize = DEFAULT_WINDOW_SIZE,
+  val savedWindow: SavedWindow? = null,
+  val onWindowMoved: (SavedWindow) -> Unit = {},
 )
 
 /** The main window: the parts that need the AWT window, around [AppContent]. */
@@ -162,10 +164,12 @@ class AppWindowHost(
 @Composable
 fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, lenses: AppLenses, host: AppWindowHost, run: (Command) -> Unit) {
   val theme = state.theme
+  val windowState = rememberRestoredWindowState(host.savedWindow, host.windowSize)
+  ReportWindowPlace(windowState, host.onWindowMoved)
   Window(
     onCloseRequest = { run(Command.Quit) },
     title = windowTitle(state),
-    state = rememberWindowState(size = host.windowSize),
+    state = windowState,
     alwaysOnTop = host.alwaysOnTop,
   ) {
     AppMenuBar()
