@@ -271,4 +271,15 @@ class LensComponentsTest {
     scene.click(60f, 12f)
     scene.close()
   }
+
+  // The ring under a dot hides the tree's lines; in the panel's colour it shows as a dark ring on a selected button's fill, and fills a hollow dot.
+  @Test
+  fun aDotInsideASelectedButtonIsRingedWithTheButtonsFillNotThePanels() {
+    val panel = LensColors(Theme.DEFAULT).background.toArgb()
+    val item = LensNode.Item("Step", dot = LensNode.Dot("dim", size = 10, filled = false), up = true, down = true)
+    val scene = scene(200, 40) { node(LensNode.Button("b", listOf(item), selected = true)) }
+    val drawn = scene.bitmap()
+    scene.close()
+    assertEquals(emptyList(), drawn.pointsOf(panel))
+  }
 }
