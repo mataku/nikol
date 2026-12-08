@@ -27,7 +27,7 @@ dependencyResolutionManagement {
 
 include(":app")
 include(":agent-protocol")
-include(":os-bridge")
+include(":platform")
 include(":settings-core")
 include(":ui-core")
 include(":site")

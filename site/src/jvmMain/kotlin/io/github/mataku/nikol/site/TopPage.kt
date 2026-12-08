@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.site
 
-import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.settings.core.terminal.Theme
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.html.HtmlGenerator
 import org.intellij.markdown.parser.CancellationToken

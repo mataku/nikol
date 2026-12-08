@@ -19,7 +19,7 @@ class FormButtonLabelTest {
         MacPushButton(text = "Cancel", onClick = {})
         MacPushButton("Delete…", {})
         MacPushButton("Delete...", {})
-        io.github.mataku.nikol.ui.mac.MacPushButton("OK", {})
+        io.github.mataku.nikol.ui.core.mac.MacPushButton("OK", {})
       }
     """.trimIndent()
     assertEquals(listOf(2, 3, 4, 5, 6), lines(code))

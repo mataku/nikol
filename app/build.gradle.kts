@@ -43,7 +43,7 @@ kotlin {
       implementation(libs.compose.components.resources)
       implementation(libs.kotlinx.coroutines.swing)
       implementation(libs.jbr.api)
-      implementation(project(":os-bridge"))
+      implementation(project(":platform"))
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
@@ -170,7 +170,7 @@ for ((check, built) in listOf("checkShippedExecutables" to "createDistributable"
 
 compose.desktop {
   application {
-    mainClass = "io.github.mataku.nikol.MainKt"
+    mainClass = "io.github.mataku.nikol.app.MainKt"
     javaHome = javaToolchains.launcherFor { useJbr() }.get().metadata.installationPath.asFile.absolutePath
     jvmArgs(*nativeArgs(nativeDir).toTypedArray(), "-Xdock:name=Nikol")
     nativeDistributions {
@@ -252,7 +252,7 @@ tasks.register<JavaExec>("runDocShots") {
   val test = kotlin.jvm().compilations.getByName("test")
   dependsOn(prepareRunBundle, ":lens:server:linkReleaseExecutableMacosArm64")
   classpath(test.output.allOutputs, test.runtimeDependencyFiles)
-  mainClass.set("io.github.mataku.nikol.docshots.DocShotsKt")
+  mainClass.set("io.github.mataku.nikol.app.docshots.DocShotsKt")
   // The scenes show the example lenses, which run in the lens server as the user's lenses do.
   systemProperty("nikol.lensServer", project(":lens:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
   jvmArgs(nativeArgs(nativeDir))
@@ -274,7 +274,7 @@ tasks.register<JavaExec>("runMemoryWatch") {
   val test = kotlin.jvm().compilations.getByName("test")
   dependsOn(prepareRunBundle, memoryWatchTerminalServer, ":lens:server:linkReleaseExecutableMacosArm64")
   classpath(test.output.allOutputs, test.runtimeDependencyFiles)
-  mainClass.set("io.github.mataku.nikol.memorywatch.MemoryWatchKt")
+  mainClass.set("io.github.mataku.nikol.app.memorywatch.MemoryWatchKt")
   systemProperty("nikol.lensServer", project(":lens:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
   systemProperty("nikol.terminalServer", layout.buildDirectory.file("memory-watch/nikol-terminal-server.kexe").get().asFile.absolutePath)
   jvmArgs(nativeArgs(nativeDir))
@@ -288,14 +288,14 @@ tasks.register<JavaExec>("writeBenchFiles") {
   // Each write is a string of 2,000 lines dropped at once; without a cap the JVM let them pile up to 400 MB before collecting.
   maxHeapSize = "64m"
   classpath(test.output.allOutputs, test.runtimeDependencyFiles)
-  mainClass.set("io.github.mataku.nikol.bench.BenchFilesKt")
+  mainClass.set("io.github.mataku.nikol.app.bench.BenchFilesKt")
 }
 
 tasks.register<JavaExec>("checkBench") {
   val test = kotlin.jvm().compilations.getByName("test")
   workingDir = rootDir
   classpath(test.output.allOutputs, test.runtimeDependencyFiles)
-  mainClass.set("io.github.mataku.nikol.bench.BenchCheckKt")
+  mainClass.set("io.github.mataku.nikol.app.bench.BenchCheckKt")
 }
 
 class RunBundleJavaLauncher(private val toolchain: JavaLauncher, private val executable: RegularFile) : JavaLauncher {

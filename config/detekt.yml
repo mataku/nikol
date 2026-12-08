@@ -6,7 +6,7 @@ nikol:
     active: true
     # Also collections that change in place: config/compose-stability.conf declares collections stable, so Compose would treat a changed one as the same value and skip.
     types:
-      - value: 'io.github.mataku.nikol.state.AppState'
+      - value: 'io.github.mataku.nikol.app.state.AppState'
         reason: 'pass the values it shows instead, built from AppState outside the composable.'
       - value: 'kotlin.collections.MutableList'
         reason: 'pass a read-only copy; Compose takes a collection as unchanged while it is the same instance.'
@@ -38,69 +38,72 @@ nikol:
         reason: 'Step what moves on a timer and change only layer properties, as the working mark does.'
       - value: 'androidx.compose.animation.core.withInfiniteAnimationFrameNanos'
         reason: 'Step what moves on a timer and change only layer properties, as the working mark does.'
-  # nikol's own components live in ui/mac, in the ui-core module; outside it, the toolkit's ready-made ones are not used. The rule is in lint/.
+  # nikol's own components live in ui/core/mac, in the ui-core module; outside it, the toolkit's ready-made ones are not used. The rule is in lint/.
   ForbiddenApi:
     active: true
-    excludes: ['**/io/github/mataku/nikol/ui/mac/**']
+    excludes: ['**/io/github/mataku/nikol/app/ui/mac/**', '**/io/github/mataku/nikol/ui/core/mac/**']
     forbidden:
       - value: 'androidx.compose.material.**'
-        reason: 'Use the components in ui/mac, such as MacPushButton, MacSwitch, MacSlider and ChoicePicker.'
+        reason: 'Use the components in ui/core/mac, such as MacPushButton, MacSwitch, MacSlider and ChoicePicker.'
       - value: 'androidx.compose.material3.**'
-        reason: 'Use the components in ui/mac, such as MacPushButton, MacSwitch, MacSlider and ChoicePicker.'
+        reason: 'Use the components in ui/core/mac, such as MacPushButton, MacSwitch, MacSlider and ChoicePicker.'
       - value: 'androidx.compose.ui.window.Popup'
-        reason: 'Use MacPopup and Modifier.popupSurface in ui/mac.'
+        reason: 'Use MacPopup and Modifier.popupSurface in ui/core/mac.'
       - value: 'androidx.compose.ui.window.Dialog*'
-        reason: 'Use Alert or Sheet in ui/mac.'
+        reason: 'Use Alert or Sheet in ui/core/mac.'
       - value: 'androidx.compose.ui.window.rememberDialogState'
-        reason: 'Use Alert or Sheet in ui/mac.'
+        reason: 'Use Alert or Sheet in ui/core/mac.'
       - value: 'androidx.compose.ui.window.AlertDialog*'
-        reason: 'Use Alert or Sheet in ui/mac.'
+        reason: 'Use Alert or Sheet in ui/core/mac.'
       - value: 'androidx.compose.foundation.clickable'
-        reason: 'Use macClickable in ui/mac, which draws no hover or press overlay.'
+        reason: 'Use macClickable in ui/core/mac, which draws no hover or press overlay.'
       - value: 'androidx.compose.foundation.combinedClickable'
-        reason: 'Use macClickable in ui/mac, which draws no hover or press overlay.'
+        reason: 'Use macClickable in ui/core/mac, which draws no hover or press overlay.'
       - value: 'androidx.compose.foundation.onClick'
-        reason: 'Use macClickable in ui/mac, which draws no hover or press overlay.'
+        reason: 'Use macClickable in ui/core/mac, which draws no hover or press overlay.'
       - value: 'androidx.compose.foundation.selection.selectable'
-        reason: 'Add a component to ui/mac that passes indication = null, as MacSwitch does.'
+        reason: 'Add a component to ui/core/mac that passes indication = null, as MacSwitch does.'
       - value: 'androidx.compose.foundation.selection.toggleable'
-        reason: 'Add a component to ui/mac that passes indication = null, as MacSwitch does.'
+        reason: 'Add a component to ui/core/mac that passes indication = null, as MacSwitch does.'
       - value: 'androidx.compose.foundation.gestures.detectTapGestures'
-        reason: 'Use macTap in ui/mac, which always runs the latest callback, or blocksTaps to stop taps reaching what lies under.'
+        reason: 'Use macTap in ui/core/mac, which always runs the latest callback, or blocksTaps to stop taps reaching what lies under.'
       - value: 'androidx.compose.ui.window.MenuBar'
-        reason: 'Use AppMenuBar in ui/mac, which every window shows from the same model.'
+        reason: 'Use AppMenuBar in ui/core/mac, which every window shows from the same model.'
       - value: 'androidx.compose.foundation.TooltipArea'
-        reason: 'Use MacTooltip in ui/mac.'
+        reason: 'Use MacTooltip in ui/core/mac.'
       - value: 'javax.swing.J*'
-        reason: 'Use Alert, Sheet and the pickers in ui/mac rather than Swing components such as JOptionPane.'
+        reason: 'Use Alert, Sheet and the pickers in ui/core/mac rather than Swing components such as JOptionPane.'
       - value: 'java.awt.FileDialog'
-        reason: 'Add a shared component to ui/mac rather than opening a toolkit dialog.'
+        reason: 'Add a shared component to ui/core/mac rather than opening a toolkit dialog.'
       - value: 'java.awt.Dialog'
-        reason: 'Use Alert or Sheet in ui/mac.'
+        reason: 'Use Alert or Sheet in ui/core/mac.'
       - value: 'androidx.compose.ui.awt.ComposeDialog'
-        reason: 'Use Alert or Sheet in ui/mac.'
+        reason: 'Use Alert or Sheet in ui/core/mac.'
       - value: 'java.awt.Desktop.browse'
-        reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+        reason: 'Use openLink in ui/core/mac, which asks before leaving nikol.'
       # Compose opens these links with Desktop.browse, without asking.
       - value: 'androidx.compose.ui.platform.LocalUriHandler'
-        reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+        reason: 'Use openLink in ui/core/mac, which asks before leaving nikol.'
       - value: 'androidx.compose.ui.platform.UriHandler'
-        reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+        reason: 'Use openLink in ui/core/mac, which asks before leaving nikol.'
       - value: 'androidx.compose.ui.text.LinkAnnotation.Url'
-        reason: 'Use openLink in ui/mac, which asks before leaving nikol.'
+        reason: 'Use openLink in ui/core/mac, which asks before leaving nikol.'
   # What differs by OS is reached only from the platform code, so that another OS means new platform classes rather than a search of the whole code.
   # System.getenv is left out: the variables nikol reads have the same names on every OS.
   PlatformApi:
     active: true
     excludes: &platform
-      - '**/io/github/mataku/nikol/control/*Platform.kt'
-      - '**/io/github/mataku/nikol/control/CliLink.kt'
-      - '**/io/github/mataku/nikol/ffi/**'
-      - '**/io/github/mataku/nikol/files/*Platform.kt'
-      - '**/io/github/mataku/nikol/process/**'
-      - '**/io/github/mataku/nikol/sound/**'
-      - '**/io/github/mataku/nikol/ui/mac/**'
-      - '**/io/github/mataku/nikol/webview/*Platform.kt'
+      - '**/io/github/mataku/nikol/app/control/CliLink.kt'
+      - '**/io/github/mataku/nikol/app/ffi/**'
+      - '**/io/github/mataku/nikol/app/process/**'
+      - '**/io/github/mataku/nikol/app/sound/**'
+      - '**/io/github/mataku/nikol/app/ui/mac/**'
+      - '**/io/github/mataku/nikol/ui/core/mac/**'
+      - '**/io/github/mataku/nikol/app/webview/*Platform.kt'
+      - '**/io/github/mataku/nikol/platform/control/*Platform.kt'
+      - '**/io/github/mataku/nikol/platform/ffi/**'
+      - '**/io/github/mataku/nikol/platform/file/*Platform.kt'
+      - '**/io/github/mataku/nikol/platform/process/**'
       - '**/cli/src/macosArm64Main/**'
     forbidden:
       - value: 'java.lang.ProcessBuilder'
@@ -108,19 +111,24 @@ nikol:
       - value: 'java.lang.Runtime.exec'
         reason: 'Run commands from the platform code, such as process/.'
       - value: 'java.awt.Desktop'
-        reason: 'Use or add a function in ui/mac, such as openFolder, revealInFinder and openLink.'
+        reason: 'Use or add a function in ui/core/mac, such as openFolder, revealInFinder and openLink.'
       - value: 'java.lang.foreign.SymbolLookup'
-        reason: 'Load system libraries in the platform code, such as ffi/ and ui/mac.'
+        reason: 'Load system libraries in the platform code, such as ffi/ and ui/core/mac.'
       - value: 'java.lang.foreign.Linker.nativeLinker'
         reason: 'Use the linker in ffi/.'
   PlatformPath:
     active: true
     excludes: *platform
-  # The buttons that answer a form go into FormButtons in ui/mac, which orders them and fills the answer with the accent as macOS does.
+  # The buttons that answer a form go into FormButtons in ui/core/mac, which orders them and fills the answer with the accent as macOS does.
   FormButtonLabel:
     active: true
-    excludes: ['**/io/github/mataku/nikol/ui/mac/**']
+    excludes: ['**/io/github/mataku/nikol/app/ui/mac/**', '**/io/github/mataku/nikol/ui/core/mac/**']
     labels: ['OK', 'Save', 'Cancel', 'Delete', 'Remove', 'Add', 'Apply', 'Done']
+  # A module's packages start with its path, so that a package tells which module holds the code (docs/development/modules.md, Names). The rule is in lint/.
+  ModulePackage:
+    active: true
+    basePackage: 'io.github.mataku.nikol'
+    packages: []
   # Polling wakes for nothing and adds its interval to every answer (AGENTS.md, Waiting for something to happen). The rule is in lint/.
   # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
   # The Kotlin/Native code (terminal:server, cli, lens:server) is not checked: its lint runs without type resolution, which the rule needs, so its sleeps (platform.posix.usleep) are left to review.
@@ -140,7 +148,7 @@ nikol:
     active: true
     excludes: ['**/io/github/mataku/nikol/ui/Spacing.kt']
     calls: ['padding', 'absolutePadding', 'PaddingValues', 'spacedBy', 'RoundedCornerShape']
-  # A confirmation asks with Alert in ui/mac, not by changing a button's label until a second click.
+  # A confirmation asks with Alert in ui/core/mac, not by changing a button's label until a second click.
   ClickTwiceConfirmation:
     active: true
 complexity:

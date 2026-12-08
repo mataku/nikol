@@ -41,15 +41,28 @@ val lintMain = tasks.register("lintMain") {
   )
 }
 
+// ModulePackage (lint/) needs the module's Gradle path, which detekt does not know, so each module's detekt reads it from a config of its own laid over the shared ones.
+val modulePath = project.path
+val writeModuleConfig = tasks.register("writeDetektModuleConfig") {
+  val output = layout.buildDirectory.file("detekt/module.yml")
+  inputs.property("module", modulePath)
+  outputs.file(output)
+  doLast { output.get().asFile.writeText("nikol:\n  ModulePackage:\n    module: '$modulePath'\n") }
+}
+
 // The tests' code gets only the rules config/detekt-test.yml leaves on, such as SleepCall: the rest are about the app's code, and a test may start a process or use the toolkit directly.
-val testTasks = setOf("detektTestJvm")
+// The baseline tasks get the same configs as the tasks whose findings they record, so that a baseline holds what that task reports.
+val testTasks = setOf("detektTestJvm", "detektBaselineTestJvm")
+fun isTestTask(name: String) = name in testTasks || name.endsWith("TestSourceSet")
+val sharedConfig = rootProject.layout.projectDirectory.file("config/detekt.yml")
+val testConfig = rootProject.layout.projectDirectory.file("config/detekt-test.yml")
 tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
-  if (name in testTasks || (name.endsWith("TestSourceSet") && !name.startsWith("detektBaseline"))) {
-    config.setFrom(
-      rootProject.layout.projectDirectory.file("config/detekt.yml"),
-      rootProject.layout.projectDirectory.file("config/detekt-test.yml"),
-    )
-  }
+  if (isTestTask(name)) config.setFrom(sharedConfig, testConfig)
+  config.from(writeModuleConfig)
+}
+tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
+  if (isTestTask(name)) config.setFrom(sharedConfig, testConfig)
+  config.from(writeModuleConfig)
 }
 
 val lintTest = tasks.register("lintTest") {

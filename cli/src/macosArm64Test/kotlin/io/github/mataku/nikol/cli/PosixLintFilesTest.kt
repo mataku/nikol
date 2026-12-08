@@ -2,11 +2,11 @@
 
 package io.github.mataku.nikol.cli
 
-import io.github.mataku.nikol.lens.FileInfo
-import io.github.mataku.nikol.lens.FileState
-import io.github.mataku.nikol.lens.LintProblem
-import io.github.mataku.nikol.lens.lintLenses
-import io.github.mataku.nikol.settings.lintSettings
+import io.github.mataku.nikol.lens.core.FileInfo
+import io.github.mataku.nikol.lens.core.FileState
+import io.github.mataku.nikol.lens.core.LintProblem
+import io.github.mataku.nikol.lens.core.lintLenses
+import io.github.mataku.nikol.settings.core.lintSettings
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped

@@ -22,7 +22,7 @@ kotlin {
       api(libs.compose.ui)
     }
     jvmMain.dependencies {
-      implementation(project(":os-bridge"))
+      implementation(project(":platform"))
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)

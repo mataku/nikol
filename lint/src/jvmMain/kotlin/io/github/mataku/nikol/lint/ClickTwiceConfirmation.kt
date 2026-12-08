@@ -14,6 +14,6 @@ class ClickTwiceConfirmation(config: Config) : Rule(config, "Confirm with Alert 
   override fun visitLiteralStringTemplateEntry(entry: KtLiteralStringTemplateEntry) {
     super.visitLiteralStringTemplateEntry(entry)
     val found = CLICK_AGAIN.find(entry.text) ?: return
-    report(Finding(Entity.from(entry), "`${found.value}` confirms with a second click: ask with Alert in ui/mac instead, as macOS does."))
+    report(Finding(Entity.from(entry), "`${found.value}` confirms with a second click: ask with Alert in ui/core/mac instead, as macOS does."))
   }
 }
