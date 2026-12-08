@@ -98,7 +98,7 @@ A reason for leaving a finding is about the change itself: what the finding woul
 
 ## Performance
 
-- After changing how output is read or how the screen is drawn, measure with `scripts/bench/` and `NIKOL_PROBE`, and pass their results to `scripts/bench/check.py`, which holds the limits from the design and exits 1 when one is over.
+- After changing how output is read or how the screen is drawn, measure with `scripts/bench/run.sh`, which cats the files `./gradlew :app:writeBenchFiles --args="<directory>"` writes, and `NIKOL_PROBE`, and pass their results to `./gradlew :app:checkBench --args="<result files>"`, which holds the limits from the design (`app/src/jvmTest/.../bench/BenchCheck.kt`) and fails when one is over.
 - Do not animate continuously: each frame rebuilds the drawing of the whole window, and `ContinuousAnimation` (`lint/`) fails `./gradlew check` on Compose's infinite animations. When something must move, step it on a timer (the working mark turns every 125 ms), change only layer properties such as `graphicsLayer { rotationZ }` so the content is not redrawn or recomposed, and stop the timer when nothing needs it.
 - Treat a change of `AppState` as frequent: coding agents turn a spinner in their terminal title, so the state changes several times a second for each agent's tab. Work on a change should follow what changed, not the whole state. Recompute a value only when the inputs it depends on change, and keep system calls and file reads out of that path.
 - Keep work over a collection at most linear in its size. Build a lookup once rather than scanning the whole collection for each element.
