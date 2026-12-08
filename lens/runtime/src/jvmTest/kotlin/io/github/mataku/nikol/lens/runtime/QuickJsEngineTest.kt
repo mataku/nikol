@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensLimits
+import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -28,7 +29,10 @@ class QuickJsEngineTest : EngineContractTest() {
   @Test
   fun aStartThatTimesOutLeavesNoThreadBehind() {
     val before = Thread.getAllStackTraces().keys.filter { it.name == "nikol-lens" }.toSet()
-    val failure = runCatching { QuickJsEngine(host, LensLimits(loadMillis = 0)) }.exceptionOrNull()
+    // Held until the start has given up: with loadMillis = 0 alone, the worker can make QuickJS before the start looks, and the start then succeeds.
+    val release = CountDownLatch(1)
+    val failure = runCatching { QuickJsEngine(host, LensLimits(loadMillis = 0)) { release.await() } }.exceptionOrNull()
+    release.countDown()
     assertIs<java.util.concurrent.TimeoutException>(failure)
     val started = Thread.getAllStackTraces().keys.filter { it.name == "nikol-lens" && it !in before }
     started.forEach { it.join(10_000) }

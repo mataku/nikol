@@ -34,7 +34,13 @@ import java.util.concurrent.TimeoutException
  * Every call runs on one thread made with a known stack, which [QuickJs.maxStackSize] stays well below:
  * with the limit above the real stack, deep recursion in a lens would overflow the thread and end the JVM instead of throwing.
  */
-class QuickJsEngine(private val host: LensHost, private val limits: LensLimits = LensLimits()) : LensEngine {
+class QuickJsEngine internal constructor(
+  private val host: LensHost,
+  private val limits: LensLimits,
+  private val beforeCreate: () -> Unit,
+) : LensEngine {
+  constructor(host: LensHost, limits: LensLimits = LensLimits()) : this(host, limits, {})
+
   @Volatile private var worker: Thread? = null
   private val thread = Executors.newSingleThreadExecutor { runnable ->
     Thread(null, runnable, "nikol-lens", THREAD_STACK_BYTES).apply { isDaemon = true }.also { worker = it }
@@ -97,7 +103,10 @@ class QuickJsEngine(private val host: LensHost, private val limits: LensLimits =
 
   // A failed or late start leaves no thread behind: the QuickJS made after the wait ran out is closed on its thread, queued behind its making, and the thread then ends.
   private fun createOnThread(): QuickJs {
-    val creating = thread.submit<QuickJs> { createQuickJs() }
+    val creating = thread.submit<QuickJs> {
+      beforeCreate()
+      createQuickJs()
+    }
     try {
       return creating.get(limits.loadMillis, TimeUnit.MILLISECONDS)
     } catch (e: Exception) {
