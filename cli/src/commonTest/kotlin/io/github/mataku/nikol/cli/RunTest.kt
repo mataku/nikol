@@ -453,7 +453,7 @@ class RunTest {
   fun lensLintShowsPathsAsTheyWereGiven() {
     platform.lens("/Users/me/src/app/nikol/lenses/inbox", """{"slot":"left"}""")
     assertEquals(1, run("lens", "lint", "nikol/lenses/"))
-    assertEquals(listOf("nikol/lenses/inbox/manifest.json: \"slot\" must be one of right, side, footer, sidebar, popup"), out)
+    assertEquals(listOf("nikol/lenses/inbox/manifest.json: \"slot\" must be one of right, side, footer, sidebar, popup, header"), out)
   }
 
   @Test

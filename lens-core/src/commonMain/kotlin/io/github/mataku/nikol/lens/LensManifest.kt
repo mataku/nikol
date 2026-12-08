@@ -26,16 +26,17 @@ enum class LensSlot(val id: String) {
   FOOTER("footer"),
   SIDEBAR("sidebar"),
   POPUP("popup"),
+  HEADER("header"),
   ;
 
   /** Loads only the first enabled lens in name order, rather than the one the user picks. */
-  val single: Boolean get() = this == RIGHT || this == FOOTER || this == SIDEBAR
+  val single: Boolean get() = this == RIGHT || this == FOOTER || this == SIDEBAR || this == HEADER
 
   /** Its lenses may open as a popup: a popup lens always, a side lens when its manifest has a "popup" section. */
   val hasPopup: Boolean get() = this == POPUP || this == SIDE
 
   /** Its lenses may have a button in the tab bar. */
-  val hasButton: Boolean get() = this != FOOTER && this != SIDEBAR
+  val hasButton: Boolean get() = this == RIGHT || this == SIDE || this == POPUP
 
   companion object {
     fun of(id: String): LensSlot? = entries.firstOrNull { it.id == id }

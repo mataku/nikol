@@ -149,6 +149,7 @@ private suspend fun announceReady(lenses: AppLenses, scene: Scene) {
   val waits = buildList<Flow<Any?>> {
     add(lenses.footer.panel)
     add(lenses.sidebar.panel)
+    add(lenses.header.panel)
     if ("agents" in scene.lenses) add(lenses.right.panel)
     if (scene.state.overlays.popupLens != null) add(lenses.popups.panel)
     scene.state.sideLens?.let { id -> add(lenses.sides.views.map { views -> views.firstOrNull { it.id == id }?.panel }) }

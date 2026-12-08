@@ -88,7 +88,7 @@ class LensLintTest {
   @Test
   fun reportsAnUnknownSlotAndAMainOutsideTheFolder() {
     assertEquals(
-      listOf("\"slot\" must be one of right, side, footer, sidebar, popup", "\"main\" must be a path inside the lens's folder"),
+      listOf("\"slot\" must be one of right, side, footer, sidebar, popup, header", "\"main\" must be a path inside the lens's folder"),
       manifestProblems("""{"slot":"left","main":"../shared/main.js"}"""),
     )
   }

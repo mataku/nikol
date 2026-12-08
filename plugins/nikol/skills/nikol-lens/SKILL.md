@@ -1,6 +1,6 @@
 ---
 name: nikol-lens
-description: Write, change or debug a lens for Nikol, the macOS terminal app. A Nikol lens is a folder with manifest.json and main.js (JavaScript run in QuickJS) in ~/.config/nikol/lenses/ or a dotfiles copy of it, and draws a panel, side pane, footer, the sidebar or a popup from Nikol's components. Use when the user asks for a Nikol lens, or works on files in a Nikol lenses folder. Not for Claude Code or Codex plugins and lenses, and not for Nikol's own Kotlin source.
+description: Write, change or debug a lens for Nikol, the macOS terminal app. A Nikol lens is a folder with manifest.json and main.js (JavaScript run in QuickJS) in ~/.config/nikol/lenses/ or a dotfiles copy of it, and draws a panel, side pane, footer, the sidebar, the tab bar's buttons or a popup from Nikol's components. Use when the user asks for a Nikol lens, or works on files in a Nikol lenses folder. Not for Claude Code or Codex plugins and lenses, and not for Nikol's own Kotlin source.
 ---
 
 # Writing Nikol lenses
@@ -9,16 +9,16 @@ Everything needed to write a lens is in this skill's folder, so it works without
 
 - `references/` is the guide, one page per topic. Read only the pages the lens needs, before writing code, and prefer them over what you remember about Nikol:
   - Always: `references/basics.md` (what a lens may do, where lenses live, `manifest.json`, how a lens runs, the state, limits, logs), `references/api.md` (the functions a lens calls) and, for almost every lens, `references/components.md` (the parts it draws with).
-  - For the slot: `references/popup.md`, `references/side.md`, `references/sidebar.md` or `references/footer.md`; a panel lens (`right`) needs none.
+  - For the slot: `references/popup.md`, `references/side.md`, `references/sidebar.md`, `references/footer.md` or `references/header.md`; a panel lens (`right`) needs none.
   - To run a program: `references/programs.md`. To show a web page: `references/web-pages.md`.
   - To check or test it: `references/checking.md` (`nikol lens lint`, testing with node).
   - Only to explain a lens to the user step by step: `references/first-lens.md`; start a lens from an example instead.
-- `examples/lenses/` holds the example lenses the guide names (`agents`, `hello`, `containers`, `footer`, `sidebar`, `preview`, `markdown`); a path such as `examples/lenses/agents` in the guide is relative to this skill's folder. Start from the one closest to the request.
+- `examples/lenses/` holds the example lenses the guide names (`agents`, `hello`, `containers`, `footer`, `header`, `sidebar`, `preview`, `markdown`); a path such as `examples/lenses/agents` in the guide is relative to this skill's folder. Start from the one closest to the request.
 
 ## Steps
 
 1. **Find where the lens goes.** Nikol reads `~/.config/nikol/lenses/<folder>/`, or `$XDG_CONFIG_HOME/nikol/lenses/<folder>/` when that is set. If the user keeps Nikol's config in a dotfiles repository and links it, write the lens there instead; ask when it is not clear. The folder name is the lens's id: a popup's key and the lens's data folder use it.
-2. **Pick the slot.** `right` (panel), `side`, `footer`, `sidebar` or `popup`, as the guide describes. Nikol runs only the first enabled `right`, `footer` and `sidebar` lens in name order, so look at the lenses already in the folder; when a new one would be hidden by another or would hide one, tell the user rather than disabling theirs. Nikol ships its own footer and sidebar as lenses: to change one, start from `examples/lenses/footer` or `examples/lenses/sidebar`, which are those lenses.
+2. **Pick the slot.** `right` (panel), `side`, `footer`, `sidebar`, `header` or `popup`, as the guide describes. Nikol runs only the first enabled `right`, `footer`, `sidebar` and `header` lens in name order, so look at the lenses already in the folder; when a new one would be hidden by another or would hide one, tell the user rather than disabling theirs. Nikol ships its own footer, sidebar and header as lenses: to change one, start from `examples/lenses/footer`, `examples/lenses/sidebar` or `examples/lenses/header`, which are those lenses. To change which buttons the tab bar shows or their order, change the header lens, not each lens's manifest.
 3. **Write `manifest.json` and `main.js`,** following the rules below.
 4. **Check it.**
    - If `nikol` is on `PATH` (`command -v nikol`), run `nikol lens lint <the lens's folder>` and fix every problem it prints. Without the command, skip this step: the lens works without it.
@@ -31,7 +31,7 @@ Everything needed to write a lens is in this skill's folder, so it works without
 - There is no Node.js, npm or browser: no `fs`, `process`, `fetch`, `setTimeout` or DOM. Use `readTextFile`, `listFolder`, `watchFolder`, `exec`, `timer.after` and `data.read`/`data.write`. Imports are `"nikol"` and relative paths inside the lens's folder only.
 - Read files and run programs in `start` and `event`, not at the top level of `main.js`: `nikol lens lint` loads `main.js` with functions that do nothing and return `null`, and loading counts against the 2 s limit.
 - `render` runs often and is stopped after 500 ms. Build only the view there, never read files or run programs. Keep the last tree in a variable and return the same object when nothing changed, so Nikol skips it.
-- Follow changes to files with `watchFolder` rather than reading them again on a `timer.after` loop: footer, sidebar, panel and background side lenses run as long as the window is open, and a loop keeps costing CPU the whole time. A program streamed with `timeout: 0` in a side lens starts on `"shown"` and ends with `exec.stop` on `"hidden"`.
+- Follow changes to files with `watchFolder` rather than reading them again on a `timer.after` loop: footer, sidebar, header, panel and background side lenses run as long as the window is open, and a loop keeps costing CPU the whole time. A program streamed with `timeout: 0` in a side lens starts on `"shown"` and ends with `exec.stop` on `"hidden"`.
 - The examples use the global `nikol` instead of `import ... from "nikol"`, so that node can import `main.js` for tests after setting `globalThis.nikol` to a stub, as their `main.test.js` do; `containers` and `markdown` also register only when `globalThis.nikol?.exec` exists and passes `nikol` into a factory, so its tests can give it a fake. Both styles work in Nikol; use the global one when the lens gets node tests.
 - Switching a panel between a tree and `null` resizes the terminal next to it; keep showing the last tree instead.
 - Colors are names (`fg`, `dim`, `status.done`, ...), not hex values, so that the lens follows the theme. Use paddings and gaps in multiples of 4.

@@ -79,7 +79,8 @@ const val LENS_BOOTSTRAP = """
       spinner: (options) => withOptions({ type: "spinner" }, options),
       agentIcon: (app) => ({ type: "agentIcon", app: String(app) }),
       age: (since, options) => withOptions({ type: "age", since: Number(since) }, options),
-      divider: () => ({ type: "divider" }),
+      divider: (options) => withOptions({ type: "divider" }, options),
+      headerButton: (id, options) => withOptions({ type: "headerButton", id: String(id) }, options),
       panel: (options) =>
         withOptions(
           { type: "panel", header: (options && options.header) || [], body: options && options.body !== undefined ? options.body : null },

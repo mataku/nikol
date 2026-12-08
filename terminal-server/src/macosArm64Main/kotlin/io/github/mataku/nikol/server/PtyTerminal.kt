@@ -101,7 +101,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       // Not spawned on the caller, the thread that reads the app's messages: a chdir into a folder on a mount that stopped answering would hold every other terminal's resize, close and open until the mount times out.
       tty != null && startThread { spawnAndRun(argv, environment, tty, directory, fallbackDirectory, announce) }
     } catch (e: Throwable) {
-      println("nikol-terminal-server: cannot start a terminal: $e")
+      ServerLog.write("cannot start a terminal: $e")
       false
     }
     if (!started) {
@@ -153,7 +153,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       outputLoop()
     } catch (e: Throwable) {
       // Ended rather than left running: with nothing reading its output it would stop at its next write, and finish would wait on it for good.
-      println("nikol-terminal-server: a terminal failed: $e")
+      ServerLog.write("a terminal failed: $e")
       monitor.locked { signal(SIGKILL) }
     }
     finish()
@@ -266,7 +266,10 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     val masterOut = alloc<IntVar>()
     val slaveOut = alloc<IntVar>()
     val name = allocArray<ByteVar>(TTY_NAME_BUFFER)
-    if (nikol_openpty(masterOut.ptr, slaveOut.ptr, name, size.cols.convert(), size.rows.convert()) != 0) return null
+    if (nikol_openpty(masterOut.ptr, slaveOut.ptr, name, size.cols.convert(), size.rows.convert()) != 0) {
+      ServerLog.write("cannot open a terminal: ${errorText(errno)}")
+      return null
+    }
     slave = slaveOut.value
     master = masterOut.value
     platform.posix.fcntl(master, platform.posix.F_SETFD, platform.posix.FD_CLOEXEC)
@@ -278,7 +281,10 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     val variables = allocArrayOf(*environment.map { it.cstr.ptr }.toTypedArray(), null)
     val pidOut = alloc<IntVar>()
     val result = nikol_spawn(helper, arguments, variables, tty, directory, pidOut.ptr)
-    if (result != 0) return null
+    if (result != 0) {
+      ServerLog.write("cannot start ${argv.firstOrNull().orEmpty()}${directory?.let { " in $it" }.orEmpty()} through $helper: ${errorText(result)}")
+      return null
+    }
     monitor.locked {
       pid = pidOut.value
       closedWhileStarting = closing

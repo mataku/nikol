@@ -31,7 +31,7 @@ const val GUIDE_FOLDER = "guide/"
  */
 val GUIDE_FILES = listOf(
   "README.md", "first-lens.md", "basics.md", "components.md", "api.md",
-  "popup.md", "side.md", "sidebar.md", "footer.md", "programs.md", "web-pages.md", "checking.md",
+  "popup.md", "side.md", "sidebar.md", "footer.md", "header.md", "programs.md", "web-pages.md", "checking.md",
 )
 
 /** The pages made from Markdown: the top page, then the guide's. */

@@ -1,8 +1,5 @@
 package io.github.mataku.nikol.ui
 
-import androidx.compose.runtime.getValue
-import io.github.mataku.nikol.ui.mac.MacTooltip
-import io.github.mataku.nikol.ui.mac.macTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,17 +10,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -33,45 +34,82 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.lens.LensButton
 import io.github.mataku.nikol.lens.LensNode
+import io.github.mataku.nikol.lens.app.headerButtonLook
 import io.github.mataku.nikol.state.Command
 import io.github.mataku.nikol.terminal.Theme
+import io.github.mataku.nikol.ui.mac.MacTooltip
+import io.github.mataku.nikol.ui.mac.macTap
 
 private val BUTTON_HEIGHT = Spacing.grid(6)
 private const val ICON_SIZE = 14
 private val BADGE_SIZE = 6.dp
 
-data class HeaderButton(val id: String, val button: LensButton, val selected: Boolean, val command: Command, val isPopup: Boolean, val badge: Boolean = false)
+/** What a header button opens and how it stands: [button] is its manifest's, and [command] opens or closes it. */
+data class HeaderButton(val id: String, val button: LensButton?, val selected: Boolean, val command: Command, val isPopup: Boolean, val badge: Boolean = false)
 
+/** The header lens's [tree], and the buttons its `ui.headerButton`s name, by id. */
+data class HeaderBar(val tree: LensNode?, val buttons: Map<String, HeaderButton>)
+
+// At most half of the tab bar, so that a header lens with many or wide parts cannot push the tabs out of the window.
+private val AT_MOST_HALF = Modifier.layout { measurable, constraints ->
+  val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth / 2 else constraints.maxWidth))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** The header lens's parts at the end of the tab bar, with Nikol's own button wherever it placed a `ui.headerButton`. */
 @Composable
 fun HeaderButtons(
-  buttons: List<HeaderButton>,
+  bar: HeaderBar,
   theme: Theme,
   text: TextStyle,
   height: Dp,
   onCommand: (Command) -> Unit,
+  onClick: (String) -> Unit,
   onBounds: (String, Rect?) -> Unit = { _, _ -> },
   modifier: Modifier = Modifier,
 ) {
-  Row(modifier.height(height).padding(end = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-    for (button in buttons) {
-      key(button.id) { HeaderButtonView(button, theme, text, onCommand, onBounds) }
+  val tree = bar.tree ?: return
+  val colors = remember(theme) { LensColors(theme) }
+  val buttons by rememberUpdatedState(bar.buttons)
+  val command by rememberUpdatedState(onCommand)
+  val bounds by rememberUpdatedState(onBounds)
+  // Remembered with the look alone, so that a new map of buttons or new callbacks do not make every part of the tree a new value.
+  val draw: @Composable (LensNode.HeaderButton, Modifier) -> Unit = remember(colors, text) {
+    { node, partModifier -> buttons[node.id]?.let { HeaderButtonView(it, node, colors, text, { command(it) }, { id, rect -> bounds(id, rect) }, partModifier) } }
+  }
+  CompositionLocalProvider(LocalLensHeaderButton provides draw) {
+    SharedSpinSteps(tree) {
+      Row(
+        modifier.height(height).then(AT_MOST_HALF).clipToBounds().titleBarClientRegion("header").padding(end = Spacing.s).testTag("header"),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        NodeView(tree, colors, text, onClick)
+      }
     }
   }
 }
 
 @Composable
-private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle, onCommand: (Command) -> Unit, onBounds: (String, Rect?) -> Unit) {
-  val colors = remember(theme) { LensColors(theme) }
+private fun HeaderButtonView(
+  button: HeaderButton,
+  node: LensNode.HeaderButton,
+  colors: LensColors,
+  text: TextStyle,
+  onCommand: (Command) -> Unit,
+  onBounds: (String, Rect?) -> Unit,
+  modifier: Modifier,
+) {
+  val look = remember(button.button, node) { headerButtonLook(button.button, node) } ?: return
   val hover = remember { MutableInteractionSource() }
-  val icon = remember(button.button) { button.button.icon?.let { LensNode.Icon(it, size = ICON_SIZE, color = "dim", svg = button.button.svg) } }
+  val icon = remember(look) { look.icon?.let { LensNode.Icon(it, size = ICON_SIZE, color = "dim", svg = look.svg) } }
   val hovered by hover.collectIsHoveredAsState()
   val fill = colors.of("fg").copy(alpha = if (button.selected) 0.12f else if (hovered) 0.06f else 0f)
   DisposableEffect(button.id) { onDispose { onBounds(button.id, null) } }
-  val content: @Composable () -> Unit = {
+  MacTooltip(look.tooltip, text.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) {
     Row(
-      Modifier
+      modifier
         .height(BUTTON_HEIGHT)
-        .titleBarClientRegion("header-${button.id}")
+        .titleBarClientRegion("header-button-${button.id}")
         .then(if (button.isPopup) Modifier.onGloballyPositioned { onBounds(button.id, it.boundsInRoot()) } else Modifier)
         .background(fill, Corners.controlShape)
         .hoverable(hover)
@@ -83,10 +121,9 @@ private fun HeaderButtonView(button: HeaderButton, theme: Theme, text: TextStyle
       verticalAlignment = Alignment.CenterVertically,
     ) {
       icon?.let { NodeView(it, colors, text, {}) }
-      button.button.label?.let { BasicText(it, style = text.copy(color = text.color.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+      look.label?.let { BasicText(it, style = text.copy(color = text.color.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
   }
-  MacTooltip(button.button.tooltip, text.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) { content() }
 }
 
 private fun DrawScope.drawBadge(color: Color) {

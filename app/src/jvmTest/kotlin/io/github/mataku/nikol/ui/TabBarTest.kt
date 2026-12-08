@@ -42,6 +42,8 @@ import io.github.mataku.nikol.view.TitleBarRegions
 import org.jetbrains.skia.Bitmap
 import java.io.File
 import kotlin.test.AfterTest
+import io.github.mataku.nikol.lens.LensNode
+import io.github.mataku.nikol.lens.RowAlign
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -52,10 +54,11 @@ class TabBarTest {
   private val commands = ArrayList<Command>()
   private val regions = TitleBarRegions()
   private var state by mutableStateOf(tabs(2))
-  private var buttons by mutableStateOf(emptyList<HeaderButton>())
+  private var header by mutableStateOf<HeaderBar?>(null)
+  private val headerClicks = ArrayList<String>()
   private val scene = ImageComposeScene(600, 40, Density(1f)) {
     CompositionLocalProvider(LocalTitleBarRegions provides regions) {
-      TabBar(state.tabBarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize(), buttons = buttons)
+      TabBar(state.tabBarModel(), Theme.DEFAULT, { commands += it }, Modifier.fillMaxSize(), header = header, onHeaderClick = { headerClicks += it })
     }
   }
   private var time = 0L
@@ -321,9 +324,70 @@ class TabBarTest {
     assertFalse(regions.isClientArea(340f, 24f))
   }
 
+  // The header lens's tree that places each button in turn, as Nikol's own header lens does.
+  private fun bar(vararg buttons: HeaderButton) =
+    HeaderBar(LensNode.Row(buttons.map { LensNode.HeaderButton(it.id) }, align = RowAlign.CENTER), buttons.associateBy { it.id })
+
+  @Test
+  fun theHeaderLensPlacesTheButtonsInItsOrderBesideItsOwnParts() {
+    val plan = HeaderButton("timeline", LensButton(label = "Plan"), selected = false, Command.TogglePanel, isPopup = false)
+    val own = LensNode.Button("own", listOf(LensNode.Text("Own", grow = false)))
+    fun lastClicked(parts: List<LensNode>): Pair<List<Command>, List<String>> {
+      header = HeaderBar(LensNode.Row(parts, align = RowAlign.CENTER), mapOf(plan.id to plan))
+      render()
+      commands.clear()
+      headerClicks.clear()
+      // The header ends at the right end of the tab bar, so its last part is under the last pixels before the end's padding.
+      click(Offset(585f, 20f))
+      return commands.toList() to headerClicks.toList()
+    }
+    assertEquals(emptyList<Command>() to listOf("own"), lastClicked(listOf(LensNode.HeaderButton("timeline"), own)))
+    assertEquals(listOf<Command>(Command.TogglePanel) to emptyList(), lastClicked(listOf(own, LensNode.HeaderButton("timeline"))))
+  }
+
+  @Test
+  fun aHeaderButtonTakesTheLabelTheHeaderLensGivesIt() {
+    val inbox = HeaderButton("inbox", LensButton(label = "Inbox"), selected = false, Command.ToggleSide("inbox"), isPopup = false)
+    fun ink(node: LensNode.HeaderButton): Int {
+      header = HeaderBar(LensNode.Row(listOf(node), align = RowAlign.CENTER), mapOf(inbox.id to inbox))
+      time += 16_000_000
+      val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(scene.render(time))
+      val background = bitmap.getColor(300, 20)
+      return (300 until bitmap.width).count { x -> (0 until bitmap.height).any { y -> bitmap.getColor(x, y) != background } }
+    }
+    assertTrue(ink(LensNode.HeaderButton("inbox", label = "A much longer")) > ink(LensNode.HeaderButton("inbox")))
+  }
+
+  @Test
+  fun aHeaderButtonWithNothingToShowOrNothingToOpenIsLeftOut() {
+    val bare = HeaderButton("containers", null, selected = false, Command.TogglePopup("containers"), isPopup = true)
+    header = HeaderBar(LensNode.Row(listOf(LensNode.HeaderButton("containers"), LensNode.HeaderButton("gone", label = "Gone")), align = RowAlign.CENTER), mapOf(bare.id to bare))
+    render()
+    click(Offset(585f, 20f))
+    assertEquals(emptyList(), commands)
+  }
+
+  @Test
+  fun aLensNamedLikeTheHeadersOwnRegionLeavesTheHeaderClickable() {
+    val lens = HeaderButton("lens", LensButton(label = "Lens"), selected = false, Command.TogglePanel, isPopup = false)
+    header = HeaderBar(LensNode.Row(listOf(LensNode.Spacer(100), LensNode.HeaderButton("lens")), align = RowAlign.CENTER), mapOf(lens.id to lens))
+    render()
+    assertTrue(regions.isClientArea(470f, 20f))
+  }
+
+  @Test
+  fun theHeaderTakesAtMostHalfOfTheTabBar() {
+    val wide = HeaderButton("wide", LensButton(label = "Wide"), selected = false, Command.TogglePanel, isPopup = false)
+    header = HeaderBar(LensNode.Row(listOf(LensNode.Spacer(200), LensNode.Spacer(200), LensNode.HeaderButton("wide")), align = RowAlign.CENTER), mapOf(wide.id to wide))
+    render()
+    click(newTab)
+    assertEquals(listOf<Command>(Command.OpenNewTabMenu), commands)
+    assertFalse(regions.isClientArea(290f, 20f))
+  }
+
   @Test
   fun aHeaderButtonSitsAtTheRightEndAndRunsItsCommand() {
-    buttons = listOf(HeaderButton("containers", LensButton(icon = "play", label = "Box"), selected = false, Command.TogglePopup("containers"), isPopup = true))
+    header = bar(HeaderButton("containers", LensButton(icon = "play", label = "Box"), selected = false, Command.TogglePopup("containers"), isPopup = true))
     render()
     click(Offset(570f, 20f))
     assertEquals(listOf<Command>(Command.TogglePopup("containers")), commands)
@@ -334,7 +398,7 @@ class TabBarTest {
 
   @Test
   fun aHeaderButtonIsNotADragOfTheWindow() {
-    buttons = listOf(HeaderButton("timeline", LensButton(label = "Plan"), selected = true, Command.TogglePanel, isPopup = false))
+    header = bar(HeaderButton("timeline", LensButton(label = "Plan"), selected = true, Command.TogglePanel, isPopup = false))
     render()
     assertTrue(regions.isClientArea(570f, 20f))
   }
@@ -343,7 +407,7 @@ class TabBarTest {
   fun aHeaderButtonDrawsItsSvgIconBeforeItsLabel() {
     val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="currentColor"/></svg>"""
     fun inkPerColumn(button: LensButton): List<Int> {
-      buttons = listOf(HeaderButton("inbox", button, selected = false, Command.TogglePopup("inbox"), isPopup = true))
+      header = bar(HeaderButton("inbox", button, selected = false, Command.TogglePopup("inbox"), isPopup = true))
       time += 16_000_000
       val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(scene.render(time))
       val background = bitmap.getColor(400, 20)
@@ -360,7 +424,7 @@ class TabBarTest {
   @Test
   fun aHeaderButtonShowsTheDotItsLensAsksFor() {
     fun dotted(badge: Boolean): Boolean {
-      buttons = listOf(HeaderButton("inbox", LensButton(label = "Inbox"), selected = false, Command.ToggleSide("inbox"), isPopup = false, badge = badge))
+      header = bar(HeaderButton("inbox", LensButton(label = "Inbox"), selected = false, Command.ToggleSide("inbox"), isPopup = false, badge = badge))
       time += 16_000_000
       val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(scene.render(time))
       val dot = opaque(Theme.DEFAULT.agentMarks.unread)

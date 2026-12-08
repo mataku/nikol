@@ -80,6 +80,11 @@ import io.github.mataku.nikol.ui.AppName
 import io.github.mataku.nikol.ui.CloseConfirmation
 import io.github.mataku.nikol.ui.FindBar
 import io.github.mataku.nikol.ui.FooterView
+import io.github.mataku.nikol.ui.HeaderBar
+import io.github.mataku.nikol.lens.app.HeaderKind
+import io.github.mataku.nikol.lens.app.headerTargets
+import io.github.mataku.nikol.lens.app.SCHEDULER_HEADER_ID
+import io.github.mataku.nikol.lens.app.shownHeaderButtons
 import io.github.mataku.nikol.ui.Glyphs
 import io.github.mataku.nikol.lens.LensButton
 import io.github.mataku.nikol.ui.HeaderButton
@@ -230,6 +235,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
   val theme = state.theme
   val lensPanel by lenses.right.panel.collectAsState()
   val footerPanel by lenses.footer.panel.collectAsState()
+  val headerPanel by lenses.header.panel.collectAsState()
   val sidebarShown by lenses.sidebar.present.collectAsState()
   val popupPanel by lenses.popups.panel.collectAsState()
   val sideLenses by lenses.sides.views.collectAsState()
@@ -252,7 +258,10 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
         if (sidebarShown) AppSidebar(lenses, theme, run, paneDrag.sidebarWidth, titleBar)
         Column(Modifier.weight(1f).fillMaxHeight()) {
           // Without the sidebar under them, the window's traffic lights sit over the tab bar's start.
-          AppTabBar(tabBar, theme, run, start = if (sidebarShown) 0.dp else chrome.trafficLightsWidth, titleBar, headerButtons(popupLenses, lensPanel, sideLenses, state)) { id, rect ->
+          val headerBar = HeaderBar(headerPanel?.tree, headerButtons(popupLenses, lensPanel, sideLenses, state))
+          // A side whose button the header lens leaves out gets a × instead, or nothing would close it.
+          val shownButtons = remember(headerBar) { shownHeaderButtons(headerBar.tree, headerBar.buttons.mapValues { it.value.button }) }
+          AppTabBar(tabBar, theme, run, start = if (sidebarShown) 0.dp else chrome.trafficLightsWidth, titleBar, headerBar, lenses.header::click) { id, rect ->
             popupButtons = if (rect == null) popupButtons - id else popupButtons + (id to rect)
           }
           Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -260,8 +269,8 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
               PaneArea(paneArea, theme, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
               footerPanel?.let { panel -> CompositionLocalProvider(LocalLensInput provides lenses.footer.inputWithoutReorder) { FooterView(panel, theme, lenses.footer::click) } }
             }
-            if (state.sideLens == SCHEDULER_SIDE) Scheduler(state, theme, run, paneDrag.sideWidth)
-            sideLenses.firstOrNull { it.id == state.sideLens }?.let { side -> SideLens(side, lenses, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth) }
+            if (state.sideLens == SCHEDULER_SIDE) Scheduler(state, theme, run, paneDrag.sideWidth, closable = SCHEDULER_HEADER_ID !in shownButtons)
+            sideLenses.firstOrNull { it.id == state.sideLens }?.let { side -> SideLens(side, lenses, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth, closable = side.closeButton || side.id !in shownButtons) }
           }
         }
         shownPanel?.let { panel ->
@@ -317,7 +326,8 @@ private fun AppTabBar(
   run: (Command) -> Unit,
   start: Dp,
   titleBar: Dp,
-  buttons: List<HeaderButton>,
+  header: HeaderBar,
+  onHeaderClick: (String) -> Unit,
   onButtonBounds: (String, Rect?) -> Unit,
 ) {
   TabBar(
@@ -328,7 +338,8 @@ private fun AppTabBar(
       .background(Color(opaque(theme.chrome)))
       .padding(start = start)
       .height(if (titleBar > 0.dp) titleBar else TITLE_BAR_HEIGHT),
-    buttons = buttons,
+    header = header,
+    onHeaderClick = onHeaderClick,
     onButtonBounds = onButtonBounds,
   )
 }
@@ -437,7 +448,17 @@ private fun PopupAndShortcuts(
 
 /** A side lens beside the terminal, with the terminals and web pages it shows. */
 @Composable
-private fun SideLens(side: SideLensView, lenses: AppLenses, theme: Theme, glyphs: Glyphs, keys: KeyMap, run: (Command) -> Unit, webView: @Composable (LensNode.WebView, Modifier) -> Unit, width: () -> Int) {
+private fun SideLens(
+  side: SideLensView,
+  lenses: AppLenses,
+  theme: Theme,
+  glyphs: Glyphs,
+  keys: KeyMap,
+  run: (Command) -> Unit,
+  webView: @Composable (LensNode.WebView, Modifier) -> Unit,
+  width: () -> Int,
+  closable: Boolean,
+) {
   val panel = side.panel?.takeIf { it.isShown } ?: return
   val terminal: @Composable (String, Modifier) -> Unit = { id, modifier ->
     lenses.terminals.session(side.id, id)?.let { session ->
@@ -461,7 +482,7 @@ private fun SideLens(side: SideLensView, lenses: AppLenses, theme: Theme, glyphs
       LocalLensMenu provides menu,
       LocalLensInput provides input,
     ) {
-      LensPanelView(panel, theme, { id -> lenses.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = if (side.closeButton) ({ run(Command.ToggleSide(side.id)) }) else null)
+      LensPanelView(panel, theme, { id -> lenses.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = if (closable) ({ run(Command.ToggleSide(side.id)) }) else null)
     }
   }
 }
@@ -479,19 +500,19 @@ private fun Modifier.closesPopupOnClickOutside(open: Boolean, bounds: () -> List
     }
   }
 
-// Ordered by the lenses' folder names, as the lenses folder lists them.
-private fun headerButtons(popups: List<ListedLens>, panel: LensPanel?, sides: List<SideLensView>, state: AppState): List<HeaderButton> = buildList {
-  popups.forEach { lens -> lens.button?.let { add(HeaderButton(lens.id, it, state.overlays.popupLens == lens.id, Command.TogglePopup(lens.id), isPopup = true)) } }
-  panel?.takeIf { it.id.isNotEmpty() }?.button?.let { add(HeaderButton(panel.id, it, !state.panelHidden && panel.isShown, Command.TogglePanel, isPopup = false)) }
-  sides.forEach { side -> side.button?.let { add(HeaderButton(side.id, it, state.sideLens == side.id, Command.ToggleSide(side.id), isPopup = false, badge = side.badge)) } }
-}.sortedBy { it.id } + HeaderButton(SCHEDULER_SIDE, SCHEDULER_BUTTON, state.sideLens == SCHEDULER_SIDE, Command.ToggleScheduler, isPopup = false, badge = state.scheduler.needsYou(state))
-
-private val SCHEDULER_BUTTON = LensButton(
-  icon = "scheduler.svg",
-  label = "Scheduler",
-  tooltip = "Tasks that start an agent on a schedule",
-  svg = object {}.javaClass.getResource("/icon/scheduler.svg")?.readText(),
-)
+/** Every button the header lens may place, by the id its `ui.headerButton` names it with. */
+private fun headerButtons(popups: List<ListedLens>, panel: LensPanel?, sides: List<SideLensView>, state: AppState): Map<String, HeaderButton> {
+  val panelLens = panel?.takeIf { it.id.isNotEmpty() }?.let { ListedLens(it.id, it.name, it.button) }
+  val badges = sides.associate { it.id to it.badge }
+  return headerTargets(popups, panelLens, sides.map { ListedLens(it.id, it.name, it.button) }).associate { target ->
+    target.id to when (target.kind) {
+      HeaderKind.POPUP -> HeaderButton(target.id, target.button, state.overlays.popupLens == target.id, Command.TogglePopup(target.id), isPopup = true)
+      HeaderKind.PANEL -> HeaderButton(target.id, target.button, !state.panelHidden && panel?.isShown == true, Command.TogglePanel, isPopup = false)
+      HeaderKind.SIDE -> HeaderButton(target.id, target.button, state.sideLens == target.id, Command.ToggleSide(target.id), isPopup = false, badge = badges[target.id] == true)
+      HeaderKind.SCHEDULER -> HeaderButton(target.id, target.button, state.sideLens == SCHEDULER_SIDE, Command.ToggleScheduler, isPopup = false, badge = state.scheduler.needsYou(state))
+    }
+  }
+}
 
 private const val SCHEDULER_WIDTH = 440
 
@@ -499,7 +520,7 @@ private const val SCHEDULER_WIDTH = 440
 // Takes the whole state, as AppContent does, since the model is built here.
 @Suppress("ComposableParameterType")
 @Composable
-private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, width: () -> Int) {
+private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, width: () -> Int, closable: Boolean) {
   val home = remember { System.getProperty("user.home") }
   val model = remember(state.scheduler, state.terminals, state.workspaces) { state.schedulerModel(shortPath(TASK_PATH, home), System.currentTimeMillis(), systemCalendar) }
   val folder = state.active?.let { state.terminals[it]?.directory }?.takeIf { it.isNotEmpty() }?.let { shortPath(it, home) }.orEmpty()
@@ -508,7 +529,8 @@ private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, wid
   // Remembered: a bound reference made anew is a new value, which would redraw the pane on every change of the state.
   val problemOf = remember(file) { file::problemOf }
   val commandLine = remember(settings) { settings::scheduledLine }
-  SchedulerPane(model, theme, run, problemOf, commandLine, folder, Modifier.widthDp(width).fillMaxHeight())
+  val close = remember(run) { { run(Command.ToggleScheduler) } }
+  SchedulerPane(model, theme, run, problemOf, commandLine, folder, Modifier.widthDp(width).fillMaxHeight(), onClose = if (closable) close else null)
 }
 
 private val TASK_PATH: String = defaultConfigDirectory().resolve(TASK_FILE_NAME).toString()

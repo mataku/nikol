@@ -55,9 +55,9 @@ class LensPopupViewTest {
     val tree = LensNode.Column(
       listOf(
         LensNode.Text("Containers"),
-        LensNode.Divider,
+        LensNode.Divider(),
         LensNode.Scroll(rows),
-        LensNode.Divider,
+        LensNode.Divider(),
         LensNode.Row(listOf(LensNode.Dot("status.blocked", size = 12)), height = 28),
       ),
     )

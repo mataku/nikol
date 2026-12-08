@@ -57,6 +57,7 @@ fun main(args: Array<String>) {
   }
   // Told apart from a lock file that cannot be opened: the app waits for a held folder to be given up, which an unopenable file never is.
   if (flock(lock, LOCK_EX or LOCK_NB) != 0) exit(FOLDER_HELD_EXIT)
+  ServerLog.open(args[1])
   // Programs get every signal back at its default when they start, so ignoring SIGPIPE here does not reach them.
   nikol_ignore_sigpipe()
   TerminalServer(args[0], args[1], lock).run(CONTROL_FD)

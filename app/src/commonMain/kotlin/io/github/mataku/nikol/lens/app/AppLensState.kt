@@ -7,6 +7,7 @@ import io.github.mataku.nikol.input.KeyAction
 import io.github.mataku.nikol.input.KeyMap
 import io.github.mataku.nikol.input.KeyRow
 import io.github.mataku.nikol.lens.LensAgent
+import io.github.mataku.nikol.lens.LensHeader
 import io.github.mataku.nikol.lens.LensKey
 import io.github.mataku.nikol.lens.LensSidebar
 import io.github.mataku.nikol.lens.LensState
@@ -40,12 +41,13 @@ import kotlinx.serialization.json.intOrNull
 // Terminal titles are left out: Claude Code turns a spinner in its title, and every turn would run every lens's render.
 /**
  * [sessionOf] gives the session id of the agent running in a terminal, which agent-side lenses use to name the files they write.
- * [sidebarLayout] is the layout the running sidebar lens's manifest asks for, which wins over the settings.
+ * [sidebarLayout] is the layout the running sidebar lens's manifest asks for, which wins over the settings, and [header] what the header lens's buttons may open.
  */
 fun lensState(
   state: AppState,
   keys: KeyMap = KeyMap.DEFAULT,
   sidebarLayout: String? = null,
+  header: LensHeader = LensHeader(),
   sessionOf: (TerminalId, TerminalInfo) -> String? = { _, _ -> null },
 ): LensState {
   val runs = state.workers.values.flatten().associateBy { it.tab }
@@ -86,6 +88,7 @@ fun lensState(
         SidebarLayout.NESTED -> "nested"
       },
     ),
+    header = header,
   )
 }
 
