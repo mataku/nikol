@@ -89,7 +89,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
         close(listener)
       }
     } else {
-      println("nikol-terminal-server: cannot listen at $socketPath, so programs end when the app leaves")
+      ServerLog.write("cannot listen at $socketPath, so programs end when the app leaves")
     }
     if (!foregrounds.start()) startThread { watchForegrounds() }
     monitor.locked { control = first }
@@ -112,7 +112,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       try {
         monitor.locked { terminals.values.toList() }.forEach { it.watchForeground() }
       } catch (e: Throwable) {
-        println("nikol-terminal-server: cannot read the foreground programs: $e")
+        ServerLog.write("cannot read the foreground programs: $e")
       }
     }
   }
@@ -183,7 +183,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
         }
       }
     } catch (e: ProtocolException) {
-      println("nikol-terminal-server: ${e.message}")
+      ServerLog.write("${e.message}")
     } finally {
       // Whatever ended the connection: a slot left taken would refuse every later app, and the server would wait for this one for ever.
       hangUp(fd, greeted)
@@ -196,7 +196,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       val count = buffer.usePinned { read(fd, it.addressOf(0), READ_BUFFER.convert()) }
       if (count < 0 && errno == EINTR) continue
       if (!greeted && greetBy.hasPassedNow()) {
-        println("nikol-terminal-server: a peer did not say hello in time")
+        ServerLog.write("a peer did not say hello in time")
         return null
       }
       // Until Hello, a read wakes on its timeout to look at the clock.
@@ -212,7 +212,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     } catch (e: ProtocolException) {
       throw e
     } catch (e: Throwable) {
-      println("nikol-terminal-server: cannot handle ${message::class.simpleName}: $e")
+      ServerLog.write("cannot handle ${message::class.simpleName}: $e")
       refuse(message)
     }
   }

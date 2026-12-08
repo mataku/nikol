@@ -93,7 +93,7 @@ class ForegroundEvents {
       try {
         round(events)
       } catch (e: Throwable) {
-        println("nikol-terminal-server: cannot follow the foreground programs: $e")
+        ServerLog.write("cannot follow the foreground programs: $e")
       }
     }
   }

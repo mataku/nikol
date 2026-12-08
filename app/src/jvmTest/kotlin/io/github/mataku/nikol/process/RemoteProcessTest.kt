@@ -23,8 +23,11 @@ import kotlin.test.assertTrue
 
 internal fun serverFolder(): File = Files.createTempDirectory("nk").toFile()
 
-internal fun startServer(folder: File = serverFolder()): TerminalServerClient =
-  TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), nativeFile("ctty").absolutePath, folder.path)
+internal fun startServer(folder: File = serverFolder(), helper: String = nativeFile("ctty").absolutePath): TerminalServerClient =
+  TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), helper, folder.path)
+
+/** What the server in [folder] wrote to its log, which a failing test shows: the server has no output of its own to show it in. */
+internal fun serverLog(folder: File): String = File(folder, "log").takeIf { it.isFile }?.readText().orEmpty()
 
 class RemoteProcessTest : TerminalProcessContract() {
   private val server = startServer()
@@ -37,7 +40,8 @@ class RemoteProcessTest : TerminalProcessContract() {
 }
 
 class TerminalServerTest {
-  private val server = startServer()
+  private val folder = serverFolder()
+  private val server = startServer(folder)
 
   @AfterTest
   fun stopServer() = server.hangUp()
@@ -60,6 +64,34 @@ class TerminalServerTest {
     Files.createSymbolicLink(File(folder, "lock").toPath(), File(folder, "elsewhere").toPath())
     val failure = assertFailsWith<IllegalStateException> { startServer(folder) }
     assertFalse(failure is TerminalServerClient.FolderHeld, failure.toString())
+  }
+
+  // A program that cannot start ends at once with 127 and no output, so only the log tells why.
+  @Test
+  fun aProgramThatCannotStartIsLoggedWithTheReason() {
+    val folder = serverFolder()
+    val other = startServer(folder, helper = File(folder, "missing-helper").path)
+    try {
+      val recorder = Recorder()
+      RemoteProcess(other, listOf("/bin/sh", "-c", "true"), shellEnvironment(System.getenv(), "/bin/sh")).start(GridSize(80, 24), recorder)
+      assertTrue(recorder.awaitExit())
+      assertEquals(127, recorder.code)
+      assertContains(serverLog(folder), "cannot start /bin/sh through ${File(folder, "missing-helper").path}: No such file or directory")
+    } finally {
+      other.hangUp()
+    }
+  }
+
+  @Test
+  fun aNewServerStartsItsLogAfresh() {
+    val folder = serverFolder()
+    File(folder, "log").writeText("from the server before\n")
+    val other = startServer(folder)
+    try {
+      assertFalse("from the server before" in serverLog(folder))
+    } finally {
+      other.hangUp()
+    }
   }
 
   @Test
@@ -229,7 +261,7 @@ class TerminalServerTest {
     val runs = (1..20).map { n -> run("echo start-$n; sleep 0.2; echo end-$n") }
     runs.forEachIndexed { i, (_, recorder) ->
       assertTrue(recorder.awaitExit())
-      assertContains(recorder.text, "end-${i + 1}", message = "$recorder")
+      assertContains(recorder.text, "end-${i + 1}", message = "$recorder; the server's log: <${serverLog(folder)}>")
     }
   }
 }

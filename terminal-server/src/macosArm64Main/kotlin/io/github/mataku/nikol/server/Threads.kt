@@ -44,7 +44,7 @@ fun startThread(body: () -> Unit): Boolean {
         try {
           run()
         } catch (e: Throwable) {
-          println("nikol-terminal-server: a thread failed: $e")
+          ServerLog.write("a thread failed: $e")
         }
         null
       },
@@ -52,7 +52,7 @@ fun startThread(body: () -> Unit): Boolean {
     )
     if (created != 0) {
       ref.dispose()
-      println("nikol-terminal-server: pthread_create failed: $created")
+      ServerLog.write("pthread_create failed: ${errorText(created)}")
       return@memScoped false
     }
     pthread_detach(thread.value)
