@@ -370,6 +370,37 @@ class LensComponentGoldenTest {
     ),
   )
 
+  private fun railRow(rails: List<Boolean>, branch: Boolean, name: String) = Row(listOf(LensNode.Rail(rails, branch), Text(name, maxLines = 1)), gap = 6)
+
+  // The rows sit with no gap, so that the lines meet across them.
+  @Test
+  fun rail() = golden(
+    "rail",
+    150,
+    column(
+      label("docs"),
+      railRow(listOf(true), true, "development"),
+      railRow(listOf(true, true), true, "agents.md"),
+      railRow(listOf(true, false), true, "ui.md"),
+      railRow(listOf(false), true, "lenses"),
+      railRow(listOf(false, false), true, "basics.md"),
+      gap = 0,
+    ),
+  )
+
+  // No cursor is drawn, which would blink by the wall clock and not by the scene's frames: the field that ends with the keyboard has its value selected, and the other has no keyboard.
+  @Test
+  fun textField() = golden(
+    "text-field",
+    130,
+    column(
+      label("Placeholder"),
+      LensNode.TextField("empty", "", placeholder = "Filter files…"),
+      label("Value, selected"),
+      LensNode.TextField("rename", "work"),
+    ),
+  )
+
   // The places below broke once while each component on its own looked right.
 
   @Test
