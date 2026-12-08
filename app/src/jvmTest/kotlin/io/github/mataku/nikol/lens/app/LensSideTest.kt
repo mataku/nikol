@@ -11,6 +11,7 @@ import io.github.mataku.nikol.lens.LensState
 import io.github.mataku.nikol.lens.SharedLensState
 import io.github.mataku.nikol.lens.SideLensView
 import io.github.mataku.nikol.lens.SideLenses
+import io.github.mataku.nikol.process.Bell
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -41,6 +42,9 @@ class LensSideTest {
   private val shown = MutableStateFlow<String?>(null)
   private val terminals = LensTerminals().also { closing += it }
 
+  private val loggedBell = Bell()
+
+  // Polled: a terminal session's release reports nothing to wait on.
   private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) kotlinx.coroutines.delay(10) } }
 
   private val selected = MutableStateFlow<String?>(null)
@@ -57,6 +61,7 @@ class LensSideTest {
     log = {
       synchronized(logged) { logged += it }
       logLines.put(it)
+      loggedBell.ring()
     },
     slot = slot,
     only = only,
@@ -375,7 +380,7 @@ class LensSideTest {
     val popup = runtime(LensSlot.POPUP).apply { start() }
     selected.value = "markdown"
     awaitValue(popup.panel) { (it?.tree as? LensNode.Text)?.text == "popup" }
-    waitFor { synchronized(logged) { logged.any { "runs only while the lens handles a click or a key" in it } } }
+    assertTrue(loggedBell.await(10) { synchronized(logged) { logged.any { "runs only while the lens handles a click or a key" in it } } })
     assertEquals(emptyList(), synchronized(shownSides) { shownSides.toList() })
   }
 
@@ -423,7 +428,7 @@ class LensSideTest {
     selected.value = "plain"
     awaitValue(popup.panel) { (it?.tree as? LensNode.Text)?.text == "x" }
     popup.click("any")
-    waitFor { synchronized(logged) { logged.any { "only a side lens has a side to show" in it } } }
+    assertTrue(loggedBell.await(10) { synchronized(logged) { logged.any { "only a side lens has a side to show" in it } } })
     assertEquals(emptyList(), synchronized(shownSides) { shownSides.toList() })
   }
 

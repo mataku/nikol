@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.lens
 
+import kotlin.concurrent.thread
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -9,6 +10,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import kotlin.io.path.createDirectories
@@ -31,15 +34,28 @@ class LensPopupTest {
   private val runtimes = mutableListOf<LensRuntime>()
   private var tick = 1_000_000L
 
+  private val changes = Changes()
+
+  private fun logLine(line: String) {
+    synchronized(logged) { logged += line }
+    changes.changed()
+  }
+
   private fun runtime(slot: LensSlot): LensRuntime = LensRuntime(
     lenses,
     LensFiles(home),
     states,
-    { name, _ -> synchronized(commands) { commands += name } },
-    log = { synchronized(logged) { logged += it } },
+    { name, _ ->
+      synchronized(commands) { commands += name }
+      changes.changed()
+    },
+    log = ::logLine,
     slot = slot,
     selected = if (slot == LensSlot.POPUP) selected else null,
-  ).also { runtimes += it }
+  ).also {
+    it.afterCheck = changes::changed
+    runtimes += it
+  }
 
   @AfterTest
   fun cleanUp() {
@@ -68,7 +84,7 @@ class LensPopupTest {
 
   private fun LensPanel?.text(): String? = (this?.tree as? LensNode.Text)?.text
 
-  private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) delay(10) } }
+  private fun waitFor(condition: () -> Boolean) = changes.await(condition = condition)
 
   @Test
   fun aPopupLensRunsOnlyWhileItIsOpen() {
@@ -235,7 +251,10 @@ class LensPopupTest {
 
   @Test
   fun closingAPopupStopsItsPrograms() {
-    val marker = home.resolve("pid")
+    // A FIFO rather than a file: its read waits until the program writes, where a file would have to be checked again until it appears.
+    val marker = home.resolve("pid").also { path ->
+      check(ProcessBuilder("mkfifo", path.toString()).start().onExit().get(5, TimeUnit.SECONDS).exitValue() == 0) { "mkfifo failed" }
+    }
     lens(
       "sleeper",
       """{ "slot": "popup", "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""",
@@ -243,11 +262,13 @@ class LensPopupTest {
     )
     val popup = runtime(LensSlot.POPUP).apply { start() }
     selected.value = "sleeper"
-    waitFor { Files.exists(marker) && Files.readString(marker).isNotBlank() }
-    val pid = Files.readString(marker).trim().toLong()
+    val read = CompletableFuture<String>()
+    // A thread of its own rather than the common pool, which a read that never ends would hold for the rest of the run.
+    thread(name = "fifo-read", isDaemon = true) { val _ = runCatching { Files.readString(marker) }.fold(read::complete, read::completeExceptionally) }
+    val pid = read.get(10, TimeUnit.SECONDS).trim().toLong()
     selected.value = null
     popup.await { it == null }
-    waitFor { ProcessHandle.of(pid).map { !it.isAlive }.orElse(true) }
+    ProcessHandle.of(pid).ifPresent { it.onExit().get(10, TimeUnit.SECONDS) }
   }
 
   @Test
@@ -294,11 +315,12 @@ class LensPopupTest {
     val terminals = object : TerminalHost {
       override fun retain(lens: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
         retained[lens] = ids
+        changes.changed()
       }
     }
     lens("first", """{ "name": "First", "slot": "popup", "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""", """nikol.register({ render() { return nikol.ui.column([nikol.ui.text("first"), nikol.ui.terminal("screen")]); } });""")
     lens("second", """{ "name": "Second", "slot": "popup" }""", textLens("second"))
-    val popup = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = LensSlot.POPUP, selected = selected, terminals = terminals)
+    val popup = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = ::logLine, slot = LensSlot.POPUP, selected = selected, terminals = terminals)
       .also { runtimes += it }
       .apply { start() }
     selected.value = "first"

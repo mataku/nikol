@@ -27,17 +27,24 @@ class LensRuntimeSidebarTest {
   private val logged = mutableListOf<String>()
   private val userCommands = mutableListOf<Pair<String, String>>()
   private val commands = mutableListOf<Pair<String, String>>()
+  private val changes = Changes()
   private val sidebar = LensRuntime(
     lenses,
     LensFiles(home),
     states,
-    { name, args -> synchronized(commands) { commands += name to args } },
+    { name, args ->
+      synchronized(commands) { commands += name to args }
+      changes.changed()
+    },
     limits = LensLimits(callMillis = 300),
     log = { synchronized(logged) { logged += it } },
     slot = LensSlot.SIDEBAR,
     bundledDir = bundled,
-    runUserCommand = { name, args, _ -> synchronized(userCommands) { userCommands += name to args } },
-  )
+    runUserCommand = { name, args, _ ->
+      synchronized(userCommands) { userCommands += name to args }
+      changes.changed()
+    },
+  ).also { it.afterCheck = changes::changed }
   private var tick = 1_000_000L
 
   @AfterTest
@@ -69,7 +76,7 @@ class LensRuntimeSidebarTest {
   private fun LensPanel?.text(): String? = (this?.tree as? LensNode.Text)?.text
 
   // The folders are watched only once a check ends, which is after the lens draws: a file written before that would go unseen.
-  private fun awaitChecked() = runBlocking { withTimeout(10_000) { while (sidebar.checks == 0) kotlinx.coroutines.delay(10) } }
+  private fun awaitChecked() = changes.await { sidebar.checks != 0 }
 
   // Without a sidebar the user could not reach their workspaces, so nikol's own one takes over and says why.
   @Test
@@ -167,7 +174,7 @@ class LensRuntimeSidebarTest {
     sidebar.click("workspace:1")
     awaitPanel { it?.tree is LensNode.TextField }
     sidebar.submit("rename:1", "dev", byUser = true)
-    runBlocking { withTimeout(10_000) { while (synchronized(userCommands) { userCommands.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    changes.await { synchronized(userCommands) { userCommands.isNotEmpty() } }
     assertEquals(listOf("workspace.rename" to """{"id":1,"name":"dev"}"""), synchronized(userCommands) { userCommands.toList() })
   }
 
@@ -203,7 +210,7 @@ class LensRuntimeSidebarTest {
     sidebar.click("workspace:1")
     awaitPanel { it?.tree is LensNode.TextField }
     sidebar.submit("rename:1", "dev", byUser = false)
-    runBlocking { withTimeout(10_000) { while (synchronized(commands) { commands.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    changes.await { synchronized(commands) { commands.isNotEmpty() } }
     assertEquals(emptyList(), synchronized(userCommands) { userCommands.toList() })
   }
 
@@ -214,7 +221,7 @@ class LensRuntimeSidebarTest {
     sidebar.start()
     awaitPanel { it.text() == "work" }
     sidebar.submit("rename:1", "dev", byUser = true)
-    runBlocking { withTimeout(10_000) { while (synchronized(commands) { commands.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    changes.await { synchronized(commands) { commands.isNotEmpty() } }
     assertEquals(emptyList(), synchronized(userCommands) { userCommands.toList() })
   }
 

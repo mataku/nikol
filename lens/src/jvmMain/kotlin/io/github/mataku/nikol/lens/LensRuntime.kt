@@ -90,6 +90,9 @@ class LensRuntime(
 
   internal val watchedFolders: Set<Path> get() = watcher.folders + lensWatcher.folders
 
+  /** Runs after each check of the lenses, which is when [checks] and [watchedFolders] change. */
+  @Volatile internal var afterCheck: () -> Unit = {}
+
   private val thread = Executors.newSingleThreadExecutor { Thread(it, "nikol-lenses").apply { isDaemon = true } }
   private val scope = CoroutineScope(SupervisorJob() + thread.asCoroutineDispatcher())
   private val changes = Channel<Unit>(Channel.CONFLATED)
@@ -286,12 +289,14 @@ class LensRuntime(
       lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
     }
     checks++
+    guarded { afterCheck() }
   }
 
   private fun checkWatched() {
     // Watched before the signatures are compared, for the same reason as in checkGuarded.
     lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
     loaded?.let(::compareWatched)
+    afterCheck()
   }
 
   // An exception here would end the loop, and with it every later reload, without a word.
