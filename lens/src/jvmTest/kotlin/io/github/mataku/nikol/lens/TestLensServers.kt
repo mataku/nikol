@@ -11,6 +11,7 @@ object TestLensServers {
     val builder = ProcessBuilder(wrapper + listOf(path, "--parent", ProcessHandle.current().pid().toString())).redirectError(ProcessBuilder.Redirect.INHERIT)
     builder.environment().clear()
     // Under macOS's malloc checks, which stop the server on a heap overrun that would otherwise go unseen, such as quickjs-kt's with an object result.
+    // MallocStackLogging, though it costs every allocation a stack record: with MallocGuardEdges and MallocScribble instead, or with neither, the tests passed with that overrun back in.
     builder.environment()["MallocStackLogging"] = "1"
     return builder.start()
   }

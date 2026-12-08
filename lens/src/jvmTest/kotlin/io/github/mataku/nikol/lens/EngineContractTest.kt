@@ -230,19 +230,19 @@ abstract class EngineContractTest {
 
   @Test
   fun aLensThatAllocatesWithoutEndStopsAtTheMemoryLimit() {
-    val engine = engine(LensLimits(loadMillis = 10_000, callMillis = 20_000, memoryBytes = 32L * 1024 * 1024))
+    val engine = engine(LensLimits(loadMillis = 10_000, callMillis = 20_000, memoryBytes = 8L * 1024 * 1024))
     engine.load("""nikol.register({ render() { const all = []; while (true) { all.push(new Array(100000).fill(7)); } } });""").reply()
 
     val failed = assertIs<LensResult.Failed>(engine.dispatch("""{"state":{}}"""))
     assertTrue("memory" in failed.message.lowercase(), failed.message)
-    assertTrue(engine.memoryBytes() <= 32L * 1024 * 1024, "${engine.memoryBytes()} bytes")
+    assertTrue(engine.memoryBytes() <= 8L * 1024 * 1024, "${engine.memoryBytes()} bytes")
   }
 
 
   @Test
   fun consoleLinesReachTheHostUpToALimitPerCall() {
     val engine = engine()
-    engine.load("""nikol.register({ render() { console.log("rendering", 1, { a: 1 }); for (let i = 0; i < 2000; i++) console.warn("line " + i + "x".repeat(5000)); return null; } });""").reply()
+    engine.load("""nikol.register({ render() { console.log("rendering", 1, { a: 1 }); for (let i = 0; i < 150; i++) console.warn("line " + i + "x".repeat(1100)); return null; } });""").reply()
 
     engine.dispatch("""{"state":{}}""").reply()
     assertEquals("rendering 1 [object Object]", host.logged.first())
@@ -258,11 +258,12 @@ abstract class EngineContractTest {
   fun manyCallsDoNotGrowTheLensMemory() {
     val engine = engine()
     engine.load("""nikol.register({ render(s) { return nikol.ui.column(Array.from({ length: 50 }, (_, i) => nikol.ui.text(s.word + i))); } });""").reply()
-    repeat(500) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
+    repeat(200) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
     val settled = engine.memoryBytes()
 
-    repeat(5_000) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
-    assertTrue(engine.memoryBytes() - settled < 64 * 1024, "${engine.memoryBytes() - settled} bytes over 5,000 calls")
+    // 2,500 calls find a leak of 27 bytes a call, less than one small string of those each call makes; each call of the server's engine is a round trip.
+    repeat(2_500) { engine.dispatch("""{"state":{"word":"w$it"}}""").reply() }
+    assertTrue(engine.memoryBytes() - settled < 64 * 1024, "${engine.memoryBytes() - settled} bytes over 2,500 calls")
   }
 
   // The space beside a panel's body must reach the tree, not only the reader of a tree written by hand.

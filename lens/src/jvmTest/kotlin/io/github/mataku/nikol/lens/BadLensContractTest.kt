@@ -26,7 +26,7 @@ abstract class BadLensContractTest {
   }
   private val engines = mutableListOf<LensEngine>()
 
-  private fun engine(limits: LensLimits = LensLimits(loadMillis = 1_000, callMillis = 500, memoryBytes = 32L * 1024 * 1024)) =
+  private fun engine(limits: LensLimits = LensLimits(loadMillis = 1_000, callMillis = 500, memoryBytes = 8L * 1024 * 1024)) =
     newEngine(host, limits).also { engines += it }
 
   @AfterTest
@@ -35,7 +35,7 @@ abstract class BadLensContractTest {
   }
 
   // The load keeps its own limit, since the engine creates its runtime under it.
-  private val untilTheCallLimit = LensLimits(loadMillis = 1_000, callMillis = 100, memoryBytes = 32L * 1024 * 1024)
+  private val untilTheCallLimit = LensLimits(loadMillis = 1_000, callMillis = 100, memoryBytes = 8L * 1024 * 1024)
 
   private fun rendering(body: String, limits: LensLimits? = null): LensResult {
     val engine = limits?.let(::engine) ?: engine()
@@ -80,7 +80,8 @@ abstract class BadLensContractTest {
 
   @Test
   fun aTreeTooDeepForNikol() {
-    val result = rendering("let t = nikol.ui.text('x'); for (let i = 0; i < 100000; i++) t = nikol.ui.column([t]); return t;")
+    // Deep enough that the bootstrap's JSON.stringify of the reply goes 20,000 levels down, and small enough to build under the memory limit, which deeplyNestedJsonOut's million levels reach first.
+    val result = rendering("let t = nikol.ui.text('x'); for (let i = 0; i < 20000; i++) t = nikol.ui.column([t]); return t;")
     // The engine may answer; the reply must then be refused when nikol reads it, without a crash either way.
     if (result is LensResult.Reply) assertIs<LensTree.Invalid>(lensTree(result.json)) else assertIs<LensResult.Failed>(result)
     assertNikolStillRuns()

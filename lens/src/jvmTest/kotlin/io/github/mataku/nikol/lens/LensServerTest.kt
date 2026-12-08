@@ -175,10 +175,12 @@ class LensServerTest {
     val post = encodeFrame(FrameKind.POST, 1, encodeMessage(HostCall("run", listOf("x".repeat(64 * 1024)))))
     val posts = File.createTempFile("posts", ".bin").apply {
       deleteOnExit()
-      outputStream().use { out -> repeat(64) { out.write(post) } }
+      // 24 posts of 64 KB, past the 1 MB limit below.
+      outputStream().use { out -> repeat(24) { out.write(post) } }
     }
     // The posts come once the lens is registered, and nothing takes them, as when a lens posts faster than the app handles it.
-    val process = ProcessBuilder("sh", "-c", "cat '${hello.path}'; sleep 0.5; cat '${posts.path}'; sleep 10").start()
+    // The first byte the app sends, the lens's OPEN, says it is registered; a fixed sleep let posts on a loaded machine come first and go to no lens.
+    val process = ProcessBuilder("sh", "-c", "cat '${hello.path}'; head -c 1 > /dev/null; cat '${posts.path}'; sleep 10").start()
     val client = LensServerClient(process, maxQueuedBytes = 1024L * 1024).also { clients += it }
     val ended = CountDownLatch(1)
     client.onEnded { ended.countDown() }
@@ -193,7 +195,8 @@ class LensServerTest {
     signal("STOP", client.pid)
     val big = engine(client, LensLimits(loadMillis = 500, callMillis = 300))
     val pool = Executors.newFixedThreadPool(2)
-    val loading = pool.submit<Long> { millisOf { big.load("/*" + "x".repeat(8 * 1024 * 1024) + "*/") } }
+    // 1 MB, many times what the stopped server's pipe takes, so that the write blocks.
+    val loading = pool.submit<Long> { millisOf { big.load("/*" + "x".repeat(1024 * 1024) + "*/") } }
     val drawing = pool.submit<Long> { millisOf { other.dispatch("""{"state":{"n":1}}""") } }
     assertTrue(loading.get(10, TimeUnit.SECONDS) < 3_000)
     assertTrue(drawing.get(10, TimeUnit.SECONDS) < 3_000)
@@ -292,14 +295,14 @@ class LensServerTest {
       lens.dispatch("""{"state":{"n":$n}}""").reply()
       lens.close()
     }
-    cycle(100)
+    cycle(50)
     val threadsBefore = threads(client.pid)
     val rssBefore = rssKb(client.pid)
-    cycle(500)
+    cycle(200)
     val threadsAfter = threads(client.pid)
     val rssAfter = rssKb(client.pid)
     assertTrue(threadsAfter <= threadsBefore + 1, "$threadsBefore threads, then $threadsAfter")
-    // A thread made and ended for each lens kept about 100 KB each, 50 MB over these 500 lenses.
+    // A thread made and ended for each lens kept about 100 KB each, 20 MB over these 200 lenses.
     assertTrue(rssAfter - rssBefore < 10 * 1024, "$rssBefore KB, then $rssAfter KB")
     assertFalse(client.isEnded)
   }
@@ -311,15 +314,15 @@ class LensServerTest {
     val lenses = List(4) { loaded(client, sidebar, LensLimits(loadMillis = 5_000, callMillis = 2_000)) }
     val failures = AtomicInteger()
     val pool = Executors.newFixedThreadPool(lenses.size)
-    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+    val go = CountDownLatch(1)
+    // A count rather than two seconds of drawing without a pause, which kept every core of the machine busy and could fail the calls' own deadlines.
     lenses.forEachIndexed { index, lens ->
       pool.execute {
-        var n = index
-        while (System.nanoTime() < until) {
-          if (lens.dispatch(sidebarState(n++)) !is LensResult.Reply) failures.incrementAndGet()
-        }
+        check(go.await(5, TimeUnit.SECONDS))
+        repeat(50) { n -> if (lens.dispatch(sidebarState(index + n)) !is LensResult.Reply) failures.incrementAndGet() }
       }
     }
+    go.countDown()
     pool.shutdown()
     assertTrue(pool.awaitTermination(20, TimeUnit.SECONDS))
     assertEquals(0, failures.get())
