@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.Collections
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -146,10 +147,8 @@ abstract class TerminalProcessContract {
     val (process, recorder) = run("stty raw -echo; echo ready; exec sleep 30")
     recorder.awaitText("ready")
     val payload = ByteArray(4_000_000) { 'x'.code.toByte() }
-    val before = System.nanoTime()
-    process.write(payload)
-    // Not tighter: a CI runner once took over 0.5 s here, while a write that blocks would wait out the 30 s sleep.
-    assertTrue(System.nanoTime() - before < 1_000_000_000)
+    // Not a time bound on the write: a CI runner once took over 0.5 s for it, while a write that blocks waits out the 30 s sleep.
+    CompletableFuture.runAsync { process.write(payload) }.get(10, TimeUnit.SECONDS)
     assertFalse(recorder.exitsWithin(200))
     process.close()
     assertTrue(recorder.awaitExit(6))
@@ -330,9 +329,8 @@ class DeferredProcessTest : TerminalProcessContract() {
       PtyProcess(listOf("/bin/sh", "-c", "stty raw -echo; head -c 2; stty size < /dev/tty"), shellEnvironment(System.getenv(), "/bin/sh"), killAfterMillis = 200)
     }
     val recorder = Recorder()
-    val before = System.nanoTime()
-    process.start(GridSize(80, 24), recorder)
-    assertTrue(System.nanoTime() - before < 500_000_000)
+    // Not a time bound on start: a start that waits for the process to be chosen holds until the latch, which only this thread counts down.
+    CompletableFuture.runAsync { process.start(GridSize(80, 24), recorder) }.get(10, TimeUnit.SECONDS)
     process.write("a".toByteArray())
     process.resize(GridSize(92, 22))
     process.reply("b".toByteArray())
