@@ -40,7 +40,7 @@ private val EDITING_WITH_SHIFT = setOf("z", "left", "right")
 // macOS's Emacs keys in a text field; Ctrl+N and Ctrl+P are left out, since a one-line field has no line to move to and a lens may move its list with them.
 private val EMACS = setOf("a", "e", "b", "f", "k", "h", "d")
 
-private fun takenByField(chord: KeyChord, bound: Boolean): Boolean {
+internal fun takenByField(chord: KeyChord, bound: Boolean): Boolean {
   if (chord.key in LIST_KEYS) return false
   return when {
     chord.cmd -> !chord.ctrl && !chord.alt && chord.key in (if (chord.shift) EDITING_WITH_SHIFT else EDITING)

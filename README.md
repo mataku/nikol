@@ -51,7 +51,7 @@ A plugin for Claude Code and Codex, `nikol-lens`, teaches a coding agent to writ
 
 ### Themes and settings
 
-Settings (⌘,) writes `settings.json` in `~/.config/nikol/` (`$XDG_CONFIG_HOME/nikol/` when set), and when that file is a link into a dotfiles repository, saving writes through the link. Themes change both the terminal's colors and Nikol's own: Default, Light, Dark, System, Neon (Default's background with the icon's pink and cyan), or a Ghostty-format theme file of your own. Most shortcuts can be changed on the Keyboard page, and ⌘/ shows them all. See [Settings](docs/settings.md) and [Themes](docs/themes.md).
+Settings (⌘,) writes `settings.json` in `~/.config/nikol/` (`$XDG_CONFIG_HOME/nikol/` when set), and when that file is a link into a dotfiles repository, saving writes through the link. Themes change both the terminal's colors and Nikol's own: Default, Light, Dark, System, Neon (Default's background with the icon's pink and cyan), or a Ghostty-format theme file of your own. Most shortcuts can be changed on the Keyboard page, and ⌘/ lists every command with its key: type to filter, and Return runs the selected one. See [Settings](docs/settings.md) and [Themes](docs/themes.md).
 
 ## Requirements
 

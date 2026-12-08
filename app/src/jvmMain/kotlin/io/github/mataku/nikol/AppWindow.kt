@@ -428,7 +428,7 @@ private fun PopupAndShortcuts(
       LensPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, lenses.popups::click, lenses.popups::key, lenses.popups::change, onPopupBounds, titleBar)
     }
   }
-  if (showingShortcuts) ShortcutList(keys, theme, run)
+  if (showingShortcuts) ShortcutList(keys, theme, titleBar, run)
 }
 
 /** A side lens beside the terminal, with the terminals and web pages it shows. */

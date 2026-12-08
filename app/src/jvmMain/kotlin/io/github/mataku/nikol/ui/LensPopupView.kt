@@ -46,8 +46,8 @@ import io.github.mataku.nikol.terminal.Theme
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-private val POPUP_TOP = 40.dp
-private val POPUP_MARGIN = Spacing.xl
+internal val POPUP_TOP = 40.dp
+internal val POPUP_MARGIN = Spacing.xl
 
 // The frame shows before the lens has drawn, so that a key press is seen to have done something.
 // Clicks outside are left to what lies under them, so that a click on a sidebar row also does what it would have done.
