@@ -16,7 +16,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # More than a terminal's 10 MB of scrollback, in the three kinds of output the benchmark uses.
-python3 scripts/bench/generate.py "$work/bench" >/dev/null
+./gradlew -q "$@" :app:writeBenchFiles --args="'$work/bench'"
 for part in ascii:8388608 japanese:4194304 sgr:4194304; do
   head -c "${part#*:}" "$work/bench/${part%%:*}.txt"
   printf '\033[0m\n'

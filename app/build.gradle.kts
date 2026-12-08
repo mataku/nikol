@@ -281,6 +281,23 @@ tasks.register<JavaExec>("runMemoryWatch") {
   javaLauncher.set(runBundleLauncher)
 }
 
+// The benchmark's input and its check, with the test classes as the memory watch is: scripts/memory/run.sh writes the files, and AGENTS.md says when to check.
+tasks.register<JavaExec>("writeBenchFiles") {
+  val test = kotlin.jvm().compilations.getByName("test")
+  workingDir = rootDir
+  // Each write is a string of 2,000 lines dropped at once; without a cap the JVM let them pile up to 400 MB before collecting.
+  maxHeapSize = "64m"
+  classpath(test.output.allOutputs, test.runtimeDependencyFiles)
+  mainClass.set("io.github.mataku.nikol.bench.BenchFilesKt")
+}
+
+tasks.register<JavaExec>("checkBench") {
+  val test = kotlin.jvm().compilations.getByName("test")
+  workingDir = rootDir
+  classpath(test.output.allOutputs, test.runtimeDependencyFiles)
+  mainClass.set("io.github.mataku.nikol.bench.BenchCheckKt")
+}
+
 class RunBundleJavaLauncher(private val toolchain: JavaLauncher, private val executable: RegularFile) : JavaLauncher {
   override fun getMetadata(): JavaInstallationMetadata = toolchain.metadata
 
