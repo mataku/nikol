@@ -126,10 +126,10 @@ class LensRuntime(
   /** The sidebar layout the running lens's manifest asks for, or null to follow the settings. */
   val layout: StateFlow<LensLayout?> = mutableLayout.asStateFlow()
 
-  // The user's sidebar lens that failed to load or was stopped, by folder and file times: nikol's own sidebar shows in its place until its files change.
-  private var failedSidebar: Pair<Path, Long>? = null
+  // The user's sidebar or header lens that failed to load or was stopped, by folder and file times: nikol's own shows in its place until its files change.
+  private var failedOwn: Pair<Path, Long>? = null
 
-  // Shown under nikol's own sidebar while it stands in for the user's, so that the user learns why theirs is gone.
+  // Shown under nikol's own sidebar while it stands in for the user's, so that the user learns why theirs is gone; the header has no room for it and leaves it to the log.
   private var fallbackNotice: String? = null
 
   private var wanted: String? = null
@@ -437,8 +437,8 @@ class LensRuntime(
       LensSlot.POPUP -> wanted?.let { id -> listed.firstOrNull { it.id == id && it.manifest.popup != null } }
       LensSlot.SIDE -> only?.let { id -> listed.firstOrNull { it.id == id && it.manifest.slot == LensSlot.SIDE } }
         ?.takeIf { it.manifest.side?.background == true || isShown || leaving != null }
-      LensSlot.RIGHT, LensSlot.FOOTER, LensSlot.SIDEBAR -> listed.firstOrNull { it.manifest.slot == slot }
-    }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }?.let { if (failedSidebar == it.folder to it.stamp) bundledSidebar() ?: it else it }
+      LensSlot.RIGHT, LensSlot.FOOTER, LensSlot.SIDEBAR, LensSlot.HEADER -> listed.firstOrNull { it.manifest.slot == slot }
+    }?.let { Found(it.id, it.folder, it.manifest, stampOf(it.folder)) }?.let { if (failedOwn == it.folder to it.stamp) bundledOwn() ?: it else it }
     if (slot == LensSlot.SIDEBAR) mutablePresent.value = found != null
     val current = loaded
     if (found == null) {
@@ -471,19 +471,22 @@ class LensRuntime(
   }
 
   // The lenses folder, or its parent until it exists; every folder of every lens, since a lens imports its own files; and the folders the lens asked for.
-  private fun bundledSidebarFolder(): Path? = bundledDir?.resolve(LensSlot.SIDEBAR.id)?.let { runCatching { it.toRealPath() }.getOrNull() }
+  // Nikol's own lens of this slot, which stands in for the user's when theirs fails: only the sidebar and the header, without which the window would lose its workspaces or its buttons.
+  private fun bundledOwnFolder(): Path? =
+    bundledDir?.takeIf { slot == LensSlot.SIDEBAR || slot == LensSlot.HEADER }?.resolve(slot.id)?.let { runCatching { it.toRealPath() }.getOrNull() }
 
-  private fun bundledSidebar(): Found? {
-    val folder = bundledSidebarFolder() ?: return null
-    val manifest = manifestOf(folder)?.takeIf { it.enabled && it.slot == LensSlot.SIDEBAR } ?: return null
-    return Found(LensSlot.SIDEBAR.id, folder, manifest, stampOf(folder))
+  private fun bundledOwn(): Found? {
+    val folder = bundledOwnFolder() ?: return null
+    val manifest = manifestOf(folder)?.takeIf { it.enabled && it.slot == slot } ?: return null
+    return Found(slot.id, folder, manifest, stampOf(folder))
   }
 
-  // Not when nikol's own sidebar is the one failing, which would only load it again and again.
+  // Not when nikol's own lens is the one failing, which would only load it again and again.
   private fun fallBack(folder: Path, stamp: Long, reason: String): Boolean {
-    if (slot != LensSlot.SIDEBAR || folder == bundledSidebarFolder()) return false
-    failedSidebar = folder to stamp
-    fallbackNotice = "Your sidebar lens failed, so Nikol shows its own: $reason"
+    val own = bundledOwnFolder() ?: return false
+    if (folder == own) return false
+    failedOwn = folder to stamp
+    if (slot == LensSlot.SIDEBAR) fallbackNotice = "Your sidebar lens failed, so Nikol shows its own: $reason"
     return true
   }
 
@@ -572,10 +575,10 @@ class LensRuntime(
       shownId = found.id
       shownPopup = manifest.popup
       shownButton = manifest.button
-      // The sidebar keeps what it showed until the next lens draws, since an empty column would flash between the user's sidebar and nikol's own.
+      // The sidebar and the header keep what they showed until the next lens draws, since an empty column or bar would flash between the user's lens and nikol's own.
       mutablePanel.value = when (slot) {
         LensSlot.POPUP, LensSlot.FOOTER -> panel(manifest.name, null, null)
-        LensSlot.SIDEBAR -> mutablePanel.value
+        LensSlot.SIDEBAR, LensSlot.HEADER -> mutablePanel.value
         else -> mutablePanel.value?.takeIf { it.id == found.id }
       }
     }
@@ -623,15 +626,15 @@ class LensRuntime(
     val fellBack = !keepsPrevious && fallBack(folder, stamp, message)
     if (keepsPrevious) {
       previous.stamp = stamp
-    } else if (fellBack && previous != null && previous.folder == bundledSidebarFolder()) {
-      // nikol's own sidebar stays while the user's is still broken.
+    } else if (fellBack && previous != null && previous.folder == bundledOwnFolder()) {
+      // nikol's own lens stays while the user's is still broken.
     } else {
       previous?.let(::unload)
       loaded = null
       failed = folder to stamp
     }
     mutablePanel.value = panel(next.manifest.name, mutablePanel.value?.tree, message)
-    if (fellBack && loaded == null) bundledSidebar()?.let(::load)
+    if (fellBack && loaded == null) bundledOwn()?.let(::load)
   }
 
   private fun loaded(previous: Loaded?, next: Loaded) {
@@ -644,8 +647,8 @@ class LensRuntime(
     loaded = next
     failed = null
     shownField = null
-    if (slot == LensSlot.SIDEBAR && next.folder != bundledSidebarFolder()) {
-      failedSidebar = null
+    if (next.folder != bundledOwnFolder()) {
+      failedOwn = null
       fallbackNotice = null
     }
     mutableLayout.value = next.manifest.sidebarLayout?.let { LensLayout(it, visibleText(next.manifest.name)) }

@@ -43,13 +43,21 @@ class SchedulerPaneTest {
     onAnswer(answer)
   }
 
-  private fun show(problem: String? = null, actions: ComposeUiTest.() -> Unit) = runComposeUiTest {
+  private fun show(problem: String? = null, onClose: (() -> Unit)? = null, actions: ComposeUiTest.() -> Unit) = runComposeUiTest {
     setContent {
       CompositionLocalProvider(LocalAlerts provides alerts) {
-        SchedulerPane(model, Theme.DEFAULT, { commands += it }, { _, _ -> problem }, { "claude -- <prompt>" }, "~/work", Modifier.width(440.dp))
+        SchedulerPane(model, Theme.DEFAULT, { commands += it }, { _, _ -> problem }, { "claude -- <prompt>" }, "~/work", Modifier.width(440.dp), onClose)
       }
     }
     actions()
+  }
+
+  @Test
+  fun thePaneHasACloseButtonOnlyWhenNoHeaderButtonClosesIt() {
+    var closed = 0
+    show(onClose = { closed++ }, actions = { onNodeWithTag("scheduler-close").performClick() })
+    assertEquals(1, closed)
+    show(actions = { onNodeWithTag("scheduler-close").assertDoesNotExist() })
   }
 
   @Test

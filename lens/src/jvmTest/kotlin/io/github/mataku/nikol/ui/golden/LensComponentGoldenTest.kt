@@ -80,7 +80,10 @@ class LensComponentGoldenTest {
   )
 
   @Test
-  fun divider() = golden("divider", 100, column(Text("Above"), LensNode.Divider, Text("Below")))
+  fun divider() = golden("divider", 100, column(Text("Above"), LensNode.Divider(), Text("Below")))
+
+  @Test
+  fun verticalDivider() = golden("divider-vertical", 70, LensNode.Row(listOf(Text("Left", grow = false), LensNode.Divider(vertical = true), Text("Right", grow = false)), gap = 8))
 
   @Test
   fun card() = golden(

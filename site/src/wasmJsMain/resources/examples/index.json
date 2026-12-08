@@ -3,7 +3,7 @@
   { "id": "row", "title": "ui.row", "group": "Layout", "summary": "Lays its children out from left to right; align places the shorter ones." },
   { "id": "spacer-fill", "title": "ui.spacer and ui.fill", "group": "Layout", "summary": "A fixed space, and the width left in a row that pushes what follows to the right." },
   { "id": "scroll", "title": "ui.scroll", "group": "Layout", "summary": "A list that scrolls, vertically or sideways." },
-  { "id": "divider", "title": "ui.divider", "group": "Layout", "summary": "A thin line across." },
+  { "id": "divider", "title": "ui.divider", "group": "Layout", "summary": "A thin line across a column, or down a row." },
   { "id": "card", "title": "ui.card", "group": "Layout", "summary": "A rounded surface around a group of parts." },
   { "id": "panel", "title": "ui.panel", "group": "Layout", "summary": "The root of a panel: parts in the title row beside the lens's name, and a body." },
   { "id": "text", "title": "ui.text", "group": "Text", "summary": "Text in Nikol's styles, with a color, a width and a line limit." },
@@ -29,5 +29,6 @@
   { "id": "icon", "title": "ui.icon", "group": "Status", "summary": "One of Nikol's icons, in a theme color." },
   { "id": "agent-icon", "title": "ui.agentIcon", "group": "In Nikol only", "runs": false, "summary": "The icon Nikol shows for a coding agent, by the agent's app from the state.", "why": "Not run here: the icons are Nikol's own, or ones you put in Nikol's icon folder, which the browser does not have." },
   { "id": "terminal", "title": "ui.terminal", "group": "In Nikol only", "runs": false, "summary": "A terminal that takes the height left in its column, for a panel or side lens; a program the lens runs draws into it.", "why": "Not run here: it is Nikol's own terminal, with a program the lens starts behind it, which a browser cannot run." },
-  { "id": "webview", "title": "ui.webview", "group": "In Nikol only", "runs": false, "summary": "A web page that takes the height left in its column, for a panel or side lens whose manifest allows it.", "why": "Not run here: it is macOS's web view inside Nikol's window." }
+  { "id": "webview", "title": "ui.webview", "group": "In Nikol only", "runs": false, "summary": "A web page that takes the height left in its column, for a panel or side lens whose manifest allows it.", "why": "Not run here: it is macOS's web view inside Nikol's window." },
+  { "id": "header-button", "title": "ui.headerButton", "group": "In Nikol only", "runs": false, "summary": "In the header lens, the tab-bar button of a lens or of the Scheduler, which Nikol draws and which opens and closes what it names.", "why": "Not run here: Nikol draws it from the lenses it has, which a browser does not." }
 ]

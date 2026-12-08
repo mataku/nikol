@@ -16,7 +16,7 @@ Each lens is a folder in `~/.config/nikol/lenses/` (`$XDG_CONFIG_HOME/nikol/lens
   main.js
 ```
 
-Nikol runs one panel lens: the first folder, in name order, whose manifest is enabled and whose slot is `right`. To try another one, set `"enabled": false` in the others. It runs one footer lens and one sidebar lens the same way, from the folders whose slot is `footer` or `sidebar`. Popup lenses, whose slot is `popup`, run only while their popup is open, one at a time (see [A popup lens](popup.md#a-popup-lens)).
+Nikol runs one panel lens: the first folder, in name order, whose manifest is enabled and whose slot is `right`. To try another one, set `"enabled": false` in the others. It runs one footer lens, one sidebar lens and one header lens the same way, from the folders whose slot is `footer`, `sidebar` or `header`. Popup lenses, whose slot is `popup`, run only while their popup is open, one at a time (see [A popup lens](popup.md#a-popup-lens)).
 
 Nikol watches the lenses folder. Saving a file of the running lens loads it again within about a second, without restarting Nikol. If the new version fails to load, the old one keeps running and the error is logged.
 
@@ -29,22 +29,22 @@ Nikol watches the lenses folder. Saving a file of the running lens loads it agai
 | Field | Meaning | Default |
 |---|---|---|
 | `name` | The title of the panel and the name in error messages | the folder name |
-| `slot` | Where the lens is shown: `right` for the panel, `side` for the side of the terminal, `footer` for the footer, `sidebar` for the sidebar, `popup` for a popup | `right` |
+| `slot` | Where the lens is shown: `right` for the panel, `side` for the side of the terminal, `footer` for the footer, `sidebar` for the sidebar, `header` for the buttons at the right end of the tab bar, `popup` for a popup | `right` |
 | `main` | The file to load, inside the lens's folder | `main.js` |
 | `enabled` | `false` keeps the lens from loading | `true` |
 | `popup.width` | For a popup, its width in dp, from 320 to 1200 | `640` |
 | `popup.maxHeight` | For a popup, the most of the window's height it may take, from 0.2 to 0.9 | `0.7` |
 | `side.width` | For a side lens, the width in dp it opens at, from 280 to 640; the user can drag its edge within that range, and Nikol keeps the dragged width until it quits | `360` |
 | `side.background` | For a side lens, `true` keeps it running while it is not shown | `false` |
-| `side.closeButton` | For a side lens, whether its title row ends in a × that hides it. A lens with a `button` hides from that button, so it has no × unless this is `true`; a lens without one always has the ×, its only way to be hidden, even when this is `false` | `false` with a `button`, `true` without |
+| `side.closeButton` | For a side lens, whether its title row ends in a × that hides it. A lens with a `button` hides from that button, so it has no × unless this is `true` or the header lens leaves its button out; a lens without one always has the ×, its only way to be hidden, even when this is `false` | `false` with a `button`, `true` without |
 | `sidebar.layout` | For a sidebar lens, `split` or `nested`: the layout `state.sidebar.layout` gives the lens, in place of the one chosen in Settings > Appearance, which then shows the lens's name and cannot be changed | the one in Settings |
-| `button` | For a panel, side or popup lens, a button at the right end of the tab bar that opens and closes it: `icon` (a name from `ui.icon` or an SVG file of the lens, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip` | none |
+| `button` | For a panel, side or popup lens, the button at the right end of the tab bar that opens and closes it, which the header lens places: `icon` (a name from `ui.icon` or an SVG file of the lens, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip`, which the header shows only when the header lens passes it on from `state.header.items` (see [The header](header.md)) | none |
 | `permissions.exec` | The commands `exec` may run, up to 32, by name: each a `program` and its `args`, a list of up to 64 strings, where `"{name}"` takes a value and `"{name...}"` a list of them, or `"*"` for any (see [Run a program](programs.md#run-a-program)). A lens with none may not show `ui.terminal` either | none |
 | `permissions.webview` | `true` lets the lens show `ui.webview` | `false` |
 
 ## Header buttons
 
-A panel or popup lens with `button` in its manifest gets a button at the right end of the tab bar:
+A panel, side or popup lens with `button` in its manifest gets a button at the right end of the tab bar, which the header lens places (see [The header](header.md)):
 
 ```json
 { "name": "Containers", "slot": "popup", "button": { "icon": "play", "label": "Containers", "tooltip": "Docker containers" } }
@@ -107,7 +107,8 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
     }
   ],
   "focused": true,
-  "sidebar": { "layout": "split" }
+  "sidebar": { "layout": "split" },
+  "header": { "items": [{ "id": "scheduler", "name": "Scheduler", "kind": "scheduler", "tooltip": "Tasks that start an agent on a schedule" }] }
 }
 ```
 
@@ -122,6 +123,7 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
 - `keys` lists Nikol's shortcuts with the keys set now, as Settings shows them: `{ command, description, key }`, where `key` is `null` for a shortcut without a key, such as `{ "command": "app.shortcuts.toggle", "description": "Show shortcuts", "key": "⌘/" }`. A popup's key has `command` `lens.popup.toggle` and the lens's folder name in `id`.
 - Terminal titles are left out: some agents turn a spinner in theirs, and every turn would run `render` again.
 - `focused` is whether the Nikol window has focus.
+- `header.items` lists what a header button can open, `{ id, name, kind, tooltip }`, for the header lens (see [The header](header.md)).
 
 ## Limits
 

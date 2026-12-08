@@ -75,6 +75,7 @@ fun SchedulerPane(
   commandLine: (String) -> String,
   folder: String,
   modifier: Modifier = Modifier,
+  onClose: (() -> Unit)? = null,
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   var editing by remember { mutableStateOf<Editing?>(null) }
@@ -89,6 +90,7 @@ fun SchedulerPane(
         }
         BasicText(title, Modifier.weight(1f), style = TextStyle(color = colors.mutedText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (current == null && model.canEdit) MacPushButton("+", { editing = Editing(null, TaskForm(folder = folder)) }, Modifier.testTag("scheduler-add"))
+        onClose?.let { close -> CloseCross(colors.mutedText, close, Modifier.testTag("scheduler-close")) }
       }
       Column(
         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.l, top = Spacing.s),

@@ -192,7 +192,8 @@ fun NodeView(node: LensNode, colors: LensColors, body: TextStyle, onClick: (Stri
     is LensNode.Spinner -> SpinnerView(node, colors, modifier)
     is LensNode.AgentIcon -> LocalLensAgentIcon.current(node.app, modifier)
     is LensNode.Age -> AgeView(node, colors, body, modifier)
-    is LensNode.Divider -> Box(modifier.fillMaxWidth().height(1.dp).background(colors.of("fg").copy(alpha = 0.12f)))
+    is LensNode.Divider -> Box((if (node.vertical) modifier.fillMaxHeight().width(1.dp) else modifier.fillMaxWidth().height(1.dp)).background(colors.of("fg").copy(alpha = 0.12f)))
+    is LensNode.HeaderButton -> LocalLensHeaderButton.current(node, modifier)
     is LensNode.Terminal -> LocalLensTerminal.current(node.id, modifier)
     is LensNode.WebView -> LocalLensWebView.current(node, modifier)
     is LensNode.Markdown -> if (LocalLensShowsMarkdown.current) {
@@ -458,6 +459,9 @@ private val LocalSideways = compositionLocalOf { false }
 
 /** Draws a lens's terminal by its id; the place that shows the lens provides it, since only it knows which lens's terminals to look up. */
 val LocalLensTerminal = compositionLocalOf<@Composable (id: String, modifier: Modifier) -> Unit> { { _, _ -> } }
+
+/** Draws a header button; only the header provides it, since only the app knows what each button opens and how it looks. */
+val LocalLensHeaderButton = compositionLocalOf<@Composable (node: LensNode.HeaderButton, modifier: Modifier) -> Unit> { { _, _ -> } }
 
 /** Whether a lens's Markdown view is drawn; only the right panel and side lenses set it, since a popup or the footer has no height left for it to take. */
 val LocalLensShowsMarkdown = compositionLocalOf { false }

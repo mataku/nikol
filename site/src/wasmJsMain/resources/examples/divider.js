@@ -7,7 +7,11 @@ register({
       ui.divider(),
       ui.text("Below the line"),
       ui.divider(),
-      ui.text("And below another", { style: "dim" }),
+      ui.row([
+        ui.text("Left", { grow: false }),
+        ui.divider({ orientation: "vertical" }),
+        ui.text("Right", { grow: false }),
+      ], { gap: 8 }),
     ], { gap: 8 });
   },
 });

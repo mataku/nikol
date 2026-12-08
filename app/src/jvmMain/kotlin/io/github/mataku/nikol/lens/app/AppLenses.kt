@@ -3,6 +3,8 @@ package io.github.mataku.nikol.lens.app
 import io.github.mataku.nikol.input.PopupLens
 import io.github.mataku.nikol.lens.LensData
 import io.github.mataku.nikol.lens.LensFiles
+import io.github.mataku.nikol.lens.LensHeader
+import io.github.mataku.nikol.lens.ListedLens
 import io.github.mataku.nikol.lens.LensLog
 import io.github.mataku.nikol.lens.LensRuntime
 import io.github.mataku.nikol.lens.LensServers
@@ -26,6 +28,7 @@ import io.github.mataku.nikol.state.waitingDockCount
 import io.github.mataku.nikol.terminal.Foreground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,12 +72,15 @@ class AppLenses(
   // Filled from the sidebar runtime, which itself reads these states, so that every lens sees the layout the sidebar shows.
   private val sidebarLayout = MutableStateFlow<String?>(null)
 
+  // Filled from the lenses' listing, which the runtimes make, so that the header lens learns what its buttons may open.
+  private val headerItems = MutableStateFlow(LensHeader())
+
   // Built apart from the state, which changes with every turn of a title spinner while the keys rarely do.
   private val lensKeys = combine(state.map { it.settings.keys }.distinctUntilChanged(), popupList) { keys, popupLenses -> keyMap(keys, popupLenses) }
   private val lensStates = LensSessions(foregroundOf, agentSessions).let { sessions ->
-    combine(state, lensKeys, sidebarLayout) { state, keys, layout ->
+    combine(state, lensKeys, sidebarLayout, headerItems) { state, keys, layout, header ->
       sessions.retain(state.terminals.keys)
-      lensState(state, keys, layout, sessions::sessionOf)
+      lensState(state, keys, layout, header, sessions::sessionOf)
     }
       // Compared and wrapped once here, so that every runtime shares one copy and one JSON of each state that changed, rather than comparing and encoding it again.
       .distinctUntilChanged()
@@ -130,9 +136,10 @@ class AppLenses(
   val popups = runtime(LensSlot.POPUP, state.map { it.overlays.popupLens }).apply { start() }
   val footer = runtime(LensSlot.FOOTER).apply { start() }
   val sidebar = runtime(LensSlot.SIDEBAR).apply { start() }
+  val header = runtime(LensSlot.HEADER).apply { start() }
   val sides: SideLenses = SideLenses(right.sideLenses) { id -> runtime(LensSlot.SIDE, only = id, shown = state.map { it.sideLens == id }) }
   private val dockBadges = DockBadges(
-    combine(right.dockBadge, popups.dockBadge, combine(footer.dockBadge, sidebar.dockBadge) { foot, bar -> foot + bar }, sides.dockBadges, state.map { it.waitingDockCount to it.settings.dockBadge.lenses }.distinctUntilChanged()) { right, popup, foot, side, (waiting, showLenses) ->
+    combine(right.dockBadge, popups.dockBadge, combine(footer.dockBadge, sidebar.dockBadge, header.dockBadge) { foot, bar, head -> foot + bar + head }, sides.dockBadges, state.map { it.waitingDockCount to it.settings.dockBadge.lenses }.distinctUntilChanged()) { right, popup, foot, side, (waiting, showLenses) ->
       dockBadgeCounts(listOf(right, popup, foot) + side, waiting, showLenses)
     },
     taskbarDockBadge(),
@@ -141,6 +148,13 @@ class AppLenses(
   init {
     stateScope.launch { popups.popupLenses.collect { listed -> popupList.value = listed.map { PopupLens(it.id, it.name) } } }
     stateScope.launch { sidebar.layout.collect { sidebarLayout.value = it?.layout } }
+    stateScope.launch {
+      // The panel's tree changes on every render of its lens, while what the header needs of it, its folder, name and button, rarely does.
+      val panel = right.panel.map { panel -> panel?.takeIf { it.id.isNotEmpty() }?.let { ListedLens(it.id, it.name, it.button) } }.distinctUntilChanged()
+      combine(popups.popupLenses, panel, right.sideLenses) { popupLenses, panelLens, sideLenses -> headerTargets(popupLenses, panelLens, sideLenses).map(::lensHeaderItem) }
+        .distinctUntilChanged()
+        .collect { headerItems.value = LensHeader(it) }
+    }
   }
 
   override fun close() {
@@ -148,9 +162,12 @@ class AppLenses(
     popups.close()
     footer.close()
     sidebar.close()
+    header.close()
     sides.close()
     dockBadges.close()
     terminals.close()
     lensServers.close()
+    stateScope.cancel()
+    stateThread.shutdown()
   }
 }

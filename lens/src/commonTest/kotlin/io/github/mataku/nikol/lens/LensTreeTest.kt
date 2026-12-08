@@ -64,7 +64,7 @@ class LensTreeTest {
             ),
             height = 30,
           ),
-          LensNode.Divider,
+          LensNode.Divider(),
           LensNode.Scroll(listOf(LensNode.Button("row-2", emptyList(), selected = true, tooltip = "Start")), reveal = "row-2"),
         ),
       ),
@@ -705,5 +705,70 @@ class LensTreeTest {
     val column = assertIs<LensNode.Column>(shown("""{"type":"column","id":"c","reorder":"${"g".repeat(100)}\n","children":[]}"""))
     assertEquals(MAX_REORDER_GROUP, column.reorder?.length)
     assertEquals(null, assertIs<LensNode.Column>(shown("""{"type":"column","id":"c","reorder":"  ","children":[]}""")).reorder)
+  }
+
+  @Test
+  fun aHeaderLensPlacesHeaderButtonsBesideItsOwnParts() {
+    val svgs = mapOf("icons/box.svg" to "<svg/>")
+    val reply = """{"tree":{"type":"row","children":[
+      {"type":"headerButton","id":"scheduler"},
+      {"type":"divider","orientation":"vertical"},
+      {"type":"headerButton","id":"containers","icon":"icons/box.svg","label":"Containers‮","tooltip":"Docker"},
+      {"type":"spacer","size":8},
+      {"type":"button","id":"settings","children":[{"type":"icon","name":"plus"},{"type":"text","text":"Settings"}]},
+      {"type":"spinner"}
+    ]}}"""
+    assertEquals(
+      LensNode.Row(
+        listOf(
+          LensNode.HeaderButton("scheduler"),
+          LensNode.Divider(vertical = true),
+          LensNode.HeaderButton("containers", icon = "icons/box.svg", svg = "<svg/>", label = "Containers", tooltip = "Docker"),
+          LensNode.Spacer(8),
+          LensNode.Button("settings", listOf(LensNode.Icon("plus"), LensNode.Text("Settings", grow = false))),
+          LensNode.Spinner(),
+        ),
+        align = RowAlign.CENTER,
+      ),
+      assertIs<LensTree.Shown>(lensTree(reply, LensSlot.HEADER, svgs::get)).node,
+    )
+  }
+
+  @Test
+  fun aHeaderButtonsLabelIsOneShortLineAndItsIconMustRead() {
+    assertEquals(LensNode.HeaderButton("a", label = "Twelve chars"), shown("""{"type":"headerButton","id":"a","label":"Twelve chars and more\n"}""", LensSlot.HEADER))
+    assertEquals(LensNode.HeaderButton("a", icon = "play"), shown("""{"type":"headerButton","id":"a","icon":"play"}""", LensSlot.HEADER))
+    assertEquals("cannot read the icon \"missing.svg\" in the lens's folder", refused("""{"type":"headerButton","id":"a","icon":"missing.svg"}""", LensSlot.HEADER))
+    assertEquals("unknown icon \"rocket\"", refused("""{"type":"headerButton","id":"a","icon":"rocket"}""", LensSlot.HEADER))
+    assertEquals("a header button needs an id", refused("""{"type":"headerButton"}""", LensSlot.HEADER))
+  }
+
+  @Test
+  fun aHeaderButtonShowsOnlyInTheHeader() {
+    for (slot in LensSlot.entries - LensSlot.HEADER) {
+      assertEquals("a header button shows only in the header", refused("""{"type":"headerButton","id":"a"}""", slot), slot.id)
+    }
+  }
+
+  @Test
+  fun theHeaderTakesOnlyPartsThatFitItsOneLine() {
+    for (type in listOf("column", "scroll", "item", "progress", "card", "tabs", "select", "slider", "checkbox", "switch", "textField", "terminal", "webview", "markdown", "panel", "disclosure")) {
+      assertEquals("$type does not fit the header", refused("""{"type":"row","children":[{"type":"$type","id":"x"}]}""", LensSlot.HEADER), type)
+    }
+  }
+
+  @Test
+  fun aFillOrAGrowingTextInTheHeaderTakesNoWidth() {
+    assertEquals(
+      LensNode.Row(listOf(LensNode.Spacer(0), LensNode.Text("x", grow = false)), align = RowAlign.CENTER),
+      shown("""{"type":"row","children":[{"type":"fill"},{"type":"text","text":"x"}]}""", LensSlot.HEADER),
+    )
+  }
+
+  @Test
+  fun aDividerIsHorizontalUnlessVerticalIsGiven() {
+    assertEquals(LensNode.Divider(), shown("""{"type":"divider"}"""))
+    assertEquals(LensNode.Divider(), shown("""{"type":"divider","orientation":"sideways"}"""))
+    assertEquals(LensNode.Divider(vertical = true), shown("""{"type":"divider","orientation":"vertical"}"""))
   }
 }

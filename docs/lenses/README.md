@@ -1,6 +1,6 @@
 # Lens
 
-A lens is a small JavaScript program that draws a panel on the right of the Nikol window, the sidebar on its left, the footer under the terminal, or a popup that a key opens over the window, like a command palette. It reads what Nikol knows (workspaces, tabs, the agents in them) and files under your home folder, and builds its view from Nikol's own components. Nikol draws those components; a lens never draws by itself.
+A lens is a small JavaScript program that draws a panel on the right of the Nikol window, the sidebar on its left, the footer under the terminal, the buttons at the end of the tab bar, or a popup that a key opens over the window, like a command palette. It reads what Nikol knows (workspaces, tabs, the agents in them) and files under your home folder, and builds its view from Nikol's own components. Nikol draws those components; a lens never draws by itself.
 
 A lens runs with your rights, so put in the lenses folder only lenses whose code you have read or whose author you trust; [What a lens may do](basics.md#what-a-lens-may-do) says why.
 
@@ -14,7 +14,7 @@ Start with your first lens and the basics, then read the page of the slot your l
 - [Lens basics](basics.md): what a lens may do, where lenses live, `manifest.json` and its header button, how a lens runs, the state Nikol passes, limits, and where errors go.
 - [Components](components.md): the parts a lens draws with, `ui.text` to `ui.webview`, and their options.
 - [API](api.md): the functions a lens calls, such as `readTextFile`, `exec` and `timer.after`.
-- Slots: [a popup lens](popup.md), [side lenses](side.md), [the sidebar](sidebar.md) and [the footer](footer.md). A panel lens, the default slot, needs nothing beyond the basics.
+- Slots: [a popup lens](popup.md), [side lenses](side.md), [the sidebar](sidebar.md), [the footer](footer.md) and [the header](header.md). A panel lens, the default slot, needs nothing beyond the basics.
 - [Run a program](programs.md): naming the commands a lens may run in its manifest, and calling them with `exec`.
 - [Web pages](web-pages.md): showing a page with `ui.webview`.
 - [Checking a lens](checking.md): `nikol lens lint`, and testing a lens with node.

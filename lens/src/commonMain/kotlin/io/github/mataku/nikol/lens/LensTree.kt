@@ -144,7 +144,14 @@ sealed interface LensNode {
   /** How long ago [since] was, such as `5m`, which nikol keeps current without the lens drawing again; empty under a minute. */
   data class Age(val since: Long, val color: String? = null) : LensNode
 
-  data object Divider : LensNode
+  /** A thin line across a column, or down a row when [vertical]. */
+  data class Divider(val vertical: Boolean = false) : LensNode
+
+  /**
+   * One of the buttons of the tab bar, for the lens or the pane named [id], which Nikol draws as it draws every header button and which opens and closes what it names.
+   * [icon], [label] and [tooltip], when given, replace those of the manifest's "button"; [svg] is the text of [icon] when it is a file of the header lens.
+   */
+  data class HeaderButton(val id: String, val icon: String? = null, val label: String? = null, val tooltip: String? = null, val svg: String? = null) : LensNode
 
   /**
    * The root of a panel or side lens's tree: [header] goes into the title row after the lens's name, [body] below it.
@@ -346,7 +353,9 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     if (depth > MAX_LENS_DEPTH) throw InvalidTree("the tree is deeper than $MAX_LENS_DEPTH")
     if (++nodes > MAX_LENS_NODES) throw InvalidTree("the tree has more than $MAX_LENS_NODES nodes")
     val fields = element as? JsonObject ?: throw InvalidTree("a node is not an object")
-    return when (val type = fields.string("type")) {
+    val type = fields.string("type")
+    if (slot == LensSlot.HEADER) return headerNode(type, fields, depth)
+    return when (type) {
       "column" -> column(fields, depth)
       "row" -> LensNode.Row(
         children(fields, depth),
@@ -377,7 +386,8 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
       "spinner" -> LensNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"), fields.string("track"), fields.share("stroke", SPINNER_STROKE, SPINNER_STROKES))
       "agentIcon" -> LensNode.AgentIcon(fields.string("app").orEmpty().take(MAX_APP))
       "age" -> LensNode.Age((fields["since"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: throw InvalidTree("an age needs since, a time in milliseconds"), fields.string("color"))
-      "divider" -> LensNode.Divider
+      "divider" -> divider(fields)
+      "headerButton" -> throw InvalidTree("a header button shows only in the header")
       "panel" -> panel(fields, depth)
       "disclosure" -> disclosure(fields, depth)
       "switch" -> LensNode.Switch(fields.string("id")?.ifBlank { null } ?: throw InvalidTree("a switch needs an id"), fields.boolean("on") ?: false)
@@ -403,9 +413,46 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
       )
       "slider" -> slider(fields)
       "link" -> link(fields)
-      else -> throw InvalidTree("unknown component \"${type.orEmpty().take(40)}\"")
+      null -> throw InvalidTree("unknown component \"\"")
+      else -> throw InvalidTree("unknown component \"${type.take(40)}\"")
     }
   }
+
+  // The header shares the tab bar with the tabs, so it takes only parts one line high that keep their own width:
+  // a fill or a growing text would take the width the tabs need, and a list or a field has no height to show in.
+  private fun headerNode(type: String?, fields: JsonObject, depth: Int): LensNode = when (type) {
+    "row" -> LensNode.Row(children(fields, depth), fields.int("gap", 0, 64), align = RowAlign.CENTER)
+    "headerButton" -> headerButton(fields)
+    "button" -> button(fields, depth)
+    "icon" -> icon(fields)
+    "text" -> text(fields).copy(grow = false)
+    "badge" -> LensNode.Badge(oneLine(fields.string("text").orEmpty(), MAX_BADGE), fields.string("color"), fields.boolean("filled") ?: false)
+    "spinner" -> LensNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"), fields.string("track"), fields.share("stroke", SPINNER_STROKE, SPINNER_STROKES))
+    "spacer" -> LensNode.Spacer(fields.int("size", 0, 200))
+    "fill" -> LensNode.Spacer(0)
+    "divider" -> divider(fields)
+    null -> throw InvalidTree("unknown component \"\"")
+    else -> throw InvalidTree("${type.take(40)} does not fit the header")
+  }
+
+  private fun headerButton(fields: JsonObject): LensNode.HeaderButton {
+    val id = id(fields, "a header button")
+    val icon = fields.string("icon")?.ifBlank { null }
+    val svg = when {
+      icon == null || icon in LENS_ICONS -> null
+      isSvgIcon(icon) -> svg(icon) ?: throw InvalidTree("cannot read the icon \"${icon.take(80)}\" in the lens's folder")
+      else -> throw InvalidTree("unknown icon \"${icon.take(40)}\"")
+    }
+    return LensNode.HeaderButton(
+      id,
+      icon,
+      fields.string("label")?.let { oneLine(it, MAX_BUTTON_LABEL) }?.ifEmpty { null },
+      fields.string("tooltip")?.let { oneLine(it, MAX_TOOLTIP) }?.ifEmpty { null },
+      svg,
+    )
+  }
+
+  private fun divider(fields: JsonObject) = LensNode.Divider(vertical = fields.string("orientation") == "vertical")
 
   private fun column(fields: JsonObject, depth: Int): LensNode.Column {
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID)

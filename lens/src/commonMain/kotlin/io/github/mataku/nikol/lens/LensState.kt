@@ -57,8 +57,24 @@ data class LensKey(
 @Serializable
 data class LensSidebar(val layout: String = "split")
 
+/**
+ * Something a header button can open: [id] is what `ui.headerButton` names it by, and [kind] is `popup`, `side`, `panel` or `scheduler`.
+ * [tooltip] is its manifest's, which a header button shows only when the header lens passes it on.
+ */
 @Serializable
-data class LensState(val workspaces: List<LensWorkspace>, val focused: Boolean, val keys: List<LensKey> = emptyList(), val sidebar: LensSidebar = LensSidebar())
+data class LensHeaderItem(val id: String, val name: String, val kind: String, val tooltip: String? = null)
+
+@Serializable
+data class LensHeader(val items: List<LensHeaderItem> = emptyList())
+
+@Serializable
+data class LensState(
+  val workspaces: List<LensWorkspace>,
+  val focused: Boolean,
+  val keys: List<LensKey> = emptyList(),
+  val sidebar: LensSidebar = LensSidebar(),
+  val header: LensHeader = LensHeader(),
+)
 
 // Defaults are sent too: the guide gives each field's value for "none", such as `startedBy: null`, which a lens may compare against.
 private val STATE_JSON = Json { encodeDefaults = true }

@@ -21,8 +21,8 @@ class BundledLensesTest {
   }
 
   @Test
-  fun theFooterAndSidebarExamplesAreTheBundledOnes() {
-    for (lens in listOf("footer", "sidebar")) {
+  fun theFooterHeaderAndSidebarExamplesAreTheBundledOnes() {
+    for (lens in listOf("footer", "header", "sidebar")) {
       for (name in BUNDLED_LENSES.getValue(lens)) {
         assertEquals(File("lens/src/jvmMain/resources/lenses/$lens/$name").readText(), File("examples/lenses/$lens/$name").readText(), "$lens/$name")
       }
@@ -73,6 +73,29 @@ class BundledLensesTest {
       assertEquals(listOf("app.shortcuts.toggle", "tab.create", "app.settings.open"), row.children.drop(2).map { assertIs<LensNode.Button>(it).id })
       engine.dispatch("""{"event":{"name":"click","payload":{"id":"tab.create"}}}""")
       assertEquals(listOf("tab.create"), clicked)
+    }
+  }
+
+  @Test
+  fun theHeaderPlacesAButtonForEveryItemInTheOrderGiven() {
+    val host = object : LensHost {
+      override fun readTextFile(path: String): String? = null
+
+      override fun listFolder(path: String): String? = null
+
+      override fun watchFolder(path: String) {}
+
+      override fun timerAfter(millis: Long, id: String) {}
+
+      override fun run(name: String, argsJson: String) {}
+    }
+    val state = """{"workspaces":[],"focused":true,"header":{"items":[
+      {"id":"inbox","name":"Inbox","kind":"side"},{"id":"containers","name":"Containers","kind":"popup"},{"id":"scheduler","name":"Scheduler","kind":"scheduler"}]}}"""
+    QuickJsEngine(host).use { engine ->
+      assertIs<LensResult.Reply>(engine.load(File("lens/src/jvmMain/resources/lenses/header/main.js").readText()))
+      val reply = assertIs<LensResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json
+      val row = assertIs<LensNode.Row>(assertIs<LensTree.Shown>(lensTree(reply, LensSlot.HEADER)).node)
+      assertEquals(listOf("inbox", "containers", "scheduler"), row.children.map { assertIs<LensNode.HeaderButton>(it).id })
     }
   }
 }

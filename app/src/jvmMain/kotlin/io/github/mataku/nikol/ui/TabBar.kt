@@ -77,7 +77,8 @@ fun TabBar(
   theme: Theme,
   onCommand: (Command) -> Unit,
   modifier: Modifier = Modifier,
-  buttons: List<HeaderButton> = emptyList(),
+  header: HeaderBar? = null,
+  onHeaderClick: (String) -> Unit = {},
   onButtonBounds: (String, Rect?) -> Unit = { _, _ -> },
 ) {
   val foreground = Color(opaque(theme.foreground))
@@ -137,7 +138,7 @@ fun TabBar(
         }
       }
       }
-      if (buttons.isNotEmpty()) HeaderButtons(buttons, theme, text, TAB_HEIGHT, onCommand, onButtonBounds)
+      header?.let { HeaderButtons(it, theme, text, TAB_HEIGHT, onCommand, onHeaderClick, onButtonBounds) }
     }
   }
 }
