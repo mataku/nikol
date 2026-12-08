@@ -67,8 +67,6 @@ jobs:
             echo
             echo "### Compared with the last runs on develop"
             echo
-            echo "At the last cycle, with the growth from the second cycle in brackets."
-            echo
             scripts/memory/compare.sh "${reports[@]}"
           } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}
