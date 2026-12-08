@@ -343,16 +343,23 @@ class KeptTerminalsTest {
     assertEquals(null, TerminalServerClient.connect(folder.path))
   }
 
+  // SocketProbe run with the test's own java rather than a script in /usr/bin/python3, a shim whose first call on a fresh CI machine took longer than the test waits.
+  // A refusal arrives at once and admitted is told only by the wait running out, so the wait stays well under the server's HELLO_TIMEOUT (1 s):
+  // past it the server closes a silent peer it admitted, which a longer wait read as a refusal.
+  private fun probe(seconds: Double): List<String> {
+    val java = ProcessHandle.current().info().command().orElseThrow()
+    val classPath = listOf(KeptTerminalsTest::class.java, Unit::class.java).map { File(it.protectionDomain.codeSource.location.toURI()).path }.distinct().joinToString(File.pathSeparator)
+    return listOf(java, "-cp", classPath, "io.github.mataku.nikol.process.SocketProbeKt", File(folder, SOCKET_FILE).path, seconds.toString())
+  }
+
   // A program in a tab must not get every other tab's input.
   @Test
   fun aProgramInATerminalCannotConnect() {
     val first = client()
-    val socket = File(folder, SOCKET_FILE).path
-    val probe = "import socket,time\ns=socket.socket(socket.AF_UNIX)\ns.connect('$socket')\ns.settimeout(2)\n" +
-      "try:\n  print('refused' if s.recv(1)==b'' else 'answered')\nexcept socket.timeout:\n  print('admitted')\n"
     val go = File(marks, "go")
     val probed = File(marks, "probed").also { makeFifo(it.toPath()) }
-    val (process, recorder) = open(first, "echo up; ${waitFor(go)}; /usr/bin/python3 -c \"$probe\"; : > '${probed.path}'; sleep 30")
+    val command = probe(0.5).joinToString(" ") { "'$it'" }
+    val (process, recorder) = open(first, "echo up; ${waitFor(go)}; $command; : > '${probed.path}'; sleep 30")
     recorder.awaitText("up")
     val live = checkNotNull(process.liveId())
     leave(first)
@@ -367,13 +374,9 @@ class KeptTerminalsTest {
   fun aSandboxedProcessCannotConnect() {
     val first = client()
     leaveOpen(first)
-    val socket = File(folder, SOCKET_FILE).path
-    fun probe(seconds: Double) = "import socket\ns=socket.socket(socket.AF_UNIX)\ns.connect('$socket')\ns.settimeout($seconds)\n" +
-      "try:\n  print('refused' if s.recv(1)==b'' else 'answered')\nexcept socket.timeout:\n  print('admitted')\n"
-    val sandboxed = ProcessBuilder("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/usr/bin/python3", "-c", probe(2.0)).start()
+    val sandboxed = ProcessBuilder(listOf("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)") + probe(0.5)).start()
     assertEquals("refused", sandboxed.inputStream.bufferedReader().readText().trim())
-    // Admitted is told only by the wait running out, and a refusal arrives at once, so the plain probe waits less than the sandboxed one.
-    val plain = ProcessBuilder("/usr/bin/python3", "-c", probe(1.0)).start()
+    val plain = ProcessBuilder(probe(0.5)).start()
     assertEquals("admitted", plain.inputStream.bufferedReader().readText().trim())
   }
 
