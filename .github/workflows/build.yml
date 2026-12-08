@@ -92,7 +92,7 @@ jobs:
           path: lens/runtime/build/outputs/roborazzi/
           retention-days: 7
 
-  # Keeps only the newest develop entry of each kind, so that the caches stay within the repository's 10 GB without the monthly cleanup.
+  # Keeps the newest develop entry of each kind and deletes every other cache, whatever its key or ref, so that a cache no prefix here names cannot pile up within the repository's 10 GB.
   prune-caches:
     needs: [macos, lint]
     if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
@@ -102,10 +102,16 @@ jobs:
       actions: write
     steps:
       - run: |
-          for prefix in gradle-home-macos- gradle-home-lint- konan- libghostty-vt-; do
-            gh cache list --repo "$REPO" --ref refs/heads/develop --key "$prefix" --sort created_at --order desc --limit 100 --json id --jq '.[1:][].id' |
-              xargs -r -n1 gh cache delete --repo "$REPO"
-          done
+          gh cache list --repo "$REPO" --sort created_at --order desc --limit 1000 --json id,key,ref --jq '
+            ["gradle-home-macos-", "gradle-home-lint-", "konan-", "libghostty-vt-"] as $prefixes
+            | reduce .[] as $c ({seen: {}, drop: []};
+                ([$prefixes[] | select(. as $p | $c.key | startswith($p))][0]) as $p
+                | if $c.ref == "refs/heads/develop" and $p != null and (.seen[$p] | not)
+                  then .seen[$p] = true
+                  else .drop += [$c.id]
+                  end)
+            | .drop[]' |
+            xargs -r -n1 gh cache delete --repo "$REPO"
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
