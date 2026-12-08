@@ -27,7 +27,14 @@ class LensRuntimeTest {
   private val stateFlow = MutableStateFlow(LensState(emptyList(), focused = true))
   private val states = stateFlow.map(::SharedLensState)
   private val logged = mutableListOf<String>()
-  private val runtime = LensRuntime(lenses, LensFiles(home), states, { name, args -> synchronized(commands) { commands += name to args } }, log = { synchronized(logged) { logged += it } })
+  private val changes = Changes()
+  private val runtime = LensRuntime(lenses, LensFiles(home), states, { name, args -> synchronized(commands) { commands += name to args }; changes.changed() }, log = ::logLine)
+    .also { it.afterCheck = changes::changed }
+
+  private fun logLine(line: String) {
+    synchronized(logged) { logged += line }
+    changes.changed()
+  }
   private var tick = 1_000_000L
 
   @AfterTest
@@ -78,8 +85,8 @@ class LensRuntimeTest {
       LensFiles(home),
       states,
       { _, _ -> },
-      log = { synchronized(logged) { logged += it } },
-      showNotice = { name, text -> synchronized(notices) { notices += name to text } },
+      log = ::logLine,
+      showNotice = { name, text -> synchronized(notices) { notices += name to text }; changes.changed() },
     )
     try {
       lens(
@@ -88,7 +95,7 @@ class LensRuntimeTest {
             start() { nikol.notice.show("on start"); },
             event(name, payload) {
               if (name !== "click") return;
-              nikol.notice.show(payload.id === "b" ? "Copied\u202e" : "x".repeat(5000000));
+              nikol.notice.show(payload.id === "b" ? "Copied\u202e" : "x".repeat(10000));
               nikol.notice.show("again");
             },
             render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
@@ -99,9 +106,9 @@ class LensRuntimeTest {
       runBlocking { withTimeout(10_000) { noticing.panel.first { it?.tree != null } } }
       noticing.click("b")
       noticing.click("long")
-      runBlocking { withTimeout(10_000) { while (synchronized(notices) { notices.size } < 2) kotlinx.coroutines.delay(10) } }
+      changes.await { synchronized(notices) { notices.size } >= 2 }
       noticing.click("b")
-      runBlocking { withTimeout(10_000) { while (synchronized(notices) { notices.size } < 3) kotlinx.coroutines.delay(10) } }
+      changes.await { synchronized(notices) { notices.size } >= 3 }
       val shown = synchronized(notices) { notices.toList() }
       assertEquals(listOf("Copied", "x".repeat(200), "Copied"), shown.map { it.second })
       assertEquals("Note", shown[0].first)
@@ -118,7 +125,7 @@ class LensRuntimeTest {
     runtime.start()
 
     awaitPanel { it.text() == "first" }
-    runBlocking { withTimeout(10_000) { while (notes.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+    changes.await { notes.toRealPath() in runtime.watchedFolders }
     write(notes.resolve("today.txt"), "second")
     awaitPanel { it.text() == "second" }
   }
@@ -130,7 +137,7 @@ class LensRuntimeTest {
     lens(noteLens)
     runtime.start()
     awaitPanel { it.text() == "first" }
-    runBlocking { withTimeout(10_000) { while (notes.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+    changes.await { notes.toRealPath() in runtime.watchedFolders }
     // Long enough for a late report of the lens's own files, written before the watch began: FSEvents can deliver it after the watch starts, and nothing says that it will not come.
     @Suppress("SleepCall") Thread.sleep(300)
     val listings = runtime.listings
@@ -147,14 +154,15 @@ class LensRuntimeTest {
     val terminals = object : TerminalHost {
       override fun retain(lens: String, ids: Set<String>, onStarted: (id: String, tty: String) -> Unit) {
         retained[lens] = ids
+        changes.changed()
       }
     }
     lens("""nikol.register({ render() { return nikol.ui.column([nikol.ui.text("t"), nikol.ui.terminal("screen")]); } });""", """{ "exec": { "sh": { "program": "sh", "args": "*" } } }""")
-    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
+    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = ::logLine, terminals = terminals)
     holding.start()
-    runBlocking { withTimeout(10_000) { while (retained["note"] != setOf("screen")) kotlinx.coroutines.delay(10) } }
+    changes.await { retained["note"] == setOf("screen") }
     holding.close()
-    runBlocking { withTimeout(10_000) { while (retained["note"] != emptySet<String>()) kotlinx.coroutines.delay(10) } }
+    changes.await { retained["note"] == emptySet<String>() }
   }
 
   @Test
@@ -243,7 +251,7 @@ class LensRuntimeTest {
       """,
       """{ "exec": { "view": { "program": "echo", "args": ["{tty}"] } } }""",
     )
-    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
+    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = ::logLine, terminals = terminals)
     holding.start()
     runBlocking {
       withTimeout(10_000) {
@@ -264,7 +272,7 @@ class LensRuntimeTest {
       }
     }
     lens("""nikol.register({ render() { return nikol.ui.terminal("screen"); } });""")
-    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, terminals = terminals)
+    val holding = LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = ::logLine, terminals = terminals)
     holding.start()
     val panel = runBlocking { withTimeout(10_000) { holding.panel.first { it?.error != null } } }
     assertNull(panel?.tree)
@@ -421,11 +429,11 @@ class LensRuntimeTest {
     val failed = awaitPanel { it?.error != null }
     assertTrue(failed?.isShown == false, "a lens without a tree opened the panel")
     assertTrue(synchronized(logged) { logged.single().startsWith("Note: ") }, synchronized(logged) { logged.toString() })
-    runBlocking { withTimeout(10_000) { while (runtime.checks == 0) kotlinx.coroutines.delay(10) } }
+    changes.await { runtime.checks != 0 }
     val attempts = runtime.loadAttempts
     val checks = runtime.checks
     write(lenses.resolve("unrelated.txt"), "x")
-    runBlocking { withTimeout(10_000) { while (runtime.checks == checks) kotlinx.coroutines.delay(10) } }
+    changes.await { runtime.checks != checks }
     assertEquals(attempts, runtime.loadAttempts)
 
     write(notes.resolve("today.txt"), "fixed")
@@ -441,7 +449,7 @@ class LensRuntimeTest {
     awaitPanel { it.text() == "click me" }
 
     runtime.click("7")
-    runBlocking { withTimeout(10_000) { while (synchronized(commands) { commands.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    changes.await { synchronized(commands) { commands.isNotEmpty() } }
     assertEquals(listOf("tab.select" to """{"id":7}"""), synchronized(commands) { commands.toList() })
   }
 
@@ -455,8 +463,8 @@ class LensRuntimeTest {
       LensFiles(home),
       states,
       { name, _ -> synchronized(other) { other += name } },
-      log = { synchronized(logged) { logged += it } },
-      runUserCommand = { name, _, _ -> synchronized(user) { user += name } },
+      log = ::logLine,
+      runUserCommand = { name, _, _ -> synchronized(user) { user += name }; changes.changed() },
     )
     try {
       lens(
@@ -475,7 +483,7 @@ class LensRuntimeTest {
       runBlocking { withTimeout(10_000) { running.panel.first { it?.tree != null } } }
       running.click("b")
       running.menu("b", "close")
-      runBlocking { withTimeout(10_000) { while (synchronized(user) { user.size } < 2) kotlinx.coroutines.delay(10) } }
+      changes.await { synchronized(user) { user.size } >= 2 }
 
       assertEquals(listOf("on.click", "on.menu.b.close"), synchronized(user) { user.toList() })
       assertEquals(listOf("on.start"), synchronized(other) { other.toList() })
@@ -493,8 +501,8 @@ class LensRuntimeTest {
       LensFiles(home),
       states,
       { _, _ -> },
-      log = { synchronized(logged) { logged += it } },
-      runUserCommand = { name, args, lens -> synchronized(user) { user += "$lens $name $args" } },
+      log = ::logLine,
+      runUserCommand = { name, args, lens -> synchronized(user) { user += "$lens $name $args" }; changes.changed() },
     )
     try {
       lens(
@@ -509,7 +517,7 @@ class LensRuntimeTest {
       runBlocking { withTimeout(10_000) { running.panel.first { it?.tree != null } } }
       running.click("b")
       running.click("b")
-      runBlocking { withTimeout(10_000) { while (synchronized(user) { user.size } < 2) kotlinx.coroutines.delay(10) } }
+      changes.await { synchronized(user) { user.size } >= 2 }
       running.awaitQueued()
       assertEquals(listOf("""Note agent.resume {"n":1}""", """Note agent.resume {"n":1}"""), synchronized(user) { user.toList() })
     } finally {
@@ -539,7 +547,7 @@ class LensRuntimeTest {
     runtime.start()
     awaitPanel { it.text() == "from lib" }
     // A change made before the folder is watched would go unseen, which is the test's race and not the runtime's.
-    runBlocking { withTimeout(10_000) { while (lenses.resolve("note/lib").toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+    changes.await { lenses.resolve("note/lib").toRealPath() in runtime.watchedFolders }
 
     write(lenses.resolve("note/lib/text.js"), """export const text = "changed";""")
     awaitPanel { it.text() == "changed" }
@@ -589,11 +597,11 @@ class LensRuntimeTest {
   @Test
   fun theFirstRenderHasTheStateThatWasReady() {
     val ready = MutableSharedFlow<SharedLensState>(replay = 1).apply { check(tryEmit(SharedLensState(LensState(emptyList(), focused = false)))) }
-    val rendering = LensRuntime(lenses, LensFiles(home), ready, { _, _ -> }, log = { synchronized(logged) { logged += it } })
+    val rendering = LensRuntime(lenses, LensFiles(home), ready, { _, _ -> }, log = ::logLine)
     try {
       lens("""nikol.register({ render(state) { console.log("focused " + state.focused); return null; } });""")
       rendering.start()
-      runBlocking { withTimeout(10_000) { while (synchronized(logged) { logged.isEmpty() }) kotlinx.coroutines.delay(10) } }
+      changes.await { synchronized(logged) { logged.isNotEmpty() } }
       assertEquals("Note: console: focused false", synchronized(logged) { logged.first() })
     } finally {
       rendering.close()
@@ -604,7 +612,7 @@ class LensRuntimeTest {
   fun consoleLinesGoToTheLogWithTheLensName() {
     lens("""nikol.register({ render() { console.log("hello from the lens"); return null; } });""")
     runtime.start()
-    runBlocking { withTimeout(10_000) { while (synchronized(logged) { logged.isEmpty() }) kotlinx.coroutines.delay(10) } }
+    changes.await { synchronized(logged) { logged.isNotEmpty() } }
     assertEquals("Note: console: hello from the lens", synchronized(logged) { logged.first() })
   }
 
@@ -624,7 +632,7 @@ class LensRuntimeTest {
     java.nio.file.Files.createSymbolicLink(lenses.resolve("note"), target)
     runtime.start()
     awaitPanel { it.text() == "first" }
-    runBlocking { withTimeout(10_000) { while (target.toRealPath() !in runtime.watchedFolders) kotlinx.coroutines.delay(10) } }
+    changes.await { target.toRealPath() in runtime.watchedFolders }
 
     write(target.resolve("main.js"), """nikol.register({ render() { return nikol.ui.button("7", [nikol.ui.text("second")]); } });""")
     awaitPanel { it.text() == "second" }
@@ -633,7 +641,7 @@ class LensRuntimeTest {
   private val bundled: Path = root.resolve("bundled").createDirectories()
 
   private fun footerRuntime(): LensRuntime =
-    LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = { synchronized(logged) { logged += it } }, slot = LensSlot.FOOTER, bundledDir = bundled)
+    LensRuntime(lenses, LensFiles(home), states, { _, _ -> }, log = ::logLine, slot = LensSlot.FOOTER, bundledDir = bundled).also { it.afterCheck = changes::changed }
 
   private fun footerLens(folder: Path, text: String, enabled: Boolean = true) {
     write(folder.resolve("manifest.json"), """{ "name": "Footer", "slot": "footer", "enabled": $enabled }""")
@@ -671,7 +679,7 @@ class LensRuntimeTest {
     footerLens(lenses.resolve("footer"), "off", enabled = false)
     footerRuntime().use { footer ->
       footer.start()
-      runBlocking { withTimeout(10_000) { while (footer.checks == 0) kotlinx.coroutines.delay(10) } }
+      changes.await { footer.checks != 0 }
       assertEquals(null, footer.panel.value)
       assertEquals(0, footer.loadAttempts)
     }

@@ -37,6 +37,7 @@ class LensProcesses(
   private var unlimitedStopped = false
 
   @Volatile internal var afterLaunch: (String) -> Unit = {}
+  @Volatile internal var afterEnd: (String) -> Unit = {}
 
   /** Answers a program the lens may not run as one that could not start, with [error] as the reason. */
   fun refuse(id: String, error: String, onDone: (JsonObject) -> Unit) = onDone(failure(id.take(MAX_ID_CHARS), error))
@@ -78,7 +79,7 @@ class LensProcesses(
         inputs.remove(process)?.close()
         (running.remove(process) && owner == generation) to stopped.remove(process)
       }
-      if (!reported) return@thread
+      if (!reported) return@thread afterEnd(name)
       onDone(
         if (wasStopped) {
           failure(name, "stopped")
@@ -97,6 +98,7 @@ class LensProcesses(
           failure(name, "timeout")
         },
       )
+      afterEnd(name)
     }
   }
 

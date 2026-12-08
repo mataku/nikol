@@ -22,8 +22,12 @@ class LensProcessesTest {
   private val home = Files.createTempDirectory("nikol-lens-exec").toRealPath()
   private val results = LinkedBlockingQueue<JsonObject>()
   private val launched = LinkedBlockingQueue<String>()
+  private val ended = LinkedBlockingQueue<String>()
   private val processes = LensProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 1_000, outputGraceMillis = 500)
-    .also { it.afterLaunch = launched::add }
+    .also {
+      it.afterLaunch = launched::add
+      it.afterEnd = ended::add
+    }
 
   @AfterTest
   fun cleanUp() {
@@ -91,12 +95,18 @@ class LensProcessesTest {
 
   @Test
   fun writingToAProgramThatReadsNothingDoesNotBlock() {
-    run("a", "sleep", "5", input = true)
-    awaitLaunch("a")
-    val chunk = "x".repeat(64 * 1024)
+    // Programs that outlive the deadline below, since one that ends clears its queue and would let a blocked write go on.
+    run("few", "sleep", "30", timeout = 30_000, input = true)
+    awaitLaunch("few")
+    run("many", "sleep", "30", timeout = 30_000, input = true)
+    awaitLaunch("many")
+    val small = "x".repeat(1024)
+    val large = "x".repeat(64 * 1024)
     val written = CompletableFuture<Unit>()
+    // Each limit on its own program, since small writes reach MAX_PENDING_WRITES long before MAX_PENDING_BYTES and large ones the other way round; both counts are past what the queue and a 64 KB pipe hold.
     thread(isDaemon = true) {
-      repeat(1_000) { processes.write("a", chunk) }
+      repeat(400) { processes.write("many", small) }
+      repeat(32) { processes.write("few", large) }
       written.complete(Unit)
     }
     // Not a time bound on the writes: a loaded CI machine took over a second for them, while a write that blocks never returns at all.
@@ -105,9 +115,9 @@ class LensProcessesTest {
 
   @Test
   fun aWriteLargerThanTheQueueStillReachesAProgramThatReads() {
-    run("a", "/usr/bin/python3", "-c", "import sys; print(len(sys.stdin.buffer.read(3 * 1024 * 1024)))", timeout = 30_000, input = true)
-    processes.write("a", "x".repeat(3 * 1024 * 1024))
-    assertEquals("3145728\n", next().text("stdout"))
+    run("a", "sh", "-c", "head -c 2097152 | wc -c", timeout = 30_000, input = true)
+    processes.write("a", "x".repeat(2 * 1024 * 1024))
+    assertEquals("2097152", next().text("stdout")?.trim())
   }
 
   // The environment can come from a login shell that takes seconds, and a lens writes to its program right after starting it.
@@ -137,9 +147,12 @@ class LensProcessesTest {
 
   @Test
   fun aProgramThatReadsNothingIsQueuedAtMostAMegabyteHoweverLargeEachWrite() {
-    run("a", "sleep", "5", input = true)
+    // A program that outlives the test, since one that ends clears its queue and would pass with no limit at all.
+    run("a", "sleep", "30", timeout = 30_000, input = true)
     awaitLaunch("a")
-    repeat(8) { processes.write("a", "x".repeat(1024 * 1024)) }
+    val megabyte = "x".repeat(1024 * 1024)
+    // Four, so that without the limit three would wait, past the one write the limit lets go over it, while the pipe takes the start of the first.
+    repeat(4) { processes.write("a", megabyte) }
     assertTrue(processes.queuedBytes("a") <= LensProcesses.MAX_PENDING_BYTES + 1024 * 1024, "queued ${processes.queuedBytes("a")}")
   }
 
@@ -165,11 +178,11 @@ class LensProcessesTest {
 
   @Test
   fun aProgramThatRunsTooLongIsStoppedWithItsChildren() {
-    val marker = home.resolve("child.pid")
-    run("a", "sh", "-c", "sleep 30 & echo \$! > '$marker'; wait", timeout = 300)
-    val result = next()
-    assertEquals("timeout", result.text("error"))
-    val child = Files.readString(marker).trim().toLong()
+    val fifo = fifo("child.pid")
+    run("a", "sh", "-c", "sleep 30 & echo \$! > '$fifo'; wait", timeout = 1_000)
+    // Read before the timeout ends the shell: until then the shell waits on the FIFO, where a file it had not written yet on a loaded machine failed the read.
+    val child = pidFrom(fifo)
+    assertEquals("timeout", next().text("error"))
     awaitEnd(child)
     assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the timeout")
   }
@@ -197,11 +210,10 @@ class LensProcessesTest {
   @Test
   fun aSlowEnvironmentDoesNotHoldTheCaller() {
     val environmentRead = CountDownLatch(1)
-    val slow = LensProcesses(home, environment = { environmentRead.await(5, TimeUnit.SECONDS); mapOf("PATH" to "/bin") })
+    val slow = LensProcesses(home, environment = { environmentRead.await(30, TimeUnit.SECONDS); mapOf("PATH" to "/bin") })
     try {
-      val started = System.nanoTime()
-      slow.start("a", "echo", listOf("late"), null) { results += it }
-      assertTrue(System.nanoTime() - started < 300_000_000, "start waited for the environment")
+      // Not a time bound on start: a start that waits for the environment holds until the latch, long after this deadline.
+      CompletableFuture.runAsync { slow.start("a", "echo", listOf("late"), null) { results += it } }.get(5, TimeUnit.SECONDS)
       environmentRead.countDown()
       assertEquals("late\n", next().text("stdout"))
     } finally {
@@ -259,7 +271,8 @@ class LensProcessesTest {
     run("a", "sleep", "30")
     awaitLaunch("a")
     processes.stopAll()
-    assertNull(results.poll(500, TimeUnit.MILLISECONDS))
+    assertEquals("a", ended.poll(10, TimeUnit.SECONDS))
+    assertNull(results.poll())
     run("b", "echo", "again")
     assertEquals("again\n", next().text("stdout"))
   }

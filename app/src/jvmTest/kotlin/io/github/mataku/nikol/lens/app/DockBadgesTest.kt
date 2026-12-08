@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.lens.app
 
+import io.github.mataku.nikol.process.Bell
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -10,6 +11,7 @@ import java.util.concurrent.Executors
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class DockBadgesTest {
   private val shown = mutableListOf<String?>()
@@ -27,12 +29,15 @@ class DockBadgesTest {
 
   private fun onDock(change: () -> Unit) = runBlocking(dock) { change() }
 
-  private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!synchronized(shown) { condition() }) delay(10) } }
+  private val recorded = Bell()
+
+  private fun waitFor(condition: () -> Boolean) = assertTrue(recorded.await(10) { synchronized(shown) { condition() } }, "the dock showed ${shownSoFar()}")
 
   private fun shownSoFar() = synchronized(shown) { shown.toList() }
 
   private fun record(label: String?) {
     synchronized(shown) { shown += label }
+    recorded.ring()
   }
 
   @Test

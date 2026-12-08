@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens
 
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -122,9 +123,8 @@ class LensServersTest {
     silent.startEarly()
     // The start runs under the lock and now waits for a hello that never comes.
     assertTrue(starting.await(5, TimeUnit.SECONDS))
-    val started = System.nanoTime()
-    silent.close()
-    assertTrue(System.nanoTime() - started < TimeUnit.MILLISECONDS.toNanos(500))
+    // Within half of the client's 5 s wait for a hello rather than 500 ms: a close that waits for the hello holds for all of it, and a loaded CI machine can take more than 500 ms to close.
+    CompletableFuture.runAsync { silent.close() }.get(2_500, TimeUnit.MILLISECONDS)
   }
 
   @Test

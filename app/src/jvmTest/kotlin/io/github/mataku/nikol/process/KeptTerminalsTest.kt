@@ -168,6 +168,7 @@ class KeptTerminalsTest {
   @Test
   fun anAppThatLeavesBeforeItsSocketArrivesDoesNotHoldTheTerminal() {
     val first = client()
+    // Output for as long as the test runs rather than one burst: the socket fills only with what comes after the second app attaches, which a burst would have finished before.
     val (process, recorder) = open(first, "echo started; while :; do head -c 200000 /dev/urandom | od -An -tx1; sleep 0.05; done")
     recorder.awaitText("started")
     val live = checkNotNull(process.liveId())

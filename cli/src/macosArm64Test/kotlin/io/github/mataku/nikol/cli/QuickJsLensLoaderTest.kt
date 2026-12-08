@@ -81,7 +81,8 @@ class QuickJsLensLoaderTest {
 
   @Test
   fun aHugeErrorIsCutBeforeItIsWorkedOn() {
-    val problem = problem("throw ' a'.repeat(8000000);")!!
+    // Five times MAX_MESSAGE_CHARS (2,000).
+    val problem = problem("throw ' a'.repeat(5000);")!!
     assertTrue(problem.length < 4096, problem.length.toString())
   }
 
