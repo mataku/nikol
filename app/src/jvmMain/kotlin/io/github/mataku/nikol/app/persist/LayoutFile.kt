@@ -48,6 +48,10 @@ class LayoutFile(private val path: Path, val load: LayoutLoad, private val debou
   private var needsBackUp = load == LayoutLoad.Unusable
   private var scheduled: ScheduledFuture<*>? = null
 
+  // What the file holds since this app last wrote it, read and written on the executor alone: a change of state that the layout leaves out,
+  // such as a subagent turning from working to idle, would otherwise rewrite the same file each second.
+  private var written: SavedLayout? = null
+
   @Volatile
   var source: () -> SavedLayout? = { null }
 
@@ -70,6 +74,7 @@ class LayoutFile(private val path: Path, val load: LayoutLoad, private val debou
     synchronized(this) { scheduled?.cancel(false) }
     executor.execute {
       try {
+        written = null
         Files.deleteIfExists(path)
         Files.deleteIfExists(backup)
         needsBackUp = false
@@ -86,6 +91,7 @@ class LayoutFile(private val path: Path, val load: LayoutLoad, private val debou
   }
 
   private fun write(layout: SavedLayout) {
+    if (layout == written && !needsBackUp) return
     try {
       val directory = path.toAbsolutePath().parent.createDirectories()
       if (needsBackUp) {
@@ -99,6 +105,7 @@ class LayoutFile(private val path: Path, val load: LayoutLoad, private val debou
       try {
         temporary.writeText(LayoutCodec.encode(layout))
         Files.move(temporary, path, ATOMIC_MOVE, REPLACE_EXISTING)
+        written = layout
       } finally {
         Files.deleteIfExists(temporary)
       }

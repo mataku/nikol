@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.lens.runtime.LensPanel
 import io.github.mataku.nikol.lens.runtime.ui.LensColors
 import io.github.mataku.nikol.lens.runtime.ui.NodeView
+import io.github.mataku.nikol.lens.runtime.ui.SharedSpinSteps
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.ui.core.LocalInterfaceText
 import io.github.mataku.nikol.ui.core.Spacing
@@ -37,7 +38,7 @@ fun FooterView(panel: LensPanel?, theme: Theme, onClick: (String) -> Unit, modif
       Modifier.fillMaxWidth().height(FOOTER_HEIGHT).padding(horizontal = Spacing.m).clipToBounds(),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      panel?.tree?.let { NodeView(it, colors, body, onClick, Modifier.weight(1f)) }
+      panel?.tree?.let { tree -> SharedSpinSteps(tree) { NodeView(tree, colors, body, onClick, Modifier.weight(1f)) } }
     }
   }
 }

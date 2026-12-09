@@ -14,8 +14,11 @@ import io.github.mataku.nikol.app.terminal.Foreground
 import io.github.mataku.nikol.app.terminal.isThisMachine
 
 // OSC 7 comes last because any program's output can carry one, and opening a shell in a directory chosen that way can run code from it (git's core.fsmonitor, direnv).
-fun tabDirectory(info: TerminalInfo, probe: TerminalProbe?, hostName: String): String? =
-  probe?.directory ?: info.directory.ifEmpty { null }?.takeIf { isThisMachine(info.directoryHost, hostName) }
+fun tabDirectory(info: TerminalInfo, probe: TerminalProbe?, hostName: String): String? = tabDirectoryFrom(info, probe?.directory, hostName)
+
+/** [tabDirectory] from the directory the process reports, without the rest of a probe. */
+fun tabDirectoryFrom(info: TerminalInfo, reported: String?, hostName: String): String? =
+  reported ?: info.directory.ifEmpty { null }?.takeIf { isThisMachine(info.directoryHost, hostName) }
 
 // A report alone does not prove a local agent: it may come over ssh, outlive the agent, or be printed by any program.
 fun tabAgent(info: TerminalInfo, foreground: Foreground?): AgentApp? {

@@ -161,7 +161,7 @@ class SessionHost(
   fun shellProcessId(id: TerminalId): Int? = sessions[id]?.shellProcessId()
 
   /** May be called from any thread; the working directory alone, without the foreground program that [probe] asks a kept tab's server for. */
-  fun directory(id: TerminalId): String? = sessions[id]?.directory()
+  override fun directory(id: TerminalId): String? = sessions[id]?.directory()
 
   override fun size(id: TerminalId): GridSize? = sessions[id]?.gridSize()
 

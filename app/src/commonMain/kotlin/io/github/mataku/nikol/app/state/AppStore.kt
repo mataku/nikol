@@ -46,7 +46,7 @@ import io.github.mataku.nikol.app.persist.restorePlan
 import io.github.mataku.nikol.app.persist.resumeInput
 import io.github.mataku.nikol.app.persist.savedLayout
 import io.github.mataku.nikol.app.persist.savedTab
-import io.github.mataku.nikol.app.persist.tabDirectory
+import io.github.mataku.nikol.app.persist.tabDirectoryFrom
 import io.github.mataku.nikol.app.persist.toSplit
 import io.github.mataku.nikol.settings.core.delegation.AgentDefinition
 import io.github.mataku.nikol.app.delegation.AgentRun
@@ -72,6 +72,7 @@ import io.github.mataku.nikol.settings.core.terminal.THEME_SYSTEM
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.settings.core.terminal.resolveTheme
 import io.github.mataku.nikol.app.terminal.directoryHost
+import io.github.mataku.nikol.app.terminal.titleTopic
 import io.github.mataku.nikol.app.terminal.workingDirectory
 import io.github.mataku.nikol.app.vt.FindCount
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -281,7 +282,7 @@ class AppStore(
       is Command.CancelPaste -> mutableState.update { it.withOverlays { it.copy(pendingPaste = null) } }
       is Command.TerminalExited -> exited(command.id)
       is Command.TerminalStatus -> reportStatus(command.id, command.status, command.shellInFront)
-      is Command.TerminalTitle -> change(command.id) { it.copy(title = command.title) }
+      is Command.TerminalTitle -> retitle(command.id, command.title)
       is Command.TerminalDirectory -> change(command.id) {
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
       }
@@ -400,7 +401,8 @@ class AppStore(
     mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.NewTabMenu }) } }
     val workspace = state.value.currentWorkspace ?: return
     val shown = workspace.activeTerminal
-    val directory = state.value.terminals[shown]?.let { tabDirectory(it, host.probe(shown), hostName) }
+    // The directory alone: a full probe also asks a kept tab's server for its foreground program, a round trip the window would wait for.
+    val directory = state.value.terminals[shown]?.let { tabDirectoryFrom(it, host.directory(shown), hostName) }
     val input = if (launch == NewTab.Orchestrator) orchestratorInput() ?: return else launchInput(launch)
     val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = input))
     replace(workspace.withTab(tab))
@@ -642,7 +644,7 @@ class AppStore(
     val target = workspace.activeTab
     if (target in state.value.workerTabs) return
     val terminal = workspace.activeTerminal
-    val directory = state.value.terminals[terminal]?.let { tabDirectory(it, host.probe(terminal), hostName) }
+    val directory = state.value.terminals[terminal]?.let { tabDirectoryFrom(it, host.directory(terminal), hostName) }
     val half = if (axis == Axis.HORIZONTAL) GridSize(size.cols / 2, size.rows) else GridSize(size.cols, size.rows / 2)
     val pane = Tab(TabId(nextTab++), startTerminal(half, directory))
     replace(state.value.currentWorkspace!!.withPane(target, axis, pane))
@@ -815,6 +817,14 @@ class AppStore(
       if (known.isEmpty()) return@update state
       state.copy(terminals = state.terminals + known.mapValues { (id, place) -> state.terminals.getValue(id).copy(place = place) })
     }
+  }
+
+  // Every reader of a terminal's title takes it through titleTopic, so a title that differs only in an agent's spinner glyph changes nothing shown
+  // and is not stored: storing it would make a new state several times a second for each working agent, and wake everything that follows the state.
+  private fun retitle(id: TerminalId, title: String) {
+    val before = state.value.terminals[id]?.title ?: return
+    if (before == title || titleTopic(before) == titleTopic(title)) return
+    change(id) { it.copy(title = title) }
   }
 
   private fun change(id: TerminalId, transform: (TerminalInfo) -> TerminalInfo) {

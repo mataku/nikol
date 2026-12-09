@@ -191,7 +191,7 @@ class LensRuntime(
   private val firstState = CompletableDeferred<Unit>()
   private var generation = 0
 
-  private inner class Loaded(val id: String, val folder: Path, val manifest: LensManifest, val source: String, var stamp: Long, val engine: LensEngine) {
+  private inner class Loaded(val id: String, val folder: Path, val manifest: LensManifest, var stamp: Long, val engine: LensEngine) {
     val watched = linkedMapOf<Path, Long>()
 
     // A side lens's popup runs beside its side as another copy of the same code; under the same name, each tree it drew would end the other's terminals.
@@ -211,7 +211,7 @@ class LensRuntime(
     // Written from the terminal host's callback as well as this runtime's thread.
     val ttys = ConcurrentHashMap<String, String>()
 
-    // The timers of this version, cancelled with its engine: a timer holds the version it was set by, and a long one left running would keep its source, icons and processes long after it was replaced.
+    // The timers of this version, cancelled with its engine: a timer holds the version it was set by, and a long one left running would keep its engine, icons and processes long after it was replaced.
     val timerScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
     fun stopEngine() {
@@ -612,7 +612,7 @@ class LensRuntime(
       mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, "could not start the engine: $e")
       return
     }
-    next = Loaded(found.id, folder, manifest, source, stamp, engine)
+    next = Loaded(found.id, folder, manifest, stamp, engine)
     val base = folder.resolve(manifest.main).parent.normalize()
     val imported = { name: String -> script(folder, base.resolve(name)) }
     when (val result = engine.load(source, imported)) {

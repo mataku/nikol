@@ -28,10 +28,15 @@ internal fun readOpened(path: Path, maxBytes: Int, flags: Int, singleLink: Boole
     // The descriptor's own entry under /dev/fd tells what was opened, whatever the path names now.
     if (!Files.isRegularFile(Path.of("/dev/fd/$fd"))) return null
     if (singleLink && !hasOneName(fd)) return null
-    val buffer = arena.allocate(maxBytes + 1L)
+    // Made the size of the file rather than of the limit: the arena zeroes what it allocates, and most files read here are a small part of their limit.
+    // One byte over the size, so that the read that finds the end needs no new buffer; grown only when the file grew after the size was taken.
+    val limit = maxBytes + 1L
+    val size = runCatching { Files.size(Path.of("/dev/fd/$fd")) }.getOrDefault(READ_STEP_BYTES)
+    var buffer = arena.allocate(size.coerceIn(0, maxBytes.toLong()) + 1)
     var total = 0L
-    while (total <= maxBytes) {
-      val count = Libc.read.invoke(fd, buffer.asSlice(total), maxBytes + 1L - total) as Long
+    while (total < limit) {
+      if (total == buffer.byteSize()) buffer = arena.allocate(minOf(limit, buffer.byteSize() * 2)).copyFrom(buffer)
+      val count = Libc.read.invoke(fd, buffer.asSlice(total), buffer.byteSize() - total) as Long
       if (count < 0) return null
       if (count == 0L) break
       total += count
@@ -80,3 +85,4 @@ fun readUntrustedLine(path: Path, maxBytes: Int): String? = Arena.ofConfined().u
 }
 
 private const val LINE_STEP_BYTES = 16 * 1024
+private const val READ_STEP_BYTES = 16 * 1024L

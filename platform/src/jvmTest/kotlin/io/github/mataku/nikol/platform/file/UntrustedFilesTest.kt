@@ -28,6 +28,32 @@ class UntrustedFilesTest {
   }
 
   @Test
+  fun aFileLargerThanOneStepOfTheBufferIsReadWhole() {
+    val text = (0 until 100_000).joinToString("") { (it % 10).toString() }
+    val file = folder.resolve("a.txt").also { it.writeText(text) }
+    val read = readUntrusted(file, 1024 * 1024)!!
+    assertEquals(text, read.text)
+    assertFalse(read.cut)
+  }
+
+  @Test
+  fun aFileOfExactlyTheLimitIsNotCut() {
+    val text = "x".repeat(32 * 1024)
+    val file = folder.resolve("a.txt").also { it.writeText(text) }
+    val read = readUntrusted(file, text.length)!!
+    assertEquals(text, read.text)
+    assertFalse(read.cut)
+  }
+
+  @Test
+  fun aFileOverALimitPastSeveralStepsIsCutThere() {
+    val file = folder.resolve("a.txt").also { it.writeText("y".repeat(70_000)) }
+    val read = readUntrusted(file, 50_000)!!
+    assertEquals("y".repeat(50_000), read.text)
+    assertTrue(read.cut)
+  }
+
+  @Test
   fun aLongerFileIsCutAtTheLimitAndSaysSo() {
     val file = folder.resolve("a.txt").also { it.writeText("hello world") }
     val read = readUntrusted(file, 5)!!
