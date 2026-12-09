@@ -7,6 +7,7 @@ import io.github.mataku.nikol.app.persist.SavedTab
 import io.github.mataku.nikol.app.persist.SavedWorkspace
 import io.github.mataku.nikol.app.delegation.ResumeScripts
 import io.github.mataku.nikol.app.delegation.RunId
+import io.github.mataku.nikol.app.delegation.elapsedMillis
 import io.github.mataku.nikol.settings.core.LoadedSettings
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SettingsLoad
@@ -54,6 +55,16 @@ class AppStoreRunRestoreTest {
     assertEquals(true, restored.restored)
     assertEquals("opus", restored.model)
     assertEquals(state.workspaces.single().tabs[1].id in state.workerTabs, true)
+  }
+
+  @Test
+  fun aRestoredRunKeepsItsRoleAndHasNoTaskOrStartTime() {
+    restore(layout(worker.copy(run = run.copy(role = "review"))))
+    val restored = state.runs.getValue(RunId(4))
+    assertEquals("review", restored.role)
+    assertEquals(null, restored.task)
+    assertEquals(null, restored.startedAt)
+    assertEquals(null, restored.elapsedMillis(now = 60_000))
   }
 
   @Test

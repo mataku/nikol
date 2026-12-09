@@ -75,4 +75,15 @@ class UntrustedFilesTest {
     val read = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it).apply { isDaemon = true } }.submit<BoundedRead?> { readUntrusted(fifo, 64) }
     assertNull(read.get(5, java.util.concurrent.TimeUnit.SECONDS))
   }
+
+  // A hard link is a regular file to every check of links, and a worker can make one to a file it may not read.
+  @Test
+  fun aFileWithASecondNameIsRefusedWhenAskedFor() {
+    val target = folder.resolve("secret").also { it.writeText("key") }
+    val second = Files.createLink(folder.resolve("report"), target)
+    assertEquals("key", readUntrusted(second, 64)?.text)
+    assertNull(readUntrusted(second, 64, singleLink = true))
+    Files.delete(target)
+    assertEquals("key", readUntrusted(second, 64, singleLink = true)?.text)
+  }
 }

@@ -49,6 +49,8 @@ import io.github.mataku.nikol.app.persist.toSplit
 import io.github.mataku.nikol.settings.core.delegation.AgentDefinition
 import io.github.mataku.nikol.app.delegation.AgentRun
 import io.github.mataku.nikol.app.delegation.MonotonicClock
+import io.github.mataku.nikol.app.delegation.taskSummary
+import io.github.mataku.nikol.app.delegation.isSavedRoleName
 import kotlin.time.Clock
 import io.github.mataku.nikol.app.delegation.ResumeScripts
 import io.github.mataku.nikol.app.delegation.RunId
@@ -387,6 +389,8 @@ class AppStore(
     effort = run.effort,
     directory = run.directory,
     restored = !running,
+    role = run.role,
+    timed = false,
   )
 
   private fun createTab(launch: NewTab) {
@@ -444,6 +448,9 @@ class AppStore(
       effort = command.effort,
       directory = command.directory,
       savesSession = command.savesSession,
+      role = command.role?.takeIf(::isSavedRoleName),
+      task = command.task?.let(::taskSummary),
+      startedAt = wallClock(),
     )
     mutableState.update { it.copy(runs = it.runs + (run.id to run)) }
   }
@@ -456,7 +463,7 @@ class AppStore(
     if (!state.value.runAgentInFront(run)) return
     if (!agentInFront) return
     host.submit(run.terminal, text)
-    mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock()))) }
+    mutableState.update { it.copy(runs = it.runs + (id to run.sent(clock(), wallClock(), taskSummary(text)))) }
   }
 
   private fun changeRun(id: RunId, transform: (AgentRun) -> AgentRun) {

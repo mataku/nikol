@@ -24,6 +24,8 @@ A worker can call only `nikol agent ask` (anything else is `ErrorCodes.WORKER`),
 
 An answer goes to the question that is open when `answer` arrives, not necessarily the one the caller's wait returned: a worker that replaces its question gets the answer to the earlier one, which affects only that worker. A question, like a report, is printed by `nikol agent wait` as the worker wrote it, control characters included, for the caller's harness to read.
 
+`wait` and `list` tell how long a run has worked on the instruction it has (`elapsedMillis`): from its start or the last `send` to now, or to its done or error once it reported one, so that a reused worker shows the time of the task at hand and a finished one what it took. It is counted on the monotonic clock, apart from `AgentRun.startedAt`, the wall-clock time of the same moment that lenses get, since the Mac's clock can be set while a run works. A lens gets a run (`LensTab.run`) only while the worker's tab and its caller's are open, as `AppState.workers` holds them, so that the state, built again on every change, does not grow with the runs of a launch. A run's `task`, the first line of the caller's prompt or of the text last sent, is cleaned as a tab's name is before it is kept, and is not saved with the layout or read back from the run folder: a prompt can hold a secret as a command line can, and a Codex worker can write the run folder. The role's name is saved; the time is not, since a resumed worker waits at its prompt, and a run brought back from the saved layout has no elapsed time until it is sent something (`AgentRun.timed`), also when its program kept running: its phase starts at the restart.
+
 The service's bookkeeping per run (`Attentions`, `ReturnedOutcomes`, `resultsSeen`) is never cleared, as `AppState.runs` is not: both grow only with the runs started in one launch, a few dozen bytes each. If runs are ever removed from the state, remove them there too.
 
 ## Runs across restarts
@@ -40,7 +42,7 @@ How much a worker may do unasked is the user's choice in the settings, per agent
 
 ## What a worker writes is untrusted
 
-- `result.md` is read only as a regular file, without following links, and cut at 4 MiB.
+- `result.md` is read only as a regular file, without following links, never when it is a second name of another file (a hard link, which a worker can make to a file it may not read), and cut at 4 MiB. A lens is told where it is (`LensTab.run.resultPath`) and reads it with its own `readTextFile`, which follows links elsewhere under the home folder, so inside the runs folder `LensFiles` (`unlinked`) reads only the files right in a run's folder, as `wait` reads a report, lists nothing through a link, and goes through one walk of the path that both checks and names what is read: otherwise a worker could point its report at any file there for a lens to show, or swap it for a link between a check and the read.
 - Old run folders are deleted without going through links.
 - The socket server finds the caller's tab from its process before it reads anything, and hands that tab to the request rather than looking it up again after the read, when the process may have exited and its id gone to another. It reads at most 2 MiB, and the whole request within 10 seconds, so a caller sending a byte now and then cannot hold a connection; while a request is being read, one tab may hold at most 4 connections, so that a worker cannot take them all before it is known what it asks. A `wait` stops once its caller hangs up.
 

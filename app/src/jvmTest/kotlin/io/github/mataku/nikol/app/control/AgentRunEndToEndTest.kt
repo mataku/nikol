@@ -89,7 +89,10 @@ class AgentRunEndToEndTest {
     val exitCode = readFifo(code, 30).trim()
     assertEquals("run 1 (tab 2)", home.resolve("start.txt").readText().trim())
     assertEquals("0", exitCode, out.readText())
-    assertEquals("fake report for: Review the branch.", out.readText().trim())
+    val printed = out.readText().lines().filter { it.isNotBlank() }
+    assertEquals("fake report for: Review the branch.", printed.first())
+    assertTrue(Regex("nikol: run 1 finished in \\d+s").matches(printed.last()), out.readText())
+    assertEquals(2, printed.size, out.readText())
     val workspace = store.state.value.workspaces.single()
     assertEquals(2, workspace.tabs.size)
     assertEquals(caller, workspace.activeTerminal)

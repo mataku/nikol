@@ -116,6 +116,8 @@ sealed class Command(val name: String) {
     val model: String? = null,
     val effort: String? = null,
     val savesSession: Boolean = true,
+    val role: String? = null,
+    val task: String? = null,
   ) : Command("agent.run.start")
 
   data object HideWorker : Command("agent.worker.hide")

@@ -14,7 +14,8 @@ class AppStoreRunTest {
   private val host = FakeHost()
   private val posted = ArrayList<() -> Unit>()
   private var now = 1_000L
-  private val store = AppStore(host, FakeClipboard(), clock = { now }) { posted += it }
+  private var wallNow = 1_765_000_000_000L
+  private val store = AppStore(host, FakeClipboard(), clock = { now }, wallClock = { wallNow }) { posted += it }
   private val state get() = store.state.value
 
   private fun send(id: TerminalId, event: TerminalEvent) {
@@ -129,6 +130,39 @@ class AppStoreRunTest {
     val run = state.runs.getValue(RunId(1))
     assertEquals(9_000L, run.phaseSince)
     assertNull(run.lastState)
+  }
+
+  @Test
+  fun aRunKeepsItsRoleItsTaskAndWhenItStarted() {
+    val caller = create()
+    store.run(Command.StartRun(RunId(1), caller, "codex", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app", script = "/start/1.sh", role = "review", task = "Review the diff."))
+    val run = state.runs.getValue(RunId(1))
+    assertEquals("review", run.role)
+    assertEquals("Review the diff.", run.task)
+    assertEquals(1_765_000_000_000L, run.startedAt)
+  }
+
+  // The command's sender cleans them too; the store does not rely on it, since what it keeps goes to every lens.
+  @Test
+  fun aRunsRoleAndTaskAreCleanedWhoeverSendsTheCommand() {
+    val caller = create()
+    store.run(Command.StartRun(RunId(1), caller, "codex", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app", script = "/start/1.sh", role = "../x", task = "Fix\u202E it\nnow"))
+    val run = state.runs.getValue(RunId(1))
+    assertNull(run.role)
+    assertEquals("Fix it", run.task)
+  }
+
+  @Test
+  fun sendReplacesTheTaskAndWhenItStarted() {
+    val caller = create()
+    store.run(Command.StartRun(RunId(1), caller, "codex", reportsStatus = true, folder = "/runs/1-100", directory = "/src/app", script = "/start/1.sh", role = "review", task = "Review the diff."))
+    send(state.runs.getValue(RunId(1)).terminal, TerminalEvent.ForegroundChanged("codex", isShell = false))
+    wallNow += 60_000
+    store.run(Command.SendToRun(RunId(1), "\nFix the review comments.\nThere are three.", agentInFront = true))
+    val run = state.runs.getValue(RunId(1))
+    assertEquals("review", run.role)
+    assertEquals("Fix the review comments.", run.task)
+    assertEquals(1_765_000_060_000L, run.startedAt)
   }
 
   @Test

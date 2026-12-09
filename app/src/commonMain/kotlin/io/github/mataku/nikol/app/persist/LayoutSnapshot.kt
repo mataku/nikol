@@ -60,7 +60,7 @@ fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout {
 private fun savedRun(run: AgentRun, workspace: Workspace): SavedRun? {
   if (!run.savesSession) return null
   val caller = workspace.tabs.indexOfFirst { it.id == run.caller }.takeIf { it >= 0 } ?: return null
-  return SavedRun(run.id.value, run.agent, run.folder, caller, run.model, run.effort, run.directory)
+  return SavedRun(run.id.value, run.agent, run.folder, caller, run.model, run.effort, run.directory, run.role)
 }
 
 /** The parts of [AppState] that a saved layout is made from; when they are unchanged after a command, the layout needs no new save. */

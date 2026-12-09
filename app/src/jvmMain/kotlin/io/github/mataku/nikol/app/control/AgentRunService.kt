@@ -17,6 +17,7 @@ import io.github.mataku.nikol.agent.protocol.PROTOCOL_VERSION
 import io.github.mataku.nikol.agent.protocol.Request
 import io.github.mataku.nikol.agent.protocol.RoleSummary
 import io.github.mataku.nikol.agent.protocol.RolesResult
+import io.github.mataku.nikol.agent.protocol.RunElapsed
 import io.github.mataku.nikol.agent.protocol.RunSummary
 import io.github.mataku.nikol.agent.protocol.SendParams
 import io.github.mataku.nikol.agent.protocol.StartParams
@@ -53,6 +54,9 @@ import io.github.mataku.nikol.app.delegation.stateName
 import io.github.mataku.nikol.app.delegation.callerAgent
 import io.github.mataku.nikol.app.delegation.callerTerminal
 import io.github.mataku.nikol.app.delegation.chooseOutcome
+import io.github.mataku.nikol.app.delegation.elapsedMillis
+import io.github.mataku.nikol.app.delegation.reportedEnd
+import io.github.mataku.nikol.app.delegation.taskSummary
 import io.github.mataku.nikol.app.delegation.final
 import io.github.mataku.nikol.app.delegation.promptWithResult
 import io.github.mataku.nikol.app.delegation.runOutcome
@@ -241,7 +245,7 @@ class AgentRunService(
     Files.createDirectory(folder)
     folder.resolve(PROMPT_FILE).writeText(promptWithResult(prompt, "$folderPath/$RESULT_FILE"))
     val scriptPath = startScripts.write(id.value, script) ?: return Codec.failure(ErrorCodes.FAILED, "Nikol could not write the run's start script")
-    run(Command.StartRun(id, caller, name, agent.reportsStatus, folderPath, directory.toString(), scriptPath, launch.choice.model, launch.choice.effort, agent.savesSession))
+    run(Command.StartRun(id, caller, name, agent.reportsStatus, folderPath, directory.toString(), scriptPath, launch.choice.model, launch.choice.effort, agent.savesSession, role?.name, taskSummary(params.prompt)))
     if (!awaitState { id in it.runs }) return Codec.failure(ErrorCodes.FAILED, "Nikol could not open a tab for the run")
     return Codec.success(StartResult.serializer(), StartResult(id.value, state().runs.getValue(id).tab.value))
   }
@@ -264,8 +268,11 @@ class AgentRunService(
     while (true) {
       val state = state()
       ids.firstOrNull { it !in state.runs }?.let { return unknownRun(it) }
-      if (peerGone()) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT))
       val now = clock()
+      // A timed-out wait says its times are of runs still working, so a run that reported its end is left out of them.
+      fun elapsed(working: Boolean = false) = ids.map { state.runs.getValue(it) }.filterNot { working && it.reportedEnd }
+        .mapNotNull { run -> run.elapsedSeconds(now)?.let { RunElapsed(run.id.value, it) } }
+      if (peerGone()) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT))
       val chosen = chooseOutcome(ids.map { id -> entry(state.runs.getValue(id), state, now) })
       if (chosen?.outcome != null) {
         val run = state.runs.getValue(chosen.run)
@@ -276,9 +283,9 @@ class AgentRunService(
           is RunOutcome.Question -> run.question?.text
           else -> null
         }
-        return Codec.success(WaitResult.serializer(), WaitResult(chosen.outcome.wire, text, run.id.value))
+        return Codec.success(WaitResult.serializer(), WaitResult(chosen.outcome.wire, text, run.id.value, elapsed()))
       }
-      if (now >= until) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT))
+      if (now >= until) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT, elapsed = elapsed(working = true)))
       // Polls AppState, which reports its changes through a StateFlow: existing work to replace with a wait on that flow.
       @Suppress("SleepCall") Thread.sleep(pollMillis)
     }
@@ -371,10 +378,13 @@ class AgentRunService(
   }
 
   private fun list(caller: TerminalId): String {
+    val now = clock()
     val runs = state().listedRuns(caller)
-      .map { RunSummary(it.id.value, it.agent, it.tab.value, it.stateName()) }
+      .map { RunSummary(it.id.value, it.agent, it.tab.value, it.stateName(), it.elapsedSeconds(now)) }
     return Codec.success(ListResult.serializer(), ListResult(runs))
   }
+
+  private fun AgentRun.elapsedSeconds(now: Long): Int? = elapsedMillis(now)?.let { (it / secondMillis).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
 
   private fun roles(): String {
     val roles = roleFiles.workerNames().asSequence().mapNotNull { (readWorkerRole(it) as? RoleFiles.Read.Found)?.role }.take(MAX_LISTED_ROLES)
@@ -406,7 +416,7 @@ class AgentRunService(
   private fun isReport(path: Path): Boolean = Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
 
   private fun readResult(path: Path): String? {
-    val read = readUntrusted(path, MAX_RESULT_BYTES) ?: return null
+    val read = readUntrusted(path, MAX_RESULT_BYTES, singleLink = true) ?: return null
     return (if (read.cut) "${read.text}\n[nikol: the report was cut at 4 MiB]" else read.text).takeIf { it.isNotBlank() }
   }
 

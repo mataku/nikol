@@ -15,17 +15,19 @@ class BoundedRead(val bytes: ByteArray, val cut: Boolean) {
 /**
  * Reads a file that someone else may write, such as a worker's report or a repository's HEAD: only a regular file, never through a link, and never more than [maxBytes].
  * Null when it is not a regular file or cannot be read.
+ * With [singleLink], also null when the file has another name: a writer that cannot read a file can still give it a second name in a folder it may write, as a hard link, which no check of links sees.
  */
 // Opened without following a link and checked through the open descriptor, not checked by path and then opened: the writer could swap the file for a link to /dev/zero, or for a FIFO, between the check and the read.
 // Opened without waiting, since opening a FIFO waits for a writer that may never come, and the thread waiting would hold what it holds for good, such as a connection of the control socket.
-fun readUntrusted(path: Path, maxBytes: Int): BoundedRead? = readOpened(path, maxBytes, FilePlatform.current.untrustedReadFlags)
+fun readUntrusted(path: Path, maxBytes: Int, singleLink: Boolean = false): BoundedRead? = readOpened(path, maxBytes, FilePlatform.current.untrustedReadFlags, singleLink)
 
-internal fun readOpened(path: Path, maxBytes: Int, flags: Int): BoundedRead? = Arena.ofConfined().use { arena ->
+internal fun readOpened(path: Path, maxBytes: Int, flags: Int, singleLink: Boolean = false): BoundedRead? = Arena.ofConfined().use { arena ->
   val fd = Libc.open.invoke(arena.allocateFrom(path.toString()), flags) as Int
   if (fd < 0) return null
   try {
     // The descriptor's own entry under /dev/fd tells what was opened, whatever the path names now.
     if (!Files.isRegularFile(Path.of("/dev/fd/$fd"))) return null
+    if (singleLink && !hasOneName(fd)) return null
     val buffer = arena.allocate(maxBytes + 1L)
     var total = 0L
     while (total <= maxBytes) {
@@ -39,6 +41,14 @@ internal fun readOpened(path: Path, maxBytes: Int, flags: Int): BoundedRead? = A
   } finally {
     Libc.close.invoke(fd) as Int
   }
+}
+
+private fun hasOneName(fd: Int): Boolean = try {
+  Files.getAttribute(Path.of("/dev/fd/$fd"), "unix:nlink") == 1
+} catch (e: java.io.IOException) {
+  false
+} catch (e: UnsupportedOperationException) {
+  false
 }
 
 /**

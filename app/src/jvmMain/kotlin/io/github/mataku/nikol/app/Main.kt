@@ -175,7 +175,7 @@ fun launchApp(launch: AppLaunch) {
   PanePlaceWatch(store.state, hostName, home.toString(), host::directory) { places -> SwingUtilities.invokeLater { run(Command.TerminalPlaces(places)) } }
   val lensLog = LensLog(defaultLensLogPath())
   keyMap(settings.settings.keys).problems.forEach { lensLog.write("settings.json keys: $it") }
-  val appLenses = AppLenses(store.state, { host.probe(it)?.foreground }, agentSessions, home, lensLog, run)
+  val appLenses = AppLenses(store.state, { host.probe(it)?.foreground }, agentSessions, home, lensLog, run, runs = defaultRunsFolder())
   val popups = appLenses.popups
   val control = if (!launch.throwaway) agentRunControl(store, host, roleFiles, answersAgents, run) else null
   launch.onStarted(store)

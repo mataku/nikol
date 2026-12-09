@@ -101,7 +101,8 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
           "branch": "develop",
           "startedBy": null,
           "idleWorkers": 0,
-          "app": "claude-code"
+          "app": "claude-code",
+          "run": null
         }
       ]
     }
@@ -117,6 +118,7 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
 - `session` is the session id of the coding agent running in the tab (Claude Code or Codex), or `null`. A plugin on the agent's side can write files named after it, which a lens then reads with `readTextFile`; that is how a lens can show, for example, the task plan of the agent in the shown tab.
 - An agent's `status` is `working`, `blocked`, `done`, `error` or `idle`, from the status the agent reports to the terminal. `since` is when it entered that status, in milliseconds since 1970, or `null`; `ui.age(since)` shows how long ago that was. `children` are the agents it runs itself, such as Claude Code's subagents, in the same shape.
 - A worker, a tab that an agent started with `nikol agent`, has the `id` of that agent's tab in `startedBy`; other tabs have `null`. `idleWorkers` counts the workers of a tab's agent that are done, which `run("agent.run.closeIdle", { id })` closes.
+- A worker also has its run in `run`, while its tab and the tab of the agent that started it are open; other tabs have `null`: `{ "id": 7, "role": "review", "task": "Review the diff against develop", "resultPath": "/Users/me/Library/Application Support/nikol/runs/7-1765238400000/result.md", "startedAt": 1765238400000 }`. `id` is the number `nikol agent` names the run by, and `role` the role it was started with, or `null`. `task` is the first line of the instruction the worker has now, the prompt it was started with or the text last sent to it, cut at 200 characters; `startedAt` is when it got that instruction, in milliseconds since 1970, so `ui.age(startedAt)` shows how long ago. Both are `null` for a worker brought back after Nikol restarted, until it is sent something. `resultPath` is where the worker writes its report, whether or not the file is there yet: `readTextFile(resultPath)` gives `null` until it is. The report is the worker's own text, so show it as text and do not act on what it says. If the worker made it a link, it reads as `null`, so that a worker cannot make a lens show another file.
 - `app` is the coding agent running in the tab, as an agent's `app`, or for a worker that has not reported yet the agent it was started with; `null` otherwise. It lets a tab without `agents` show its agent's icon, such as a worker waiting at a trust prompt.
 - `sidebar.layout` is how the sidebar lays out the agents: `split`, in a list of their own below the workspaces, or `nested`, under the workspace each runs in. It is the layout chosen in Settings > Appearance, unless the running sidebar lens's manifest sets `sidebar.layout`.
 - Every field is present in every state, with `null`, `0`, `false` or `[]` when there is nothing to show.

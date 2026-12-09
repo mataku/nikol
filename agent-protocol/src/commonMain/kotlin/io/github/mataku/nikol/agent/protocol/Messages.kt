@@ -67,7 +67,11 @@ enum class WaitOutcome(val exitCode: Int) {
 }
 
 @Serializable
-data class WaitResult(val outcome: WaitOutcome, val result: String? = null, val run: Int? = null)
+data class RunElapsed(val run: Int, val seconds: Int)
+
+/** [elapsed] holds, for each run waited for whose time is known, how long it has worked on the instruction it has. */
+@Serializable
+data class WaitResult(val outcome: WaitOutcome, val result: String? = null, val run: Int? = null, val elapsed: List<RunElapsed> = emptyList())
 
 @Serializable
 data class AskParams(val text: String, val timeoutSeconds: Int)
@@ -92,7 +96,7 @@ data class SendParams(val run: Int, val text: String)
 data class CloseParams(val runs: List<Int>)
 
 @Serializable
-data class RunSummary(val run: Int, val agent: String, val tab: Int, val state: String)
+data class RunSummary(val run: Int, val agent: String, val tab: Int, val state: String, val elapsedSeconds: Int? = null)
 
 @Serializable
 data class ListResult(val runs: List<RunSummary>)

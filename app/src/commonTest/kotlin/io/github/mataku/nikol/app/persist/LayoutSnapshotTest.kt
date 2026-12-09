@@ -182,6 +182,17 @@ class LayoutSnapshotTest {
     ),
   )
 
+  // The task is a line of the prompt, which can hold a secret as a command line can.
+  @Test
+  fun aWorkersRoleIsSavedAndItsTaskIsNot() {
+    val run = workerState.runs.getValue(RunId(4)).copy(role = "review", task = "Use the token abc123.", startedAt = 1_765_000_000_000L)
+    val layout = savedLayout(workerState.copy(runs = mapOf(run.id to run))) { SavedTab("/w") }
+    assertEquals("review", layout.workspaces.single().tabs[1].run?.role)
+    val text = LayoutCodec.encode(layout)
+    assertEquals(false, text.contains("abc123"), text)
+    assertEquals(false, text.contains("1765000000000"), text)
+  }
+
   @Test
   fun aWorkersRunIsSavedWithItsCallersPlace() {
     val tabs = savedLayout(workerState) { SavedTab("/w") }.workspaces.single().tabs
