@@ -97,7 +97,7 @@ import io.github.mataku.nikol.lens.runtime.ui.LensInput
 import io.github.mataku.nikol.app.ui.AgentIconView
 import io.github.mataku.nikol.ui.core.LocalInterfaceText
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensTerminal
-import io.github.mataku.nikol.lens.runtime.ui.LocalLensShowsMarkdown
+import io.github.mataku.nikol.lens.runtime.ui.LocalLensShowsDocuments
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensWebView
 import io.github.mataku.nikol.ui.core.LocalTitleBarRegions
 import io.github.mataku.nikol.lens.runtime.ui.LensPanelView
@@ -274,7 +274,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
           }
         }
         shownPanel?.let { panel ->
-          CompositionLocalProvider(LocalLensWebView provides chrome.webView, LocalLensShowsMarkdown provides true, LocalLensMenu provides lenses.right::menu, LocalLensInput provides lenses.right.input) {
+          CompositionLocalProvider(LocalLensWebView provides chrome.webView, LocalLensShowsDocuments provides true, LocalLensMenu provides lenses.right::menu, LocalLensInput provides lenses.right.input) {
             LensPanelView(panel, theme, lenses.right::click, Modifier.widthDp(paneDrag.panelWidth).fillMaxHeight(), topInset = titleBar)
           }
         }
@@ -478,7 +478,7 @@ private fun SideLens(
     CompositionLocalProvider(
       LocalLensTerminal provides terminal,
       LocalLensWebView provides webView,
-      LocalLensShowsMarkdown provides true,
+      LocalLensShowsDocuments provides true,
       LocalLensMenu provides menu,
       LocalLensInput provides input,
     ) {

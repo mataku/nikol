@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensSlot
+import io.github.mataku.nikol.lens.core.MAX_DIFF_CHARS
 import io.github.mataku.nikol.lens.core.MAX_MARKDOWN_CHARS
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -540,6 +541,40 @@ class LensTreeTest {
   }
 
   @Test
+  fun aPanelShowsItsTitleUnlessItSaysNot() {
+    assertEquals(true, (shown("""{"type":"panel","header":[]}""") as LensNode.Panel).showTitle)
+    assertEquals(false, (shown("""{"type":"panel","header":[],"showTitle":false}""") as LensNode.Panel).showTitle)
+  }
+
+  @Test
+  fun aDiffViewKeepsItsTextAndFillsThePanel() {
+    val node = assertIs<LensTree.Shown>(lensTree("""{"tree":{"type":"column","children":[{"type":"diff","id":"a.txt","text":"@@ -1 +1 @@"}]}}""")).node
+    assertEquals(LensNode.Column(listOf(LensNode.Diff("a.txt", "@@ -1 +1 @@"))), node)
+    assertTrue(fillsPanel(node))
+    assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"diff","text":"x"}}"""))
+  }
+
+  @Test
+  fun aDiffViewCannotSitInAHeaderACardOrAHorizontalScrollAndATreeHoldsOne() {
+    for (tree in listOf(
+      """{"type":"panel","header":[{"type":"diff","id":"d"}]}""",
+      """{"type":"card","children":[{"type":"diff","id":"d"}]}""",
+      """{"type":"scroll","orientation":"horizontal","children":[{"type":"diff","id":"d"}]}""",
+      """{"type":"disclosure","id":"x","children":[{"type":"diff","id":"d"}]}""",
+      """{"type":"column","children":[{"type":"diff","id":"a"},{"type":"diff","id":"b"}]}""",
+    )) {
+      assertIs<LensTree.Invalid>(lensTree("""{"tree":$tree}"""), tree)
+    }
+  }
+
+  @Test
+  fun aDiffTextLongerThanTheLimitIsCut() {
+    val long = "a".repeat(MAX_DIFF_CHARS + 1)
+    assertEquals(LensNode.Diff("d", long.take(MAX_DIFF_CHARS), cut = true), assertIs<LensTree.Shown>(lensTree("""{"tree":{"type":"diff","id":"d","text":"$long"}}""")).node)
+    assertEquals(LensNode.Diff("d", "a", cut = true), assertIs<LensTree.Shown>(lensTree("""{"tree":{"type":"diff","id":"d","text":"a","cut":true}}""")).node)
+  }
+
+  @Test
   fun aMarkdownTextLongerThanTheLimitIsCut() {
     val long = "a".repeat(MAX_MARKDOWN_CHARS + 1)
     assertEquals(LensNode.Markdown("d", long.take(MAX_MARKDOWN_CHARS), cut = true), assertIs<LensTree.Shown>(lensTree("""{"tree":{"type":"markdown","id":"d","text":"$long"}}""")).node)
@@ -564,7 +599,7 @@ class LensTreeTest {
   @Test
   fun aHorizontalScrollCannotHoldAPartThatTakesTheSpaceLeft() {
     assertEquals(
-      "a horizontal scroll cannot hold a terminal, a web view or a markdown view",
+      "a horizontal scroll cannot hold a terminal, a web view, a markdown view or a diff view",
       refused("""{"type":"scroll","orientation":"horizontal","children":[{"type":"row","children":[{"type":"terminal","id":"t"}]}]}"""),
     )
     assertIs<LensNode.Scroll>(shown("""{"type":"scroll","children":[{"type":"terminal","id":"t"}]}"""))
@@ -645,9 +680,9 @@ class LensTreeTest {
   fun aCardHoldsItsChildrenWithBoundedSpace() {
     assertEquals(LensNode.Card(listOf(LensNode.Text("a")), padding = 12, gap = 0), shown("""{"type":"card","children":[{"type":"text","text":"a"}]}"""))
     assertEquals(LensNode.Card(emptyList(), padding = 32, gap = 64), shown("""{"type":"card","padding":100,"gap":100}"""))
-    assertEquals("a card cannot hold a terminal, a web view or a markdown view", refused("""{"type":"card","children":[{"type":"markdown","id":"m"}]}"""))
+    assertEquals("a card cannot hold a terminal, a web view, a markdown view or a diff view", refused("""{"type":"card","children":[{"type":"markdown","id":"m"}]}"""))
     assertEquals(
-      "a card cannot hold a terminal, a web view or a markdown view",
+      "a card cannot hold a terminal, a web view, a markdown view or a diff view",
       refused("""{"type":"column","children":[{"type":"terminal","id":"t"},{"type":"card","children":[{"type":"terminal","id":"t"}]}]}"""),
     )
     assertEquals(setOf("t"), terminalIds(LensNode.Card(listOf(LensNode.Terminal("t")))))

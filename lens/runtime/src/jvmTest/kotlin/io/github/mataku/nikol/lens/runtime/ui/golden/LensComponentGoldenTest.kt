@@ -183,6 +183,31 @@ class LensComponentGoldenTest {
   )
 
   @Test
+  fun diff() = golden(
+    "diff",
+    300,
+    LensNode.Diff(
+      "src/greet.go",
+      """
+      |diff --git a/src/greet.go b/src/greet.go
+      |index 3b18e51..a1f2c09 100644
+      |--- a/src/greet.go
+      |+++ b/src/greet.go
+      |@@ -8,5 +8,7 @@ func greet(name string) string {
+      | ${"\t"}if name == "" {
+      |-${"\t"}${"\t"}return "Hello"
+      |+${"\t"}${"\t"}return "こんにちは"
+      | ${"\t"}}
+      |+${"\t"}// A long line wraps, and its colour reaches the bottom of the row it takes up in the narrow side panel.
+      | ${"\t"}return fmt.Sprintf("Hello, %s", name)
+      | }
+      |+var admin = "user${"\u202E"} // hidden"
+      |""".trimMargin(),
+    ),
+    before = LensNode.Diff("src/greet.go", ""),
+  )
+
+  @Test
   fun button() = golden(
     "button",
     160,

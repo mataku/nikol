@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensSlot
+import io.github.mataku.nikol.lens.core.MAX_DIFF_CHARS
 import io.github.mataku.nikol.lens.core.MAX_MARKDOWN_CHARS
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -8,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -407,6 +409,26 @@ class LensRuntimeTest {
     val tree = awaitPanel { it?.tree is LensNode.Markdown }?.tree as LensNode.Markdown
     assertEquals(MAX_MARKDOWN_CHARS, tree.text.length)
     assertTrue(tree.cut)
+  }
+
+  @Test
+  fun aDiffOfTabsAndControlCharactersIsCutAtALineBeforeTheReplyLimit() {
+    lens("""nikol.register({ render() { return nikol.ui.diff("a.go", "+\t\t\u0001\u0002\n".repeat(200000)); } });""")
+    runtime.start()
+
+    val tree = awaitPanel { it?.tree is LensNode.Diff }?.tree as LensNode.Diff
+    assertTrue(tree.cut)
+    assertTrue(tree.text.endsWith("\n"), "cut at a line's end")
+    assertTrue(Json.encodeToString(tree.text).length <= MAX_DIFF_CHARS, "${Json.encodeToString(tree.text).length} escaped characters")
+    assertTrue(tree.text.length > MAX_DIFF_CHARS / 6 * 9 / 10, "kept ${tree.text.length} characters")
+  }
+
+  @Test
+  fun aShortDiffIsKeptWhole() {
+    lens("""nikol.register({ render() { return nikol.ui.diff("a.go", "@@ -1 +1 @@\n-a\n+b\n"); } });""")
+    runtime.start()
+
+    assertEquals(LensNode.Diff("a.go", "@@ -1 +1 @@\n-a\n+b\n"), awaitPanel { it?.tree is LensNode.Diff }?.tree)
   }
 
   @Test

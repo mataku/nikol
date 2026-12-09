@@ -22,7 +22,7 @@ class MarkdownViewTest {
   @Test
   fun aPanelDrawsTheDocument() = runComposeUiTest {
     setContent {
-      CompositionLocalProvider(LocalLensShowsMarkdown provides true) {
+      CompositionLocalProvider(LocalLensShowsDocuments provides true) {
         LensPanelView(panel(LensNode.Markdown("doc", "# Title\n\nSome **bold** text\n\n- item")), Theme.DEFAULT, {}, Modifier.fillMaxSize())
       }
     }
@@ -34,7 +34,7 @@ class MarkdownViewTest {
   @Test
   fun aCutDocumentSaysSo() = runComposeUiTest {
     setContent {
-      CompositionLocalProvider(LocalLensShowsMarkdown provides true) {
+      CompositionLocalProvider(LocalLensShowsDocuments provides true) {
         LensPanelView(panel(LensNode.Markdown("doc", "text", cut = true)), Theme.DEFAULT, {}, Modifier.fillMaxSize())
       }
     }
@@ -55,6 +55,15 @@ class MarkdownViewTest {
     setContent { LensPanelView(panel(LensNode.Text("hi")), Theme.DEFAULT, {}, Modifier.fillMaxSize(), onClose = { closed++ }) }
     onNodeWithTag("lens-close").performClick()
     assertEquals(1, closed)
+  }
+
+  @Test
+  fun aPanelCanLeaveItsNameOutOfTheTitleRow() = runComposeUiTest {
+    setContent {
+      LensPanelView(panel(LensNode.Panel(listOf(LensNode.Text("‹ back")), LensNode.Text("body"), showTitle = false)), Theme.DEFAULT, {}, Modifier.fillMaxSize())
+    }
+    onNodeWithText("‹ back").assertExists()
+    onNodeWithText("Markdown").assertDoesNotExist()
   }
 
   @Test

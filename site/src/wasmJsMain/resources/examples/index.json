@@ -10,6 +10,7 @@
   { "id": "badge", "title": "ui.badge", "group": "Text", "summary": "A short label in a rounded frame, outlined or filled." },
   { "id": "link", "title": "ui.link", "group": "Text", "summary": "Text that opens an https link in your browser after asking." },
   { "id": "markdown", "title": "ui.markdown", "group": "Text", "summary": "A Markdown document that takes the height left and scrolls by itself." },
+  { "id": "diff", "title": "ui.diff", "group": "Text", "summary": "A unified diff, as git diff prints it, that takes the height left and scrolls by itself." },
   { "id": "button", "title": "ui.button", "group": "Inputs", "summary": "Its children, clickable; a click sends \"click\" to the lens." },
   { "id": "close-button", "title": "ui.closeButton", "group": "Inputs", "summary": "Nikol's ×; a click sends \"click\", and the lens decides what it closes." },
   { "id": "switch", "title": "ui.switch", "group": "Inputs", "summary": "An on/off switch; the lens flips its own value on \"click\"." },

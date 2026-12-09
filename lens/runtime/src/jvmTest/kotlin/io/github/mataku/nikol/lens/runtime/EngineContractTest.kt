@@ -279,6 +279,13 @@ abstract class EngineContractTest {
   }
 
   @Test
+  fun aPanelCarriesWhetherItShowsItsTitle() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.panel({ header: [], body: null, showTitle: false }); } });""").reply()
+    assertEquals("""{"tree":{"type":"panel","header":[],"body":null,"showTitle":false}}""", engine.dispatch("""{"start":true,"state":{}}""").reply())
+  }
+
+  @Test
   fun aLensShowsANoticeByImportOrThroughNikol() {
     val engine = engine()
     engine.load(

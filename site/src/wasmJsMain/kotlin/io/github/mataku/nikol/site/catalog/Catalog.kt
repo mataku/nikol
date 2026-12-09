@@ -20,7 +20,7 @@ import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.ui.core.InterfaceText
 import io.github.mataku.nikol.ui.core.LocalInterfaceText
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensInput
-import io.github.mataku.nikol.lens.runtime.ui.LocalLensShowsMarkdown
+import io.github.mataku.nikol.lens.runtime.ui.LocalLensShowsDocuments
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensTextField
 import io.github.mataku.nikol.lens.runtime.ui.LensTextFieldHost
 import io.github.mataku.nikol.lens.runtime.ui.LensInput
@@ -49,7 +49,7 @@ fun Catalog(session: CatalogSession, font: FontFamily, light: Boolean) {
     LocalInterfaceText provides text,
     LocalMacColors provides colors,
     LocalLensInput provides input,
-    LocalLensShowsMarkdown provides true,
+    LocalLensShowsDocuments provides true,
     LocalLensTextField provides field,
   ) {
     Column(Modifier.fillMaxSize().crossfadeOnChange(theme).background(Color(0xFF000000.toInt() or theme.background))) {
