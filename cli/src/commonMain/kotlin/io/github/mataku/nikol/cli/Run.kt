@@ -201,17 +201,24 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
       return result.outcome.exitCode
     }
     val run = result.run ?: runs.first()
+    val elapsed = result.elapsed.associate { it.run to duration(it.seconds) }
     if (runs.size > 1 && result.outcome != WaitOutcome.TIMEOUT) err("nikol: run $run")
     result.result?.let(out)
     when (result.outcome) {
-      WaitOutcome.RESULT -> Unit
-      WaitOutcome.TIMEOUT -> err("nikol: ${if (runs.size > 1) "the runs are" else "run $run is"} still working; run nikol agent wait ${runs.joinToString(" ")} again")
+      WaitOutcome.RESULT -> elapsed[run]?.let { err("nikol: run $run finished in $it") }
+      WaitOutcome.TIMEOUT -> err("nikol: ${stillWorking(runs, elapsed)}; run nikol agent wait ${runs.joinToString(" ")} again")
       WaitOutcome.ATTENTION -> err("nikol: run $run is waiting for an answer in its tab; ask the user to look at it, then wait again")
       WaitOutcome.NO_RESULT -> err("nikol: run $run finished without writing its result; ask it to with nikol agent send $run")
       WaitOutcome.ENDED -> err("nikol: the agent of run $run has exited or its tab was closed")
       WaitOutcome.QUESTION -> err("nikol: run $run asks a question; answer it with nikol agent answer $run, then wait again")
     }
     return result.outcome.exitCode
+  }
+
+  private fun stillWorking(runs: List<Int>, elapsed: Map<Int, String>): String {
+    if (runs.size == 1) return "run ${runs.single()} is still working" + elapsed[runs.single()]?.let { " after $it" }.orEmpty()
+    val times = runs.mapNotNull { run -> elapsed[run]?.let { "run $run: $it" } }
+    return "the runs are still working" + if (times.isEmpty()) "" else " (${times.joinToString()})"
   }
 
   private fun timeout(options: Options): Int? =
@@ -271,7 +278,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     if (options.json) {
       out(Codec.json.encodeToString(ListResult.serializer(), result))
     } else {
-      result.runs.forEach { out("run ${it.run}  ${it.agent}  tab ${it.tab}  ${it.state}") }
+      result.runs.forEach { out("run ${it.run}  ${it.agent}  tab ${it.tab}  ${it.state}" + it.elapsedSeconds?.let { seconds -> "  ${duration(seconds)}" }.orEmpty()) }
     }
     return 0
   }
@@ -357,6 +364,17 @@ internal fun printable(text: String): String = buildString {
     val hidden = c < ' ' || c in '\u007f'..'\u009f' || visibleText(c.toString()).isEmpty()
     if (hidden) append("\\u").append(c.code.toString(16).padStart(4, '0')) else append(c)
     at++
+  }
+}
+
+/** A time for an agent to read at a glance: `45s`, `12m 30s`, `1h 02m`. */
+internal fun duration(seconds: Int): String {
+  val total = seconds.coerceAtLeast(0)
+  val minutes = total / 60
+  return when {
+    total < 60 -> "${total}s"
+    minutes < 60 -> "${minutes}m ${(total % 60).toString().padStart(2, '0')}s"
+    else -> "${minutes / 60}h ${(minutes % 60).toString().padStart(2, '0')}m"
   }
 }
 

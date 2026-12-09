@@ -18,6 +18,7 @@ import io.github.mataku.nikol.agent.protocol.ListResult
 import io.github.mataku.nikol.agent.protocol.Methods
 import io.github.mataku.nikol.agent.protocol.RoleSummary
 import io.github.mataku.nikol.agent.protocol.RolesResult
+import io.github.mataku.nikol.agent.protocol.RunElapsed
 import io.github.mataku.nikol.agent.protocol.RunSummary
 import io.github.mataku.nikol.agent.protocol.SendParams
 import io.github.mataku.nikol.agent.protocol.StartParams
@@ -247,9 +248,9 @@ class RunTest {
 
   @Test
   fun waitPrintsJsonWhenAsked() {
-    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "ok", run = 7)) }
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "ok", run = 7, elapsed = listOf(RunElapsed(7, 750)))) }
     assertEquals(0, run("agent", "wait", "7", "--json"))
-    assertEquals(listOf("""{"outcome":"RESULT","result":"ok","run":7}"""), out)
+    assertEquals(listOf("""{"outcome":"RESULT","result":"ok","run":7,"elapsed":[{"run":7,"seconds":750}]}"""), out)
   }
 
   @Test
@@ -266,6 +267,48 @@ class RunTest {
     platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "Done.", run = 7)) }
     assertEquals(0, run("agent", "wait", "7"))
     assertTrue(err.isEmpty())
+  }
+
+  @Test
+  fun waitSaysHowLongTheRunTookOnStandardErrorAndKeepsTheReportAlone() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "Done.", run = 7, elapsed = listOf(RunElapsed(7, 750)))) }
+    assertEquals(0, run("agent", "wait", "7"))
+    assertEquals(listOf("Done."), out)
+    assertEquals(listOf("nikol: run 7 finished in 12m 30s"), err)
+  }
+
+  @Test
+  fun waitForSeveralRunsNamesTheRunFirstAndThenHowLongItTook() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "Done.", run = 8, elapsed = listOf(RunElapsed(9, 40), RunElapsed(8, 185)))) }
+    assertEquals(0, run("agent", "wait", "9", "8"))
+    assertEquals(listOf("nikol: run 8", "nikol: run 8 finished in 3m 05s"), err)
+  }
+
+  @Test
+  fun aTimedOutWaitSaysHowLongTheRunHasWorked() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT, elapsed = listOf(RunElapsed(7, 750)))) }
+    assertEquals(3, run("agent", "wait", "7"))
+    assertEquals(listOf("nikol: run 7 is still working after 12m 30s; run nikol agent wait 7 again"), err)
+  }
+
+  @Test
+  fun aTimedOutWaitForSeveralRunsSaysHowLongEachHasWorked() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT, elapsed = listOf(RunElapsed(7, 750), RunElapsed(8, 185)))) }
+    assertEquals(3, run("agent", "wait", "7", "8", "9"))
+    assertEquals(listOf("nikol: the runs are still working (run 7: 12m 30s, run 8: 3m 05s); run nikol agent wait 7 8 9 again"), err)
+  }
+
+  @Test
+  fun aTimedOutWaitWithoutTimesReadsAsBefore() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT)) }
+    assertEquals(3, run("agent", "wait", "7"))
+    assertEquals(3, run("agent", "wait", "7", "8"))
+    assertEquals(listOf("nikol: run 7 is still working; run nikol agent wait 7 again", "nikol: the runs are still working; run nikol agent wait 7 8 again"), err)
+  }
+
+  @Test
+  fun aDurationReadsInTheTwoLargestUnits() {
+    assertEquals(listOf("0s", "45s", "1m 00s", "12m 30s", "59m 59s", "1h 00m", "1h 02m", "26h 05m"), listOf(0, 45, 60, 750, 3_599, 3_600, 3_779, 93_900).map(::duration))
   }
 
   @Test
@@ -350,6 +393,13 @@ class RunTest {
     platform.reply = { Codec.success(ListResult.serializer(), ListResult(listOf(RunSummary(7, "codex", 5, "working")))) }
     assertEquals(0, run("agent", "list"))
     assertEquals(listOf("run 7  codex  tab 5  working"), out)
+  }
+
+  @Test
+  fun listShowsHowLongARunHasWorkedWhenNikolKnows() {
+    platform.reply = { Codec.success(ListResult.serializer(), ListResult(listOf(RunSummary(7, "codex", 5, "working", 750), RunSummary(8, "claude", 6, "done")))) }
+    assertEquals(0, run("agent", "list"))
+    assertEquals(listOf("run 7  codex  tab 5  working  12m 30s", "run 8  claude  tab 6  done"), out)
   }
 
   @Test

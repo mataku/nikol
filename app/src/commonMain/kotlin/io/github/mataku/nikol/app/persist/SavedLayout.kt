@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.app.persist
 
 import io.github.mataku.nikol.app.chrome.sidebarWidth
+import io.github.mataku.nikol.app.delegation.isSavedRoleName
 import io.github.mataku.nikol.app.state.workspaceNameInput
 import io.github.mataku.nikol.app.terminal.singleLine
 import kotlinx.serialization.SerializationException
@@ -43,6 +44,8 @@ data class SavedRun(
   val effort: String? = null,
   /** Where nikol started the worker, rather than where its tab last was, which a program can report. */
   val directory: String? = null,
+  // The task is left out on purpose: it is a line of the prompt, which can hold a secret as a command line can.
+  val role: String? = null,
 )
 
 @Serializable
@@ -90,7 +93,7 @@ fun SavedAgent.normalized(): SavedAgent? {
 
 // A run's folder is checked again on the disk when it is restored; this only drops what can never be one.
 fun SavedRun.normalized(): SavedRun? =
-  takeIf { id > 0 && callerTab >= 0 && folder.startsWith("/") && agent.isNotEmpty() }?.copy(directory = directory?.takeIf { it.startsWith("/") })
+  takeIf { id > 0 && callerTab >= 0 && folder.startsWith("/") && agent.isNotEmpty() }?.copy(directory = directory?.takeIf { it.startsWith("/") }, role = role?.takeIf(::isSavedRoleName))
 
 fun SavedTab.normalized(): SavedTab = SavedTab(
   directory = directory?.takeIf { it.startsWith("/") },

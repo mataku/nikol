@@ -236,4 +236,59 @@ class AgentRunTest {
     assertEquals(RunOutcome.Question("question:1"), attentions.filter(RunId(1), RunOutcome.Question("question:1")))
     assertNull(attentions.filter(RunId(1), RunOutcome.Question("question:1")))
   }
+
+  @Test
+  fun theElapsedTimeRunsFromTheInstructionUntilNow() {
+    assertEquals(500L, started.elapsedMillis(now = 1_500))
+    assertEquals(4_000L, working.elapsedMillis(now = 5_000))
+    assertEquals(4_000L, working.reported(status(State.BLOCKED), order = 6, now = 4_000).elapsedMillis(now = 5_000))
+  }
+
+  @Test
+  fun theElapsedTimeStopsAtTheDoneOrErrorReport() {
+    assertEquals(3_000L, working.reported(status(State.DONE), order = 6, now = 4_000).elapsedMillis(now = 60_000))
+    assertEquals(3_000L, working.reported(status(State.ERROR), order = 6, now = 4_000).elapsedMillis(now = 60_000))
+    assertEquals(3_000L, working.reported(status(State.DONE), order = 6, now = 4_000).foreground(isShell = true, now = 5_000).elapsedMillis(now = 60_000))
+  }
+
+  @Test
+  fun aSendStartsTheElapsedTimeAgain() {
+    val sent = working.reported(status(State.DONE), order = 6, now = 4_000).sent(now = 9_000)
+    assertEquals(1_000L, sent.elapsedMillis(now = 10_000))
+  }
+
+  @Test
+  fun theElapsedTimeIsUnknownForARestoredRunAndAnAgentThatLeftWithoutAReport() {
+    assertNull(started.copy(restored = true, timed = false).elapsedMillis(now = 5_000))
+    assertNull(working.copy(timed = false).elapsedMillis(now = 5_000))
+    assertNull(working.foreground(isShell = true, now = 4_000).elapsedMillis(now = 5_000))
+    assertEquals(1_000L, started.copy(restored = true, timed = false).foreground(isShell = false, now = 2_000).sent(now = 3_000).elapsedMillis(now = 4_000))
+  }
+
+  @Test
+  fun aSendReplacesTheTaskAndWhenItStarted() {
+    val sent = working.copy(task = "Implement it.", startedAt = 100).sent(now = 9_000, wallNow = 900, task = "Address the review.")
+    assertEquals("Address the review.", sent.task)
+    assertEquals(900L, sent.startedAt)
+  }
+
+  @Test
+  fun aTaskIsTheFirstLineWithSomethingToShow() {
+    assertEquals("Implement issue #12.", taskSummary("\n  \n  Implement issue #12.  \nRun the tests."))
+    assertNull(taskSummary(" \n\t\n"))
+    assertNull(taskSummary(""))
+  }
+
+  @Test
+  fun aTaskShowsNoHiddenOrControlCharactersAndIsCut() {
+    assertEquals("Fix it now", taskSummary("Fix\u202E it\u0007now"))
+    assertEquals(MAX_TASK_LENGTH, taskSummary("x".repeat(5_000))!!.length)
+  }
+
+  // Read on the store's thread for a send, whose text may be 960 KiB.
+  @Test
+  fun aTaskIsLookedForOnlyNearTheStartOfTheText() {
+    assertNull(taskSummary("\n".repeat(5_000) + "Fix it."))
+    assertEquals("Fix it.", taskSummary("\n".repeat(100) + "Fix it."))
+  }
 }

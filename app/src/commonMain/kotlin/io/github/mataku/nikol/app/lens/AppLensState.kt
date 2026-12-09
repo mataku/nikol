@@ -9,6 +9,7 @@ import io.github.mataku.nikol.settings.core.input.KeyRow
 import io.github.mataku.nikol.lens.runtime.LensAgent
 import io.github.mataku.nikol.lens.runtime.LensHeader
 import io.github.mataku.nikol.lens.runtime.LensKey
+import io.github.mataku.nikol.lens.runtime.LensRun
 import io.github.mataku.nikol.lens.runtime.LensSidebar
 import io.github.mataku.nikol.lens.runtime.LensState
 import io.github.mataku.nikol.settings.core.SidebarLayout
@@ -76,6 +77,7 @@ fun lensState(
             startedBy = runs[tab.id]?.caller?.value,
             idleWorkers = state.workers[tab.id].orEmpty().count { it.idle },
             app = info?.runningAgent?.id ?: runs[tab.id]?.agent?.let(::visibleText)?.take(MAX_PLACE_LENGTH),
+            run = runs[tab.id]?.let { LensRun(it.id.value, it.role, it.task, it.resultPath, it.startedAt) },
           )
         },
       )

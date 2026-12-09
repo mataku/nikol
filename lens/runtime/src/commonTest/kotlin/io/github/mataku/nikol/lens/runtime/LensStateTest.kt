@@ -16,9 +16,18 @@ class LensStateTest {
     val json = Json.parseToJsonElement(lensStateJson(LensState(listOf(LensWorkspace(1, "nikol", true, listOf(tab))), focused = true))).jsonObject
     val sent = json["workspaces"]!!.jsonArray[0].jsonObject["tabs"]!!.jsonArray[0].jsonObject
 
-    assertEquals(emptySet(), setOf("group", "shown", "place", "branch", "startedBy", "idleWorkers", "app") - sent.keys)
+    assertEquals(emptySet(), setOf("group", "shown", "place", "branch", "startedBy", "idleWorkers", "app", "run") - sent.keys)
     assertEquals(emptySet(), setOf("since", "children") - sent["agents"]!!.jsonArray[0].jsonObject.keys)
     assertEquals("""{"layout":"split"}""", (json["sidebar"] as JsonObject).toString())
+  }
+
+  @Test
+  fun aRunSendsEveryFieldAlsoWhenNull() {
+    val tab = LensTab(1, "codex", "/src", active = true, agents = emptyList(), session = null, run = LensRun(7, null, null, "/runs/7-1/result.md", null))
+    val json = Json.parseToJsonElement(lensStateJson(LensState(listOf(LensWorkspace(1, "nikol", true, listOf(tab))), focused = true))).jsonObject
+    val sent = json["workspaces"]!!.jsonArray[0].jsonObject["tabs"]!!.jsonArray[0].jsonObject["run"]
+
+    assertEquals("""{"id":7,"role":null,"task":null,"resultPath":"/runs/7-1/result.md","startedAt":null}""", sent.toString())
   }
 
   @Test

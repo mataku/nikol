@@ -3,6 +3,7 @@ package io.github.mataku.nikol.app.lens
 import io.github.mataku.nikol.settings.core.input.PopupLens
 import io.github.mataku.nikol.app.input.keyMap
 import io.github.mataku.nikol.lens.runtime.LensKey
+import io.github.mataku.nikol.lens.runtime.LensRun
 import io.github.mataku.nikol.lens.runtime.LensState
 import io.github.mataku.nikol.settings.core.KeyBinding
 import io.github.mataku.nikol.settings.core.Settings
@@ -127,6 +128,37 @@ class AppLensStateTest {
     assertEquals(listOf(null, null, 1), tabs.map { it.startedBy })
     assertEquals(listOf(1, 0, 0), tabs.map { it.idleWorkers })
     assertEquals("codex", tabs.last().app)
+  }
+
+  @Test
+  fun aWorkerCarriesItsRunAndOtherTabsNone() {
+    val worker = Tab(TabId(3), TerminalId(3))
+    val run = AgentRun(
+      RunId(7), "codex", TabId(3), TerminalId(3), "/runs/7-1", reportsStatus = true, phaseSince = 0, workspace = WorkspaceId(1), caller = TabId(1),
+      role = "review", task = "Review the diff.", startedAt = 1_765_000_000_000L,
+    )
+    val withWorker = state.copy(
+      terminals = state.terminals + (TerminalId(3) to TerminalInfo(directory = "/Users/me/nikol")),
+      workspaces = state.workspaces.map { it.copy(tabs = it.tabs + worker) },
+      runs = mapOf(run.id to run, RunId(8) to run.copy(id = RunId(8), tab = TabId(9), terminal = TerminalId(9))),
+    )
+
+    val tabs = lensState(withWorker).workspaces.single().tabs
+
+    assertEquals(listOf(null, null, LensRun(7, "review", "Review the diff.", "/runs/7-1/result.md", 1_765_000_000_000L)), tabs.map { it.run })
+  }
+
+  @Test
+  fun aRunWithoutARoleOrBroughtBackAfterARestartSaysSoWithNull() {
+    val worker = Tab(TabId(3), TerminalId(3))
+    val run = AgentRun(RunId(7), "codex", TabId(3), TerminalId(3), "/runs/7-1", reportsStatus = true, phaseSince = 0, workspace = WorkspaceId(1), caller = TabId(1), restored = true)
+    val withWorker = state.copy(
+      terminals = state.terminals + (TerminalId(3) to TerminalInfo(directory = "/Users/me/nikol")),
+      workspaces = state.workspaces.map { it.copy(tabs = it.tabs + worker) },
+      runs = mapOf(run.id to run),
+    )
+
+    assertEquals(LensRun(7, null, null, "/runs/7-1/result.md", null), lensState(withWorker).workspaces.single().tabs.last().run)
   }
 
   // The sidebar fills the line of the worker shown over its caller, as the user sees that worker rather than the caller's panes.

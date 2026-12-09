@@ -331,7 +331,7 @@ class AgentRunServiceTest {
     report(terminal, State.WORKING)
     folder(run).resolve("result.md").writeText("All done.")
     report(terminal, State.DONE)
-    assertEquals(WaitResult(WaitOutcome.RESULT, "All done.", run), waitFor(run))
+    assertEquals(WaitResult(WaitOutcome.RESULT, "All done.", run), waitFor(run).copy(elapsed = emptyList()))
   }
 
   @Test
@@ -339,7 +339,7 @@ class AgentRunServiceTest {
     val run = started().run
     event(worker(run), TerminalEvent.ForegroundChanged("codex", isShell = false))
     report(worker(run), State.WORKING)
-    assertEquals(WaitResult(WaitOutcome.TIMEOUT), waitFor(run, seconds = 1))
+    assertEquals(WaitResult(WaitOutcome.TIMEOUT), waitFor(run, seconds = 1).copy(elapsed = emptyList()))
   }
 
   @Test
@@ -355,7 +355,7 @@ class AgentRunServiceTest {
   fun aClosedWorkerTabEndsTheWait() {
     val run = started().run
     event(worker(run), TerminalEvent.Exited(0))
-    assertEquals(WaitResult(WaitOutcome.ENDED, run = run), waitFor(run))
+    assertEquals(WaitResult(WaitOutcome.ENDED, run = run), waitFor(run).copy(elapsed = emptyList()))
   }
 
   private fun close(vararg runs: Int, pid: Int = CALLER_PID): Response =
@@ -382,7 +382,7 @@ class AgentRunServiceTest {
     assertTrue(close(run).ok)
     awaitClosed(worker(run))
     event(worker(run), TerminalEvent.Exited(0))
-    assertEquals(WaitResult(WaitOutcome.ENDED, "Done.", run), waitFor(run))
+    assertEquals(WaitResult(WaitOutcome.ENDED, "Done.", run), waitFor(run).copy(elapsed = emptyList()))
   }
 
   @Test
@@ -523,7 +523,7 @@ class AgentRunServiceTest {
     val secret = root.resolve("secret.txt").apply { writeText("secret") }
     Files.createSymbolicLink(folder(run).resolve("result.md"), secret)
     report(terminal, State.DONE)
-    assertEquals(WaitResult(WaitOutcome.NO_RESULT, null, run), waitFor(run))
+    assertEquals(WaitResult(WaitOutcome.NO_RESULT, null, run), waitFor(run).copy(elapsed = emptyList()))
   }
 
   @Test
@@ -539,6 +539,15 @@ class AgentRunServiceTest {
   }
 
   @Test
+  fun aReportThatIsAnotherFilesSecondNameIsNotPrinted() {
+    val run = started().run
+    agentInForeground(worker(run))
+    Files.createLink(folder(run).resolve("result.md"), root.resolve("secret").also { it.writeText("key") })
+    report(worker(run), State.DONE)
+    assertEquals(null, waitFor(run).result)
+  }
+
+  @Test
   fun listShowsTheRunsOfTheCallersWorkspace() {
     val run = started().run
     event(worker(run), TerminalEvent.ForegroundChanged("codex", isShell = false))
@@ -546,6 +555,35 @@ class AgentRunServiceTest {
     val listed = Codec.result(call(Codec.request(Methods.LIST)), ListResult.serializer())
     assertEquals(listOf(run), listed.runs.map { it.run })
     assertEquals("working", listed.runs.single().state)
+    assertTrue(listed.runs.single().elapsedSeconds!! >= 0)
+  }
+
+  @Test
+  fun waitTellsHowLongEachRunHasWorkedAlsoWhenItTimesOut() {
+    val first = started().run
+    val second = started().run
+    listOf(first, second).forEach { run ->
+      agentInForeground(worker(run))
+      report(worker(run), State.WORKING)
+    }
+    val timedOut = waitForAll(listOf(second, first), seconds = 2)
+    assertEquals(WaitOutcome.TIMEOUT, timedOut.outcome)
+    assertEquals(listOf(second, first), timedOut.elapsed.map { it.run })
+    assertTrue(timedOut.elapsed.all { it.seconds >= 2 }, "${timedOut.elapsed}")
+    finished(first, "First.")
+    assertEquals(listOf(second, first), waitForAll(listOf(second, first)).elapsed.map { it.run })
+    assertEquals(listOf(second), waitForAll(listOf(second, first), seconds = 1).elapsed.map { it.run })
+  }
+
+  @Test
+  fun aRunKeepsItsRoleAndTheFirstLineOfTheCallersPrompt() {
+    role("implement", "---\nagent: claude\n---\nKeep commits small.\n")
+    val run = Codec.result(start(agent = null, role = "implement"), StartResult.serializer()).run
+    val kept = store.state.value.runs.getValue(RunId(run))
+    assertEquals("implement", kept.role)
+    assertEquals("Implement it.", kept.task)
+    val plain = started().run
+    assertEquals(null, store.state.value.runs.getValue(RunId(plain)).role)
   }
 
   @Test
@@ -608,7 +646,7 @@ class AgentRunServiceTest {
     agentInForeground(worker(first))
     report(worker(first), State.WORKING)
     finished(second, "Second.")
-    assertEquals(WaitResult(WaitOutcome.RESULT, "Second.", second), waitForAll(listOf(first, second)))
+    assertEquals(WaitResult(WaitOutcome.RESULT, "Second.", second), waitForAll(listOf(first, second)).copy(elapsed = emptyList()))
   }
 
   @Test
@@ -622,7 +660,7 @@ class AgentRunServiceTest {
     assertEquals(first, waitForAll(listOf(first, second)).run)
     assertTrue(call(Codec.request(Methods.SEND, SendParams.serializer(), SendParams(second, "And the docs."))).ok)
     finished(second, "Docs.")
-    assertEquals(WaitResult(WaitOutcome.RESULT, "Docs.", second), waitForAll(listOf(first, second)))
+    assertEquals(WaitResult(WaitOutcome.RESULT, "Docs.", second), waitForAll(listOf(first, second)).copy(elapsed = emptyList()))
   }
 
   @Test
@@ -633,7 +671,7 @@ class AgentRunServiceTest {
     agentInForeground(worker(second))
     report(worker(second), State.WORKING)
     assertEquals(first, waitForAll(listOf(first, second)).run)
-    assertEquals(WaitResult(WaitOutcome.TIMEOUT), waitForAll(listOf(first, second), seconds = 1))
+    assertEquals(WaitResult(WaitOutcome.TIMEOUT), waitForAll(listOf(first, second), seconds = 1).copy(elapsed = emptyList()))
   }
 
   @Test
@@ -647,7 +685,7 @@ class AgentRunServiceTest {
     report(worker(second), State.WORKING)
     ask(pid, "String or number?", seconds = 1)
     assertEquals(first, waitForAll(listOf(first, second)).run)
-    assertEquals(WaitResult(WaitOutcome.QUESTION, "String or number?", second), waitForAll(listOf(first, second)))
+    assertEquals(WaitResult(WaitOutcome.QUESTION, "String or number?", second), waitForAll(listOf(first, second)).copy(elapsed = emptyList()))
   }
 
   @Test
@@ -712,7 +750,7 @@ class AgentRunServiceTest {
     val asking = Executors.newSingleThreadExecutor()
     try {
       val asked = asking.submit<Response> { ask(pid, "String or number?") }
-      assertEquals(WaitResult(WaitOutcome.QUESTION, "String or number?", run), waitFor(run))
+      assertEquals(WaitResult(WaitOutcome.QUESTION, "String or number?", run), waitFor(run).copy(elapsed = emptyList()))
       assertTrue(answer(run, "A string.").ok)
       assertEquals(AskResult(AskOutcome.ANSWER, "A string."), Codec.result(asked.get(5, TimeUnit.SECONDS), AskResult.serializer()))
       awaitState { it.runs.getValue(RunId(run)).question == null }

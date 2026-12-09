@@ -113,10 +113,18 @@ class SavedLayoutTest {
   @Test
   fun aWorkerRunLoadsBackUnchanged() {
     val layout = SavedLayout(
-      workspaces = listOf(SavedWorkspace(tabs = listOf(SavedTab("/a"), SavedTab("/a", worker = true, run = SavedRun(3, "codex", "/runs/3-1", 0, "o3", "high", "/src/app"))))),
+      workspaces = listOf(SavedWorkspace(tabs = listOf(SavedTab("/a"), SavedTab("/a", worker = true, run = SavedRun(3, "codex", "/runs/3-1", 0, "o3", "high", "/src/app", "review"))))),
       nextRun = 4,
     )
     assertEquals(LayoutLoad.Loaded(layout), LayoutCodec.load(LayoutCodec.encode(layout)))
+  }
+
+  @Test
+  fun aRunsRoleThatIsNoRoleNameIsDropped() {
+    assertEquals(null, SavedRun(3, "codex", "/runs/3-1", 0, role = "../x").normalized()?.role)
+    assertEquals(null, SavedRun(3, "codex", "/runs/3-1", 0, role = "orchestrator").normalized()?.role)
+    assertEquals(null, SavedRun(3, "codex", "/runs/3-1", 0, role = "x".repeat(300)).normalized()?.role)
+    assertEquals("review", SavedRun(3, "codex", "/runs/3-1", 0, role = "review").normalized()?.role)
   }
 
   @Test

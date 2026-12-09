@@ -19,6 +19,11 @@ const val ORCHESTRATOR_ROLE = "orchestrator"
 
 fun isWorkerRoleName(name: String): Boolean = isRoleName(name) && name != ORCHESTRATOR_ROLE
 
+// A file's name holds at most 255 bytes, ".md" included, so a longer name names no role; kept and saved names are held to it, since each goes to every lens on every change of state.
+const val MAX_ROLE_NAME_LENGTH = 252
+
+fun isSavedRoleName(name: String): Boolean = name.length <= MAX_ROLE_NAME_LENGTH && isWorkerRoleName(name)
+
 // The instructions and the task together must stay under the 1 MiB that macOS passes to a program as arguments.
 const val MAX_ROLE_BYTES = 256 * 1024
 

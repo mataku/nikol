@@ -18,12 +18,21 @@ data class LensAgent(
   val children: List<LensAgent> = emptyList(),
 )
 
+/**
+ * What a worker was started for: [id] is the number `nikol agent` names the run by, [role] the role it was started with,
+ * [task] the first line of the instruction it has now and [startedAt] when it got it, in milliseconds since 1970.
+ * [resultPath] is where the worker writes its report, whether or not the file is there yet.
+ */
+@Serializable
+data class LensRun(val id: Int, val role: String?, val task: String?, val resultPath: String, val startedAt: Long?)
+
 @Serializable
 /**
  * [group] names the tab bar item a pane sits in by the id of its first pane, and is null for a worker; [shown] is whether it is on screen.
  * [place] and [branch] are what the pane's header shows: the repository or folder its shell is in, and the branch checked out there.
  * [startedBy] is, for a worker, the tab of the agent that started it; [idleWorkers] counts this tab's workers that are done.
  * [app] is the coding agent running in the tab, or for a worker the one it was started as, even before it reports.
+ * [run] is a worker's run, while its tab and its caller's are open.
  */
 data class LensTab(
   val id: Int,
@@ -39,6 +48,7 @@ data class LensTab(
   val startedBy: Int? = null,
   val idleWorkers: Int = 0,
   val app: String? = null,
+  val run: LensRun? = null,
 )
 
 @Serializable

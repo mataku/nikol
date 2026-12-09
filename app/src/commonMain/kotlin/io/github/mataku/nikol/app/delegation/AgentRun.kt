@@ -5,6 +5,7 @@ import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.WorkspaceId
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.app.terminal.singleLine
 import kotlin.jvm.JvmInline
 
 @JvmInline
@@ -48,8 +49,16 @@ data class AgentRun(
   val question: Question? = null,
   val questions: Int = 0,
   val savesSession: Boolean = true,
+  val role: String? = null,
+  /** The first line of the instruction the worker has now, for display. */
+  val task: String? = null,
+  /** When the worker got that instruction, in milliseconds since 1970; null for a run brought back from the saved layout. */
+  val startedAt: Long? = null,
+  /** False for a run brought back from the saved layout, until it is sent something: its phase starts at the restart, not when its worker got its instruction. */
+  val timed: Boolean = true,
 ) {
-  val resultPath: String get() = "$folder/$RESULT_FILE"
+  // Made once: the lens state names it for every worker on every change of the app's state.
+  val resultPath: String = "$folder/$RESULT_FILE"
 
   fun foreground(isShell: Boolean, now: Long): AgentRun = when {
     !isShell && agentSince == null -> copy(agentSince = now)
@@ -77,7 +86,10 @@ data class AgentRun(
   fun answerTaken(): AgentRun = copy(question = null)
 
   // The question goes with a send: the worker stopped for it, and the send carries what the caller decided.
-  fun sent(now: Long): AgentRun = copy(
+  fun sent(now: Long, wallNow: Long? = null, task: String? = null): AgentRun = copy(
+    task = task,
+    startedAt = wallNow,
+    timed = true,
     phase = RunPhase.WORKING,
     phaseSince = now,
     lastState = null,
@@ -93,6 +105,30 @@ val AgentRun.lastActive: Long get() = maxOf(phaseSince, lastReportAt ?: phaseSin
 
 val AgentRun.idle: Boolean
   get() = agentLeft || (question == null && ((restored && lastState == null) || lastState == State.DONE || lastState == State.ERROR))
+
+/**
+ * How long the worker has worked on the instruction it has, up to its done or error once it reported one, or null when that is not known:
+ * the phase of a run brought back after a restart starts at the restart, and an agent that left without a report left at a time nobody recorded.
+ * [now] and the run's times are the monotonic clock's, never [AgentRun.startedAt], which jumps when the Mac's clock is set.
+ */
+fun AgentRun.elapsedMillis(now: Long): Long? {
+  if (!timed) return null
+  val finished = reportedEnd
+  if (agentLeft && !finished) return null
+  val end = if (finished) lastReportAt ?: now else now
+  return (end - phaseSince).coerceAtLeast(0)
+}
+
+val AgentRun.reportedEnd: Boolean get() = lastState == State.DONE || lastState == State.ERROR
+
+const val MAX_TASK_LENGTH = 200
+
+// A prompt may be 960 KiB of one line or of empty lines, and a send's is read on the store's thread.
+private const val TASK_SCAN_CHARS = 4096
+
+/** The first line with something to show near the start of [text], as one visible line: [text] is a prompt an agent wrote, and may quote anything. */
+fun taskSummary(text: String): String? =
+  text.take(TASK_SCAN_CHARS).lineSequence().firstNotNullOfOrNull { line -> singleLine(line.take(MAX_TASK_LENGTH * 4), MAX_TASK_LENGTH) }
 
 data class Question(val number: Int, val text: String, val answer: String? = null)
 

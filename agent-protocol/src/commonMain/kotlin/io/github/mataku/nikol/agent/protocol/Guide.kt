@@ -34,6 +34,7 @@ The worker runs in a new tab next to yours. The user can watch it there and answ
 
    If your harness can run a command in the background and notify you when it exits, run it that way and keep working or stay idle until it finishes.
    Otherwise keep --timeout below your harness's limit for a foreground command (540 fits a 10-minute limit), and run it again on exit code 3.
+   On exit codes 0 and 3, a line on standard error says how long the worker has worked on the instruction it has: since you started it or last sent to it, and up to its end once it finished.
 
    Exit codes:
      0  the worker finished; its report is on standard output
@@ -71,7 +72,7 @@ The worker runs in a new tab next to yours. The user can watch it there and answ
    Close a worker once you have its report and will not reuse it (step 4), for example after a review passed; close one that went wrong instead of leaving it running.
    Nikol also keeps only as many idle workers (finished, waiting for more instructions) per agent as the user set, closing the one that worked longest ago; if send says a worker is not running, start a new one.
 
-6. nikol agent list shows the runs started from your workspace.
+6. nikol agent list shows the runs started from your workspace, each with its state and, when Nikol knows it, the same time as wait gives.
 
 Notes
 - Nikol must be running, and the command must run inside a Nikol tab; it finds your tab from the process that calls it.
