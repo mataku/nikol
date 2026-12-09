@@ -1148,6 +1148,55 @@ class AppStoreTest {
   }
 
   @Test
+  fun droppedFilesAreTypedIntoTheTerminalTheyWereDroppedOn() {
+    val first = create()
+    val second = create()
+    assertEquals(second, state.active)
+    store.run(Command.DropFiles(first, listOf("/a/My File.png", "/b.txt")))
+    assertEquals(listOf(Triple(first, "/a/My\\ File.png /b.txt ", false)), host.pasted)
+    assertNull(state.overlays.pendingPaste)
+  }
+
+  @Test
+  fun aRejectedDropWaitsForConfirmation() {
+    val id = create()
+    host.unsafe = true
+    store.run(Command.DropFiles(id, listOf("/a.png")))
+    assertEquals(PendingPaste(id, "/a.png "), state.overlays.pendingPaste)
+    assertTrue(host.pasted.isEmpty())
+  }
+
+  @Test
+  fun aDropWithAPathThatCannotBeTypedTypesNothing() {
+    val id = create()
+    store.run(Command.DropFiles(id, listOf("/a.png", "/b\u001bc")))
+    store.run(Command.DropFiles(id, listOf("/a.png", "-rf")))
+    assertTrue(host.pasted.isEmpty())
+    assertNull(state.overlays.pendingPaste)
+  }
+
+  @Test
+  fun aDropWhileAPasteWaitsForConfirmationIsIgnored() {
+    val id = create()
+    host.unsafe = true
+    clipboard.text = "rm -rf ~\n"
+    store.run(Command.Paste)
+    host.unsafe = false
+    store.run(Command.DropFiles(id, listOf("/a.png")))
+    assertEquals(PendingPaste(id, "rm -rf ~\n"), state.overlays.pendingPaste)
+    assertTrue(host.pasted.isEmpty())
+  }
+
+  @Test
+  fun aDropOnATerminalThatIsGoneOrWithoutFilesDoesNothing() {
+    val id = create()
+    store.run(Command.DropFiles(TerminalId(id.value + 100), listOf("/a.png")))
+    store.run(Command.DropFiles(id, emptyList()))
+    assertTrue(host.pasted.isEmpty())
+    assertNull(state.overlays.pendingPaste)
+  }
+
+  @Test
   fun aPasteWhileOneWaitsForConfirmationIsIgnored() {
     val id = create()
     host.unsafe = true

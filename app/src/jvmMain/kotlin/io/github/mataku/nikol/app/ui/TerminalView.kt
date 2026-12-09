@@ -99,10 +99,13 @@ fun TerminalView(
   focusedPane: Boolean = true,
   dimmed: Boolean = false,
   onFocusPane: () -> Unit = {},
+  onDropFiles: ((paths: List<String>) -> Unit)? = null,
 ) {
   val currentKeyMap by rememberUpdatedState(keyMap)
   val currentProbe by rememberUpdatedState(probe)
   val focusPane by rememberUpdatedState(onFocusPane)
+  val dropFiles by rememberUpdatedState(onDropFiles)
+  val dropTarget = remember { FileDropTarget { dropFiles?.invoke(it) } }
   val density = LocalDensity.current.density
   val alerts = LocalAlerts.current
   val cells = glyphs.cells(terminalInset())
@@ -151,6 +154,7 @@ fun TerminalView(
 
   Canvas(
     modifier
+      .then(if (onDropFiles != null) Modifier.fileDropTarget(dropTarget) else Modifier)
       .onSizeChanged { viewSize = it }
       .focusRequester(focusRequester)
       .onFocusChanged {

@@ -379,8 +379,10 @@ private fun PaneArea(model: PaneAreaModel, theme: Theme, keys: KeyMap, host: App
           if (focusedPane) {
             val workerSession = worker?.terminal?.let(host.terminals)
             if (worker != null && workerSession != null) {
+              // The lambda captures the terminal alone: the worker's model is made anew with each pane area model, and would make the lambda anew with it.
+              val workerTerminal = worker.terminal
               WorkerPopup(worker.title, theme, run) { popup ->
-                key(worker.terminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys) }
+                key(workerTerminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys, onDropFiles = { run(Command.DropFiles(workerTerminal, it)) }) }
               }
             }
             findBar?.let { bar ->
@@ -403,8 +405,9 @@ private data class PaneShown(val tab: TabId, val terminal: TerminalId, val heade
 @Composable
 private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Theme, keys: KeyMap, run: (Command) -> Unit, modifier: Modifier, takesFocus: Boolean, over: @Composable BoxScope.() -> Unit) {
   val dimmed = pane.split && !pane.focused
-  // The lambdas capture the tab alone, so that they stay the same while the rest of the pane changes.
+  // The lambdas capture the tab and its terminal alone, so that they stay the same while the rest of the pane changes.
   val tab = pane.tab
+  val terminal = pane.terminal
   Column(modifier) {
     PaneHeader(pane.header, theme, dimmed = dimmed, onFocus = { run(Command.SelectTab(tab)) }, onClose = { run(Command.CloseTab(tab)) }, prism = pane.split && pane.focused)
     Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -417,6 +420,10 @@ private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Th
             focusedPane = pane.focused,
             dimmed = dimmed,
             onFocusPane = { run(Command.SelectTab(tab)) },
+            onDropFiles = { paths ->
+              run(Command.SelectTab(tab))
+              run(Command.DropFiles(terminal, paths))
+            },
           )
         }
       }
