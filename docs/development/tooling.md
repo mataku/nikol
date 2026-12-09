@@ -34,9 +34,19 @@ To add a rule to `lint:architecture`: add a test to `ArchitectureTest` that pass
 
 Konsist is pinned in `gradle/libs.versions.toml`; it runs in the test JVM only and is not part of the app. It parses with its own Kotlin compiler (2.4), so after a Kotlin upgrade that adds syntax, run `./gradlew lintMain` before using the syntax. After changing a rule of `lint:code`, run `./gradlew --stop`: the Gradle daemon keeps the rules it loaded.
 
+## Native files
+
+`scripts/build-native.sh` downloads the pinned libghostty-vt release, checks its SHA-256, and builds the files in `native/` that the app and the tests load. It needs the Xcode command line tools. A git worktree without its own `native/` uses the main checkout's when those were built from the libghostty-vt version and the `native/ctty.c` the worktree has (`native/stamp`), so a worktree needs no run of its own; the tests, `./gradlew run` and the packaged app all use them.
+
+## Tests and lint
+
+`./gradlew jvmTest` covers every module with a JVM target, among them `agent-protocol`, `lens:core`, `settings-core`, `platform`, `ui-core` and `lens:runtime`; it builds the `nikol` command first, since one test runs it inside a terminal, and the lens server, which the lens tests start.
+
+`./gradlew lintMain` runs detekt by source set, without type resolution, and the Konsist tests of `lint:architecture`; "Lint" above says what each holds. It also runs `checkModules`, which fails when a module depends on one that `allowedModuleDependencies` in `build.gradle.kts` does not list for it. `./gradlew lintTest` runs on the tests' code only the rules `config/detekt-test.yml` leaves on, such as `SleepCall`.
+
 ## Golden tests
 
-`./gradlew :lens:runtime:goldenTest` runs the golden tests in `lens/runtime/src/jvmTest/.../lens/runtime/ui/golden/`, which `jvmTest` leaves out and CI runs in the `package` job, apart from the tests: they draw each lens component in the Default and Light themes and compare it with its picture in `lens/runtime/src/jvmTest/snapshots/`, so that a Compose upgrade or a change that breaks a component's look fails. `./gradlew check` runs them too. `./gradlew :lens:runtime:goldenTest -Proborazzi.test.record=true` records them again; a change that changes a component's look commits the new pictures with it. On a failure, `lens/runtime/build/outputs/roborazzi/` holds the picture drawn and one with the recorded picture, the difference and the new one side by side, and CI uploads that folder as the `golden-diffs` artifact. Up to 0.1% of a picture's pixels may differ, for glyph edges that another macOS version rasterizes differently; keep a scene small enough that losing a part shows over that, or draw the part larger. When a component is added, add its scene.
+`./gradlew :lens:runtime:goldenTest` runs the golden tests in `lens/runtime/src/jvmTest/.../lens/runtime/ui/golden/`, which `jvmTest` leaves out and CI runs in the `package` job, apart from the tests: they draw each lens component in the Default and Light themes and compare it with its picture in `lens/runtime/src/jvmTest/snapshots/`, so that a Compose upgrade or a change that breaks a component's look fails. `./gradlew check` runs them too. `./gradlew :lens:runtime:goldenTest -Proborazzi.test.record=true` records them again; a change that changes a component's look commits the new pictures with it. On a failure, `lens/runtime/build/outputs/roborazzi/` holds the picture drawn and one with the recorded picture, the difference and the new one side by side, and CI uploads that folder as the `golden-diffs` artifact. Up to 0.1% of a picture's pixels may differ, for glyph edges that another macOS version rasterizes differently; keep a scene small enough that losing a part shows over that, or draw the part larger. When a component is added, add its scene: `CatalogExamplesTest` fails while an example of the catalog has no picture named after it in both themes.
 
 ## The site
 
@@ -46,13 +56,17 @@ Konsist is pinned in `gradle/libs.versions.toml`; it runs in the test JVM only a
 
 `scripts/sync-lens-skill.sh` copies the pages of the lens guide in `docs/lenses/`, all but `README.md`, its table of contents for people, and `examples/lenses/` into the `nikol-lens` agent skill (`plugins/nikol/skills/nikol-lens/`), which ships them so that an agent can write a lens outside this repository. The guide is one page per topic so that an agent reads only the pages its lens needs; put a new topic in a page of its own rather than growing one every lens reads (`basics.md`, `api.md`, `components.md`). Run it after changing either; `LensSkillTest` fails while the copies differ. The skill's own `SKILL.md` is written by hand, so update it when a slot, an example, a page of the guide or a rule it names changes; `LensSkillTest` checks only that it names every page it carries and that its list of examples matches `examples/lenses/`.
 
+## The bundled lenses
+
+Nikol's own sidebar, footer and header are the lenses in `examples/lenses/`, copied by hand into `lens/runtime/src/jvmMain/resources/lenses/`; `BundledLensesTest` fails while a copy differs. A user's sidebar lens that fails gives way to the bundled one, which says why. Tests draw the sidebar with `BundledSidebar` (`app/src/jvmTest/.../ui/`).
+
 ## Pictures in the docs
 
-`make doc-shots` captures the pictures in `docs/images/`: `scripts/doc-shots.sh` opens each scene of `app/src/jvmTest/.../docshots/` (fixed state, scripted terminals, the example lenses) in a real window through `:app:runDocShots`, captures that window with `screencapture`, and compresses it with `pngquant`. Run it after a UI change that the pictures show; it needs pngquant and the Screen Recording permission for the app that runs it.
+`make doc-shots` captures the pictures in `docs/images/`: `scripts/doc-shots.sh` opens each scene of `app/src/jvmTest/.../docshots/` (fixed state, scripted terminals, the example lenses) in a real window through `:app:runDocShots`, captures that window with `screencapture`, and compresses it with `pngquant`. Run it after a UI change that the pictures show, which no test notices; it needs pngquant and the Screen Recording permission for the app that runs it.
 
 ## The app icon
 
-`scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size, into `app/src/jvmMain/resources/icon/nikol.png`, the image the About window shows, and into the site's favicons in `site/src/wasmJsMain/resources/`: `favicon.svg` and `favicon.png` cropped to the icon's body, since the transparent margin of the macOS icon grid would make them look small in a browser tab, and `apple-touch-icon.png`, a square without corners, since iOS rounds the corners itself. Run it after changing the SVG and commit the results with it. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
+`scripts/build-icon.sh` renders `packaging/nikol.svg` into `packaging/nikol.icns`, the app icon, at every size, into `app/src/jvmMain/resources/icon/nikol.png`, the image the About window shows, and into the site's favicons in `site/src/wasmJsMain/resources/`: `favicon.svg` and `favicon.png` cropped to the icon's body, since the transparent margin of the macOS icon grid would make them look small in a browser tab, and `apple-touch-icon.png`, a square without corners, since iOS rounds the corners itself. Run it after changing the SVG and commit the results with it: it also writes the SVG's SHA-256 to `packaging/nikol.svg.sha256`, and `IconFilesTest` (`site`) fails while that differs from the SVG's or `favicon.svg` is not the SVG cropped. `packaging/nikol-shell.svg` is the same icon with a shell chevron between the panes; it is kept but not used.
 
 ## Watching for memory leaks
 

@@ -117,7 +117,7 @@ nikol:
     active: true
     excludes: ['**/io/github/mataku/nikol/app/ui/mac/**', '**/io/github/mataku/nikol/ui/core/mac/**']
     labels: ['OK', 'Save', 'Cancel', 'Delete', 'Remove', 'Add', 'Apply', 'Done']
-  # Polling wakes for nothing and adds its interval to every answer (AGENTS.md, Waiting for something to happen). The rule is in lint/code.
+  # Polling wakes for nothing and adds its interval to every answer (docs/development/waiting.md). The rule is in lint/code.
   # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
   SleepCall:
     active: true

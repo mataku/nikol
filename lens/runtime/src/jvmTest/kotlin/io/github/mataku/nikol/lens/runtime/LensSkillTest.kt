@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.lens.runtime
 
+import io.github.mataku.nikol.lens.core.LensSlot
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,6 +50,15 @@ class LensSkillTest {
     assertEquals(examples, named, "SKILL.md's list of example lenses differs from examples/lenses/")
     val paths = Regex("examples/lenses/([a-z0-9-]+)").findAll(text).map { it.groupValues[1] }.toSet()
     assertEquals(emptySet(), paths - examples.toSet(), "SKILL.md points to examples that are not in examples/lenses/")
+  }
+
+  // SKILL.md tells the agent to pick a slot, so one it does not name would never be picked.
+  @Test
+  fun theSkillNamesEverySlot() {
+    val text = skill.resolve("SKILL.md").readText()
+    for (slot in LensSlot.entries) {
+      assertTrue("`${slot.id}`" in text, "SKILL.md does not name the slot ${slot.id}")
+    }
   }
 
   private fun trackedExamples(): List<String> {

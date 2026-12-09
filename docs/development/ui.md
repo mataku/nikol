@@ -32,7 +32,7 @@ Paddings, gaps and layout sizes are multiples of 4dp, taken from `Spacing` in `u
 
 ### Decisions live outside `ui`
 
-Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests. For example, whether a click is reported to the program or starts a selection is decided by `app.input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
+Composables in `ui` turn toolkit events into plain calls, lay out, draw, and own toolkit concerns such as focus, frames, and timers. Decisions and the state behind them live in plain classes outside `ui` with their own unit tests; `ComposeOutsideUi` (`lint/architecture`) fails `./gradlew check` on an import of Compose or Skia outside the UI layer, which its `Rules.kt` names: the views' packages, the files that put the window together, and the site. For example, whether a click is reported to the program or starts a selection is decided by `app.input.PointerRouter`, and the view only forwards press, move, release, and scroll to it. When logic seems to need a composable, move the decision out and leave the view the toolkit call.
 
 ### A composable takes the values it shows, not `AppState`
 
@@ -56,3 +56,4 @@ A holder only assembles and decides for its view. Terminal rules stay in the ses
 
 - Before building a new screen, or changing the layout of one, write the layout in the design note, as an ASCII sketch or as "like" a precedent above, and have the user approve it.
 - After building it, capture it as `make doc-shots` does (a scene in `app/src/jvmTest/.../docshots/`) and compare it with its precedent before showing it.
+- After a UI change that the pictures in `docs/images/` show, run `make doc-shots` (`tooling.md`, "Pictures in the docs"); no test notices a picture that is behind.
