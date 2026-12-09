@@ -1,0 +1,51 @@
+{
+  "name": "Diff",
+  "slot": "side",
+  "side": { "width": 560 },
+  "button": { "icon": "diff.svg", "label": "Diff", "tooltip": "Uncommitted changes" },
+  "permissions": {
+    "exec": {
+      "root": {
+        "program": "git",
+        "args": ["-C", "{where}", "--no-optional-locks", "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel"]
+      },
+      "filters": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "config", "--show-scope", "-z", "--get-regexp", "^filter\\..*\\.(clean|process)$"]
+      },
+      "status": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"]
+      },
+      "counts": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "diff", "--ignore-submodules=all", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--numstat", "-z", "HEAD"]
+      },
+      "countsUnborn": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "diff", "--ignore-submodules=all", "--no-color", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "4b825dc642cb6eb9a060e54bf8d69288fbee4904"]
+      },
+      "file": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "diff", "--ignore-submodules=all", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", "{path}"]
+      },
+      "renamed": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "diff", "--ignore-submodules=all", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "HEAD", "--", "{path}", "{from}"]
+      },
+      "unborn": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "diff", "--ignore-submodules=all", "--no-color", "--no-ext-diff", "--no-textconv", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "--", "{path}"]
+      },
+      "untrackedCount": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--numstat", "-z", "--", "/dev/null", "{path}"]
+      },
+      "untracked": {
+        "program": "git",
+        "args": ["-C", "{root}", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--", "/dev/null", "{path}"]
+      }
+    }
+  },
+  "enabled": false
+}
