@@ -231,6 +231,9 @@ sealed class Command(val name: String) {
 
   data object CancelPaste : Command("terminal.paste.cancel")
 
+  /** Types the [paths] of files dropped on terminal [id] into it, asking first as a paste does. */
+  data class DropFiles(val id: TerminalId, val paths: List<String>) : Command("terminal.dropFiles")
+
   data object OpenFind : Command("terminal.find")
 
   data class SetFindQuery(val query: String) : Command("terminal.find.query")

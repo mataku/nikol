@@ -329,6 +329,7 @@ class AppLensStateTest {
     assertNull(lensCommand("app.quit", "{}"))
     assertNull(lensCommand("tab.close.confirm", "{}"))
     assertNull(lensCommand("terminal.paste", "{}"))
+    assertNull(lensCommand("terminal.dropFiles", """{"id":1,"paths":["/a"]}""", byUser = true))
     assertNull(lensCommand("tab.select", """{"id":"x"}"""))
     assertNull(lensCommand("tab.select", "not json"))
   }

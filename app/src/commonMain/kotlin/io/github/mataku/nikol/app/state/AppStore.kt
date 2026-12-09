@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.app.state
 
+import io.github.mataku.nikol.app.input.droppedPathsText
+import io.github.mataku.nikol.app.input.isTypablePath
 import io.github.mataku.nikol.app.scheduler.FireDecision
 import io.github.mataku.nikol.app.scheduler.FireOutcome
 import io.github.mataku.nikol.app.scheduler.Fired
@@ -275,6 +277,7 @@ class AppStore(
         mutableState.update { it.withOverlays { it.copy(pendingPaste = null) } }
         host.paste(it.id, it.text, allowUnsafe = true)
       }
+      is Command.DropFiles -> dropFiles(command.id, command.paths)
       is Command.CancelPaste -> mutableState.update { it.withOverlays { it.copy(pendingPaste = null) } }
       is Command.TerminalExited -> exited(command.id)
       is Command.TerminalStatus -> reportStatus(command.id, command.status, command.shellInFront)
@@ -761,6 +764,20 @@ class AppStore(
     if (state.value.overlays.pendingPaste != null) return
     val id = state.value.active ?: return
     val text = clipboard.read()?.takeIf { it.isNotEmpty() } ?: return
+    pasteInto(id, text)
+  }
+
+  // Nothing is typed when one path cannot be: typing the rest would leave a command line that looks whole and is not.
+  // The host's own check is not enough for a file's name, chosen by whoever made the file: it stops only a line end outside a bracketed paste
+  // and the sequence that ends one, and lets Escape or Ctrl+C through.
+  private fun dropFiles(id: TerminalId, paths: List<String>) {
+    if (id !in state.value.terminals || !paths.all(::isTypablePath)) return
+    val text = droppedPathsText(paths).ifEmpty { return }
+    pasteInto(id, text)
+  }
+
+  private fun pasteInto(id: TerminalId, text: String) {
+    if (state.value.overlays.pendingPaste != null) return
     if (host.paste(id, text, allowUnsafe = false) == PasteResult.REJECTED) {
       mutableState.update { it.withOverlays { it.copy(pendingPaste = PendingPaste(id, text)) } }
     }
