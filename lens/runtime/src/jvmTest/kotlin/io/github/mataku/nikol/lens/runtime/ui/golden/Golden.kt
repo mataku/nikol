@@ -21,8 +21,10 @@ import io.github.mataku.nikol.lens.runtime.ui.LocalLensClock
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensInput
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensShowsMarkdown
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensSpinSteps
+import io.github.mataku.nikol.lens.runtime.ui.LocalLensTextField
 import io.github.mataku.nikol.lens.runtime.ui.LensInput
 import io.github.mataku.nikol.lens.runtime.ui.LensPanelView
+import io.github.mataku.nikol.lens.runtime.ui.LensTextFieldHost
 import io.github.mataku.nikol.ui.core.interfaceFontFamily
 import org.jetbrains.skia.Image
 import java.io.File
@@ -74,6 +76,8 @@ private fun scene(name: String, heightDp: Int, theme: Theme, tree: LensNode) =
       LocalLensSpinSteps provides remember { mutableIntStateOf(0) },
       LocalLensShowsMarkdown provides true,
       LocalLensInput provides LensInput({ _, _ -> }, { _, _ -> }),
+      // Without a host a ui.textField draws nothing.
+      LocalLensTextField provides LensTextFieldHost(submit = { _, _, _ -> }, cancel = {}, focused = { _, _ -> }),
     ) {
       LensPanelView(LensPanel(name, tree, error = null), theme, {}, Modifier.fillMaxSize())
     }

@@ -51,6 +51,14 @@ class CatalogExamplesTest {
     assertEquals(all.size, all.toSet().size)
   }
 
+  // The golden tests compare only the pictures there are, so a part without a scene would pass them unseen.
+  @Test
+  fun everyExampleHasItsGoldenPictures() {
+    val pictures = File("lens/runtime/src/jvmTest/snapshots").list().orEmpty().toSet()
+    val missing = ids.flatMap { id -> listOf("$id-default.png", "$id-light.png") }.filterNot { it in pictures }
+    assertEquals(emptyList(), missing, "add a scene to LensComponentGoldenTest and record it: ./gradlew :lens:runtime:goldenTest -Proborazzi.test.record=true")
+  }
+
   @Test
   fun everyExampleDrawsATree() {
     for (entry in runnable) {

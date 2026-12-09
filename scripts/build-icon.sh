@@ -42,3 +42,8 @@ sed -e 's/rx="185"/rx="0"/g' -e '/stroke-opacity="0.14"/d' $work/favicon.svg > $
 ! grep -q -e 'rx="185"' -e 'stroke-opacity="0.14"' $work/touch.svg
 render touch 180 $site/apple-touch-icon.png
 print "wrote $site/apple-touch-icon.png"
+
+# IconFilesTest fails while this differs from the SVG's hash, which is how a change of the SVG without a run of this script is noticed.
+# Of the copy the icons were drawn from, so that an edit during the run is noticed too.
+shasum -a 256 < $work/nikol.svg | cut -d' ' -f1 > $root/packaging/nikol.svg.sha256
+print "wrote $root/packaging/nikol.svg.sha256"

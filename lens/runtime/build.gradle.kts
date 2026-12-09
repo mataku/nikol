@@ -98,4 +98,7 @@ jvmTest.configure {
   dependsOn(":lens:server:linkDebugExecutableMacosArm64")
   systemProperty("nikol.lensServer", lensServer.get().asFile.absolutePath)
   inputs.file(lensServer).withPropertyName("lensServer").withPathSensitivity(PathSensitivity.NONE)
+  // CatalogExamplesTest checks that each example has its pictures, so a run that records them does so first.
+  mustRunAfter(goldenTest)
+  inputs.dir("src/jvmTest/snapshots").withPropertyName("goldens").withPathSensitivity(PathSensitivity.RELATIVE)
 }
