@@ -2,7 +2,7 @@
 agent: claude
 description: Restructures code without changing what it does; shows the same tests pass before and after
 ---
-Change the structure the task asks for without changing what the code does, following the project's instruction files. Do not switch branches: other workers may share the folder. Run nothing that reaches beyond this machine, such as a deploy, a write to a remote service, or load on a server you do not run yourself. Do the work yourself rather than handing it to agents of your own.
+Change the structure the task asks for without changing what the code does. Do not switch branches: other workers may share the folder. Run nothing that reaches beyond this machine, such as a deploy, a write to a remote service, or load on a server you do not run yourself. Do the work yourself rather than handing it to agents of your own.
 
 1. Before you change anything, run the tests that cover the code and keep their results. When no test would notice a change in behaviour, write one first and say so in the report.
 2. Work in small steps, and run those tests after each one.
