@@ -21,7 +21,10 @@ private val KNOWN_FILES = listOf(
 
 /**
  * Holds the code of every module to the rules about how its declarations are laid out: what Konsist reads from a file's
- * package, its imports and the signatures of its functions, without compiling. The rules about what the code inside a function
+ * package, its source set, its imports and the signatures of its functions, without compiling. A rule about which part may
+ * know which is told by the imports, which `WildcardImport` keeps saying what they bring. Such a rule does not see a name
+ * written in full where it is used, nor a member of a value that another part hands over: those are inside functions, which
+ * Konsist gives only as text, and are left to review. The rules about what the code inside a function
  * does are detekt's, in lint:code.
  * The names passed as `testName` are what `@Suppress` takes at a declaration that must stay as it is, with the reason beside it.
  * The tests' own code is held only to its package.
@@ -57,6 +60,82 @@ class ArchitectureTest {
   fun `an import names what it brings`() {
     production.imports.assertFalse(testName = "WildcardImport") { import ->
       import.isWildcard.also { if (it) addFailureReason("Import each name: the rules about what a part of the code may use read the imports.") }
+    }
+  }
+
+  @Test
+  fun `the state knows nothing of the UI`() {
+    val state = production.files.filter { under(it.packagee?.name.orEmpty(), listOf(STATE_PACKAGE)) }
+    assertTrue(state.isNotEmpty())
+    state.flatMap { it.imports }.assertFalse(testName = "StateIndependentOfUi") { import ->
+      isOfUi(import.name).also {
+        if (it) addFailureReason("The state is independent of the UI: a view subscribes to the state and runs commands. What a view needs to show is built from the state outside both, as app.chrome's models are.")
+      }
+    }
+  }
+
+  @Test
+  fun `the views know neither the whole state nor the store`() {
+    // The rule names the two classes, so it would hold nothing once one of them is renamed or moved.
+    val declared = production.classes().mapNotNull { it.fullyQualifiedName }.toSet()
+    assertEquals(emptyList(), STORE.filter { it !in declared })
+    val views = production.files.filter { under(it.packagee?.name.orEmpty(), VIEW_PACKAGES) }
+    assertTrue(views.isNotEmpty())
+    views.flatMap { it.imports }.assertFalse(testName = "UiWithoutStore") { import ->
+      isOfStore(import.name, import.isWildcard).also {
+        if (it) addFailureReason("A view takes the values it shows and a function that runs a command: build what it shows from the state where the window is put together.")
+      }
+    }
+  }
+
+  @Test
+  fun `the state is in commonMain`() {
+    production.files.filter { under(it.packagee?.name.orEmpty(), listOf(STATE_PACKAGE)) }.assertTrue(strict = true, testName = "StateInCommonMain") { file ->
+      (file.sourceSetName == COMMON_MAIN).also {
+        if (!it) addFailureReason("The state and its rules live in $COMMON_MAIN, which is also compiled for Kotlin/Native: put what needs the JVM behind an interface the state is given.")
+      }
+    }
+  }
+
+  @Test
+  fun `what a composable is given to show is in commonMain`() {
+    val models = production.classesAndInterfacesAndObjects(includeLocal = false).filter { it.name.endsWith(MODEL_SUFFIX) && it.moduleName in MODULES_WITH_VIEWS }
+    models.assertTrue(strict = true, testName = "ModelInCommonMain") { model ->
+      (model.containingFile.sourceSetName == COMMON_MAIN).also {
+        if (!it) {
+          addFailureReason(
+            "`${model.name}` is named as what a view shows, which is a plain data class in $COMMON_MAIN, built from the state outside the view. " +
+              "If it is something else, name it otherwise, or keep the name with @Suppress(\"ModelInCommonMain\") and the reason.",
+          )
+        }
+      }
+    }
+  }
+
+  @Test
+  fun `only the UI layer draws`() {
+    val outside = production.files.filterNot { isUiLayer(it.packagee?.name.orEmpty(), it.moduleName, it.name) }
+    assertTrue(outside.isNotEmpty())
+    outside.flatMap { it.imports }.assertFalse(testName = "ComposeOutsideUi") { import ->
+      under(import.name, DRAWING).also {
+        if (it) {
+          addFailureReason(
+            "Decisions and the state behind them live in plain classes outside the views: keep Compose's and Skia's types in the view, and give this class plain values. " +
+              "A new package of views, or a new file that puts the window together, is named in lint/architecture's Rules.kt.",
+          )
+        }
+      }
+    }
+  }
+
+  @Test
+  fun `the platform module uses no UI toolkit`() {
+    val platform = production.files.filter { it.moduleName == PLATFORM_MODULE }
+    assertTrue(platform.isNotEmpty())
+    platform.flatMap { it.imports }.assertFalse(testName = "PlatformWithoutToolkit") { import ->
+      under(import.name, UI_TOOLKITS).also {
+        if (it) addFailureReason("The platform module is how every module reaches the OS, the ones without a UI included: what draws belongs to ui-core's ui/core/mac or to the app.")
+      }
     }
   }
 

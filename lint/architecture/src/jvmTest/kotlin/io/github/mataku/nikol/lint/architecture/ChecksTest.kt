@@ -49,6 +49,66 @@ class ChecksTest {
   }
 
   @Test
+  fun `a name is under a package when it is the package or inside it`() {
+    val packages = listOf("androidx.compose", "java.awt")
+    assertEquals(true, under("androidx.compose.runtime.Composable", packages))
+    assertEquals(true, under("java.awt", packages))
+    assertEquals(false, under("androidx.composex.Thing", packages))
+    assertEquals(false, under("java.awtx", packages))
+    assertEquals(false, under("kotlin.collections.List", packages))
+  }
+
+  @Test
+  fun `the UI layer is the views' packages, the files that put the window together and the site`() {
+    assertEquals(true, isUiLayer("io.github.mataku.nikol.app.ui", "app", "TabBar"))
+    assertEquals(true, isUiLayer("io.github.mataku.nikol.app.ui.mac", "app", "QuitMenu"))
+    assertEquals(true, isUiLayer("io.github.mataku.nikol.ui.core.mac", "ui-core", "Alerts"))
+    assertEquals(true, isUiLayer("io.github.mataku.nikol.lens.runtime.ui", "lens/runtime", "NodeView"))
+    assertEquals(true, isUiLayer("io.github.mataku.nikol.app", "app", "AppWindow"))
+    assertEquals(true, isUiLayer("io.github.mataku.nikol.site.catalog", "site", "Catalog"))
+    assertEquals(false, isUiLayer("io.github.mataku.nikol.app", "app", "NewThing"))
+    assertEquals(false, isUiLayer("io.github.mataku.nikol.app.input", "app", "KeyRouter"))
+    assertEquals(false, isUiLayer("io.github.mataku.nikol.app.input.ui", "app", "Holder"))
+    assertEquals(false, isUiLayer("io.github.mataku.nikol.app.state", "app", "AppState"))
+    assertEquals(false, isUiLayer("io.github.mataku.nikol.app.build", "app", "AppWindow"))
+    assertEquals(false, isUiLayer("io.github.mataku.nikol.lens.runtime", "lens/runtime", "LensRuntime"))
+  }
+
+  @Test
+  fun `an import of the state is of the UI when it brings a view, something of the window's files or a toolkit`() {
+    assertEquals(true, isOfUi("io.github.mataku.nikol.app.ui.TabBar"))
+    assertEquals(true, isOfUi("io.github.mataku.nikol.lens.runtime.ui.NodeView"))
+    assertEquals(true, isOfUi("io.github.mataku.nikol.app.AppWindow"))
+    assertEquals(true, isOfUi("androidx.compose.runtime.Composable"))
+    assertEquals(true, isOfUi("org.jetbrains.skia.Paint"))
+    assertEquals(true, isOfUi("java.awt.event.KeyEvent"))
+    assertEquals(false, isOfUi("io.github.mataku.nikol.app.chrome.TabBarModel"))
+    assertEquals(false, isOfUi("io.github.mataku.nikol.settings.core.Settings"))
+    assertEquals(false, isOfUi("kotlinx.coroutines.flow.StateFlow"))
+  }
+
+  @Test
+  fun `an import is of the store by its name, by something inside it, or with all of the state's package`() {
+    assertEquals(true, isOfStore("io.github.mataku.nikol.app.state.AppStore", wildcard = false))
+    assertEquals(true, isOfStore("io.github.mataku.nikol.app.state.AppState.Companion", wildcard = false))
+    assertEquals(true, isOfStore("io.github.mataku.nikol.app.state", wildcard = true))
+    assertEquals(false, isOfStore("io.github.mataku.nikol.app.state.Command", wildcard = false))
+    assertEquals(false, isOfStore("io.github.mataku.nikol.app.state.AppStateful", wildcard = false))
+    assertEquals(false, isOfStore("io.github.mataku.nikol.app.chrome", wildcard = true))
+  }
+
+  // An import cannot carry an annotation of its own, so a rule about imports is suppressed for the whole file.
+  @Test
+  fun `a rule about imports fails on the import and leaves a file that suppresses it alone`() {
+    val head = "package app.input\nimport androidx.compose.ui.geometry.Offset\n"
+    val failure = assertFailsWith<KoAssertionFailedException> {
+      scope("Holder.kt" to "${head}val offset = Offset.Zero").imports.assertFalse(testName = "ComposeOutsideUi") { under(it.name, DRAWING) }
+    }
+    assertEquals(true, "Holder.kt:2" in failure.message.orEmpty(), failure.message)
+    scope("Holder.kt" to "@file:Suppress(\"ComposeOutsideUi\")\n${head}val offset = Offset.Zero").imports.assertFalse(testName = "ComposeOutsideUi") { under(it.name, DRAWING) }
+  }
+
+  @Test
   fun `reports a composable that takes the type`() {
     assertEquals(listOf("app.state.AppState"), taken("@Composable fun View(state: AppState, theme: Theme) {}"))
   }
