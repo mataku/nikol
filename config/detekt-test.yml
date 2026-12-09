@@ -3,8 +3,6 @@
 nikol:
   ClickTwiceConfirmation:
     active: false
-  ComposableParameterType:
-    active: false
   ContinuousAnimation:
     active: false
   ForbiddenApi:
@@ -18,6 +16,4 @@ nikol:
   SpacingLiteral:
     active: false
 complexity:
-  active: false
-potential-bugs:
   active: false

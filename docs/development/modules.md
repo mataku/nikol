@@ -18,16 +18,17 @@ How Nikol's code is split into Gradle modules, what each one may depend on, and 
 | `terminal:server` | `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY; see `terminal-server.md` |
 | `lens:protocol` | The frames and messages the app and the lens server speak; see `lens-server.md` |
 | `lens:server` | `nikol-lens-server` (Kotlin/Native), which runs lenses' JavaScript outside the app; see `lens-server.md` |
-| `lint` | Nikol's own detekt rules |
+| `lint:code` | Nikol's own detekt rules, about what the code of a file does |
+| `lint:architecture` | The rules about how declarations are laid out, such as a file's package and what a composable takes, which Konsist runs as tests; see `tooling.md`, "Lint" |
 | `site` | The site GitHub Pages serves: `README.md` as the top page, rendered on the JVM at build time, and the lens component catalog, a web page that runs a lens in the browser and draws it with `lens:runtime`'s views; not part of the app |
 
 ### platform
 
-The libc functions bound through FFM, the interfaces that differ by OS, and thin helpers built straight on them, such as the bounded file reads in `platform/file/` and `platform.file.FolderWatcher`. Code there depends on neither the UI toolkit nor Nikol's own rules, so that the app and other modules reach the OS through one set of definitions. Code that decides what Nikol does with a call, such as `app.process.PtyProcess` or `app.control.UnixSocketServer`, stays in the app. Bindings of the libraries Nikol ships itself, such as libghostty-vt and the web view, stay in the app too, since they are not the OS. The terminal server and the `nikol` command run on Kotlin/Native and call the OS through cinterop, outside this module.
+The libc functions bound through FFM, the interfaces that differ by OS, and thin helpers built straight on them, such as the bounded file reads in `platform/file/` and `platform.file.FolderWatcher`. Code there depends on neither the UI toolkit (`PlatformWithoutToolkit`, `lint/architecture`, which reads its imports) nor Nikol's own rules (`checkModules`), so that the app and other modules reach the OS through one set of definitions. Code that decides what Nikol does with a call, such as `app.process.PtyProcess` or `app.control.UnixSocketServer`, stays in the app. Bindings of the libraries Nikol ships itself, such as libghostty-vt and the web view, stay in the app too, since they are not the OS. The terminal server and the `nikol` command run on Kotlin/Native and call the OS through cinterop, outside this module.
 
 Calls that differ by OS sit behind an interface chosen at run time (see "Boundaries" in `AGENTS.md`): `platform.process.Libc` holds only what every POSIX system has; the rest, such as reading another process's name or working directory, belongs to a `platform.process.ProcessPlatform`, picked by `os.name` as sounds are. The Unix socket of `nikol agent` follows the same split: `platform.control.SocketLibc` and `platform.control.SocketPlatform` (the address layout, the peer's process id, SIGPIPE, and where the socket lives), with `platform.control.MacSocketPlatform` for macOS, and in the command, `cli/src/macosArm64Main/.../MacSocket.kt`. Nikol's own folders come from `platform/file/FolderPlatform.kt`.
 
-`PlatformApi` and `PlatformPath` (`lint/`) fail `./gradlew check` on running a command, `java.awt.Desktop`, loading a system library, reading `os.name`, or writing a macOS folder such as `Library/Application Support` outside the platform places their `excludes` in `config/detekt.yml` list. A use that must stay elsewhere, such as loading the libghostty-vt that Nikol ships, takes `@Suppress` with the reason beside it.
+`PlatformApi` and `PlatformPath` (`lint/code`) fail `./gradlew check` on running a command, `java.awt.Desktop`, loading a system library, reading `os.name`, or writing a macOS folder such as `Library/Application Support` outside the platform places their `excludes` in `config/detekt.yml` list. A use that must stay elsewhere, such as loading the libghostty-vt that Nikol ships, takes `@Suppress` with the reason beside it.
 
 ### settings-core
 
@@ -63,12 +64,12 @@ The page ships compiled libraries, Skia, the Figtree font and the built-in theme
 
 A module's name tells roughly what goes in it, and this doc tells exactly.
 
-- Modules of one area sit in a group named after the area, and each is named by its part of it: `lens:core`, `lens:runtime`, `lens:protocol` and `lens:server` are in `lens/`, and `terminal:protocol` and `terminal:server` in `terminal/`. A group holds no code of its own, so that its folder holds only its modules; it is listed in `allowedModuleDependencies` with no dependencies, since `checkModules` sees it as a module. An area with a single module stays at the top, as `settings-core` does, rather than becoming a group of one.
+- Modules of one area sit in a group named after the area, and each is named by its part of it: `lens:core`, `lens:runtime`, `lens:protocol` and `lens:server` are in `lens/`, `terminal:protocol` and `terminal:server` in `terminal/`, and `lint:code` and `lint:architecture` in `lint/`. A group holds no code of its own, so that its folder holds only its modules; it is listed in `allowedModuleDependencies` with no dependencies, since `checkModules` sees it as a module. An area with a single module stays at the top, as `settings-core` does, rather than becoming a group of one.
 - `core` (`<area>-core` at the top) is the common layer of an area, which several modules depend on and which features of that area build on. `lens:core` is what the app, the `nikol` command and `lens:runtime` share about lenses; `settings-core` is what the app and the command share about settings.
 - A feature module, which holds one feature whole, from its rules to its views, is named by the feature, or `runtime` in a group named by the feature: `lens:runtime` holds the lens feature.
 - Any other module is named by its role: `platform` holds what differs by OS.
 
-A module's packages start with its path; `ModulePackage` (`lint/`) checks it.
+A module's packages start with its path; `ModulePackage` (`lint/architecture`) checks it.
 
 The last part of a module's path may repeat across groups, as `lens:protocol` and `terminal:protocol` do. Gradle sets each module's group from its parents (`nikol.lens`, `nikol.terminal`), so the two do not stand for each other in dependency resolution, and their Kotlin module names (`nikol.lens_protocol`) differ. In the packaged app, their jars are both named `protocol-jvm` with a different hash after it, so tell them apart by their contents.
 
@@ -95,5 +96,5 @@ A feature that uses the app's state or its UI components, such as the settings w
 - **Visibility.** Kotlin's `internal` ends at the module. What the app uses becomes public; test hooks, such as `LensRuntime.checks`, stay internal and their tests move with the module. A test that needs both a module and the app stays in the app.
 - **Compose stability.** The Compose compiler does not see a module it is not applied to, so a type from there passed to a composable is unstable unless `config/compose-stability.conf` names it. Name the types, check them with a test such as `LensStabilityTest`, and compare `./gradlew compileKotlinJvm -PcomposeReports --rerun` before and after the move.
 - **Tests.** A module's tests run in the module's folder, and the app's test settings do not reach them. Give the tests what they need in the module's build, such as `--enable-native-access=ALL-UNNAMED` for FFM or the repository's root as the working directory for tests that read `docs/` or `examples/`.
-- **Lint.** A module has its own detekt baseline at `config/detekt-baseline-main.xml`; move the entries of the moved files there.
+- **Lint.** A module has its own detekt baseline at `config/detekt-baseline-main.xml`, one file for all of its main code; move the entries of the moved files there. The `excludes` of the rules in `config/detekt.yml` name folders by their packages, so a folder that moves to another module needs its entries there changed.
 - **Packaging.** After `./gradlew createDistributable`, check that the module's jar and its resources are in the app, and that `app/build/reports/licensee/jvm/artifacts.json` still lists the libraries the module brought, since the About window shows them.

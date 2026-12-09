@@ -87,7 +87,7 @@ Agents use the `nikol` command to hand work to other agents, and you can use it 
 ```sh
 ./gradlew run                          # start the app
 ./gradlew jvmTest macosArm64Test       # run all tests
-./gradlew lintMain                     # run detekt
+./gradlew lintMain                     # run detekt and the architecture tests
 ```
 
 Read [AGENTS.md](AGENTS.md) before changing the code: it holds the boundaries between terminal state, app state and the UI, and the rules for how Nikol uses your agents and files. The design of each part is in [`docs/development/`](docs/development/).

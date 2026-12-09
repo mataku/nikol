@@ -67,7 +67,7 @@ jobs:
           path: lens/runtime/build/outputs/roborazzi/
           retention-days: 7
 
-  # detekt only reads the sources, those of the Kotlin/Native modules included, so it needs no macOS runner, which takes longer to get.
+  # detekt and the architecture tests only read the sources, those of the Kotlin/Native modules included, so lint needs no macOS runner, which takes longer to get.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
