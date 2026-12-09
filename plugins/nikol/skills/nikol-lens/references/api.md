@@ -4,7 +4,7 @@
 |---|---|
 | `register({ start, event, render })` | Registers the lens |
 | `home` | Your home folder as an absolute path, such as `/Users/me`, for working with the absolute paths Nikol gives, such as showing a tab's `directory` `/Users/me/src/nikol` as `~/src/nikol`. Paths given to Nikol may start with `~/` without it |
-| `readTextFile(path)` | The file's text, or `null`. `path` is absolute or starts with `~/`. Files outside your home folder, after following links, and files over 1 MB read as `null` |
+| `readTextFile(path)` | The file's text, or `null`. `path` is absolute or starts with `~/`. Files outside your home folder, after following links, and files over 1 MB read as `null`. In the folder of `nikol agent`'s runs, where workers write, only the files right in a run's folder are read, and nothing is read or listed through a link |
 | `listFolder(path)` | `[{ name, modified, folder }]`, or `null` when the folder cannot be read; home folder only. `modified` is in milliseconds since 1970, and `folder` is true for a folder or a link to a folder in your home folder. Hidden entries such as `.DS_Store` are included, in no particular order, so sort them yourself; above 1,000 entries, which 1,000 are listed is not defined. A link is listed with its own time, and a broken link is listed too. A folder macOS protects, such as Downloads, Documents or Desktop, reads as `null` until Nikol is allowed to read it in System Settings > Privacy & Security |
 | `watchFolder(path)` | Sends a `"folder"` event when an entry of the folder is added, removed or written. Not recursive; up to 8 folders per lens; home folder only |
 | `timer.after(millis, id)` | Sends a `"timer"` event with `id` once, after at least 125 ms. To repeat, call it again from the event |

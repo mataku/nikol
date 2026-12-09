@@ -61,6 +61,8 @@ class AppLenses(
   private val run: (Command) -> Unit,
   private val folders: LensFolders = LensFolders.default(),
   private val execPath: (onFallback: (String) -> Unit) -> String = { onFallback -> loginPath(loginShell(), System.getenv("PATH").orEmpty(), onFallback = onFallback) },
+  /** The folder of `nikol agent`'s runs, where workers write: a lens reads no file through a link in it. */
+  private val runs: Path? = null,
 ) : AutoCloseable {
   // One copy of the state for every lens, since finding agents' sessions keeps a cache that is not shared across threads.
   private val stateThread = Executors.newSingleThreadExecutor { Thread(it, "nikol-lens-state").apply { isDaemon = true } }
@@ -104,7 +106,7 @@ class AppLenses(
 
   private fun runtime(slot: LensSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null): LensRuntime = LensRuntime(
     lensesDir = folders.lenses,
-    files = LensFiles(home),
+    files = LensFiles(home, unlinked = runs),
     states = lensStates,
     runCommand = { name, args -> lensCommand(name, args)?.let { command -> SwingUtilities.invokeLater { run(command) } } },
     runUserCommand = { name, args, lens ->
