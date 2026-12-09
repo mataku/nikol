@@ -13,7 +13,7 @@ Everything needed to write a lens is in this skill's folder, so it works without
   - To run a program: `references/programs.md`. To show a web page: `references/web-pages.md`.
   - To check or test it: `references/checking.md` (`nikol lens lint`, testing with node).
   - Only to explain a lens to the user step by step: `references/first-lens.md`; start a lens from an example instead.
-- `examples/lenses/` holds the example lenses the guide names (`agents`, `hello`, `containers`, `footer`, `header`, `sidebar`, `preview`, `markdown`); a path such as `examples/lenses/agents` in the guide is relative to this skill's folder. Start from the one closest to the request.
+- `examples/lenses/` holds the example lenses the guide names (`agents`, `hello`, `containers`, `footer`, `header`, `sidebar`, `preview`, `markdown`, `diff`); a path such as `examples/lenses/agents` in the guide is relative to this skill's folder. Start from the one closest to the request.
 
 ## Steps
 

@@ -144,7 +144,8 @@ private fun PanelView(panel: LensPanel, theme: Theme, onClick: (String) -> Unit,
       Modifier.fillMaxWidth().height(if (topInset > 0.dp) topInset else Spacing.grid(7)).padding(horizontal = Spacing.l),
       inTitleBar = topInset > 0.dp,
       close = onClose?.let { close -> { CloseCross(colors.of("dim"), close, clientRegion(topInset > 0.dp, "lens-header-close").testTag("lens-close")) } },
-    ) { BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) }
+      title = if ((root as? LensNode.Panel)?.showTitle == false) null else { { BasicText(panel.name, style = heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = it) } },
+    )
     Column(Modifier.weight(1f).fillMaxWidth().padding(start = bodyPadding.left.dp, end = bodyPadding.right.dp, top = Spacing.s, bottom = Spacing.s)) {
       // A terminal takes the height left, which it can only do when the tree above it is as tall as the panel.
       content?.let { NodeView(it, colors, body, onClick, if (fillsPanel(it)) Modifier.fillMaxSize() else stacked(it)) }
@@ -170,6 +171,10 @@ class LensColors(private val theme: Theme) {
   val background: Color get() = Color(opaque(theme.chrome))
 
   val mac: MacColors by lazy { MacColors.from(theme) }
+
+  /** The terminal's green and red, so that a diff reads as `git diff --color` does in the same theme. */
+  val added: Color get() = Color(opaque(theme.ansi[2]))
+  val removed: Color get() = Color(opaque(theme.ansi[1]))
 
   fun of(name: String?): Color = when (name) {
     "dim" -> Color(opaque(theme.foreground)).copy(alpha = 0.55f)
@@ -207,9 +212,13 @@ fun NodeView(node: LensNode, colors: LensColors, body: TextStyle, onClick: (Stri
     is LensNode.HeaderButton -> LocalLensHeaderButton.current(node, modifier)
     is LensNode.Terminal -> LocalLensTerminal.current(node.id, modifier)
     is LensNode.WebView -> LocalLensWebView.current(node, modifier)
-    is LensNode.Markdown -> if (LocalLensShowsMarkdown.current) {
+    is LensNode.Markdown -> if (LocalLensShowsDocuments.current) {
       val look = remember(body, colors) { MarkdownLook(body, colors.of("fg"), colors.of("dim"), colors.mac.accent) }
       MarkdownView(node, look, modifier)
+    }
+    is LensNode.Diff -> if (LocalLensShowsDocuments.current) {
+      val look = remember(body, colors) { DiffLook(body, colors.of("fg"), colors.of("dim"), colors.added, colors.removed) }
+      DiffView(node, look, modifier)
     }
     is LensNode.Switch -> SwitchView(node, colors, onClick, modifier)
     is LensNode.Disclosure -> DisclosureView(node, colors, body, onClick, modifier)
@@ -313,7 +322,7 @@ private fun ColumnView(node: LensNode.Column, colors: LensColors, body: TextStyl
           else -> Modifier.weight(1f, fill = false)
         }
         is LensNode.Column -> if (it.grow > 0) Modifier.weight(it.grow.toFloat()) else Modifier
-        is LensNode.Terminal, is LensNode.WebView, is LensNode.Markdown -> Modifier.weight(1f).fillMaxWidth()
+        is LensNode.Terminal, is LensNode.WebView, is LensNode.Markdown, is LensNode.Diff -> Modifier.weight(1f).fillMaxWidth()
         else -> stacked(it)
       }
       // A web view follows its id, so that a line shown or dropped above it does not close the page and load it again.
@@ -474,8 +483,8 @@ val LocalLensTerminal = compositionLocalOf<@Composable (id: String, modifier: Mo
 /** Draws a header button; only the header provides it, since only the app knows what each button opens and how it looks. */
 val LocalLensHeaderButton = compositionLocalOf<@Composable (node: LensNode.HeaderButton, modifier: Modifier) -> Unit> { { _, _ -> } }
 
-/** Whether a lens's Markdown view is drawn; only the right panel and side lenses set it, since a popup or the footer has no height left for it to take. */
-val LocalLensShowsMarkdown = compositionLocalOf { false }
+/** Whether a lens's Markdown and diff views are drawn; only the right panel and side lenses set it, since a popup or the footer has no height left for them to take. */
+val LocalLensShowsDocuments = compositionLocalOf { false }
 
 /** Draws the icon of a coding agent by its app; the window provides it, since the icons the user put in nikol's folder are read there. */
 val LocalLensAgentIcon = compositionLocalOf<@Composable (app: String, modifier: Modifier) -> Unit> { { _, _ -> } }

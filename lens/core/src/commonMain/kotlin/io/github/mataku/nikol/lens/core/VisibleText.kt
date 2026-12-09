@@ -21,6 +21,34 @@ fun visibleText(text: String): String {
   }
 }
 
+/**
+ * [text] with each character [visibleText] removes, and each control character but the tab, written as its code point, such as `⟨U+202E⟩`.
+ * For text that is read to check it, such as a diff, where a hidden direction override is what the reader most needs to see.
+ */
+fun revealedText(text: String): String {
+  if (text.none { isInvisible(it) || it.isSurrogate() || isControl(it) }) return text
+  return buildString(text.length + 16) {
+    var index = 0
+    while (index < text.length) {
+      val char = text[index]
+      if (char.isHighSurrogate() && index + 1 < text.length && text[index + 1].isLowSurrogate()) {
+        val codePoint = 0x10000 + ((char.code - 0xD800) shl 10) + (text[index + 1].code - 0xDC00)
+        if (isInvisibleSupplementary(codePoint)) appendMarker(codePoint) else append(char).append(text[index + 1])
+        index += 2
+        continue
+      }
+      if (isInvisible(char) || char.isSurrogate() || isControl(char)) appendMarker(char.code) else append(char)
+      index++
+    }
+  }
+}
+
+private fun isControl(char: Char): Boolean = char.isISOControl() && char != '\t'
+
+private fun StringBuilder.appendMarker(codePoint: Int) {
+  append("⟨U+").append(codePoint.toString(16).uppercase().padStart(4, '0')).append('⟩')
+}
+
 private val FILLERS = setOf('͏', 'ᅟ', 'ᅠ', '᠎', 'ㅤ', 'ﾠ')
 
 private fun isInvisible(char: Char): Boolean =

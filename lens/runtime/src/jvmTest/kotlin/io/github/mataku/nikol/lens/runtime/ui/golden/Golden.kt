@@ -19,7 +19,7 @@ import io.github.mataku.nikol.ui.core.InterfaceText
 import io.github.mataku.nikol.ui.core.LocalInterfaceText
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensClock
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensInput
-import io.github.mataku.nikol.lens.runtime.ui.LocalLensShowsMarkdown
+import io.github.mataku.nikol.lens.runtime.ui.LocalLensShowsDocuments
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensSpinSteps
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensTextField
 import io.github.mataku.nikol.lens.runtime.ui.LensInput
@@ -74,7 +74,7 @@ private fun scene(name: String, heightDp: Int, theme: Theme, tree: LensNode) =
       LocalInterfaceText provides FIGTREE,
       LocalLensClock provides { GOLDEN_NOW },
       LocalLensSpinSteps provides remember { mutableIntStateOf(0) },
-      LocalLensShowsMarkdown provides true,
+      LocalLensShowsDocuments provides true,
       LocalLensInput provides LensInput({ _, _ -> }, { _, _ -> }),
       // Without a host a ui.textField draws nothing.
       LocalLensTextField provides LensTextFieldHost(submit = { _, _, _ -> }, cancel = {}, focused = { _, _ -> }),

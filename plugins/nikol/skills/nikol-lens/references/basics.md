@@ -140,6 +140,7 @@ A lens that runs into a limit comes back as an error; it never stops Nikol.
 | Programs from `exec` | 4 at once, 120 s each unless `timeout` is `0`, 1 MB of `stdout` and of `stderr` | `"busy"` or `"timeout"`, or the output is cut and `truncated` is true |
 | Terminals from `ui.terminal` | 4 in a tree | the tree is refused and the last one stays |
 | Documents from `ui.markdown` | 1 in a tree, 512 K characters each | the tree is refused, or the text is cut and the view says so |
+| Diffs from `ui.diff` | 1 in a tree, 512 K characters each counted as JSON | the tree is refused, or the text is cut and the view says so |
 | Timers from `timer.after` | 64 waiting at once | the timer is not set |
 
 A stopped lens is loaded again when one of its files changes.

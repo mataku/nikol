@@ -3,6 +3,7 @@ package io.github.mataku.nikol.lens.runtime
 import io.github.mataku.nikol.lens.core.LENS_ICONS
 import io.github.mataku.nikol.lens.core.LensSlot
 import io.github.mataku.nikol.lens.core.MAX_BUTTON_LABEL
+import io.github.mataku.nikol.lens.core.MAX_DIFF_CHARS
 import io.github.mataku.nikol.lens.core.MAX_MARKDOWN_CHARS
 import io.github.mataku.nikol.lens.core.isSvgIcon
 import io.github.mataku.nikol.lens.core.visibleText
@@ -167,7 +168,15 @@ sealed interface LensNode {
    * Not given, it is [PANEL_PADDING_X] in a panel or side lens and none in a popup or the footer, so that popups and footers already drawn with a panel keep their look.
    * [paddingLeft] and [paddingRight] replace it on their own side.
    */
-  data class Panel(val header: List<LensNode>, val body: LensNode?, val paddingX: Int? = null, val paddingLeft: Int? = null, val paddingRight: Int? = null) : LensNode
+  /** [showTitle] false leaves the lens's name out of a panel's or side lens's title row, such as for a detail view whose header starts with a back button. */
+  data class Panel(
+    val header: List<LensNode>,
+    val body: LensNode?,
+    val paddingX: Int? = null,
+    val paddingLeft: Int? = null,
+    val paddingRight: Int? = null,
+    val showTitle: Boolean = true,
+  ) : LensNode
 
   /**
    * A header whose [children] sit beside a chevron, pointing down when [open]; a click anywhere on it sends `"click"` with [id].
@@ -190,6 +199,9 @@ sealed interface LensNode {
 
   /** A Markdown document that scrolls by itself; [cut] says the lens's text was longer than nikol keeps. The view keeps its scroll while [id] stays. */
   data class Markdown(val id: String, val text: String, val cut: Boolean = false) : LensNode
+
+  /** A unified diff, as `git diff` prints it, that scrolls by itself; [cut] says the lens's text was longer than nikol keeps. The view keeps its scroll while [id] stays. */
+  data class Diff(val id: String, val text: String, val cut: Boolean = false) : LensNode
 
   /**
    * A field to type one line into, only in the sidebar and in a popup: it takes the keyboard when it shows, and shows [placeholder] while empty.
@@ -262,12 +274,14 @@ enum class GatedPart { TERMINAL, WEBVIEW }
 
 fun markdownIds(node: LensNode): Set<String> = idsOf(node) { (it as? LensNode.Markdown)?.id }
 
+fun diffIds(node: LensNode): Set<String> = idsOf(node) { (it as? LensNode.Diff)?.id }
+
 fun textFieldIds(node: LensNode): Set<String> = idsOf(node) { (it as? LensNode.TextField)?.id }
 
 fun hasSpinner(node: LensNode): Boolean = idsOf(node) { if (it is LensNode.Spinner) "" else null }.isNotEmpty()
 
 /** Whether [node] holds a part that takes the height left, which makes it fill its panel. */
-fun fillsPanel(node: LensNode): Boolean = terminalIds(node).isNotEmpty() || webViewIds(node).isNotEmpty() || markdownIds(node).isNotEmpty()
+fun fillsPanel(node: LensNode): Boolean = terminalIds(node).isNotEmpty() || webViewIds(node).isNotEmpty() || markdownIds(node).isNotEmpty() || diffIds(node).isNotEmpty()
 
 private fun idsOf(node: LensNode, idOf: (LensNode) -> String?): Set<String> = buildSet {
   fun visit(node: LensNode) {
@@ -314,6 +328,9 @@ const val MAX_LENS_WEB_VIEWS = 2
 
 // One document per tree keeps the parse and the drawing of a tree within what one long file costs.
 const val MAX_LENS_MARKDOWNS = 1
+
+// The same bound as a Markdown document's, for the same reason.
+const val MAX_LENS_DIFFS = 1
 private const val MAX_URL = 2_048
 
 /** The most items a button's menu keeps: a menu taller than the window would hide its last items. */
@@ -350,8 +367,9 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
   private val terminals = HashSet<String>()
   private val webViews = HashSet<String>()
   private var markdowns = 0
+  private var diffs = 0
 
-  // Every terminal, web view and Markdown view read so far, repeats included, so that a part can tell whether its children held one without walking them again.
+  // Every terminal, web view, Markdown view and diff view read so far, repeats included, so that a part can tell whether its children held one without walking them again.
   private var fillers = 0
 
   fun node(element: JsonElement, depth: Int): LensNode {
@@ -399,6 +417,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
       "terminal" -> terminal(fields)
       "webview" -> webView(fields)
       "markdown" -> markdown(fields)
+      "diff" -> diff(fields)
       "textField" -> textField(fields)
       "tabs" -> tabs(fields)
       "select" -> select(fields)
@@ -488,7 +507,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     val children = children(fields, depth)
     // A part that takes the space left would have no end to fill along a row that scrolls without end.
     if (orientation == ScrollOrientation.HORIZONTAL && fillers > before) {
-      throw InvalidTree("a horizontal scroll cannot hold a terminal, a web view or a markdown view")
+      throw InvalidTree("a horizontal scroll cannot hold a terminal, a web view, a markdown view or a diff view")
     }
     return LensNode.Scroll(children, fields.int("gap", 0, 64), fields.string("reveal"), fields.int("grow", 0, MAX_GROW), orientation)
   }
@@ -511,7 +530,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     if (slot == LensSlot.FOOTER) throw InvalidTree("a card does not fit the footer")
     val before = fillers
     val children = children(fields, depth)
-    if (fillers > before) throw InvalidTree("a card cannot hold a terminal, a web view or a markdown view")
+    if (fillers > before) throw InvalidTree("a card cannot hold a terminal, a web view, a markdown view or a diff view")
     return LensNode.Card(children, fields.int("padding", CARD_PADDING, 32), fields.int("gap", 0, 64))
   }
 
@@ -615,8 +634,9 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     if (terminalIds(LensNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a terminal")
     if (webViewIds(LensNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a web view")
     if (markdownIds(LensNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a markdown view")
+    if (diffIds(LensNode.Row(header)).isNotEmpty()) throw InvalidTree("a panel's header cannot hold a diff view")
     val body = fields["body"]?.takeIf { it !is JsonNull }?.let { node(it, depth + 1) }
-    return LensNode.Panel(header, body, fields.optionalInt("paddingX", 64), fields.optionalInt("paddingLeft", 64), fields.optionalInt("paddingRight", 64))
+    return LensNode.Panel(header, body, fields.optionalInt("paddingX", 64), fields.optionalInt("paddingLeft", 64), fields.optionalInt("paddingRight", 64), fields.boolean("showTitle") ?: true)
   }
 
   // A part that takes the height left would get none in a header, and a second chevron in it would open nothing of its own.
@@ -624,7 +644,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a disclosure needs an id")
     val header = children(fields, depth)
     val inside = LensNode.Column(header)
-    if (fillsPanel(inside)) throw InvalidTree("a disclosure's header cannot hold a terminal, a web view or a markdown view")
+    if (fillsPanel(inside)) throw InvalidTree("a disclosure's header cannot hold a terminal, a web view, a markdown view or a diff view")
     if (idsOf(inside) { if (it is LensNode.Disclosure) it.id else null }.isNotEmpty()) throw InvalidTree("a disclosure's header cannot hold another disclosure")
     return LensNode.Disclosure(id, fields.boolean("open") ?: false, header, fields.int("padding", 0, 32))
   }
@@ -664,6 +684,14 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     if (++markdowns > MAX_LENS_MARKDOWNS) throw InvalidTree("the tree has more than $MAX_LENS_MARKDOWNS markdown view")
     val text = fields.string("text").orEmpty()
     return LensNode.Markdown(id, text.take(MAX_MARKDOWN_CHARS), cut = fields.boolean("cut") == true || text.length > MAX_MARKDOWN_CHARS)
+  }
+
+  private fun diff(fields: JsonObject): LensNode.Diff {
+    val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a diff view needs an id")
+    fillers++
+    if (++diffs > MAX_LENS_DIFFS) throw InvalidTree("the tree has more than $MAX_LENS_DIFFS diff view")
+    val text = fields.string("text").orEmpty()
+    return LensNode.Diff(id, text.take(MAX_DIFF_CHARS), cut = fields.boolean("cut") == true || text.length > MAX_DIFF_CHARS)
   }
 
   private fun textField(fields: JsonObject): LensNode.TextField {

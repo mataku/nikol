@@ -12,6 +12,12 @@ const val NIKOL_MODULE = "nikol"
 /** The longest text a `ui.markdown` keeps; the bootstrap cuts it before the reply, whose limit counts the text again with its JSON escapes. */
 const val MAX_MARKDOWN_CHARS = 512 * 1024
 
+/**
+ * The longest text a `ui.diff` keeps, counted with its JSON escapes: the bootstrap cuts it so, since a diff of a file full of tabs or control characters
+ * grows past the reply's limit when escaped, and the lens would fail rather than show the start of the diff.
+ */
+const val MAX_DIFF_CHARS = 512 * 1024
+
 /** The most stack a lens's JavaScript may use, below the stack of the thread that runs it. */
 const val LENS_JS_STACK_BYTES = 4L * 1024 * 1024
 
@@ -84,7 +90,7 @@ const val LENS_BOOTSTRAP = """
       panel: (options) =>
         withOptions(
           { type: "panel", header: (options && options.header) || [], body: options && options.body !== undefined ? options.body : null },
-          options ? Object.fromEntries(["paddingX", "paddingLeft", "paddingRight"].filter((key) => options[key] !== undefined).map((key) => [key, options[key]])) : null,
+          options ? Object.fromEntries(["paddingX", "paddingLeft", "paddingRight", "showTitle"].filter((key) => options[key] !== undefined).map((key) => [key, options[key]])) : null,
         ),
       switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
       disclosure: (id, open, children, options) => withOptions({ type: "disclosure", id: String(id), open: Boolean(open), children: children || [] }, options),
@@ -99,6 +105,17 @@ const val LENS_BOOTSTRAP = """
       link: (text, url) => ({ type: "link", text: String(text), url: String(url) }),
       terminal: (id) => ({ type: "terminal", id: String(id) }),
       webview: (id, options) => withOptions({ type: "webview", id: String(id) }, options),
+      diff: (id, text) => {
+        const whole = String(text);
+        if (whole.length <= $MAX_DIFF_CHARS / 6 || JSON.stringify(whole).length <= $MAX_DIFF_CHARS) return { type: "diff", id: String(id), text: whole };
+        // Each pass keeps the share of the text that fits, at a line's end; escapes are not spread evenly, so it may take a few.
+        let shown = whole.slice(0, $MAX_DIFF_CHARS);
+        for (let escaped = JSON.stringify(shown).length; escaped > $MAX_DIFF_CHARS; escaped = JSON.stringify(shown).length) {
+          shown = shown.slice(0, Math.floor((shown.length * $MAX_DIFF_CHARS) / escaped) - 1);
+        }
+        const end = shown.lastIndexOf("\n");
+        return { type: "diff", id: String(id), text: end >= 0 ? shown.slice(0, end + 1) : shown, cut: true };
+      },
       markdown: (id, text) => {
         const whole = String(text);
         return whole.length > $MAX_MARKDOWN_CHARS
