@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.ui
 
+import io.github.mataku.nikol.lens.runtime.LensCopy
 import androidx.compose.runtime.Stable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.mataku.nikol.settings.core.INTERFACE_FONT_SIZES
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SidebarLayout
 import io.github.mataku.nikol.ui.core.BUNDLED_INTERFACE_FONT
@@ -94,9 +94,6 @@ internal fun InterfaceRows(
       tag = "interface-font-picker",
     )
   }
-  SettingRow("Font size") {
-    FontSizeSlider(settings.interfaceFontSize, INTERFACE_FONT_SIZES, "interface-font-size") { onCommand(Command.SetInterfaceFontSize(it)) }
-  }
   SettingRow("Letter spacing", "Space between letters, as a percentage of the font size") {
     LetterSpacingSlider(settings.interfaceLetterSpacing) { onCommand(Command.SetInterfaceLetterSpacing(it)) }
   }
@@ -147,10 +144,54 @@ data class AppearanceInputs(
   val themeFolder: ShownFolder = ShownFolder(),
   val iconFolder: ShownFolder = ShownFolder(),
   val sidebarOverride: SidebarOverride? = null,
+  val ownLenses: OwnLenses = OwnLenses(),
 )
+
+/**
+ * Nikol's own header, footer and sidebar lenses as the Appearance page shows them: the lenses [folder], what it already holds under their names in [copies], null until read,
+ * and why the last export failed in [problem].
+ */
+@Stable
+data class OwnLenses(
+  val folder: String = "",
+  val copies: Map<String, LensCopy>? = null,
+  val problem: String? = null,
+  val onExport: (String) -> Unit = {},
+  val onReveal: (String) -> Unit = {},
+)
+
+private val OWN_LENSES = listOf("header" to "Header", "footer" to "Footer", "sidebar" to "Sidebar")
+
+@Composable
+private fun OwnLensRows(lenses: OwnLenses) {
+  val colors = LocalMacColors.current
+  BasicText(
+    "Nikol draws these with lenses. Export copies one to ${lenses.folder} for you to change, the size of each text included. " +
+      "Nikol then runs your copy, unless another lens of yours already takes its place, and its updates no longer reach it; delete the copy to go back to Nikol's own.",
+    style = TextStyle(color = colors.mutedText, fontSize = 12.sp),
+  )
+  lenses.problem?.let { BasicText("Not exported: $it", style = TextStyle(color = colors.warning, fontSize = 12.sp), modifier = Modifier.testTag("own-lens-problem")) }
+  for ((id, label) in OWN_LENSES) {
+    val copy = lenses.copies?.get(id)
+    // Says what the lenses folder holds, not which lens runs: a lens in a folder of another name can take the same place.
+    val description = when (copy) {
+      LensCopy.FOLDER -> "Your copy is in ${lenses.folder}/$id"
+      LensCopy.NOT_A_FOLDER -> "${lenses.folder}/$id is not a folder, so Nikol cannot export there"
+      null -> "Not exported"
+    }
+    SettingRow(label, description) {
+      when {
+        lenses.copies == null -> Unit
+        copy == null -> MacPushButton("Export", { lenses.onExport(id) }, Modifier.testTag("export-lens-$id"))
+        else -> MacPushButton("Show in Finder", { lenses.onReveal(id) }, Modifier.testTag("reveal-lens-$id"))
+      }
+    }
+  }
+}
 
 @Composable
 internal fun AppearancePane(settings: Settings, inputs: AppearanceInputs, onCommand: (Command) -> Unit) {
   Section("Theme") { ThemeRows(settings.theme, inputs.themeFiles, inputs.themeProblem, inputs.themeFolder.path, onCommand, inputs.themeFolder.onReveal) }
   Section("Interface") { InterfaceRows(settings, inputs.interfaceFamilies, inputs.usedInterfaceFamily, inputs.iconFolder.path, onCommand, inputs.iconFolder.onReveal, inputs.sidebarOverride) }
+  Section("Header, Footer and Sidebar") { OwnLensRows(inputs.ownLenses) }
 }

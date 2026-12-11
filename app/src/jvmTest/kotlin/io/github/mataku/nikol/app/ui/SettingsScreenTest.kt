@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.ui
 
+import io.github.mataku.nikol.lens.runtime.LensCopy
 import io.github.mataku.nikol.app.control.RoleEditor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -314,11 +315,9 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theInterfaceSliderSetsTheInterfaceFontSize() = runComposeUiTest {
-    setContent(screen(Settings(interfaceFontSize = 13), pane = SettingsPage.APPEARANCE))
-    onNodeWithTag("interface-font-size-value").assertTextEquals("13")
-    onNodeWithTag("interface-font-size-slider").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(16f)) }
-    assertEquals(listOf<Command>(Command.SetInterfaceFontSize(16)), commands)
+  fun theAppearancePaneHasNoInterfaceFontSize() = runComposeUiTest {
+    setContent(screen(Settings(), pane = SettingsPage.APPEARANCE))
+    onNodeWithTag("interface-font-size-slider").assertDoesNotExist()
   }
 
   @Test
@@ -668,6 +667,38 @@ class SettingsScreenTest {
     onNodeWithText("claude-code.svg", substring = true).performScrollTo().assertTextContains("~/.config/nikol/icons", substring = true)
     onNodeWithTag("reveal-icons").performScrollTo().performClick()
     assertEquals(1, icons)
+  }
+
+  @Test
+  fun anOwnLensIsExportedUntilTheLensesFolderHoldsItAndThenRevealed() = runComposeUiTest {
+    val exported = mutableListOf<String>()
+    val revealedLenses = mutableListOf<String>()
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, {},
+        appearance = AppearanceInputs(ownLenses = OwnLenses("~/.config/nikol/lenses", mapOf("footer" to LensCopy.FOLDER, "header" to LensCopy.NOT_A_FOLDER), "it is already there", { exported += it }, { revealedLenses += it })),
+        initialPane = SettingsPage.APPEARANCE,
+      )
+    }
+    onNodeWithText("Export copies one to ~/.config/nikol/lenses", substring = true).performScrollTo().assertExists()
+    onNodeWithTag("own-lens-problem").performScrollTo().assertTextEquals("Not exported: it is already there")
+    onNodeWithTag("export-lens-sidebar").performScrollTo().performClick()
+    onNodeWithTag("export-lens-header").assertDoesNotExist()
+    onNodeWithTag("export-lens-footer").assertDoesNotExist()
+    onNodeWithText("Your copy is in ~/.config/nikol/lenses/footer").performScrollTo().assertExists()
+    onNodeWithText("~/.config/nikol/lenses/header is not a folder, so Nikol cannot export there").performScrollTo().assertExists()
+    onNodeWithTag("reveal-lens-footer").performScrollTo().performClick()
+    assertEquals(listOf("sidebar"), exported)
+    assertEquals(listOf("footer"), revealedLenses)
+  }
+
+  @Test
+  fun noExportIsOfferedUntilTheLensesFolderIsRead() = runComposeUiTest {
+    setContent {
+      SettingsScreen(Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, {}, appearance = AppearanceInputs(), initialPane = SettingsPage.APPEARANCE)
+    }
+    onNodeWithTag("export-lens-sidebar").assertDoesNotExist()
+    onNodeWithTag("reveal-lens-sidebar").assertDoesNotExist()
   }
 
   @Test

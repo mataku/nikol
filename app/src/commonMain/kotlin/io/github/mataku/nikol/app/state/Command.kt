@@ -160,8 +160,6 @@ sealed class Command(val name: String) {
   /** A null [family] goes back to the system font. */
   data class SetInterfaceFontFamily(val family: String?) : Command("settings.interfaceFontFamily.set")
 
-  data class SetInterfaceFontSize(val size: Int) : Command("settings.interfaceFontSize.set")
-
   data class SetInterfaceLetterSpacing(val percent: Int) : Command("settings.interfaceLetterSpacing.set")
 
   data class SetTheme(val theme: String?) : Command("settings.theme.set")

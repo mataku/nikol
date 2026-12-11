@@ -73,6 +73,7 @@ sealed interface LensNode {
     val lineHeight: Double? = null,
     val opacity: Double = 1.0,
     val bold: Boolean = false,
+    val fontSize: Int? = null,
   ) : LensNode
 
   data class Dot(val color: String, val size: Int = 8, val filled: Boolean = true) : LensNode
@@ -112,6 +113,8 @@ sealed interface LensNode {
     val maxLines: Int = ITEM_MAX_LINES,
     val noteMaxLines: Int = ITEM_MAX_LINES,
     val padding: Int = ITEM_PADDING,
+    val fontSize: Int? = null,
+    val noteFontSize: Int? = null,
   ) : LensNode
 
   data class MenuItem(val id: String, val label: String)
@@ -148,7 +151,7 @@ sealed interface LensNode {
   data class AgentIcon(val app: String) : LensNode
 
   /** How long ago [since] was, such as `5m`, which nikol keeps current without the lens drawing again; empty under a minute. */
-  data class Age(val since: Long, val color: String? = null) : LensNode
+  data class Age(val since: Long, val color: String? = null, val fontSize: Int? = null) : LensNode
 
   /** A thin line across a column, or down a row when [vertical]. */
   data class Divider(val vertical: Boolean = false) : LensNode
@@ -157,7 +160,7 @@ sealed interface LensNode {
    * One of the buttons of the tab bar, for the lens or the pane named [id], which Nikol draws as it draws every header button and which opens and closes what it names.
    * [icon], [label] and [tooltip], when given, replace those of the manifest's "button"; [svg] is the text of [icon] when it is a file of the header lens.
    */
-  data class HeaderButton(val id: String, val icon: String? = null, val label: String? = null, val tooltip: String? = null, val svg: String? = null) : LensNode
+  data class HeaderButton(val id: String, val icon: String? = null, val label: String? = null, val tooltip: String? = null, val svg: String? = null, val fontSize: Int? = null) : LensNode
 
   /**
    * The root of a panel or side lens's tree: [header] goes into the title row after the lens's name, [body] below it.
@@ -208,7 +211,7 @@ sealed interface LensNode {
    * In the sidebar it starts with [value] selected, and Enter or leaving it sends `"submit"` with [id] and the text, and Escape sends `"cancel"`.
    * In a popup it starts with the cursor after [value], sends `"change"` with [id] and the text as it changes, and leaves Enter and Escape to the popup.
    */
-  data class TextField(val id: String, val value: String, val placeholder: String = "") : LensNode
+  data class TextField(val id: String, val value: String, val placeholder: String = "", val fontSize: Int? = null) : LensNode
 
   data class Choice(val id: String, val label: String)
 
@@ -408,7 +411,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
       "icon" -> icon(fields)
       "spinner" -> LensNode.Spinner(fields.int("size", 14, 48, min = 6), fields.string("color"), fields.string("track"), fields.share("stroke", SPINNER_STROKE, SPINNER_STROKES))
       "agentIcon" -> LensNode.AgentIcon(fields.string("app").orEmpty().take(MAX_APP))
-      "age" -> LensNode.Age((fields["since"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: throw InvalidTree("an age needs since, a time in milliseconds"), fields.string("color"))
+      "age" -> LensNode.Age((fields["since"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: throw InvalidTree("an age needs since, a time in milliseconds"), fields.string("color"), fields.fontSize("fontSize"))
       "divider" -> divider(fields)
       "headerButton" -> throw InvalidTree("a header button shows only in the header")
       "panel" -> panel(fields, depth)
@@ -473,6 +476,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
       fields.string("label")?.let { oneLine(it, MAX_BUTTON_LABEL) }?.ifEmpty { null },
       fields.string("tooltip")?.let { oneLine(it, MAX_TOOLTIP) }?.ifEmpty { null },
       svg,
+      fields.fontSize("fontSize"),
     )
   }
 
@@ -577,6 +581,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     fields.lineHeight(),
     fields.share("opacity", 1.0, 0.0..1.0),
     fields.boolean("bold") ?: false,
+    fields.fontSize("fontSize"),
   )
 
   private fun dot(fields: JsonObject, color: String) = LensNode.Dot(color, fields.int("size", 8, 24, min = 2), fields.boolean("filled") ?: true)
@@ -601,6 +606,8 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     maxLines = fields.int("maxLines", ITEM_MAX_LINES, 100),
     noteMaxLines = fields.int("noteMaxLines", ITEM_MAX_LINES, 100),
     padding = fields.int("padding", ITEM_PADDING, 32),
+    fontSize = fields.fontSize("fontSize"),
+    noteFontSize = fields.fontSize("noteFontSize"),
   )
 
   private fun button(fields: JsonObject, depth: Int) = LensNode.Button(
@@ -698,7 +705,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     if (slot != LensSlot.SIDEBAR && slot != LensSlot.POPUP) throw InvalidTree("a text field shows only in the sidebar or a popup")
     if (++this.fields > 1) throw InvalidTree("a tree holds one text field at most")
     val id = fields.string("id")?.ifBlank { null }?.take(MAX_TERMINAL_ID) ?: throw InvalidTree("a text field needs an id")
-    return LensNode.TextField(id, fieldText(fields.string("value")), fieldText(fields.string("placeholder")))
+    return LensNode.TextField(id, fieldText(fields.string("value")), fieldText(fields.string("placeholder")), fields.fontSize("fontSize"))
   }
 
   private fun fieldText(text: String?): String = visibleText(text.orEmpty().take(MAX_TEXT_FIELD * 4)).take(MAX_TEXT_FIELD)
@@ -724,8 +731,13 @@ private const val ITEM_PADDING = 4
 
 private val TEXT_LINE_HEIGHTS = 0.8..3.0
 
+private val TEXT_FONT_SIZES = 8..32
+
 private fun JsonObject.lineHeight(): Double? =
   (get("lineHeight") as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { !it.isNaN() }?.coerceIn(TEXT_LINE_HEIGHTS)
+
+private fun JsonObject.fontSize(key: String): Int? =
+  (get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.coerceIn(TEXT_FONT_SIZES)
 
 private fun JsonObject.share(key: String, default: Double, range: ClosedFloatingPointRange<Double>): Double =
   ((get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { !it.isNaN() } ?: default).coerceIn(range)

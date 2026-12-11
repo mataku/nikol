@@ -2,7 +2,7 @@
 
 The header is the row of buttons at the right end of the tab bar. A header lens decides which buttons it holds and in what order; Nikol ships one that shows a button for each lens with `button` in its manifest, in the order of their folder names, and the Scheduler's last. Its code is in `examples/lenses/header`.
 
-- **To change it,** copy `examples/lenses/header` into the lenses folder as `header` and edit it there. A header lens of yours, under any folder name, runs instead of the shipped one. When yours fails to load or stops, the shipped one runs in its place until you save a fix, and the log says why.
+- **To change it,** click Export beside it in Settings, under Appearance, which copies it into the lenses folder as `header`, and edit it there; or copy `examples/lenses/header` there yourself. The copy names the size of every text it draws with `fontSize`, so that is where to change them. Nikol then runs your copy, which a newer Nikol does not update; delete the folder to go back to Nikol's own. A header lens of yours, under any folder name, runs instead of the shipped one. When yours fails to load or stops, the shipped one runs in its place until you save a fix, and the log says why.
 - **To hide every button,** create `~/.config/nikol/lenses/header/manifest.json` holding only `{ "slot": "header", "enabled": false }`.
 
 ## Placing the buttons

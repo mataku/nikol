@@ -264,6 +264,23 @@ class LensPanelViewTest {
   }
 
   @Test
+  fun aFontSizeReplacesTheSizeOfTheTextsStyle() {
+    assertTrue(textHeight(LensNode.Text("H", fontSize = 26)) > textHeight(LensNode.Text("H")))
+    assertTrue(textHeight(LensNode.Text("H", TextStyle.HEADING, fontSize = 9)) < textHeight(LensNode.Text("H", TextStyle.NOTE)))
+    assertTrue(textHeight(LensNode.Item("t", "n", fontSize = 26)) > textHeight(LensNode.Item("t", "n")))
+    assertTrue(textHeight(LensNode.Item("t", "n", noteFontSize = 26)) > textHeight(LensNode.Item("t", "n")))
+  }
+
+  // The bundled lenses name these sizes, so that a copy of one looks as Nikol's own does.
+  @Test
+  fun aStylesOwnSizeGivenAsAFontSizeDrawsTheSame() {
+    val sizes = mapOf(TextStyle.BODY to 13, TextStyle.HEADING to 14, TextStyle.DIM to 12, TextStyle.LABEL to 12, TextStyle.NOTE to 11)
+    for (style in TextStyle.entries) {
+      assertEquals(textHeight(LensNode.Text("Hg", style)), textHeight(LensNode.Text("Hg", style, fontSize = sizes.getValue(style))), "$style")
+    }
+  }
+
+  @Test
   fun aTextsLineHeightIsAMultipleOfItsFontSize() {
     val lines = "one\ntwo\nthree"
     // Each of the two gaps between three lines grows by one font size, 13 px, from 1.0 to 2.0; each line's height is rounded to a pixel.

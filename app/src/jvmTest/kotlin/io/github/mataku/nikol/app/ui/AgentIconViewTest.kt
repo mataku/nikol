@@ -13,7 +13,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.app.chrome.agentIcon
-import io.github.mataku.nikol.settings.core.InterfaceType
 import io.github.mataku.nikol.ui.core.InterfaceText
 import io.github.mataku.nikol.ui.core.LocalInterfaceText
 import io.github.mataku.nikol.ui.core.opaque
@@ -49,7 +48,7 @@ class AgentIconViewTest {
   @Test
   fun theLettersIgnoreTheInterfaceFontSetting() {
     val bundled = draw("codex")
-    val monospace = draw("codex") { CompositionLocalProvider(LocalInterfaceText provides InterfaceText(FontFamily.Monospace, InterfaceType(18))) { it() } }
+    val monospace = draw("codex") { CompositionLocalProvider(LocalInterfaceText provides InterfaceText(FontFamily.Monospace)) { it() } }
     assertEquals(bundled.colors, monospace.colors)
   }
 

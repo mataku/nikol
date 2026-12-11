@@ -222,7 +222,7 @@ fun NodeView(node: LensNode, colors: LensColors, body: TextStyle, onClick: (Stri
     }
     is LensNode.Switch -> SwitchView(node, colors, onClick, modifier)
     is LensNode.Disclosure -> DisclosureView(node, colors, body, onClick, modifier)
-    is LensNode.TextField -> LocalLensTextField.current?.let { host -> key(node.id) { TextFieldView(node, host, body, colors.of("dim"), modifier) } }
+    is LensNode.TextField -> LocalLensTextField.current?.let { host -> key(node.id) { TextFieldView(node, host, body.withFontSize(node.fontSize), colors.of("dim"), modifier) } }
     is LensNode.Tabs -> TabsView(node, colors, body, modifier)
     is LensNode.Select -> SelectView(node, colors, modifier)
     is LensNode.Checkbox -> CheckboxView(node, colors, body, onClick, modifier)
@@ -372,6 +372,7 @@ private fun TextView(node: LensNode.Text, colors: LensColors, body: TextStyle, m
       io.github.mataku.nikol.lens.runtime.TextStyle.BODY -> body
     }.let { style -> node.color?.let { style.copy(color = colors.of(it)) } ?: style }
       .let { style -> if (node.opacity < 1.0) style.copy(color = style.color.copy(alpha = style.color.alpha * node.opacity.toFloat())) else style }
+      .withFontSize(node.fontSize)
       .let { style -> if (node.bold) style.copy(fontWeight = FontWeight.SemiBold) else style }
       .let { style -> if (node.align == io.github.mataku.nikol.lens.runtime.TextAlign.END) style.copy(textAlign = TextAlign.End) else style }
       .withLineHeight(node.lineHeight),
@@ -592,7 +593,7 @@ private fun AgeView(node: LensNode.Age, colors: LensColors, body: TextStyle, mod
   if (age.isEmpty()) return
   BasicText(
     age,
-    style = body.copy(color = node.color?.let(colors::of) ?: colors.of("fg").copy(alpha = 0.5f), fontSize = LocalInterfaceText.current.type.note.sp),
+    style = body.copy(color = node.color?.let(colors::of) ?: colors.of("fg").copy(alpha = 0.5f), fontSize = LocalInterfaceText.current.type.note.sp).withFontSize(node.fontSize),
     maxLines = 1,
     softWrap = false,
     modifier = modifier,
@@ -672,7 +673,8 @@ private fun ItemView(node: LensNode.Item, colors: LensColors, body: TextStyle, m
   val dot = node.dot
   val dotColor = dot?.let { colors.of(it.color) }
   val depth = node.rails.size
-  val firstLine = firstLineHeight(body)
+  val title = body.copy(color = colors.of(node.titleColor)).withFontSize(node.fontSize).withLineHeight(node.lineHeight)
+  val firstLine = firstLineHeight(body.withFontSize(node.fontSize))
   Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
     Canvas(Modifier.width(ITEM_STEP * (depth + 1)).fillMaxHeight()) {
       val step = ITEM_STEP.toPx()
@@ -699,14 +701,14 @@ private fun ItemView(node: LensNode.Item, colors: LensColors, body: TextStyle, m
     Column((if (LocalSideways.current) Modifier else Modifier.weight(1f)).padding(vertical = node.padding.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
       BasicText(
         node.title,
-        style = body.copy(color = colors.of(node.titleColor)).withLineHeight(node.lineHeight),
+        style = title,
         maxLines = lineLimit(node.maxLines),
         overflow = TextOverflow.Ellipsis,
       )
       if (node.note.isNotEmpty()) {
         BasicText(
           node.note,
-          style = body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp).withLineHeight(node.lineHeight),
+          style = body.copy(color = colors.of("dim"), fontSize = LocalInterfaceText.current.type.small.sp).withFontSize(node.noteFontSize).withLineHeight(node.lineHeight),
           maxLines = lineLimit(node.noteMaxLines),
           overflow = TextOverflow.Ellipsis,
         )
@@ -761,6 +763,8 @@ private val CENTERED_LINES = LineHeightStyle(LineHeightStyle.Alignment.Center, L
 
 private fun TextStyle.withLineHeight(multiple: Double?): TextStyle =
   multiple?.let { copy(lineHeight = it.em, lineHeightStyle = CENTERED_LINES) } ?: this
+
+fun TextStyle.withFontSize(size: Int?): TextStyle = size?.let { copy(fontSize = it.sp) } ?: this
 
 private fun lineLimit(maxLines: Int): Int = if (maxLines > 0) maxLines else Int.MAX_VALUE
 

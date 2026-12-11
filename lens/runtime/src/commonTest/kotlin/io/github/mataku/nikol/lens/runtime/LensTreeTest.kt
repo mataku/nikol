@@ -582,6 +582,30 @@ class LensTreeTest {
   }
 
 
+  @Test
+  fun readsTheFontSizeOfATextWithinItsRange() {
+    fun fontSize(value: String) = assertIs<LensNode.Text>(shown("""{"type":"text","text":"x","fontSize":$value}""")).fontSize
+    assertEquals(15, fontSize("15"))
+    assertEquals(8, fontSize("2"))
+    assertEquals(8, fontSize("-4"))
+    assertEquals(32, fontSize("400"))
+    assertEquals(null, fontSize("\"15\""))
+    assertEquals(null, fontSize("12.5"))
+    assertEquals(null, fontSize("null"))
+    assertEquals(null, assertIs<LensNode.Text>(shown("""{"type":"text","text":"x"}""")).fontSize)
+  }
+
+  @Test
+  fun readsTheFontSizeOfEveryPartThatDrawsText() {
+    assertEquals(LensNode.Item("t", "n", fontSize = 15, noteFontSize = 10), shown("""{"type":"item","title":"t","note":"n","fontSize":15,"noteFontSize":10}"""))
+    assertEquals(LensNode.Item("t", "n", fontSize = 32, noteFontSize = 8), shown("""{"type":"item","title":"t","note":"n","fontSize":99,"noteFontSize":1}"""))
+    assertEquals(LensNode.Age(1_000, fontSize = 10), shown("""{"type":"age","since":1000,"fontSize":10}"""))
+    assertEquals(LensNode.Age(1_000), shown("""{"type":"age","since":1000}"""))
+    assertEquals(LensNode.TextField("a", "x", fontSize = 16), shown("""{"type":"textField","id":"a","value":"x","fontSize":16}""", LensSlot.SIDEBAR))
+    assertEquals(LensNode.HeaderButton("a", fontSize = 12), shown("""{"type":"headerButton","id":"a","fontSize":12}""", LensSlot.HEADER))
+    assertEquals(LensNode.Text("x", grow = false, fontSize = 12), shown("""{"type":"text","text":"x","fontSize":12}""", LensSlot.HEADER))
+  }
+
   private fun shown(tree: String, slot: LensSlot = LensSlot.RIGHT) = assertIs<LensTree.Shown>(lensTree("""{"tree":$tree}""", slot = slot)).node
 
   private fun refused(tree: String, slot: LensSlot = LensSlot.RIGHT) = assertIs<LensTree.Invalid>(lensTree("""{"tree":$tree}""", slot = slot)).message

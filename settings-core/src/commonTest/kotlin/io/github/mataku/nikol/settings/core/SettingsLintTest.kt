@@ -81,10 +81,17 @@ class SettingsLintTest {
     assertEquals(
       listOf(
         "\"fontSize\" must be from 8 to 32; Nikol uses 32",
-        "\"interfaceFontSize\" must be from 10 to 18; Nikol uses 10",
         "\"interfaceLetterSpacing\" must be from -5 to 10; Nikol uses 10",
       ),
-      messages("""{"fontSize":40,"interfaceFontSize":4,"interfaceLetterSpacing":12}"""),
+      messages("""{"fontSize":40,"interfaceLetterSpacing":12}"""),
+    )
+  }
+
+  @Test
+  fun aSettingNikolNoLongerHasIsReportedWithWhatReplacesIt() {
+    assertEquals(
+      listOf("\"interfaceFontSize\" is no longer a setting, so Nikol leaves it out; a header, footer or sidebar lens sets the size of its own text with fontSize"),
+      messages("""{"interfaceFontSize":15}"""),
     )
   }
 
