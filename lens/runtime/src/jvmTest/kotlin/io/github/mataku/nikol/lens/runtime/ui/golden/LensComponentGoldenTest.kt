@@ -124,6 +124,7 @@ class LensComponentGoldenTest {
       Text("note, as the message under an agent's name", style = TextStyle.NOTE),
       Text("bold, in status.done", bold = true, color = "status.done"),
       Text("opacity 0.5", opacity = 0.5),
+      Text("fontSize: 18", fontSize = 18),
       Text("A long line that is cut at one line ends in an ellipsis", maxLines = 1),
       Row(listOf(Text("width: 80 cuts this text", width = 80, maxLines = 1), Text("end", align = TextAlign.END))),
       gap = 6,

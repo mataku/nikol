@@ -1,5 +1,5 @@
 // nikol's own sidebar: the workspaces, and the coding agents running in them with the workers each one started.
-// nikol runs this lens when the lenses folder has no folder named "sidebar"; copy it there to change the sidebar.
+// nikol runs this lens when the lenses folder has no folder named "sidebar"; to change the sidebar, such as its font sizes, click Export beside it in Settings, under Appearance, or copy this folder there yourself.
 
 // The order agents are sorted in: the one that most needs you first.
 const URGENCY = { blocked: 0, error: 1, done: 2, working: 3, idle: 4 };
@@ -113,7 +113,7 @@ function headingView() {
     nikol.ui.row(
       [
         nikol.ui.spacer(GAP),
-        nikol.ui.text("Workspaces", { style: "label", maxLines: 1 }),
+        nikol.ui.text("Workspaces", { style: "label", fontSize: 12, maxLines: 1 }),
         nikol.ui.button("workspace.create", [nikol.ui.icon("plus", { size: 24, opacity: 0.8 })], { tooltip: "New workspace" }),
       ],
       { paddingX: GAP, paddingY: 4, align: "center" },
@@ -134,8 +134,8 @@ function workspaceView(workspace, nested) {
   const look = workspaceLook(workspace, nested);
   const name =
     renaming === workspace.id
-      ? nikol.ui.textField(`rename:${workspace.id}`, workspace.name)
-      : nikol.ui.text(workspace.name, { maxLines: 1, bold: look.bold, opacity: look.opacity });
+      ? nikol.ui.textField(`rename:${workspace.id}`, workspace.name, { fontSize: 13 })
+      : nikol.ui.text(workspace.name, { fontSize: 13, maxLines: 1, bold: look.bold, opacity: look.opacity });
   return nikol.ui.button(`workspace:${workspace.id}`, [nikol.ui.row([name], { paddingX: 12, paddingY: GAP })], {
     selected: look.selected,
     menu: [
@@ -158,7 +158,7 @@ export function workspaceMove(payload) {
 function groupView(workspace) {
   return nikol.ui.button(`group:${workspace.id}`, [
     nikol.ui.spacer(4),
-    nikol.ui.row([nikol.ui.text(workspace.name, { style: "dim", color: "fg", opacity: 0.5, maxLines: 1 })], { paddingX: 12, paddingY: 4 }),
+    nikol.ui.row([nikol.ui.text(workspace.name, { style: "dim", fontSize: 12, color: "fg", opacity: 0.5, maxLines: 1 })], { paddingX: 12, paddingY: 4 }),
   ]);
 }
 
@@ -170,14 +170,14 @@ function markView(status) {
 }
 
 function agentView(line, index) {
-  const text = [nikol.ui.text(line.name, { maxLines: 1, opacity: line.shown ? 1 : 0.5 })];
-  if (line.message) text.push(nikol.ui.text(line.message, { style: "note", maxLines: 1, opacity: line.shown ? 0.6 : 0.35 }));
+  const text = [nikol.ui.text(line.name, { fontSize: 13, maxLines: 1, opacity: line.shown ? 1 : 0.5 })];
+  if (line.message) text.push(nikol.ui.text(line.message, { style: "note", fontSize: 11, maxLines: 1, opacity: line.shown ? 0.6 : 0.35 }));
   const start = AGENT_INDENT * line.depth;
   const parts = [
     ...(start > 0 ? [nikol.ui.spacer(start - GAP)] : []),
     nikol.ui.agentIcon(line.app),
     nikol.ui.column(text),
-    ...(line.since === null ? [] : [nikol.ui.age(line.since)]),
+    ...(line.since === null ? [] : [nikol.ui.age(line.since, { fontSize: 11 })]),
     markView(line.status),
   ];
   return nikol.ui.button(`tab:${line.tab}:${index}`, [nikol.ui.row(parts, { gap: GAP, paddingX: 12, paddingY: GAP, align: "center" })], {
@@ -200,7 +200,7 @@ function splitView(state, agents) {
       [
         nikol.ui.column([nikol.ui.divider()], { paddingX: 12 }),
         nikol.ui.spacer(12),
-        nikol.ui.row([nikol.ui.text("Agents", { style: "label", maxLines: 1 })], { paddingX: 16, paddingY: 4 }),
+        nikol.ui.row([nikol.ui.text("Agents", { style: "label", fontSize: 12, maxLines: 1 })], { paddingX: 16, paddingY: 4 }),
         listView(
           agents.map((line, i) => (line.group ? groupView(line.group) : agentView(line, i))),
           0,

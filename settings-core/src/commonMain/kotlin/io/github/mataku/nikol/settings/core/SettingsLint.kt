@@ -79,7 +79,7 @@ private fun unknownKeys(element: JsonElement, descriptor: SerialDescriptor, at: 
       val fields = element as? JsonObject ?: return
       for ((key, value) in fields) {
         val index = descriptor.getElementIndex(key)
-        if (index < 0) messages += "unknown key \"$at$key\"" else unknownKeys(value, descriptor.getElementDescriptor(index), "$at$key.", messages)
+        if (index < 0) messages += REMOVED_KEYS["$at$key"]?.let { "\"$at$key\" is no longer a setting, so Nikol leaves it out; $it" } ?: "unknown key \"$at$key\"" else unknownKeys(value, descriptor.getElementDescriptor(index), "$at$key.", messages)
       }
     }
     StructureKind.LIST -> (element as? JsonArray)?.forEachIndexed { index, item -> unknownKeys(item, descriptor.getElementDescriptor(0), "$at$index.", messages) }
@@ -88,6 +88,9 @@ private fun unknownKeys(element: JsonElement, descriptor: SerialDescriptor, at: 
   }
 }
 
+// Named apart from a mistyped key, so that a file written for an earlier Nikol says where the setting went.
+private val REMOVED_KEYS = mapOf("interfaceFontSize" to "a header, footer or sidebar lens sets the size of its own text with fontSize")
+
 private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<PopupLens>?): List<String> = buildList {
   // Read from the file rather than settings, which holds the values after nikol brought them into range.
   fun outOfRange(key: String, range: IntRange) {
@@ -95,7 +98,6 @@ private fun valueProblems(fields: JsonObject, settings: Settings, popups: List<P
     if (value !in range) add("\"$key\" must be from ${range.first} to ${range.last}; Nikol uses ${value.coerceIn(range)}")
   }
   outOfRange("fontSize", FONT_SIZES)
-  outOfRange("interfaceFontSize", INTERFACE_FONT_SIZES)
   outOfRange("interfaceLetterSpacing", INTERFACE_LETTER_SPACINGS)
   addAll(keyLayout(settings.keys, popups.orEmpty()).problems.map { "\"keys\": $it" })
   if (popups != null) {

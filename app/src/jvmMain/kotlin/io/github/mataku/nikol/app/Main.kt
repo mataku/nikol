@@ -21,6 +21,7 @@ import io.github.mataku.nikol.settings.core.input.PopupLens
 import io.github.mataku.nikol.app.input.keyMap
 import io.github.mataku.nikol.lens.runtime.LensLog
 import io.github.mataku.nikol.app.lens.AppLenses
+import io.github.mataku.nikol.app.lens.LensFolders
 import io.github.mataku.nikol.lens.runtime.defaultLensLogPath
 import io.github.mataku.nikol.app.webview.WebViewOverlay
 import io.github.mataku.nikol.app.persist.LayoutFile
@@ -130,6 +131,7 @@ fun launchApp(launch: AppLaunch) {
   val sounds = platformSounds(soundFolder)
   val themeFolder = ThemeFolder(defaultConfigDirectory().resolve("themes"))
   val agentIconFolder = AgentIconFolder(defaultConfigDirectory().resolve("icons"))
+  val lensFolders = LensFolders.default()
   val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
   val orchestratorFolder = defaultLayoutPath().parent.resolve("orchestrator")
   val hostName = localHostName()
@@ -175,7 +177,7 @@ fun launchApp(launch: AppLaunch) {
   PanePlaceWatch(store.state, hostName, home.toString(), host::directory) { places -> SwingUtilities.invokeLater { run(Command.TerminalPlaces(places)) } }
   val lensLog = LensLog(defaultLensLogPath())
   keyMap(settings.settings.keys).problems.forEach { lensLog.write("settings.json keys: $it") }
-  val appLenses = AppLenses(store.state, { host.probe(it)?.foreground }, agentSessions, home, lensLog, run, runs = defaultRunsFolder())
+  val appLenses = AppLenses(store.state, { host.probe(it)?.foreground }, agentSessions, home, lensLog, run, lensFolders, runs = defaultRunsFolder())
   val popups = appLenses.popups
   val control = if (!launch.throwaway) agentRunControl(store, host, roleFiles, answersAgents, run) else null
   launch.onStarted(store)
@@ -223,7 +225,7 @@ fun launchApp(launch: AppLaunch) {
         val sidebarLayout by appLenses.sidebar.layout.collectAsState()
         SettingsWindow(
           state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder,
-          state.themeProblem, agentIconFolder.folder, agentFolders, page, sidebarOverride(sidebarLayout),
+          state.themeProblem, agentIconFolder.folder, agentFolders, page, sidebarOverride(sidebarLayout), lensFolders.lenses,
         )
       }
     }

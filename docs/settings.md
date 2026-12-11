@@ -6,7 +6,9 @@ A key Nikol cannot read is left out and its default used, so that one typo does 
 
 ## Interface text
 
-The Interface section sets the font of Nikol's own text outside the terminal (the sidebar, the tabs, lens panels and popups, and notices), its size, and its letter spacing. Letter spacing is a percentage of the font size, as design tools such as Figma give it, from -5 to 10, and is saved as `"interfaceLetterSpacing"`; 0, the default, keeps the font's own spacing. The Settings window itself keeps the system's look and does not follow these settings.
+The Interface section sets the font of Nikol's own text outside the terminal (the sidebar, the tabs, lens panels and popups, and notices) and its letter spacing. Letter spacing is a percentage of the font size, as design tools such as Figma give it, from -5 to 10, and is saved as `"interfaceLetterSpacing"`; 0, the default, keeps the font's own spacing. The Settings window itself keeps the system's look and does not follow these settings.
+
+The size of that text is not a setting: the tab bar, the footer and the sidebar each have their own room for text, so one size for all of them fits none. The header, the footer and the sidebar are lenses, and each names the size of every text it draws. To change them, click Export beside one under Header, Footer and Sidebar in the Appearance section: Nikol copies its own lens into `lenses/` as `header`, `footer` or `sidebar`, never over a folder already there, and from then on runs your copy, unless another lens of yours already takes that place, where each `fontSize` is yours to change (see [Components](lenses/components.md)). A newer Nikol does not update a copy; delete its folder to go back to Nikol's own. An `"interfaceFontSize"` left in `settings.json` from an earlier Nikol is ignored and goes when Settings next saves the file; `nikol settings lint` names it until then.
 
 ## Sidebar
 
@@ -25,7 +27,7 @@ Nikol does not ship such files: the agents' logos belong to their makers, whose 
 It reports:
 
 - a `settings.json` that is not a regular file, is not JSON, or is larger than 256 KB
-- a key Nikol does not know, at any level, such as `"fontsize"` or `"notices.done.enabld"`
+- a key Nikol does not know, at any level, such as `"fontsize"` or `"notices.done.enabld"`, and one it no longer has, `"interfaceFontSize"`, with what replaces it
 - a value Nikol cannot read and leaves out, such as `"copyOnSelect": "yes"`
 - a font size or letter spacing Nikol brings into range
 - a shortcut Nikol cannot follow: an unknown command, a key it cannot read or without ⌘, ⌥ or ⌃, a shortcut that cannot be changed, a key another shortcut already has, and a popup shortcut whose `args.id` is not an enabled popup lens in `lenses/`

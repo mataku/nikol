@@ -105,14 +105,20 @@ class SettingsCodecTest {
 
   @Test
   fun theInterfaceFontIsReadAndWritten() {
-    val settings = Settings(interfaceFontFamily = "Helvetica Neue", interfaceFontSize = 15, interfaceLetterSpacing = -2)
+    val settings = Settings(interfaceFontFamily = "Helvetica Neue", interfaceLetterSpacing = -2)
     assertEquals(LoadedSettings(settings, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(settings)))
   }
 
   @Test
+  fun aFileThatStillHoldsTheInterfaceFontSizeLoadsWithItsOtherValues() {
+    assertEquals(
+      LoadedSettings(Settings(fontSize = 16, interfaceLetterSpacing = 1), SettingsLoad.OK),
+      SettingsCodec.load("""{"fontSize": 16, "interfaceFontSize": 15, "interfaceLetterSpacing": 1}"""),
+    )
+  }
+
+  @Test
   fun interfaceValuesOutOfRangeAreBroughtIn() {
-    assertEquals(10, SettingsCodec.load("""{"interfaceFontSize": 4}""").settings.interfaceFontSize)
-    assertEquals(18, SettingsCodec.load("""{"interfaceFontSize": 40}""").settings.interfaceFontSize)
     assertEquals(-5, SettingsCodec.load("""{"interfaceLetterSpacing": -30}""").settings.interfaceLetterSpacing)
     assertEquals(10, SettingsCodec.load("""{"interfaceLetterSpacing": 50}""").settings.interfaceLetterSpacing)
     assertEquals(null, SettingsCodec.load("""{"interfaceFontFamily": "  "}""").settings.interfaceFontFamily)
