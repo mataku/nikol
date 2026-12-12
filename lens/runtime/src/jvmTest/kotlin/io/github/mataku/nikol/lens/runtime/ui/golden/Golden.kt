@@ -12,8 +12,6 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import io.github.takahirom.roborazzi.captureRoboImage
 import io.github.mataku.nikol.lens.runtime.LensNode
 import io.github.mataku.nikol.lens.runtime.LensPanel
-import io.github.mataku.nikol.settings.core.DEFAULT_INTERFACE_FONT_SIZE
-import io.github.mataku.nikol.settings.core.InterfaceType
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.ui.core.InterfaceText
 import io.github.mataku.nikol.ui.core.LocalInterfaceText
@@ -38,7 +36,7 @@ private const val DENSITY = 2f
 private val THEMES = listOf("default" to Theme.DEFAULT, "light" to Theme.LIGHT)
 
 // The bundled font rather than the test's default system font, whose shapes change with the macOS version.
-private val FIGTREE = InterfaceText(interfaceFontFamily(null), InterfaceType(DEFAULT_INTERFACE_FONT_SIZE))
+private val FIGTREE = InterfaceText(interfaceFontFamily(null))
 
 // The share of pixels that may differ, for glyph edges that another macOS version rasterizes differently; kept under a 10dp dot, 0.28% of the smallest scene, so that losing one part still fails.
 private val COMPARE = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.001f))

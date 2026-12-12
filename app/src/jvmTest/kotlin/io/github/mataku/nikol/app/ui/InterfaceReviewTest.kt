@@ -22,8 +22,6 @@ import io.github.mataku.nikol.lens.runtime.LensNode
 import io.github.mataku.nikol.lens.runtime.LensPanel
 import io.github.mataku.nikol.lens.runtime.TextStyle
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensClock
-import io.github.mataku.nikol.settings.core.DEFAULT_INTERFACE_FONT_SIZE
-import io.github.mataku.nikol.settings.core.InterfaceType
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.Tab
 import io.github.mataku.nikol.app.state.TabId
@@ -81,7 +79,7 @@ class InterfaceReviewTest {
   fun drawsTheInterfaceInEachFontForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
     for ((name, family) in listOf("ui-figtree" to null, "ui-system" to SYSTEM_INTERFACE_FONT)) {
-      val text = InterfaceText(interfaceFontFamily(family), InterfaceType(DEFAULT_INTERFACE_FONT_SIZE))
+      val text = InterfaceText(interfaceFontFamily(family))
       val sidebar = BundledSidebar(state)
       val shot = ImageComposeScene(2400, 760, Density(2f)) {
         CompositionLocalProvider(LocalInterfaceText provides text, LocalLensClock provides { now }) {

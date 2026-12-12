@@ -53,6 +53,13 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import io.github.mataku.nikol.app.delegation.RoleFields
 import java.nio.file.Path
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import io.github.mataku.nikol.lens.runtime.exportBundledLens
+import io.github.mataku.nikol.lens.runtime.LensCopy
+import io.github.mataku.nikol.lens.runtime.bundledLensCopies
 
 @Composable
 fun SettingsWindow(
@@ -71,6 +78,7 @@ fun SettingsWindow(
   agentFolders: AgentFolders? = null,
   page: SettingsPage = SettingsPage.GENERAL,
   sidebarOverride: SidebarOverride? = null,
+  lensesFolder: Path? = null,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
@@ -89,6 +97,43 @@ fun SettingsWindow(
     val scope = rememberCoroutineScope()
     var runUsage by remember { mutableStateOf<RunFolders.Usage?>(null) }
     LaunchedEffect(runs) { if (runs != null) runUsage = withContext(Dispatchers.IO) { runs.usage() } }
+    var exportedLenses by remember { mutableStateOf<Map<String, LensCopy>?>(null) }
+    var exportProblem by remember { mutableStateOf<String?>(null) }
+    // Read again each time the window becomes the active one, since the user deletes a copy in the Finder to go back to Nikol's own.
+    var activations by remember { mutableIntStateOf(0) }
+    DisposableEffect(window) {
+      val listener = object : WindowAdapter() {
+        override fun windowActivated(event: WindowEvent) {
+          activations++
+        }
+      }
+      window.addWindowListener(listener)
+      onDispose { window.removeWindowListener(listener) }
+    }
+    LaunchedEffect(lensesFolder, activations) { if (lensesFolder != null) exportedLenses = withContext(Dispatchers.IO) { bundledLensCopies(lensesFolder) } }
+    var exporting by remember { mutableStateOf(false) }
+    val ownLenses = remember(lensesFolder, exportedLenses, exportProblem) {
+      OwnLenses(
+        lensesFolder?.let(::displayPath).orEmpty(),
+        exportedLenses,
+        exportProblem,
+        onExport = { id ->
+          // One at a time: a second click before the first is done would find the folder there and report the export that worked as refused.
+          if (lensesFolder != null && !exporting) {
+            exporting = true
+            scope.launch {
+              try {
+                exportProblem = withContext(Dispatchers.IO) { exportBundledLens(id, lensesFolder) }
+                exportedLenses = withContext(Dispatchers.IO) { bundledLensCopies(lensesFolder) }
+              } finally {
+                exporting = false
+              }
+            }
+          }
+        },
+        onReveal = { id -> lensesFolder?.let { revealInFinder(it.resolve(id)) } },
+      )
+    }
     val usedFamily = remember(settings.fontFamily) { resolvedFamily(settings.fontFamily) }
     val usedInterfaceFamily = remember(settings.interfaceFontFamily) { resolvedInterfaceFamily(settings.interfaceFontFamily) }
     Column(Modifier.fillMaxSize().hiddenUntilOpened(window).crossfadeOnChange(theme).background(Color(opaque(theme.background))).padding(top = inset)) {
@@ -111,6 +156,7 @@ fun SettingsWindow(
           ShownFolder(themeFolder?.folder?.let(::displayPath).orEmpty()) { themeFolder?.folder?.let(::openFolder) },
           ShownFolder(iconFolder?.let(::displayPath).orEmpty()) { iconFolder?.let(::openFolder) },
           sidebarOverride,
+          ownLenses,
         ),
         notifications = NotificationInputs(soundChoices, ShownFolder(soundFolder?.let(::displayPath).orEmpty()) { soundFolder?.let(::openFolder) }),
         orchestration = OrchestrationInputs(

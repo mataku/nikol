@@ -1042,7 +1042,7 @@ class AppStoreTest {
         "terminal.selection.finished", "tab.create", "tab.select", "tab.next", "tab.previous", "tab.nextWaiting", "tab.close", "tab.close.confirm",
         "tab.close.cancel", "workspace.restore", "settings.restoreWorkspaces.set", "app.about.open", "app.about.close",
         "lens.popup.toggle", "lens.popup.close", "settings.keys.set", "settings.keys.reset",
-        "settings.interfaceFontFamily.set", "settings.interfaceFontSize.set",
+        "settings.interfaceFontFamily.set",
         "workspace.rename", "lens.field.focus", "sidebar.width.set",
         "lens.panel.width.set", "lens.side.width.set", "settings.interfaceLetterSpacing.set", "workspace.move", "tab.move",
       ),
@@ -1055,7 +1055,7 @@ class AppStoreTest {
         Command.CloseTab(), Command.ConfirmCloseTab, Command.CancelCloseTab, Command.RestoreWorkspaces(SavedLayout()),
         Command.SetRestoreWorkspaces(true), Command.OpenAbout, Command.CloseAbout,
         Command.TogglePopup("c"), Command.ClosePopup, Command.SetKey(KeyAction.Popup("c"), null), Command.ResetKey(KeyAction.Popup("c")),
-        Command.SetInterfaceFontFamily(null), Command.SetInterfaceFontSize(13),
+        Command.SetInterfaceFontFamily(null),
         Command.RenameWorkspace(WorkspaceId(1), "a"), Command.SetLensFieldFocused("name", true),
         Command.SetSidebarWidth(240), Command.SetPanelLensWidth(280), Command.SetSideLensWidth("inbox", 360),
         Command.SetInterfaceLetterSpacing(0), Command.MoveWorkspace(WorkspaceId(1), null), Command.MoveTab(TabId(1), null),
@@ -1307,21 +1307,10 @@ class AppStoreTest {
   @Test
   fun theInterfaceFontIsSetNormalizedAndSaved() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
-    store.run(Command.SetInterfaceFontSize(15))
     store.run(Command.SetInterfaceFontFamily("Helvetica Neue"))
-    store.run(Command.SetInterfaceFontSize(100))
     store.run(Command.SetInterfaceFontFamily(" "))
-    store.run(Command.SetInterfaceFontSize(18))
-    assertEquals(Settings(interfaceFontSize = 18), store.state.value.settings)
-    assertEquals(
-      listOf(
-        Settings(interfaceFontSize = 15),
-        Settings(interfaceFontFamily = "Helvetica Neue", interfaceFontSize = 15),
-        Settings(interfaceFontFamily = "Helvetica Neue", interfaceFontSize = 18),
-        Settings(interfaceFontSize = 18),
-      ),
-      saved,
-    )
+    assertEquals(Settings(), store.state.value.settings)
+    assertEquals(listOf(Settings(interfaceFontFamily = "Helvetica Neue"), Settings()), saved)
   }
 
   @Test

@@ -7,15 +7,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.text.platform.SystemFont
-import io.github.mataku.nikol.settings.core.InterfaceType
 import io.github.mataku.nikol.settings.core.Settings
 
 @Composable
 fun rememberInterfaceText(settings: Settings): InterfaceText =
-  remember(settings.interfaceFontFamily, settings.interfaceFontSize, settings.interfaceLetterSpacing) {
+  remember(settings.interfaceFontFamily, settings.interfaceLetterSpacing) {
     InterfaceText(
       interfaceFontFamily(resolvedInterfaceFamily(settings.interfaceFontFamily)),
-      InterfaceType(settings.interfaceFontSize),
       settings.interfaceLetterSpacing,
     )
   }

@@ -12,6 +12,13 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 class BundledLensesTest {
   private val root = Files.createTempDirectory("nikol-bundled")
@@ -41,6 +48,51 @@ class BundledLensesTest {
     main.writeText("old")
     installBundledLenses(root)
     assertEquals(File("lens/runtime/src/jvmMain/resources/lenses/footer/main.js").readText(), main.readText())
+  }
+
+  @Test
+  fun exportingCopiesTheLensAsTheAppShipsItIntoTheLensesFolder() {
+    val lenses = root.resolve("config/lenses")
+    assertEquals(emptyMap(), bundledLensCopies(lenses))
+    assertEquals(null, exportBundledLens("sidebar", lenses))
+    for (name in listOf("manifest.json", "main.js")) {
+      assertEquals(File("lens/runtime/src/jvmMain/resources/lenses/sidebar/$name").readText(), lenses.resolve("sidebar/$name").readText(), name)
+    }
+    assertEquals(mapOf("sidebar" to LensCopy.FOLDER), bundledLensCopies(lenses))
+    assertEquals(listOf("lenses"), Files.list(lenses.parent).use { entries -> entries.map { it.fileName.toString() }.toList() })
+  }
+
+  @Test
+  fun exportingNeverReplacesWhatIsAlreadyThere() {
+    val lenses = root.resolve("lenses")
+    Files.createDirectories(lenses.resolve("footer"))
+    lenses.resolve("footer/main.js").writeText("mine")
+    lenses.resolve("header").writeText("a file")
+    Files.createSymbolicLink(lenses.resolve("sidebar"), root.resolve("gone"))
+    assertEquals("${lenses.resolve("footer")} is already there", exportBundledLens("footer", lenses))
+    assertEquals("${lenses.resolve("header")} is already there", exportBundledLens("header", lenses))
+    assertEquals("${lenses.resolve("sidebar")} is already there", exportBundledLens("sidebar", lenses))
+    assertEquals("mine", lenses.resolve("footer/main.js").readText())
+    assertEquals("a file", lenses.resolve("header").readText())
+    assertEquals(false, Files.exists(root.resolve("gone")))
+    assertEquals(mapOf("footer" to LensCopy.FOLDER, "header" to LensCopy.NOT_A_FOLDER, "sidebar" to LensCopy.NOT_A_FOLDER), bundledLensCopies(lenses))
+  }
+
+  @Test
+  fun exportingWritesThroughALensesFolderThatIsALink() {
+    val dotfiles = Files.createDirectories(root.resolve("dotfiles/lenses"))
+    val lenses = Files.createSymbolicLink(Files.createDirectories(root.resolve("config")).resolve("lenses"), dotfiles)
+    assertEquals(null, exportBundledLens("header", lenses))
+    assertEquals(File("lens/runtime/src/jvmMain/resources/lenses/header/main.js").readText(), dotfiles.resolve("header/main.js").readText())
+    assertEquals(listOf("lenses"), Files.list(dotfiles.parent).use { entries -> entries.map { it.fileName.toString() }.toList() })
+  }
+
+  @Test
+  fun exportingTakesOnlyALensNikolShips() {
+    val lenses = root.resolve("lenses")
+    assertEquals("Nikol has no lens of its own named ../../evil", exportBundledLens("../../evil", lenses))
+    assertEquals("Nikol has no lens of its own named hello", exportBundledLens("hello", lenses))
+    assertEquals(false, Files.exists(lenses))
   }
 
   @Test
@@ -98,5 +150,67 @@ class BundledLensesTest {
       val row = assertIs<LensNode.Row>(assertIs<LensTree.Shown>(lensTree(reply, LensSlot.HEADER)).node)
       assertEquals(listOf("inbox", "containers", "scheduler"), row.children.map { assertIs<LensNode.HeaderButton>(it).id })
     }
+  }
+
+  private val silent = object : LensHost {
+    override fun readTextFile(path: String): String? = if (path == "/home/src/nikol/.git/HEAD") "ref: refs/heads/develop\n" else null
+
+    override fun listFolder(path: String): String? = null
+
+    override fun watchFolder(path: String) {}
+
+    override fun timerAfter(millis: Long, id: String) {}
+
+    override fun run(name: String, argsJson: String) {}
+  }
+
+  private val textParts = setOf("text", "age", "textField", "headerButton", "item")
+
+  private fun partsWithoutFontSize(element: JsonElement, into: MutableList<String> = mutableListOf()): List<String> {
+    when (element) {
+      is JsonObject -> {
+        val type = (element["type"] as? JsonPrimitive)?.content
+        if (type in textParts && (element["fontSize"] as? JsonPrimitive)?.intOrNull == null) into += element.toString().take(120)
+        element.values.forEach { partsWithoutFontSize(it, into) }
+      }
+      is JsonArray -> element.forEach { partsWithoutFontSize(it, into) }
+      else -> Unit
+    }
+    return into
+  }
+
+  private fun textPartsOf(element: JsonElement): Int = when (element) {
+    is JsonObject -> (if ((element["type"] as? JsonPrimitive)?.content in textParts) 1 else 0) + element.values.sumOf(::textPartsOf)
+    is JsonArray -> element.sumOf(::textPartsOf)
+    else -> 0
+  }
+
+  private fun trees(lens: String, vararg messages: String): List<JsonElement> = QuickJsEngine(silent).use { engine ->
+    assertIs<LensResult.Reply>(engine.load(File("lens/runtime/src/jvmMain/resources/lenses/$lens/main.js").readText()))
+    messages.map { Json.parseToJsonElement(assertIs<LensResult.Reply>(engine.dispatch(it)).json) }
+  }
+
+  // A copy the user exports is where they change the sizes, so a text left to a style's size would be one they cannot find there.
+  @Test
+  fun everyTextOfTheBundledLensesNamesItsFontSize() {
+    fun sidebarState(layout: String) = """{"workspaces":[{"id":1,"name":"nikol","active":true,"tabs":[
+      {"id":1,"name":"claude","app":"claude","directory":"/home/src/nikol","active":true,"shown":true,"startedBy":null,"idleWorkers":1,"session":null,
+       "agents":[{"app":"claude","name":"claude","status":"done","message":"Finished","since":1000,"children":[{"app":"claude","name":"sub","status":"working","message":"","since":null,"children":[]}]}]},
+      {"id":2,"name":"worker","app":"codex","directory":"/home/src/nikol","active":false,"shown":false,"startedBy":1,"idleWorkers":0,"session":null,"agents":[]}]}],
+      "focused":true,"sidebar":{"layout":"$layout"},
+      "keys":[{"command":"tab.create","description":"New tab","key":"⌘T"}],
+      "header":{"items":[{"id":"inbox","name":"Inbox","kind":"side"}]}}"""
+    val rename = """{"event":{"name":"menu","payload":{"id":"workspace:1","item":"rename"}},"state":${sidebarState("split")}}"""
+    val drawn = mapOf(
+      "sidebar" to trees("sidebar", """{"start":true,"state":${sidebarState("split")}}""", """{"state":${sidebarState("nested")}}""", rename),
+      "footer" to trees("footer", """{"start":true,"state":${sidebarState("split")}}"""),
+      "header" to trees("header", """{"start":true,"state":${sidebarState("split")}}"""),
+    )
+    for ((lens, replies) in drawn) {
+      replies.forEach { assertEquals(emptyList(), partsWithoutFontSize(it), lens) }
+      assertTrue(replies.sumOf(::textPartsOf) > 0, "$lens drew no text")
+    }
+    assertTrue(drawn.getValue("sidebar").any { """"type":"textField"""" in it.toString() }, "the rename field was not drawn")
+    assertTrue(drawn.getValue("sidebar").any { """"type":"age"""" in it.toString() }, "no age was drawn")
   }
 }

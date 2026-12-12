@@ -37,6 +37,7 @@ import io.github.mataku.nikol.lens.runtime.LensNode
 import io.github.mataku.nikol.app.lens.headerButtonLook
 import io.github.mataku.nikol.lens.runtime.ui.LensColors
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensHeaderButton
+import io.github.mataku.nikol.lens.runtime.ui.withFontSize
 import io.github.mataku.nikol.lens.runtime.ui.NodeView
 import io.github.mataku.nikol.lens.runtime.ui.SharedSpinSteps
 import io.github.mataku.nikol.app.state.Command
@@ -129,7 +130,7 @@ private fun HeaderButtonView(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       icon?.let { NodeView(it, colors, text, {}) }
-      look.label?.let { BasicText(it, style = text.copy(color = text.color.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+      look.label?.let { BasicText(it, style = text.copy(color = text.color.copy(alpha = 0.8f)).withFontSize(node.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
   }
 }

@@ -14,8 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import io.github.mataku.nikol.settings.core.DEFAULT_INTERFACE_FONT_SIZE
-import io.github.mataku.nikol.settings.core.InterfaceType
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.ui.core.InterfaceText
 import io.github.mataku.nikol.ui.core.LocalInterfaceText
@@ -41,7 +39,7 @@ fun Catalog(session: CatalogSession, font: FontFamily, light: Boolean) {
   var themeIndex by remember { mutableIntStateOf(if (light) 1 else 0) }
   val theme = THEMES[themeIndex].second
   val colors = remember(theme) { MacColors.from(theme) }
-  val text = remember(font) { InterfaceText(font, InterfaceType(DEFAULT_INTERFACE_FONT_SIZE)) }
+  val text = remember(font) { InterfaceText(font) }
   val input = remember(session) { LensInput(session::select, session::change, session::reorder) }
   // A field as a popup's search box: it sends its text as it changes and never ends by itself, which needs no keys of the popup around it.
   val field = remember(session) { LensTextFieldHost(submit = { _, _, _ -> }, cancel = {}, focused = { _, _ -> }, change = session::changeText) }
