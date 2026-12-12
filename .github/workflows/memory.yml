@@ -1,4 +1,4 @@
-name: Weekly memory and speed watch
+name: Weekly memory and throughput watch
 
 on:
   schedule:
@@ -41,7 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Taken from the runs that finished rather than those that succeeded: a run also fails when its speed job does, and its memory report still counts.
+          # Taken from the runs that finished rather than those that succeeded: a run also fails when its throughput job does, and its memory report still counts.
           reports=("This run=build/memory.json")
           while read -r id date; do
             [ ${#reports[@]} -gt 2 ] && break
@@ -65,7 +65,7 @@ jobs:
 
   # The benchmark of AGENTS.md's "Performance", cat only: no key reaches a window on the runner, so the key-to-frame probe stays a check by hand.
   # The limits are measured on a developer's Mac and the runner is another machine, so they are shown and the run is read against develop rather than failed.
-  check_speed:
+  check_throughput:
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -99,7 +99,7 @@ jobs:
             --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | \"\(.databaseId) \(.createdAt[0:10])\"")
           {
             echo
-            echo "### Speed compared with the last runs on develop"
+            echo "### Throughput compared with the last runs on develop"
             echo
             scripts/bench/compare.sh "${results[@]}"
           } >> "$GITHUB_STEP_SUMMARY"
