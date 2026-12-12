@@ -25,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AppStoreTest {
@@ -450,6 +451,18 @@ class AppStoreTest {
     store.run(Command.WindowFocus(false))
     store.run(Command.SelectTab(tabOf(id)))
     assertEquals("containers", state.overlays.popupLens)
+  }
+
+  @Test
+  fun aTitleThatOnlyTurnsItsSpinnerLeavesTheStateAsItWas() {
+    val id = create()
+    send(id, TerminalEvent.TitleChanged("✳ Fix the build"))
+    val before = state
+    send(id, TerminalEvent.TitleChanged("⠂ Fix the build"))
+    send(id, TerminalEvent.TitleChanged("⠐ Fix the build"))
+    assertSame(before, state)
+    send(id, TerminalEvent.TitleChanged("⠂ Add a scrollbar"))
+    assertEquals("⠂ Add a scrollbar", state.terminals.getValue(id).title)
   }
 
   @Test

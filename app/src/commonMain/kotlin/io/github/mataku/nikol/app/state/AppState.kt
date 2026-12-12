@@ -41,6 +41,7 @@ data class BlockedReason(val kind: ProgramStatus.Kind, val message: String)
 data class LensNotice(val id: NoticeId, val lens: String, val text: String)
 
 data class TerminalInfo(
+  // Read only through titleTopic: a new title with the same topic is not stored, so the leading glyph here can be an old one.
   val title: String = "",
   val directory: String = "",
   val directoryHost: String = "",

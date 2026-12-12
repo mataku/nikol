@@ -45,6 +45,7 @@ import io.github.mataku.nikol.lens.runtime.ui.LensColors
 import io.github.mataku.nikol.lens.runtime.ui.LensTextFieldHost
 import io.github.mataku.nikol.lens.runtime.ui.LocalLensTextField
 import io.github.mataku.nikol.lens.runtime.ui.NodeView
+import io.github.mataku.nikol.lens.runtime.ui.SharedSpinSteps
 import io.github.mataku.nikol.lens.runtime.ui.stacked
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.settings.core.terminal.Theme
@@ -126,7 +127,7 @@ fun LensPopupView(
         },
     ) {
       CompositionLocalProvider(LocalLensTextField provides field) {
-        panel?.tree?.let { NodeView(it, colors, body, onClick, Modifier.weight(1f, fill = false).then(stacked(it))) }
+        panel?.tree?.let { tree -> SharedSpinSteps(tree) { NodeView(tree, colors, body, onClick, Modifier.weight(1f, fill = false).then(stacked(tree))) } }
       }
       panel?.error?.let { error ->
         BasicText(

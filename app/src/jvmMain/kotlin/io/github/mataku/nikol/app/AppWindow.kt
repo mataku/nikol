@@ -467,11 +467,18 @@ private fun SideLens(
   closable: Boolean,
 ) {
   val panel = side.panel?.takeIf { it.isShown } ?: return
-  val terminal: @Composable (String, Modifier) -> Unit = { id, modifier ->
-    lenses.terminals.session(side.id, id)?.let { session ->
-      key(session) { TerminalView(session, glyphs, theme, null, run, modifier, takesFocus = false, keyMap = keys) }
+  // The callbacks are made from the lens's id alone: one that captured the whole view, which holds the lens's tree, would be new with every render,
+  // and every container and button of the panel would be drawn again rather than only the part that changed.
+  val id = side.id
+  val terminal: @Composable (String, Modifier) -> Unit = remember(id, lenses, glyphs, theme, run, keys) {
+    { terminalId, modifier ->
+      lenses.terminals.session(id, terminalId)?.let { session ->
+        key(session) { TerminalView(session, glyphs, theme, null, run, modifier, takesFocus = false, keyMap = keys) }
+      }
     }
   }
+  val onClick: (String) -> Unit = remember(id, lenses) { { part -> lenses.sides.click(id, part) } }
+  val onClose: (() -> Unit)? = remember(id, closable, run) { if (closable) ({ run(Command.ToggleSide(id)) }) else null }
   // Keyed by the lens, so that the next side lens shown never takes over the page of the one before.
   key(side.id) {
     val menu: (String, String) -> Unit = remember(side.id) { { button, item -> lenses.sides.menu(side.id, button, item) } }
@@ -489,7 +496,7 @@ private fun SideLens(
       LocalLensMenu provides menu,
       LocalLensInput provides input,
     ) {
-      LensPanelView(panel, theme, { id -> lenses.sides.click(side.id, id) }, Modifier.widthDp(width).fillMaxHeight(), onClose = if (closable) ({ run(Command.ToggleSide(side.id)) }) else null)
+      LensPanelView(panel, theme, onClick, Modifier.widthDp(width).fillMaxHeight(), onClose = onClose)
     }
   }
 }

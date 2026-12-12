@@ -1,4 +1,4 @@
-name: Weekly memory leak watch
+name: Weekly memory and throughput watch
 
 on:
   schedule:
@@ -25,6 +25,7 @@ jobs:
       - uses: ./.github/actions/native-setup
       # As in build.yml: Kotlin/Native links with more backend threads than the runner has cores unless told otherwise.
       - run: scripts/memory/run.sh build/memory.json -Pkotlin.native.parallelThreads=0
+      # Each summary goes to the log too, so that the numbers can be read without the run page or the artifacts.
       - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}
         run: |
           {
@@ -35,27 +36,77 @@ jobs:
             jq -r '.cycles[] | def mib: if . == null then "-" else (. / 1048576 * 10 | round / 10 | tostring) end;
               "| \(.cycle) | \(.appHeap | mib) | \(.appFootprint | mib) | \(.terminalServerFootprint | mib) | \(.lensServerFootprints | map(. // 0) | add // null | mib) | \(.appThreads) | \(.appDescriptors // "-") |"' build/memory.json
             jq -r 'if .error then "\nError: \(.error)" else empty end' build/memory.json
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       # The last two runs on develop that finished, so that a run on any branch is read against develop; a report past its 90 days is left out.
       - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Taken from the runs that finished rather than those that succeeded: a run also fails when its throughput job does, and its memory report still counts.
           reports=("This run=build/memory.json")
           while read -r id date; do
+            [ ${#reports[@]} -gt 2 ] && break
             gh run download "$id" -R "$GITHUB_REPOSITORY" -n memory -D "build/previous/$id" || continue
+            jq -e '.error == null' "build/previous/$id/memory.json" >/dev/null || continue
             reports+=("[$date]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id)=build/previous/$id/memory.json")
-          done < <(gh run list -R "$GITHUB_REPOSITORY" --workflow memory.yml --branch develop --status success --limit 3 --json databaseId,createdAt \
-            --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | \"\(.databaseId) \(.createdAt[0:10])\"" | head -n 2)
+          done < <(gh run list -R "$GITHUB_REPOSITORY" --workflow memory.yml --branch develop --status completed --limit 10 --json databaseId,createdAt \
+            --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | \"\(.databaseId) \(.createdAt[0:10])\"")
           {
             echo
             echo "### Compared with the last runs on develop"
             echo
             scripts/memory/compare.sh "${reports[@]}"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() && hashFiles('build/memory.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: memory
           path: build/memory.json
+          retention-days: 90
+
+  # The benchmark of AGENTS.md's "Performance", cat only: no key reaches a window on the runner, so the key-to-frame probe stays a check by hand.
+  # The limits are measured on a developer's Mac and the runner is another machine, so they are shown and the run is read against develop rather than failed.
+  check_throughput:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/gradle-setup
+      - uses: ./.github/actions/native-setup
+      # A deadline of its own, under the job's: a job cut by its timeout skips the steps below, and the cats already measured would be lost.
+      - run: scripts/bench/ci.sh build/bench.txt -Pkotlin.native.parallelThreads=0
+        timeout-minutes: 20
+      - if: ${{ !cancelled() && hashFiles('build/bench.txt') != '' }}
+        run: |
+          {
+            echo "### Benchmark against the limits for a developer's Mac"
+            echo
+            echo '```'
+            ./gradlew -q -PbenchReportOnly :app:checkBench --args="'$PWD/build/bench.txt'" 2>&1 || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() && hashFiles('build/bench.txt') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The last two runs on develop that left a finished result, whatever the memory job of those runs did.
+          results=("This run=build/bench.txt")
+          while read -r id date; do
+            [ ${#results[@]} -gt 2 ] && break
+            gh run download "$id" -R "$GITHUB_REPOSITORY" -n bench -D "build/previous-bench/$id" || continue
+            grep -q '^size-after ' "build/previous-bench/$id/bench.txt" || continue
+            results+=("[$date]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id)=build/previous-bench/$id/bench.txt")
+          done < <(gh run list -R "$GITHUB_REPOSITORY" --workflow memory.yml --branch develop --status completed --limit 10 --json databaseId,createdAt \
+            --jq ".[] | select(.databaseId != $GITHUB_RUN_ID) | \"\(.databaseId) \(.createdAt[0:10])\"")
+          {
+            echo
+            echo "### Throughput compared with the last runs on develop"
+            echo
+            scripts/bench/compare.sh "${results[@]}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() && hashFiles('build/bench.txt') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench
+          path: build/bench.txt
           retention-days: 90

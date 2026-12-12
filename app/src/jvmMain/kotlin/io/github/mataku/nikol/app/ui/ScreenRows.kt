@@ -24,7 +24,8 @@ class DrawnRow(
 
   class Cluster(val line: TextLine, val x: Int, val color: Int)
 
-  class Stroke(val x: Int, val color: Int, val strikethrough: Boolean)
+  /** A line under or through cells [from] to [to], exclusive; neighbouring cells of one colour share one. */
+  class Stroke(val from: Int, var to: Int, val color: Int, val strikethrough: Boolean)
 
   fun cellsAt(x: Int): Int = if (wide.getOrNull(x)?.toInt() == 1) 2 else 1
 
@@ -79,9 +80,21 @@ class ScreenRows(private val glyphs: Glyphs) : AutoCloseable {
     frame = null
   }
 
+  // Primitive arrays rather than lists: a list boxes each glyph and position, several objects per cell on every row the frame rebuilds.
   private class Run(val font: Font, val color: Int) {
-    val glyphs = ArrayList<Short>()
-    val positions = ArrayList<Float>()
+    var glyphs = ShortArray(INITIAL_RUN)
+    var positions = FloatArray(INITIAL_RUN)
+    var count = 0
+
+    fun add(glyph: Short, position: Float) {
+      if (count == glyphs.size) {
+        glyphs = glyphs.copyOf(count * 2)
+        positions = positions.copyOf(count * 2)
+      }
+      glyphs[count] = glyph
+      positions[count] = position
+      count++
+    }
   }
 
   private fun build(row: RowData, frame: Frame): DrawnRow {
@@ -89,6 +102,11 @@ class ScreenRows(private val glyphs: Glyphs) : AutoCloseable {
     val runs = LinkedHashMap<Pair<Font, Int>, Run>()
     val clusters = ArrayList<DrawnRow.Cluster>()
     val strokes = ArrayList<DrawnRow.Stroke>()
+    // The run of the cell before, so that the map of runs is asked only where the font or the colour changes.
+    var last: Run? = null
+    var underline: DrawnRow.Stroke? = null
+    var strikethrough: DrawnRow.Stroke? = null
+    val hasClusters = row.graphemes.isNotEmpty()
     for (x in 0 until row.cols) {
       val flags = row.flags[x]
       var fg = if (row.fg[x] == RowData.NO_COLOR) frame.foreground else row.fg[x]
@@ -101,31 +119,44 @@ class ScreenRows(private val glyphs: Glyphs) : AutoCloseable {
       if (bg != RowData.NO_COLOR) addFill(fills, x, opaque(bg))
       if (flags and StyleFlags.INVISIBLE != 0) continue
       val color = if (flags and StyleFlags.FAINT != 0) 0x80000000.toInt() or fg else opaque(fg)
-      if (flags and StyleFlags.UNDERLINE_MASK != 0) strokes += DrawnRow.Stroke(x, color, strikethrough = false)
-      if (flags and StyleFlags.STRIKETHROUGH != 0) strokes += DrawnRow.Stroke(x, color, strikethrough = true)
+      if (flags and StyleFlags.UNDERLINE_MASK != 0) underline = addStroke(strokes, underline, x, color, strikethrough = false)
+      if (flags and StyleFlags.STRIKETHROUGH != 0) strikethrough = addStroke(strokes, strikethrough, x, color, strikethrough = true)
       val codepoint = row.codepoints[x]
       if (codepoint == 0 || codepoint == ' '.code) continue
       val (font, glyph) = glyphs.resolve(codepoint, flags and StyleFlags.BOLD != 0)
-      val cluster = row.graphemes[x]
+      val cluster = if (hasClusters) row.graphemes[x] else null
       if (cluster != null) {
         clusters += DrawnRow.Cluster(TextLine.make(cluster, font), x, color)
         continue
       }
-      val run = runs.getOrPut(font to color) { Run(font, color) }
-      run.glyphs += glyph
-      run.positions += x * glyphs.cellWidth
+      val run = last?.takeIf { it.font === font && it.color == color } ?: runs.getOrPut(font to color) { Run(font, color) }
+      run.add(glyph, x * glyphs.cellWidth)
+      last = run
     }
     val texts = runs.values.mapNotNull { run ->
       TextBlobBuilder()
-        .appendRunPosH(run.font, run.glyphs.toShortArray(), run.positions.toFloatArray(), glyphs.ascent)
+        .appendRunPosH(run.font, run.glyphs.copyOf(run.count), run.positions.copyOf(run.count), glyphs.ascent)
         .build()
         ?.let { it to run.color }
     }
     return DrawnRow(fills, texts, clusters, strokes, row.wide)
   }
 
+  /** Extends [last] when it ends at [x] in [color], and otherwise adds a new stroke; returns the stroke that holds [x]. */
+  private fun addStroke(strokes: ArrayList<DrawnRow.Stroke>, last: DrawnRow.Stroke?, x: Int, color: Int, strikethrough: Boolean): DrawnRow.Stroke {
+    if (last != null && last.to == x && last.color == color) {
+      last.to = x + 1
+      return last
+    }
+    return DrawnRow.Stroke(x, x + 1, color, strikethrough).also { strokes += it }
+  }
+
   private fun addFill(fills: ArrayList<DrawnRow.Fill>, x: Int, color: Int) {
     val last = fills.lastOrNull()
     if (last != null && last.to == x && last.color == color) last.to = x + 1 else fills += DrawnRow.Fill(x, x + 1, color)
+  }
+
+  private companion object {
+    const val INITIAL_RUN = 16
   }
 }

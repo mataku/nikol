@@ -42,6 +42,29 @@ class LayoutFileTest {
   }
 
   @Test
+  fun theSameLayoutIsNotWrittenAgain() {
+    val file = LayoutFile(path, LayoutLoad.Missing)
+    file.saveNow(layout)
+    path.writeText("{ replaced }")
+    file.saveNow(layout.copy())
+    assertEquals("{ replaced }", path.readText())
+    val moved = layout.copy(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/Users/me/src")))))
+    file.saveNow(moved)
+    file.close()
+    assertEquals(LayoutLoad.Loaded(moved), loadLayout(path))
+  }
+
+  @Test
+  fun aDiscardedLayoutIsWrittenAgain() {
+    val file = LayoutFile(path, LayoutLoad.Missing)
+    file.saveNow(layout)
+    file.discard()
+    file.saveNow(layout)
+    file.close()
+    assertEquals(LayoutLoad.Loaded(layout), loadLayout(path))
+  }
+
+  @Test
   fun nothingIsWrittenWhenTheSourceHasNothing() {
     val file = LayoutFile(path, LayoutLoad.Missing, debounceMillis = 100)
     file.changed()

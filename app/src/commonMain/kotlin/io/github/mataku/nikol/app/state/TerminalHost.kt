@@ -54,6 +54,9 @@ interface TerminalHost {
   /** May be called from any thread. */
   fun probe(id: TerminalId): TerminalProbe?
 
+  /** May be called from any thread; the working directory of [probe] alone, which a host can give without asking a kept tab's server for its foreground program. */
+  fun directory(id: TerminalId): String? = probe(id)?.directory
+
   fun setTheme(theme: Theme)
 }
 

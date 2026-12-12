@@ -130,7 +130,7 @@ class TerminalPainter(private val glyphs: Glyphs, private val theme: Theme, priv
     }
     for (stroke in row.strokes) {
       val y = if (stroke.strikethrough) top + glyphs.ascent * 0.65f else top + glyphs.ascent + 2f * density
-      fill(canvas, Rect.makeXYWH(stroke.x * glyphs.cellWidth, y, glyphs.cellWidth, density), stroke.color)
+      fill(canvas, Rect.makeXYWH(stroke.from * glyphs.cellWidth, y, (stroke.to - stroke.from) * glyphs.cellWidth, density), stroke.color)
     }
   }
 

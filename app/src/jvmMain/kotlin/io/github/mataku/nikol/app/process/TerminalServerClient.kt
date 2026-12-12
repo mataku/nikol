@@ -316,7 +316,9 @@ class TerminalServerClient private constructor(private val control: Int, val ser
     }
 
     internal fun writeAll(fd: Int, bytes: ByteArray): Boolean = Arena.ofConfined().use { arena ->
-      val segment = arena.allocateFrom(JAVA_BYTE, *bytes)
+      // Copied in straight rather than through a spread, which would first copy the array again: this runs for each key typed and each mouse report.
+      val segment = arena.allocate(bytes.size.toLong().coerceAtLeast(1))
+      MemorySegment.copy(bytes, 0, segment, JAVA_BYTE, 0, bytes.size)
       var offset = 0L
       while (offset < bytes.size) {
         val count = Libc.write.invoke(fd, segment.asSlice(offset), bytes.size - offset) as Long

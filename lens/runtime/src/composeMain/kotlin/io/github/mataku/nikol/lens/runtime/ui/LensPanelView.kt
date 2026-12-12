@@ -38,6 +38,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import io.github.mataku.nikol.lens.runtime.fillsPanel
 import org.jetbrains.compose.resources.decodeToSvgPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.hoverable
@@ -647,11 +649,30 @@ private fun IconView(node: LensNode.Icon, colors: LensColors, modifier: Modifier
   }
 }
 
+// One painter for each icon and density, shared by every node that shows it: a list of rows with the same icon would otherwise parse the file once per row.
+// Read and written in composition alone, which runs on one thread; kept to a few, since a replaced lens's icons stay until newer ones push them out.
+private object SvgPainters {
+  private const val MAX_PAINTERS = 64
+  // The size is part of the key so that a painter is drawn at one size only, whatever it keeps from its last drawing.
+  private data class Key(val svg: String, val size: Int, val density: Float, val fontScale: Float)
+
+  private val painters = LinkedHashMap<Key, Painter?>()
+
+  fun of(svg: String, size: Int, density: Density): Painter? {
+    val key = Key(svg, size, density.density, density.fontScale)
+    if (key in painters) return painters[key]
+    val painter = runCatching { svg.encodeToByteArray().decodeToSvgPainter(density) }.getOrNull()
+    if (painters.size >= MAX_PAINTERS) painters.remove(painters.keys.first())
+    painters[key] = painter
+    return painter
+  }
+}
+
 // Tinted rather than drawn in the file's own colours, so that a lens's icon follows the theme as the built-in ones do.
 @Composable
 private fun SvgIconView(svg: String, size: Int, color: Color, modifier: Modifier) {
   val density = LocalDensity.current
-  val painter = remember(svg, density) { runCatching { svg.encodeToByteArray().decodeToSvgPainter(density) }.getOrNull() }
+  val painter = remember(svg, size, density) { SvgPainters.of(svg, size, density) }
   if (painter == null) {
     Spacer(modifier.size(size.dp))
     return
