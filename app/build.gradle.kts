@@ -232,13 +232,26 @@ val prepareRunBundle = tasks.register("prepareRunBundle") {
 
 val runBundleLauncher = javaToolchains.launcherFor { useJbr() }.zip(runBundle.map { it.file("Contents/MacOS/nikol") }, ::RunBundleJavaLauncher)
 
+// The benchmark's copy of the server, for the reason the memory watch has its own below: scripts/bench/ci.sh quits without keeping programs,
+// and with run's server it would end the programs a run of the same checkout kept after Quit.
+val benchTerminalServer = tasks.register<Copy>("benchTerminalServer") {
+  dependsOn(":terminal:server:linkReleaseExecutableMacosArm64")
+  from(project(":terminal:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe"))
+  into(layout.buildDirectory.dir("bench"))
+}
+
 // Set after evaluation, because the Compose plugin points run at the JBR java while it configures the application.
 afterEvaluate {
   tasks.named<JavaExec>("run") {
     dependsOn(prepareRunBundle, ":terminal:server:linkReleaseExecutableMacosArm64", ":lens:server:linkReleaseExecutableMacosArm64")
     systemProperty("nikol.lensServer", project(":lens:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-lens-server.kexe").get().asFile.absolutePath)
-    if (!providers.gradleProperty("noTerminalServer").isPresent) {
-      systemProperty("nikol.terminalServer", project(":terminal:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe").get().asFile.absolutePath)
+    when {
+      providers.gradleProperty("noTerminalServer").isPresent -> Unit
+      providers.gradleProperty("benchTerminalServer").isPresent -> {
+        dependsOn(benchTerminalServer)
+        systemProperty("nikol.terminalServer", layout.buildDirectory.file("bench/nikol-terminal-server.kexe").get().asFile.absolutePath)
+      }
+      else -> systemProperty("nikol.terminalServer", project(":terminal:server").layout.buildDirectory.file("bin/macosArm64/releaseExecutable/nikol-terminal-server.kexe").get().asFile.absolutePath)
     }
     // Only a development run lets Safari's Web Inspector open the lens web views; the packaged app leaves them closed.
     systemProperty("nikol.webview.inspectable", "true")
@@ -296,6 +309,8 @@ tasks.register<JavaExec>("checkBench") {
   workingDir = rootDir
   classpath(test.output.allOutputs, test.runtimeDependencyFiles)
   mainClass.set("io.github.mataku.nikol.app.bench.BenchCheckKt")
+  // For CI, whose runner is not the machine the limits are for: the check is shown, and a limit that is over does not fail the build.
+  isIgnoreExitValue = providers.gradleProperty("benchReportOnly").isPresent
 }
 
 class RunBundleJavaLauncher(private val toolchain: JavaLauncher, private val executable: RegularFile) : JavaLauncher {
