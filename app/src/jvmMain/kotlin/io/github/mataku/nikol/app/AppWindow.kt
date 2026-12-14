@@ -394,7 +394,7 @@ private fun PaneArea(model: PaneAreaModel, theme: Theme, keys: KeyMap, host: App
         }
       }
     }
-    NoticeStack(model.notices, model.lensNotices, model.windowFocused, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
+    NoticeStack(model.notices, model.lensNotices, theme, run, Modifier.align(Alignment.BottomEnd).padding(Spacing.m))
   }
 }
 
