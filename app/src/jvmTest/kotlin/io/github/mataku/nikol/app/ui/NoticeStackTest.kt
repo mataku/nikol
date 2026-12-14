@@ -1,8 +1,5 @@
 package io.github.mataku.nikol.app.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
@@ -31,7 +28,7 @@ class NoticeStackTest {
 
   @Test
   fun eachNoticeShowsTheAgentAndWhatHappened() = runComposeUiTest {
-    setContent { NoticeStack(listOf(done, blocked), emptyList(), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done, blocked), emptyList(), Theme.DEFAULT, { commands += it }) }
     onNodeWithText("Claude Code").assertExists()
     onNodeWithText("Done in nikol").assertExists()
     onNodeWithText("Waiting for you in dotfiles").assertExists()
@@ -40,21 +37,21 @@ class NoticeStackTest {
   @Test
   fun aBlockedNoticeShowsWhyUnderWhere() = runComposeUiTest {
     val asking = blocked.copy(blocked = BlockedReason(ProgramStatus.Kind.PERMISSION, "trust this folder"))
-    setContent { NoticeStack(listOf(asking), emptyList(), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(asking), emptyList(), Theme.DEFAULT, { commands += it }) }
     onNodeWithText("Waiting for approval in dotfiles").assertExists()
     onNodeWithText("trust this folder").assertExists()
   }
 
   @Test
   fun clickingANoticeOpensItsTab() = runComposeUiTest {
-    setContent { NoticeStack(listOf(done), emptyList(), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done), emptyList(), Theme.DEFAULT, { commands += it }) }
     onNodeWithTag("notice-1").performClick()
     assertEquals(listOf<Command>(Command.OpenNotice(NoticeId(1))), commands)
   }
 
   @Test
   fun theCloseButtonDismissesWithoutOpening() = runComposeUiTest {
-    setContent { NoticeStack(listOf(done), emptyList(), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done), emptyList(), Theme.DEFAULT, { commands += it }) }
     onNodeWithTag("notice-close-1").performClick()
     assertEquals(listOf<Command>(Command.DismissNotice(NoticeId(1))), commands)
   }
@@ -62,23 +59,10 @@ class NoticeStackTest {
   @Test
   fun aNoticeIsDismissedAfterThreeSeconds() = runComposeUiTest {
     mainClock.autoAdvance = false
-    setContent { NoticeStack(listOf(done), emptyList(), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done), emptyList(), Theme.DEFAULT, { commands += it }) }
     mainClock.advanceTimeBy(NOTICE_MILLIS - 100)
     assertTrue(commands.isEmpty())
     mainClock.advanceTimeBy(200)
-    assertEquals(listOf<Command>(Command.DismissNotice(NoticeId(1))), commands)
-  }
-
-  @Test
-  fun theCountWaitsWhileTheWindowHasNoFocus() = runComposeUiTest {
-    mainClock.autoAdvance = false
-    var focused by mutableStateOf(false)
-    setContent { NoticeStack(listOf(done), emptyList(), focused, Theme.DEFAULT, { commands += it }) }
-    mainClock.advanceTimeBy(NOTICE_MILLIS * 2)
-    assertTrue(commands.isEmpty())
-    onAllNodesWithText("Done in nikol").assertCountEquals(1)
-    focused = true
-    mainClock.advanceTimeBy(NOTICE_MILLIS + 100)
     assertEquals(listOf<Command>(Command.DismissNotice(NoticeId(1))), commands)
   }
 
@@ -87,7 +71,7 @@ class NoticeStackTest {
   // The label tells a lens's notice from an agent's, which a lens named after an agent could otherwise imitate.
   @Test
   fun aLensNoticeShowsTheLensUnderALensLabelAndItsText() = runComposeUiTest {
-    setContent { NoticeStack(listOf(done), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(listOf(done), listOf(copied), Theme.DEFAULT, { commands += it }) }
     onNodeWithText("Inbox").assertExists()
     onNodeWithTag("lens-notice-label-1").assertExists()
     onAllNodesWithText("lens").assertCountEquals(1)
@@ -98,7 +82,7 @@ class NoticeStackTest {
   // A lens's notice has no tab to open, so a click only takes it away.
   @Test
   fun clickingOrClosingALensNoticeDismissesIt() = runComposeUiTest {
-    setContent { NoticeStack(emptyList(), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(emptyList(), listOf(copied), Theme.DEFAULT, { commands += it }) }
     onNodeWithTag("lens-notice-1").performClick()
     onNodeWithTag("lens-notice-close-1").performClick()
     assertEquals(listOf<Command>(Command.DismissLensNotice(NoticeId(1)), Command.DismissLensNotice(NoticeId(1))), commands)
@@ -107,7 +91,7 @@ class NoticeStackTest {
   @Test
   fun aLensNoticeIsDismissedAfterThreeSeconds() = runComposeUiTest {
     mainClock.autoAdvance = false
-    setContent { NoticeStack(emptyList(), listOf(copied), true, Theme.DEFAULT, { commands += it }) }
+    setContent { NoticeStack(emptyList(), listOf(copied), Theme.DEFAULT, { commands += it }) }
     mainClock.advanceTimeBy(NOTICE_MILLIS - 100)
     assertTrue(commands.isEmpty())
     mainClock.advanceTimeBy(200)

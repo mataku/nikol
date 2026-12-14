@@ -42,11 +42,11 @@ const val NOTICE_MILLIS = 3000L
 // Taps go through pointerInput rather than clickable: clickable is focusable, and a notice for the tab on screen would keep typing away from its terminal.
 
 @Composable
-fun NoticeStack(notices: List<Notice>, lensNotices: List<LensNotice>, windowFocused: Boolean, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
+fun NoticeStack(notices: List<Notice>, lensNotices: List<LensNotice>, theme: Theme, onCommand: (Command) -> Unit, modifier: Modifier = Modifier) {
   Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.s), horizontalAlignment = Alignment.End) {
     for (notice in notices) {
       key("agent", notice.id) {
-        DismissAfterAWhile(windowFocused) { onCommand(Command.DismissNotice(notice.id)) }
+        DismissAfterAWhile { onCommand(Command.DismissNotice(notice.id)) }
         NoticeCard(
           "notice-${notice.id.value}",
           notice.agent,
@@ -61,7 +61,7 @@ fun NoticeStack(notices: List<Notice>, lensNotices: List<LensNotice>, windowFocu
     }
     for (notice in lensNotices) {
       key("lens", notice.id) {
-        DismissAfterAWhile(windowFocused) { onCommand(Command.DismissLensNotice(notice.id)) }
+        DismissAfterAWhile { onCommand(Command.DismissLensNotice(notice.id)) }
         NoticeCard(
           "lens-notice-${notice.id.value}",
           notice.lens,
@@ -77,14 +77,12 @@ fun NoticeStack(notices: List<Notice>, lensNotices: List<LensNotice>, windowFocu
   }
 }
 
-// Counted only while the window has focus, so that a notice that came while another app was in front is still there on return.
+// Counted whether or not the window has focus: a notice kept until the window came back stayed on screen for as long as another app was in front.
 @Composable
-private fun DismissAfterAWhile(windowFocused: Boolean, dismiss: () -> Unit) {
-  if (windowFocused) {
-    LaunchedEffect(Unit) {
-      delay(NOTICE_MILLIS)
-      dismiss()
-    }
+private fun DismissAfterAWhile(dismiss: () -> Unit) {
+  LaunchedEffect(Unit) {
+    delay(NOTICE_MILLIS)
+    dismiss()
   }
 }
 

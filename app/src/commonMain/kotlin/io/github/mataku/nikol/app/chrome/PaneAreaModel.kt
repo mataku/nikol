@@ -18,7 +18,6 @@ data class PaneAreaModel(
   val findTerminal: TerminalId?,
   val notices: List<Notice>,
   val lensNotices: List<LensNotice>,
-  val windowFocused: Boolean,
 )
 
 fun AppState.paneAreaModel(): PaneAreaModel {
@@ -31,6 +30,5 @@ fun AppState.paneAreaModel(): PaneAreaModel {
     findTerminal = overlays.find?.terminal,
     notices = notices,
     lensNotices = lensNotices,
-    windowFocused = windowFocused,
   )
 }
