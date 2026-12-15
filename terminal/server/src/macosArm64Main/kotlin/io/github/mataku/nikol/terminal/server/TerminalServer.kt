@@ -60,7 +60,8 @@ private const val FOREGROUND_POLL_MICROS = 1_000_000u
 class TerminalServer(private val helper: String, private val folder: String, private val lock: Int) {
   private val monitor = Monitor()
   private val sending = Monitor()
-  private val terminals = HashMap<String, PtyTerminal>()
+  // In the order they were opened, which is the order hangUp lets go of them in and a test relies on.
+  private val terminals = LinkedHashMap<String, PtyTerminal>()
   private val foregrounds = ForegroundEvents()
 
   // Exits of terminals no app was attached to, kept until an app is told in its Welcome or, when the server ends first, in the ended file.
@@ -80,6 +81,8 @@ class TerminalServer(private val helper: String, private val folder: String, pri
 
   /** Serves [first], the connection the app started the server with, then later apps on the named socket, until nothing is left to serve. */
   fun run(first: Int) {
+    // Taken before anything listens: an app that connected in between would be let in beside the first one, under the same connection number.
+    monitor.locked { control = first }
     val listener = nikol_listen(socketPath)
     if (listener >= 0) {
       // Set first: an app the accept thread admits may say Keep at once.
@@ -92,7 +95,6 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       ServerLog.write("cannot listen at $socketPath, so programs end when the app leaves")
     }
     if (!foregrounds.start()) startThread { watchForegrounds() }
-    monitor.locked { control = first }
     serve(first)
     monitor.locked { while (control >= 0 || (terminals.isNotEmpty() && !stopping)) monitor.await() }
     // The folder is given up before the closed programs are waited for, so that an app launched right after a quit can start a server of its own.
@@ -237,7 +239,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   }
 
   private fun hangUp(fd: Int, greeted: Boolean) {
-    val (departure, all) = monitor.locked {
+    val (departure, all, left) = monitor.locked {
       control = -1
       val departure = departure(greeted, keep, stopping)
       // A peer that never said Hello changed nothing, and the keep the last app left in place stays for the next.
@@ -247,13 +249,13 @@ class TerminalServer(private val helper: String, private val folder: String, pri
         if (departure == Departure.CLOSE) stopping = true
       }
       monitor.wakeAll()
-      departure to terminals.values.toList()
+      Triple(departure, terminals.values.toList(), connection)
     }
     sending.locked { close(fd) }
     if (departure == Departure.NONE) return
     // First, since no Received will come: a copy kept for the app would leave a snapshot being written to it waiting for ever, holding the terminal's output.
-    all.forEach(PtyTerminal::received)
-    if (departure == Departure.DETACH) all.forEach(PtyTerminal::detach) else all.forEach(PtyTerminal::close)
+    all.forEach { it.received(left) }
+    if (departure == Departure.DETACH) all.forEach { it.detach(left) } else all.forEach(PtyTerminal::close)
   }
 
   private fun handle(message: ControlMessage) {
@@ -263,7 +265,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
       is ControlMessage.Attach -> attach(message)
       is ControlMessage.Resize -> terminal(message.id)?.resize(message.size)
       is ControlMessage.Close -> terminal(message.id)?.close()
-      is ControlMessage.Received -> terminal(message.id)?.received()
+      is ControlMessage.Received -> terminal(message.id)?.received(monitor.locked { connection })
       is ControlMessage.ForegroundQuery -> send(foreground(message))
       is ControlMessage.Colors -> terminal(message.id)?.setColors(message.colors)
       is ControlMessage.Keep -> monitor.locked { keep = message.keep && listening }
@@ -295,17 +297,16 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     if (monitor.locked { id in ids }) throw ProtocolException("terminal $id is open already")
     val live = newLiveId()
     val terminal = PtyTerminal(helper, events(live), foregrounds::changed)
-    val known = monitor.locked {
-      if (id in ids) return@locked true
+    val generation = monitor.locked {
+      if (id in ids) return@locked null
       ids[id] = live
       terminals[live] = terminal
-      false
-    }
-    if (known) throw ProtocolException("terminal $id is open already")
+      connection
+    } ?: throw ProtocolException("terminal $id is open already")
     // Added before the start, which may end the terminal at once, so that its exit always finds it to remove.
     foregrounds.add(terminal)
-    terminal.start(message.argv, message.environment, message.directory, message.fallbackDirectory, message.size, message.colors) { socket, pid ->
-      if (!send(ControlMessage.Opened(id, pid, live), socket)) terminal.received()
+    terminal.start(message.argv, message.environment, message.directory, message.fallbackDirectory, message.size, message.colors, generation) { socket, pid ->
+      if (!send(ControlMessage.Opened(id, pid, live), socket, generation)) terminal.received(generation)
     }
   }
 
@@ -329,8 +330,8 @@ class TerminalServer(private val helper: String, private val folder: String, pri
     terminal.resize(message.size)
     terminal.setColors(message.colors)
     val started = startThread {
-      val attached = terminal.attach(withSnapshot = true) { socket, snapshot, events ->
-        if (!send(ControlMessage.Attached(id, terminal.processId, snapshot, events), socket, generation)) terminal.received()
+      val attached = terminal.attach(generation, withSnapshot = true) { socket, snapshot, events ->
+        if (!send(ControlMessage.Attached(id, terminal.processId, snapshot, events), socket, generation)) terminal.received(generation)
       }
       if (!attached) send(ControlMessage.Exited(id, UNKNOWN_TERMINAL), generation = generation)
     }
