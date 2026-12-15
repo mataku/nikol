@@ -54,7 +54,7 @@ interface TerminalEvents {
 }
 
 // The app's end of a terminal: one socket, used by the output thread to write and by an input thread of its own to read.
-private class AppLink(val socket: Int) {
+private class AppLink(val socket: Int, val connection: Int) {
   var users = 2
 }
 
@@ -71,6 +71,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
 
   // The server's copy of the end last handed to an app, kept until the app has it; guarded by monitor rather than output, so that an app's Received never waits behind output the app is slow to read.
   private var sent = -1
+  private var sentOn = 0
   private var writerEnded = false
 
   // Held while a chunk of output is parsed and passed on, and while an app attaches: a snapshot then sits exactly between two chunks.
@@ -92,6 +93,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     fallbackDirectory: String?,
     size: WindowSize,
     colors: TerminalColors,
+    connection: Int,
     announce: (appSocket: Int, pid: Int) -> Unit,
   ) {
     // Any failure ends as an exit: a terminal left without a program would never end, and the server would wait for it for ever.
@@ -99,7 +101,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       engine = VtEngine(size, colors, queue::reply, ::recordStatus, recorder::prompt)
       val tty = openPty(size)
       // Not spawned on the caller, the thread that reads the app's messages: a chdir into a folder on a mount that stopped answering would hold every other terminal's resize, close and open until the mount times out.
-      tty != null && startThread { spawnAndRun(argv, environment, tty, directory, fallbackDirectory, announce) }
+      tty != null && startThread { spawnAndRun(argv, environment, tty, directory, fallbackDirectory, connection, announce) }
     } catch (e: Throwable) {
       ServerLog.write("cannot start a terminal: $e")
       false
@@ -122,6 +124,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     tty: String,
     directory: String?,
     fallbackDirectory: String?,
+    connection: Int,
     announce: (appSocket: Int, pid: Int) -> Unit,
   ) {
     // The directory was not checked by the app, and a failed chdir fails the whole spawn.
@@ -139,7 +142,9 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       return
     }
     try {
-      if (!attach(withSnapshot = false) { socket, _, _ -> announce(socket, started) }) monitor.locked { signal(SIGKILL) }
+      val attached = attach(connection, withSnapshot = false) { socket, _, _ -> announce(socket, started) }
+      // Not when a later app has the terminal already: the program is that app's now.
+      if (!attached && output.locked { link == null }) monitor.locked { signal(SIGKILL) }
       // Without a writer the program would never get its input, so it is ended rather than left waiting.
       if (!startThread { writeLoop() }) {
         monitor.locked {
@@ -160,12 +165,12 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   }
 
   /**
-   * Connects an app: [announce] gets the app's socket and the snapshot's size, and must hand both to the app before it returns,
+   * Connects the app on [connection], a number higher than that of every app before it: [announce] gets the app's socket and the snapshot's size, and must hand both to the app before it returns,
    * since the snapshot is written to the socket after it and output follows the snapshot.
-   * Returns false when the terminal has ended or a socket cannot be made.
+   * Returns false when the terminal has ended, a later app has it, or a socket cannot be made.
    */
-  fun attach(withSnapshot: Boolean, announce: (appSocket: Int, snapshotBytes: Int, eventBytes: Int) -> Unit): Boolean = output.locked {
-    if (finished) return@locked false
+  fun attach(connection: Int, withSnapshot: Boolean, announce: (appSocket: Int, snapshotBytes: Int, eventBytes: Int) -> Unit): Boolean = output.locked {
+    if (finished || (link?.connection ?: connection) > connection) return@locked false
     dropLink()
     val snapshot = if (withSnapshot) engine?.snapshot() ?: return@locked false else ByteArray(0)
     val events = if (withSnapshot) EventLogCodec.encode(recorder.log()) else ByteArray(0)
@@ -175,9 +180,10 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     monitor.locked {
       closeSent()
       sent = pair[0]
+      sentOn = connection
     }
     announce(pair[0], snapshot.size, events.size)
-    val attached = AppLink(pair[1])
+    val attached = AppLink(pair[1], connection)
     if (!writeAll(attached.socket, snapshot, snapshot.size) || !writeAll(attached.socket, events, events.size)) {
       close(attached.socket)
       monitor.locked { closeSent() }
@@ -197,10 +203,12 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     true
   }
 
-  fun detach() = output.locked { dropLink() }
+  /** Lets go of the app on [connection] or an earlier one. */
+  // Not of whichever app has the terminal: the next one is taken before the last one's terminals are let go, and may have this one by now.
+  fun detach(connection: Int) = output.locked { if ((link?.connection ?: return@locked) <= connection) dropLink() }
 
-  /** The app holds the socket it was handed, so the server's copy goes; until then the app's own close would not end the link. */
-  fun received() = monitor.locked { closeSent() }
+  /** The app on [connection] holds the socket it was handed, or is gone, so the server's copy goes; until then the app's own close would not end the link. */
+  fun received(connection: Int) = monitor.locked { if (sentOn <= connection) closeSent() }
 
   // Call with monitor held.
   private fun closeSent() {

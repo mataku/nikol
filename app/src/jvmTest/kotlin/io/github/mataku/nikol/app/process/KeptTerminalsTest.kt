@@ -180,52 +180,125 @@ class KeptTerminalsTest {
   @Test
   fun anAppThatLeavesBeforeItsSocketArrivesDoesNotHoldTheTerminal() {
     val first = client()
-    val printed = File(marks, "printed").also { makeFifo(it.toPath()) }
-    // A color for each letter, since the scrollback kept of plain text makes a snapshot that fits in the socket.
-    val row = (1..<size.cols).joinToString("") { "\\033[3${1 + it % 2}mx" }
-    val (process, _) = open(first, "yes \"\$(printf '$row')\" | head -n 10000; : > '${printed.path}'; sleep 30")
-    readFifo(printed.toPath())
-    val live = checkNotNull(process.liveId())
+    val live = openWithLongSnapshot(first)
     leave(first)
-    val snapshotBytes = attachAndGoWithoutItsSocket(live)
-    assertTrue(snapshotBytes > SOCKET_BUFFERS, "a snapshot of $snapshotBytes bytes fits in the socket, so the server never waited")
+    silentApp().use { it.attachLong(live) }
     attach(reconnect(), live)
   }
 
-  // Not a TerminalServerClient, which tells the server it has the socket as soon as it reads the message: this closes the socket without a word and goes.
-  private fun attachAndGoWithoutItsSocket(live: String): Int {
-    var admitted: Int? = null
-    // Refused until the server has seen the last app leave.
-    waitUntil {
-      val fd = ServerLibc.connect(File(folder, SOCKET_FILE).path) ?: return@waitUntil false
-      ServerLibc.receiveTimeout(fd, 5_000)
-      val welcomed = runCatching { say(fd, ControlMessage.Hello(PROTOCOL_VERSION, Vt.version)) && hear(fd) is ControlMessage.Welcome }.getOrDefault(false)
-      if (welcomed) admitted = fd else Libc.close.invoke(fd) as Int
-      welcomed
-    }
-    val fd = assertNotNull(admitted, "the server never took the app")
-    try {
-      say(fd, ControlMessage.Keep(true))
-      say(fd, ControlMessage.Attach(1, live, WindowSize(size.cols, size.rows, 0, 0), TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE))))
-      return assertIs<ControlMessage.Attached>(hear(fd)).snapshotBytes
-    } finally {
-      Libc.close.invoke(fd) as Int
+  // The server takes the next app before it has let go of every terminal of the last one, and must not take the next app's terminals from it then.
+  @Test
+  fun anAppKeepsItsTerminalsWhileTheServerStillLetsGoOfTheLastAppsOnes() {
+    val first = client()
+    // The server lets go of the terminals in the order they were opened: it waits at the first, and letting go of the last tells that it is past the one between.
+    val held = openWithLongSnapshot(first)
+    val (process, recorder) = open(first, "echo up; read line; echo got \$line; sleep 30")
+    recorder.awaitText("up")
+    val live = checkNotNull(process.liveId())
+    val (lastProcess, lastRecorder) = open(first, "echo up; sleep 30")
+    lastRecorder.awaitText("up")
+    val last = checkNotNull(lastProcess.liveId())
+    leave(first)
+    silentApp().use { gone ->
+      val unread = gone.attachLong(held)
+      val end = gone.attach(last).second
+      gone.hangUp()
+      val second = reconnect()
+      val (again, _) = attach(second, live)
+      val later = Recorder()
+      again.start(size, later)
+      gone.close(unread)
+      gone.awaitEnd(end)
+      again.write("hello\n".toByteArray())
+      later.awaitText("got hello")
     }
   }
 
-  private fun say(fd: Int, message: ControlMessage) = TerminalServerClient.writeAll(fd, ControlCodec.encode(message))
+  // Runs a program that has printed so much that the server cannot write the terminal's snapshot to a socket nobody reads.
+  private fun openWithLongSnapshot(client: TerminalServerClient): String {
+    val printed = File(marks, "printed").also { makeFifo(it.toPath()) }
+    // A color for each letter, since the scrollback kept of plain text makes a snapshot that fits in the socket.
+    val row = (1..<size.cols).joinToString("") { "\\033[3${1 + it % 2}mx" }
+    val (process, _) = open(client, "yes \"\$(printf '$row')\" | head -n 10000; : > '${printed.path}'; sleep 30")
+    readFifo(printed.toPath())
+    return checkNotNull(process.liveId())
+  }
 
-  // Through a Receiver, not a plain read, which leaves a socket that came with the message open in this process, where nothing could close it.
-  private fun hear(fd: Int): ControlMessage? = ServerLibc.Receiver(fd, 4096).use { receiver ->
-    val decoder = FrameDecoder()
-    while (true) {
-      val received = receiver.receive()
-      received.fds.forEach { Libc.close.invoke(it) as Int }
-      if (received.count <= 0) return null
-      val bytes = receiver.buffer.asSlice(0, received.count).toArray(JAVA_BYTE)
-      decoder.push(bytes, bytes.size).firstOrNull()?.let { return it }
+  private fun silentApp(): SilentApp {
+    var admitted: SilentApp? = null
+    // Refused until the server has seen the last app leave.
+    waitUntil {
+      val app = SilentApp(ServerLibc.connect(File(folder, SOCKET_FILE).path) ?: return@waitUntil false)
+      val welcomed = runCatching { app.greet() }.getOrDefault(false)
+      if (welcomed) admitted = app else app.close()
+      welcomed
     }
-    null
+    return assertNotNull(admitted, "the server never took the app")
+  }
+
+  // An app that never says Received, unlike a TerminalServerClient, which says it as soon as it reads the message.
+  private inner class SilentApp(private val control: Int) : AutoCloseable {
+    // Not a plain read, which leaves a socket that came with the message open in this process, where nothing could close it.
+    private val receiver = ServerLibc.Receiver(control, 4096)
+    private val decoder = FrameDecoder()
+    private val messages = ArrayDeque<ControlMessage>()
+    private val arrived = ArrayDeque<Int>()
+    private val open = mutableSetOf(control)
+    private var ids = 0
+
+    // Keep comes at once, so that a server too slow to answer in time does not end the programs when this app goes.
+    fun greet(): Boolean {
+      ServerLibc.receiveTimeout(control, 5_000)
+      return say(ControlMessage.Hello(PROTOCOL_VERSION, Vt.version)) && say(ControlMessage.Keep(true)) && hear() is ControlMessage.Welcome
+    }
+
+    /** The size of the terminal's snapshot and the socket it comes on. */
+    fun attach(live: String): Pair<Int, Int> {
+      say(ControlMessage.Attach(++ids, live, WindowSize(size.cols, size.rows, 0, 0), TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE))))
+      return assertIs<ControlMessage.Attached>(hear()).snapshotBytes to arrived.removeFirst()
+    }
+
+    /** The socket of a terminal whose snapshot the server is still writing to it. */
+    fun attachLong(live: String): Int {
+      val (snapshotBytes, socket) = attach(live)
+      assertTrue(snapshotBytes > SOCKET_BUFFERS, "a snapshot of $snapshotBytes bytes fits in the socket, so the server never waited")
+      return socket
+    }
+
+    fun awaitEnd(socket: Int) {
+      ServerLibc.receiveTimeout(socket, 10_000)
+      Arena.ofConfined().use { arena ->
+        val buffer = arena.allocate(4096)
+        var count: Long
+        do count = Libc.read.invoke(socket, buffer, buffer.byteSize()) as Long while (count > 0)
+        assertEquals(0L, count, "the server never let go of the terminal")
+      }
+    }
+
+    fun hangUp() = close(control)
+
+    fun close(fd: Int) {
+      if (open.remove(fd)) Libc.close.invoke(fd) as Int
+    }
+
+    override fun close() {
+      open.toList().forEach(::close)
+      receiver.close()
+    }
+
+    private fun say(message: ControlMessage) = TerminalServerClient.writeAll(control, ControlCodec.encode(message))
+
+    private fun hear(): ControlMessage? {
+      while (messages.isEmpty()) {
+        val received = receiver.receive()
+        arrived += received.fds
+        open += received.fds
+        if (received.count <= 0) return null
+        val bytes = receiver.buffer.asSlice(0, received.count).toArray(JAVA_BYTE)
+        messages += decoder.push(bytes, bytes.size)
+      }
+      return messages.removeFirst()
+    }
   }
 
   // A Received for the first id would let go of the copy kept for the second before the app has it.
