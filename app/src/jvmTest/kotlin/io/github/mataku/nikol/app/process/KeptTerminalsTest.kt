@@ -10,16 +10,22 @@ import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.app.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.protocol.ControlCodec
+import io.github.mataku.nikol.terminal.protocol.ControlMessage
 import io.github.mataku.nikol.terminal.protocol.EventLog
+import io.github.mataku.nikol.terminal.protocol.FrameDecoder
+import io.github.mataku.nikol.terminal.protocol.PROTOCOL_VERSION
 import io.github.mataku.nikol.terminal.protocol.RecordedEvent
 import io.github.mataku.nikol.terminal.protocol.TerminalColors
 import io.github.mataku.nikol.terminal.protocol.WindowSize
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.app.terminal.shellEnvironment
 import io.github.mataku.nikol.app.vt.TerminalEngine
+import io.github.mataku.nikol.app.vt.Vt
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.foreign.Arena
+import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
@@ -28,9 +34,13 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+
+// What a terminal's socket holds unread: the send and the receive buffer nikol_socketpair sets, 1 MiB each.
+private const val SOCKET_BUFFERS = 2 * 1024 * 1024
 
 class KeptTerminalsTest {
   private val folder = serverFolder()
@@ -166,35 +176,56 @@ class KeptTerminalsTest {
     assertEquals(pid, again.processId())
   }
 
-  // The server keeps its copy of a handed socket until the app says it has it, so an app that goes first must not leave the server writing the terminal's snapshot or output to it for ever.
+  // The server keeps its copy of a handed socket until the app says it has it, so an app that goes first must not leave the server writing the terminal's snapshot to it for ever.
   @Test
   fun anAppThatLeavesBeforeItsSocketArrivesDoesNotHoldTheTerminal() {
     val first = client()
-    // Output for as long as the test runs rather than one burst: the socket fills only with what comes after the second app attaches, which a burst would have finished before.
-    val (process, recorder) = open(first, "echo started; while :; do head -c 200000 /dev/urandom | od -An -tx1; sleep 0.05; done")
-    recorder.awaitText("started")
+    val printed = File(marks, "printed").also { makeFifo(it.toPath()) }
+    // A color for each letter, since the scrollback kept of plain text makes a snapshot that fits in the socket.
+    val row = (1..<size.cols).joinToString("") { "\\033[3${1 + it % 2}mx" }
+    val (process, _) = open(first, "yes \"\$(printf '$row')\" | head -n 10000; : > '${printed.path}'; sleep 30")
+    readFifo(printed.toPath())
     val live = checkNotNull(process.liveId())
     leave(first)
-    val second = reconnect()
-    second.keep(true)
-    second.attach(
-      object : TerminalServerClient.Terminal {
-        override fun opened(pid: Int, socket: Int, live: String, snapshotBytes: Int, eventBytes: Int) {
-          Libc.close.invoke(socket) as Int
-        }
+    val snapshotBytes = attachAndGoWithoutItsSocket(live)
+    assertTrue(snapshotBytes > SOCKET_BUFFERS, "a snapshot of $snapshotBytes bytes fits in the socket, so the server never waited")
+    attach(reconnect(), live)
+  }
 
-        override fun exited(code: Int) = Unit
-      },
-      live,
-      WindowSize(size.cols, size.rows, 0, 0),
-      TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE)),
-    )
-    second.hangUp()
-    second.gone.get(10, TimeUnit.SECONDS)
-    // Long enough for the output to fill a socket nobody reads (2 MiB of buffers at about 4 MB a second); the server reports no full socket.
-    @Suppress("SleepCall") Thread.sleep(1500)
-    val third = reconnect()
-    attach(third, live)
+  // Not a TerminalServerClient, which tells the server it has the socket as soon as it reads the message: this closes the socket without a word and goes.
+  private fun attachAndGoWithoutItsSocket(live: String): Int {
+    var admitted: Int? = null
+    // Refused until the server has seen the last app leave.
+    waitUntil {
+      val fd = ServerLibc.connect(File(folder, SOCKET_FILE).path) ?: return@waitUntil false
+      ServerLibc.receiveTimeout(fd, 5_000)
+      val welcomed = runCatching { say(fd, ControlMessage.Hello(PROTOCOL_VERSION, Vt.version)) && hear(fd) is ControlMessage.Welcome }.getOrDefault(false)
+      if (welcomed) admitted = fd else Libc.close.invoke(fd) as Int
+      welcomed
+    }
+    val fd = assertNotNull(admitted, "the server never took the app")
+    try {
+      say(fd, ControlMessage.Keep(true))
+      say(fd, ControlMessage.Attach(1, live, WindowSize(size.cols, size.rows, 0, 0), TerminalColors(0, 0, 0, IntArray(TerminalColors.PALETTE_SIZE))))
+      return assertIs<ControlMessage.Attached>(hear(fd)).snapshotBytes
+    } finally {
+      Libc.close.invoke(fd) as Int
+    }
+  }
+
+  private fun say(fd: Int, message: ControlMessage) = TerminalServerClient.writeAll(fd, ControlCodec.encode(message))
+
+  // Through a Receiver, not a plain read, which leaves a socket that came with the message open in this process, where nothing could close it.
+  private fun hear(fd: Int): ControlMessage? = ServerLibc.Receiver(fd, 4096).use { receiver ->
+    val decoder = FrameDecoder()
+    while (true) {
+      val received = receiver.receive()
+      received.fds.forEach { Libc.close.invoke(it) as Int }
+      if (received.count <= 0) return null
+      val bytes = receiver.buffer.asSlice(0, received.count).toArray(JAVA_BYTE)
+      decoder.push(bytes, bytes.size).firstOrNull()?.let { return it }
+    }
+    null
   }
 
   // A Received for the first id would let go of the copy kept for the second before the app has it.
@@ -226,7 +257,10 @@ class KeptTerminalsTest {
   @Test
   fun theSnapshotMeetsTheOutputWithoutAGapOrAnOverlap() {
     val first = client()
-    val (process, recorder) = open(first, "i=0; while [ \$i -lt 200000 ]; do echo \$i; i=\$((i+1)); done; sleep 30")
+    val stop = File(marks, "stop")
+    // Counts until told to stop rather than to a fixed number: a small one can be reached before the app is back, and a large one takes a slow machine longer than the test waits.
+    // Ends with the folder too, which goes after the test: a failed test that cannot reach the server again would leave the loop running for good.
+    val (process, recorder) = open(first, "i=0; while [ -d '${marks.path}' ] && [ ! -e '${stop.path}' ]; do echo \$i; i=\$((i+1)); done; sleep 30")
     recorder.awaitText("\n100\r")
     val live = checkNotNull(process.liveId())
     leave(first)
@@ -234,10 +268,15 @@ class KeptTerminalsTest {
     val (again, snapshot) = attach(second, live)
     val later = Recorder()
     again.start(size, later)
-    if ("199999" !in screen(snapshot)) assertTrue(later.awaitOutput { "199999" in it }, "the output never reached 199999")
-    val numbers = screen(snapshot, later.bytes).filter { it.isNotEmpty() }.map { it.toInt() }
+    // Only the first lines, fewer than the screen has: more would scroll the place where the two meet off the screen.
+    val lines = 10
+    val arrived = later.awaitOutput { text -> text.count { it == '\n' } >= lines }
+    stop.createNewFile()
+    assertTrue(arrived, "fewer than $lines lines came after the snapshot: <${later.text}>")
+    val firstLines = later.text.split('\n').take(lines).joinToString("") { "$it\n" }
+    val numbers = screen(snapshot, firstLines.toByteArray()).filter { it.isNotEmpty() }.map { it.toInt() }
+    assertTrue(numbers.size > lines, "nothing of the snapshot is on the screen: $numbers")
     assertEquals((numbers.first()..numbers.last()).toList(), numbers)
-    assertEquals(199999, numbers.last())
   }
 
   @Test
