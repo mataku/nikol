@@ -10,13 +10,15 @@ import io.github.mataku.nikol.app.persist.RestorePlan
 import io.github.mataku.nikol.app.persist.SavedLayout
 import io.github.mataku.nikol.app.delegation.RunId
 import io.github.mataku.nikol.settings.core.SidebarLayout
+import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import io.github.mataku.nikol.settings.core.sound.SoundRef
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.app.vt.FindCount
 
 sealed class Command(val name: String) {
-  data class CreateWorkspace(val size: GridSize? = null) : Command("workspace.create")
+  /** Without [byUser], as from a lens's timer, the workspace goes last in the recent order, which only the user's own actions change. */
+  data class CreateWorkspace(val size: GridSize? = null, val byUser: Boolean = true) : Command("workspace.create")
 
   data class RestoreWorkspaces(val layout: SavedLayout, val size: GridSize? = null) : Command("workspace.restore")
 
@@ -175,6 +177,8 @@ sealed class Command(val name: String) {
 
   data class SetSidebarLayout(val layout: SidebarLayout) : Command("settings.sidebarLayout.set")
 
+  data class SetWorkspaceOrder(val order: WorkspaceOrder) : Command("settings.workspaceOrder.set")
+
   data class SetKey(val action: KeyAction, val chord: KeyChord?) : Command("settings.keys.set")
 
   data class ResetKey(val action: KeyAction) : Command("settings.keys.reset")
@@ -254,6 +258,9 @@ sealed class Command(val name: String) {
   internal data class TerminalDirectory(val id: TerminalId, val reported: String) : Command("terminal.directory")
 
   internal data class TerminalPlaces(val places: Map<TerminalId, PanePlace?>) : Command("terminal.places")
+
+  /** The user typed in terminal [id]; what Nikol or an agent types does not count. */
+  internal data class TerminalTyped(val id: TerminalId) : Command("terminal.typed")
 
   internal data class TerminalPrompt(val id: TerminalId) : Command("terminal.prompt")
 

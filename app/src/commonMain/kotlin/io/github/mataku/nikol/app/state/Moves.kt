@@ -1,7 +1,10 @@
 package io.github.mataku.nikol.app.state
 
-/** The state with workspace [id] right before [before], or at the end without one. */
+import io.github.mataku.nikol.settings.core.WorkspaceOrder
+
+/** The state with workspace [id] right before [before], or at the end without one; unchanged in the recent order, which only typing changes. */
 fun AppState.withWorkspaceMoved(id: WorkspaceId, before: WorkspaceId?): AppState {
+  if (settings.workspaceOrder == WorkspaceOrder.RECENT) return this
   val moved = workspaces.movedBefore({ it.id == id }, before?.let { target -> workspaces.firstOrNull { it.id == target } ?: return this }) ?: return this
   return if (moved == workspaces) this else copy(workspaces = moved)
 }

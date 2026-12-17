@@ -145,9 +145,14 @@ function workspaceView(workspace, nested) {
   });
 }
 
+/** The group workspaces are dragged in, or undefined in the recent order, which only typing changes. */
+export function reorderGroup(state) {
+  return state.workspaceOrder === "recent" ? undefined : "workspaces";
+}
+
 /** A workspace's rows, which the user drags as one to put the workspaces in another order. */
-function reorderable(workspace, rows) {
-  return nikol.ui.column(rows, { id: `workspace:${workspace.id}`, reorder: "workspaces" });
+function reorderable(state, workspace, rows) {
+  return nikol.ui.column(rows, { id: `workspace:${workspace.id}`, reorder: reorderGroup(state) });
 }
 
 /** The arguments of workspace.move for a "reorder" event: the workspace dragged, and the one it now sits before, or null at the end. */
@@ -195,7 +200,7 @@ function listView(children, top, bottom) {
 
 function splitView(state, agents) {
   return nikol.ui.column([
-    nikol.ui.column([headingView(), listView(state.workspaces.map((workspace) => reorderable(workspace, [workspaceView(workspace, false)])), 4, 4)], { grow: 1 }),
+    nikol.ui.column([headingView(), listView(state.workspaces.map((workspace) => reorderable(state, workspace, [workspaceView(workspace, false)])), 4, 4)], { grow: 1 }),
     nikol.ui.column(
       [
         nikol.ui.column([nikol.ui.divider()], { paddingX: 12 }),
@@ -222,7 +227,7 @@ function nestedView(state, agents) {
   return nikol.ui.column([
     headingView(),
     listView(
-      groups.map((group) => reorderable(group.workspace, group.rows)),
+      groups.map((group) => reorderable(state, group.workspace, group.rows)),
       4,
       GAP,
     ),

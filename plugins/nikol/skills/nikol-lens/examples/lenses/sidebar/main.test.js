@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 globalThis.nikol = { register: () => {}, ui: {} };
-const { agentLines, nestedLines, menuOf, workspaceLook, workspaceMove } = await import("./main.js");
+const { agentLines, nestedLines, menuOf, workspaceLook, workspaceMove, reorderGroup } = await import("./main.js");
 
 const agent = (name, status, children = []) => ({ app: "claude-code", name, status, unread: false, message: "", since: 1000, children });
 const tab = (id, name, agents = [], extra = {}) => ({ id, name, directory: `/src/${name}`, active: false, agents, session: null, shown: false, startedBy: null, idleWorkers: 0, app: null, ...extra });
@@ -77,4 +77,9 @@ test("a workspace dragged into another place moves before the one it now sits be
 test("split, the active workspace is filled and no name is bold or faded", () => {
   assert.deepEqual(workspaceLook({ active: true }, false), { bold: false, opacity: 1, selected: true });
   assert.deepEqual(workspaceLook({ active: false }, false), { bold: false, opacity: 1, selected: false });
+});
+
+test("workspaces are dragged only in the manual order", () => {
+  assert.equal(reorderGroup({ workspaceOrder: "manual" }), "workspaces");
+  assert.equal(reorderGroup({ workspaceOrder: "recent" }), undefined);
 });

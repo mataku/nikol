@@ -6,6 +6,7 @@ import io.github.mataku.nikol.app.input.LinkTarget
 import io.github.mataku.nikol.app.input.PointerRouter
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.vt.Frame
+import io.github.mataku.nikol.app.vt.KeyAction
 import io.github.mataku.nikol.app.vt.KeyMods
 import io.github.mataku.nikol.app.vt.MouseButton
 import io.github.mataku.nikol.app.vt.RowData
@@ -23,6 +24,7 @@ class TerminalViewState(
   onScrollbarChanged: () -> Unit = {},
   private val onFocusPane: () -> Unit = {},
   private val onOpenLink: (LinkTarget) -> Unit = {},
+  private val onTyped: () -> Unit = {},
 ) {
   private var attached = true
   private var readEveryRow = true
@@ -35,10 +37,16 @@ class TerminalViewState(
 
   val keys = KeyRouter(onCommand, keyMap, WebViewPlatform::handedByPage) {
     onKeySent()
-    terminal.key(it)
+    // A release belongs to a press already counted, and can arrive after the press itself opened another workspace.
+    if (terminal.key(it) && it.action != KeyAction.RELEASE) onTyped()
   }
   val pointer = PointerRouter(terminal) { onCommand(Command.SelectionFinished) }
-  val composition = Composition(onCompositionChanged) { if (attached) terminal.input(it.toByteArray()) }
+  val composition = Composition(onCompositionChanged) {
+    if (attached) {
+      terminal.input(it.toByteArray())
+      onTyped()
+    }
+  }
   val scrollbar = ScrollbarControl(scrollbar, scrollTo = { if (attached) terminal.scrollToRow(it) }, onChanged = onScrollbarChanged)
 
   val changed: ReceiveChannel<Unit> get() = terminal.changed

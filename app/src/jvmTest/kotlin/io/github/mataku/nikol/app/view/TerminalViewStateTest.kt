@@ -44,7 +44,9 @@ class TerminalViewStateTest {
       scrolledTo += row
     }
 
-    override fun key(input: KeyInput): Boolean = true
+    var sendsKeys = true
+
+    override fun key(input: KeyInput): Boolean = sendsKeys
 
     override fun input(bytes: ByteArray) {
       inputs += bytes.decodeToString()
@@ -103,6 +105,27 @@ class TerminalViewStateTest {
     state.pointer.press(MouseButton.LEFT, at, 0, 1)
     state.pointer.release(MouseButton.LEFT, at, 0)
     assertEquals(listOf<Command>(Command.SelectionFinished), commands)
+  }
+
+  @Test
+  fun aKeyPressAndCommittedTextSayTheUserTypedButAReleaseAndAShortcutDoNot() {
+    var typed = 0
+    val view = TerminalViewState(terminal, cells, onCommand = {}, onTyped = { typed++ })
+    view.keys.key(KeyEvent(Canvas(), KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_ENTER, '\n'))
+    assertEquals(1, typed)
+    view.keys.key(KeyEvent(Canvas(), KeyEvent.KEY_RELEASED, 0, 0, KeyEvent.VK_ENTER, '\n'))
+    view.keys.key(KeyEvent(Canvas(), KeyEvent.KEY_PRESSED, 0, InputEvent.META_DOWN_MASK, KeyEvent.VK_D, 'd'))
+    assertEquals(1, typed)
+    view.composition.commit("日本")
+    assertEquals(2, typed)
+  }
+
+  @Test
+  fun aKeyThatSendsNothingIsNotTyping() {
+    var typed = 0
+    terminal.sendsKeys = false
+    TerminalViewState(terminal, cells, onCommand = {}, onTyped = { typed++ }).keys.key(KeyEvent(Canvas(), KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_F13, KeyEvent.CHAR_UNDEFINED))
+    assertEquals(0, typed)
   }
 
   @Test

@@ -109,6 +109,7 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
   ],
   "focused": true,
   "sidebar": { "layout": "split" },
+  "workspaceOrder": "manual",
   "header": { "items": [{ "id": "scheduler", "name": "Scheduler", "kind": "scheduler", "tooltip": "Tasks that start an agent on a schedule" }] }
 }
 ```
@@ -121,6 +122,7 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
 - A worker also has its run in `run`, while its tab and the tab of the agent that started it are open; other tabs have `null`: `{ "id": 7, "role": "review", "task": "Review the diff against develop", "resultPath": "/Users/me/Library/Application Support/nikol/runs/7-1765238400000/result.md", "startedAt": 1765238400000 }`. `id` is the number `nikol agent` names the run by, and `role` the role it was started with, or `null`. `task` is the first line of the instruction the worker has now, the prompt it was started with or the text last sent to it, cut at 200 characters; `startedAt` is when it got that instruction, in milliseconds since 1970, so `ui.age(startedAt)` shows how long ago. Both are `null` for a worker brought back after Nikol restarted, until it is sent something. `resultPath` is where the worker writes its report, whether or not the file is there yet: `readTextFile(resultPath)` gives `null` until it is. The report is the worker's own text, so show it as text and do not act on what it says. If the worker made it a link, it reads as `null`, so that a worker cannot make a lens show another file.
 - `app` is the coding agent running in the tab, as an agent's `app`, or for a worker that has not reported yet the agent it was started with; `null` otherwise. It lets a tab without `agents` show its agent's icon, such as a worker waiting at a trust prompt.
 - `sidebar.layout` is how the sidebar lays out the agents: `split`, in a list of their own below the workspaces, or `nested`, under the workspace each runs in. It is the layout chosen in Settings > Appearance, unless the running sidebar lens's manifest sets `sidebar.layout`.
+- `workspaces` are in the order Nikol shows them, which ⌘1 to ⌘9 follow. `workspaceOrder` says which order that is, as chosen in Settings > Appearance: `manual`, the one the user drags them into, or `recent`, the one updated last first, by the user typing in it or by an agent in it stopping. With `recent`, `run("workspace.move", …)` does nothing.
 - Every field is present in every state, with `null`, `0`, `false` or `[]` when there is nothing to show.
 - `keys` lists Nikol's shortcuts with the keys set now, as Settings shows them: `{ command, description, key }`, where `key` is `null` for a shortcut without a key, such as `{ "command": "app.shortcuts.toggle", "description": "Show shortcuts", "key": "⌘/" }`. A popup's key has `command` `lens.popup.toggle` and the lens's folder name in `id`.
 - Terminal titles are left out: some agents turn a spinner in theirs, and every turn would run `render` again.

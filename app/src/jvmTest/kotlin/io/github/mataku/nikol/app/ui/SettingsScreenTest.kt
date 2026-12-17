@@ -49,6 +49,7 @@ import io.github.mataku.nikol.settings.core.sound.SoundChoices
 import io.github.mataku.nikol.settings.core.sound.SoundRef
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SidebarLayout
+import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import io.github.mataku.nikol.settings.core.SettingsLoad
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.SettingsPage
@@ -105,6 +106,14 @@ class SettingsScreenTest {
     onNodeWithTag("sidebar-layout").performScrollTo().assertTextEquals("Workspaces and agents apart").performClick()
     onNodeWithTag("sidebar-layout-item-Agents under workspaces").performClick()
     assertEquals(listOf<Command>(Command.SetSidebarLayout(SidebarLayout.NESTED)), commands)
+  }
+
+  @Test
+  fun choosingLastUpdatedFirstSetsTheWorkspaceOrder() = runComposeUiTest {
+    setContent(screen(Settings(), pane = SettingsPage.APPEARANCE))
+    onNodeWithTag("workspace-order").performScrollTo().assertTextEquals("Manual").performClick()
+    onNodeWithTag("workspace-order-item-Last updated first").performClick()
+    assertEquals(listOf<Command>(Command.SetWorkspaceOrder(WorkspaceOrder.RECENT)), commands)
   }
 
   // Said whether or not a sidebar lens runs, so that the user knows before writing one that its manifest wins.

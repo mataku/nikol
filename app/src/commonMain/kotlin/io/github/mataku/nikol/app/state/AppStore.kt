@@ -145,14 +145,14 @@ class AppStore(
       return
     }
     when (command) {
-      is Command.CreateWorkspace -> createWorkspace(command.size)
+      is Command.CreateWorkspace -> createWorkspace(command.size, command.byUser)
       is Command.RestoreWorkspaces -> restore(command.layout, command.size)
       is Command.RestoreTabs -> restoreTabs(command.plan, command.size)
       is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
       is Command.SetPanelLensWidth -> mutableState.update { it.copy(panelLensWidth = command.width.coerceIn(PANEL_LENS_WIDTHS)) }
       is Command.SetSideLensWidth -> mutableState.update { it.copy(sideLensWidths = it.sideLensWidths + (command.id to command.width.coerceIn(SIDE_LENS_WIDTHS))) }
       is Command.SelectWorkspace -> select(command.id)
-      is Command.SelectWorkspaceAt -> state.value.workspaces.getOrNull(command.index)?.let { select(it.id) }
+      is Command.SelectWorkspaceAt -> state.value.orderedWorkspaces().getOrNull(command.index)?.let { select(it.id) }
       is Command.NextWorkspace -> stepWorkspace(1)
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
@@ -227,6 +227,7 @@ class AppStore(
       is Command.SetDockBadgeWaitingAgents -> changeSettings { it.copy(dockBadge = it.dockBadge.copy(waitingAgents = command.on)) }
       is Command.SetDockBadgeLenses -> changeSettings { it.copy(dockBadge = it.dockBadge.copy(lenses = command.on)) }
       is Command.SetSidebarLayout -> changeSettings { it.copy(sidebar = it.sidebar.copy(layout = command.layout)) }
+      is Command.SetWorkspaceOrder -> changeSettings { it.copy(workspaceOrder = command.order) }
       is Command.SetWorkerPermission -> changeSettings { it.copy(workerPermissions = it.workerPermissions.orEmpty() + (command.agent to command.permission)) }
       is Command.SetRestoreWorkspaces -> setRestoreWorkspaces(command.on)
       is Command.SetKeepProgramsOnQuit -> changeSettings { it.copy(keepProgramsOnQuit = command.on) }
@@ -275,7 +276,7 @@ class AppStore(
       is Command.Paste -> paste()
       is Command.ConfirmPaste -> state.value.overlays.pendingPaste?.let {
         mutableState.update { it.withOverlays { it.copy(pendingPaste = null) } }
-        host.paste(it.id, it.text, allowUnsafe = true)
+        if (host.paste(it.id, it.text, allowUnsafe = true) == PasteResult.PASTED) mutableState.update { state -> state.withTypedIn(it.id) }
       }
       is Command.DropFiles -> dropFiles(command.id, command.paths)
       is Command.CancelPaste -> mutableState.update { it.withOverlays { it.copy(pendingPaste = null) } }
@@ -286,6 +287,7 @@ class AppStore(
         it.copy(directory = workingDirectory(command.reported), directoryHost = directoryHost(command.reported))
       }
       is Command.TerminalPlaces -> placed(command.places)
+      is Command.TerminalTyped -> mutableState.update { it.withTypedIn(command.id) }
       is Command.TerminalPrompt -> change(command.id) { it.copy(agent = it.agent.programEnded()) }
       is Command.TerminalReplay -> replay(command.id, command.events)
       is Command.TerminalForeground -> foregroundChanged(command.id, command.process, command.isShell, clock())
@@ -312,9 +314,9 @@ class AppStore(
     shown.distinct().filter { state.terminals[it]?.agent?.hasUnread == true }.forEach { id -> change(id) { it.copy(agent = it.agent.seen()) } }
   }
 
-  private fun createWorkspace(size: GridSize?) {
+  private fun createWorkspace(size: GridSize?, byUser: Boolean = true) {
     val tab = Tab(TabId(nextTab++), startTerminal(size, null))
-    val workspace = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id)
+    val workspace = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id, updateRank = if (byUser) state.value.nextUpdateRank() else 0)
     mutableState.update { it.copy(workspaces = it.workspaces + workspace, activeWorkspace = workspace.id, shownWorker = null) }
     hasOpened = true
   }
@@ -348,7 +350,7 @@ class AppStore(
     val workspaces = plan.layout.workspaces.zip(plan.tabs) { workspace, planned ->
       val tabs = planned.map { Tab(TabId(nextTab++), restoredTerminal(it, size)) }
       val ids = tabs.map { it.id }
-      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeOrCaller()].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }).let { it.focusing(it.activeTab) }
+      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeOrCaller()].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }, workspace.updateRank).let { it.focusing(it.activeTab) }
       planned.forEachIndexed { index, tab ->
         tab.run?.let { run -> runs += restoredRun(run, tabs[index], restored, tabs[run.callerTab], agents, running = tab.start is TabStart.Reattach) }
       }
@@ -412,7 +414,7 @@ class AppStore(
     val tab = Tab(TabId(nextTab++), startTerminal(null, command.directory, agent = command.agent))
     val workspace = command.workspace?.let { id -> state.value.workspaces.firstOrNull { it.id == id } }
     if (workspace == null) {
-      val opened = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id)
+      val opened = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id, updateRank = state.value.nextUpdateRank())
       mutableState.update { it.copy(workspaces = it.workspaces + opened, activeWorkspace = opened.id, shownWorker = null) }
       return
     }
@@ -530,7 +532,10 @@ class AppStore(
     val clears = status.state == ProgramStatus.State.CLEAR
     if (!takesStatus(clears, shellInFront = !clears && shellInFront)) return
     takeStatus(id, status, wallClock(), clock())
-    notify(id, noticesBetween(before, state.value.terminals.getValue(id).agent))
+    val after = state.value.terminals.getValue(id).agent
+    // Not in takeStatus, which also takes the reports replayed at a launch: those would move workspaces at every launch.
+    if (agentStopped(before, after)) mutableState.update { it.withAgentStopped(id) }
+    notify(id, noticesBetween(before, after))
   }
 
   private fun takeStatus(id: TerminalId, status: ProgramStatus, wallTime: Long, time: Long, checksIdle: Boolean = true) {
@@ -601,7 +606,7 @@ class AppStore(
   }
 
   private fun stepWorkspace(by: Int) {
-    stepped(state.value.workspaces.map { it.id }, state.value.activeWorkspace, by)?.let(::select)
+    stepped(state.value.orderedWorkspaces().map { it.id }, state.value.activeWorkspace, by)?.let(::select)
   }
 
   private fun selectTab(id: TabId) {
@@ -779,8 +784,10 @@ class AppStore(
 
   private fun pasteInto(id: TerminalId, text: String) {
     if (state.value.overlays.pendingPaste != null) return
-    if (host.paste(id, text, allowUnsafe = false) == PasteResult.REJECTED) {
-      mutableState.update { it.withOverlays { it.copy(pendingPaste = PendingPaste(id, text)) } }
+    when (host.paste(id, text, allowUnsafe = false)) {
+      PasteResult.PASTED -> mutableState.update { it.withTypedIn(id) }
+      PasteResult.REJECTED -> mutableState.update { it.withOverlays { it.copy(pendingPaste = PendingPaste(id, text)) } }
+      PasteResult.NOTHING -> Unit
     }
   }
 

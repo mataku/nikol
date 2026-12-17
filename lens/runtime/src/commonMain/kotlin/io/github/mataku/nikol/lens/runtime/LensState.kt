@@ -77,6 +77,7 @@ data class LensHeaderItem(val id: String, val name: String, val kind: String, va
 @Serializable
 data class LensHeader(val items: List<LensHeaderItem> = emptyList())
 
+/** [workspaces] are in the order the user sees them, which [workspaceOrder] names: `manual` or `recent`. */
 @Serializable
 data class LensState(
   val workspaces: List<LensWorkspace>,
@@ -84,6 +85,7 @@ data class LensState(
   val keys: List<LensKey> = emptyList(),
   val sidebar: LensSidebar = LensSidebar(),
   val header: LensHeader = LensHeader(),
+  val workspaceOrder: String = "manual",
 )
 
 // Defaults are sent too: the guide gives each field's value for "none", such as `startedBy: null`, which a lens may compare against.

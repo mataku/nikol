@@ -59,7 +59,14 @@ data class SavedTab(
 )
 
 @Serializable
-data class SavedWorkspace(val activeTab: Int = 0, val tabs: List<SavedTab>, val name: String? = null, val splits: List<SavedSplit> = emptyList())
+data class SavedWorkspace(
+  val activeTab: Int = 0,
+  val tabs: List<SavedTab>,
+  val name: String? = null,
+  val splits: List<SavedSplit> = emptyList(),
+  /** Higher the later the workspace was updated, and 0 when it never was. */
+  val updateRank: Int = 0,
+)
 
 @Serializable
 data class SavedLayout(
@@ -110,6 +117,8 @@ fun SavedLayout.normalized(): SavedLayout {
   val active = kept.indexOfFirst { it.index == activeWorkspace }.coerceAtLeast(0)
   // Only the first tab naming a kept terminal connects to it: two tabs on one terminal would both read its output and type into it, and closing either would end the other's program.
   val claimedLive = HashSet<String>()
+  // Counted anew from 1 at each launch, so that typing, which takes the highest rank plus one, cannot overflow whatever the file says.
+  val ranks = kept.map { it.value.updateRank }.filter { it > 0 }.distinct().sorted().withIndex().associate { (index, rank) -> rank to index + 1 }
   return SavedLayout(
     version = SavedLayout.VERSION,
     activeWorkspace = active,
@@ -120,6 +129,7 @@ fun SavedLayout.normalized(): SavedLayout {
         tabs = tabs,
         name = workspace.name?.let(::workspaceNameInput),
         splits = normalizedSplits(workspace.splits, tabs),
+        updateRank = ranks[workspace.updateRank] ?: 0,
       )
     },
     sidebarWidth = sidebarWidth?.let(::sidebarWidth),
@@ -204,6 +214,7 @@ fun SavedLayout.keepingTabs(keep: (workspace: Int, tab: Int) -> Boolean): SavedL
         },
         name = workspace.name,
         splits = workspace.splits.mapNotNull { it.moved(places) },
+        updateRank = workspace.updateRank,
       )
     },
   )
