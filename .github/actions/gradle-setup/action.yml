@@ -19,7 +19,7 @@ runs:
         distribution: jetbrains
         java-version: '25'
     # Not setup-gradle's own cache: it saves an entry per job and commit, which fills the repository's 10 GB; here prune-caches keeps only each cache's newest.
-    - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+    - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       with:
         cache-disabled: true
     # A key cannot be overwritten, so each run saves under its own and prune-caches deletes the older entries.
