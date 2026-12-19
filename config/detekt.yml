@@ -90,6 +90,7 @@ nikol:
       - '**/io/github/mataku/nikol/platform/file/*Platform.kt'
       - '**/io/github/mataku/nikol/platform/process/**'
       - '**/cli/src/macosArm64Main/**'
+      - '**/cli/src/nativeMain/**'
     forbidden:
       - value: 'java.lang.ProcessBuilder'
         reason: 'Run commands from the platform code, such as process/.'

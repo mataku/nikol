@@ -1,0 +1,82 @@
+name: release
+
+# Publishes the nikol command alone, for a CI that runs "nikol lens lint" and "nikol settings lint" without building Nikol.
+# Not the app: a bundle that is not signed with a Developer ID is stopped by Gatekeeper once a browser has downloaded it.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Builds with a token that only reads: Gradle runs every plugin and dependency here, and none of them should hold a token that can write a release.
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            target: MacosArm64
+            runner: xcode-27
+            # Reads the test job's Gradle home and saves none, as the package job does.
+            gradle-cache: test
+          - platform: linux-x64
+            target: LinuxX64
+            runner: ubuntu-latest
+            # The lint job's is the one Gradle home saved on Linux.
+            gradle-cache: lint
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/gradle-setup
+        with:
+          cache: ${{ matrix.gradle-cache }}
+      # The command links none of native/; native-setup is here for the Kotlin/Native bundle it restores, which is saved for macOS only.
+      - if: runner.os == 'macOS'
+        uses: ./.github/actions/native-setup
+      - run: ./gradlew ":cli:linkReleaseExecutable$TARGET" -Pkotlin.native.parallelThreads=0
+        env:
+          TARGET: ${{ matrix.target }}
+      - run: scripts/package-cli.sh "$PLATFORM" "$RUNNER_TEMP/release"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      # The archive as a user's CI gets it: unpacked elsewhere and run without the app.
+      - env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          mkdir "$RUNNER_TEMP/check"
+          tar -xzf "$RUNNER_TEMP/release/nikol-$PLATFORM.tar.gz" -C "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check/nikol-$PLATFORM/nikol" --help
+          "$RUNNER_TEMP/check/nikol-$PLATFORM/nikol" lens lint examples/lenses
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nikol-${{ matrix.platform }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The one job that can write a release: no checkout and no build, only the archives of the jobs above.
+  # It needs both, so that a release is never published with one platform's archive missing, which would fail every CI that downloads the latest.
+  publish:
+    needs: cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # Fails when the tag already has a release, rather than replacing archives that a CI may have pinned by their SHA-256: delete the release first to publish it again.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh run download "$RUN_ID" --repo "$REPO" --dir "$RUNNER_TEMP/release"
+          gh release create "$TAG" --repo "$REPO" --verify-tag --title "$TAG" --generate-notes "$RUNNER_TEMP"/release/*/*

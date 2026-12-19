@@ -15,7 +15,7 @@ A macOS terminal app for running shells and coding agents side by side, written 
 
 State and logic live in `commonMain`; code that needs the JVM, such as FFM and AWT, lives in `jvmMain`. The split keeps the state reusable if the app moves to Kotlin/Native. With the JVM target alone, a JVM API used in `commonMain` would still build, so the `macosArm64` target compiles `commonMain` and fails on it. Logic that does not need the JVM goes to `commonMain` from the start, so that later designs are not pulled toward the JVM by where existing code happens to sit.
 
-The code is split into Gradle modules: among them, rules the `nikol` command shares with the app in `agent-protocol`, `lens:core` and `settings-core`, the app's calls into the OS in `platform`, the lens feature in `lens:runtime`, which cannot reach the app, and the components the UI shares in `ui-core`. Before adding a module, moving code between modules or changing `platform/` or `cli/src/macosArm64Main/`, read `docs/development/modules.md`, which says what each module holds.
+The code is split into Gradle modules: among them, rules the `nikol` command shares with the app in `agent-protocol`, `lens:core` and `settings-core`, the app's calls into the OS in `platform`, the lens feature in `lens:runtime`, which cannot reach the app, and the components the UI shares in `ui-core`. Before adding a module, moving code between modules or changing `platform/` or the Kotlin/Native code of `cli/` (`nativeMain`, `macosArm64Main`, `linuxX64Main`), read `docs/development/modules.md`, which says what each module holds.
 
 libghostty-vt provides parsing, screen state, scrollback, selection, search, key and mouse encoding, and render data. Drawing, fonts, IME, the PTY, and windows are ours to build.
 
@@ -26,7 +26,7 @@ Run `scripts/build-native.sh` once after cloning: it builds the files in `native
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs the JVM tests of every module; it builds the `nikol` command and the lens server first, which some tests start.
 - `./gradlew lintMain` runs detekt on the main code of every module, with Nikol's own rules in `lint/code`, the rules about how declarations are laid out in `lint/architecture`, which Konsist runs as tests, and `checkModules`, which holds each module to the modules it may depend on. None of them builds a module of the app. Before adding or changing a lint rule, read `docs/development/tooling.md`, "Lint". `./gradlew lintTest` runs a few of the rules on the tests' code. `./gradlew check` runs both.
-- `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code. It also runs the tests of the `nikol` command in `cli/`.
+- `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code. It also runs the tests of the `nikol` command in `cli/`, which `./gradlew :cli:linuxX64Test` runs on Linux, where the command is built for its lints.
 - `./gradlew :lens:runtime:goldenTest` runs the golden tests, which draw each lens component and compare it with its recorded picture; `jvmTest` leaves them out and `./gradlew check` runs them. Recording them again and reading a failure are in `docs/development/tooling.md`.
 
 Files made from others, such as the copies in the `nikol-lens` skill, a lens component's pictures and the icons, are checked by tests; the pictures in `docs/images/` and what `SKILL.md` says in its own words are not, see `docs/development/tooling.md`.

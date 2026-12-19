@@ -76,7 +76,7 @@ object PosixPlatform : CliPlatform {
   override fun readStdin(): String? = readAll(0, MAX_FILE_BYTES)?.decodeToString()
 
   override fun request(line: String): String {
-    val fd = connectSocket(socketPath(home()))
+    val fd = connectToNikol(home())
     try {
       writeAll(fd, (line + "\n").encodeToByteArray())
       return readLine(fd)
@@ -143,5 +143,8 @@ object PosixPlatform : CliPlatform {
     }
   }
 }
+
+/** A descriptor connected to the socket of the Nikol that runs for the user whose home folder is [home]. */
+internal expect fun connectToNikol(home: String): Int
 
 internal fun errnoMessage(prefix: String): String = "$prefix: ${strerror(errno)?.toKString()}"

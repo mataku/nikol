@@ -15,7 +15,9 @@ private val KNOWN_FILES = listOf(
   "app/src/commonMain/kotlin/io/github/mataku/nikol/app/state/AppState.kt",
   "app/src/jvmMain/kotlin/io/github/mataku/nikol/app/Main.kt",
   "ui-core/src/composeMain/kotlin/io/github/mataku/nikol/ui/core/Spacing.kt",
-  "cli/src/macosArm64Main/kotlin/io/github/mataku/nikol/cli/Main.kt",
+  "cli/src/nativeMain/kotlin/io/github/mataku/nikol/cli/Main.kt",
+  "cli/src/macosArm64Main/kotlin/io/github/mataku/nikol/cli/MacSocket.kt",
+  "cli/src/linuxX64Main/kotlin/io/github/mataku/nikol/cli/LinuxSocket.kt",
   "site/src/wasmJsMain/kotlin/io/github/mataku/nikol/site/catalog/Main.kt",
 )
 

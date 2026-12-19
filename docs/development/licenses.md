@@ -24,3 +24,7 @@ When Skiko is upgraded, read its `dependencies.skia` and `skiko.emsdk.version` i
 ## The catalog page
 
 The lens component catalog that `site` publishes ships too, so its `licenses.html` lists what it carries. licensee runs on the page's `wasmJs` target with the same `allow` list, and `catalogAcknowledgements` (`site/build.gradle.kts`) copies its report next to two lists: the entries of the app's `native.json` that the page carries too, taken by name (Skia and the libraries both Skiko builds link in, Figtree and the sources of the theme colors), and the page's own `site/acknowledgements/native.json`, which holds what only the wasm build carries. Taking the shared ones from the app's list keeps one place to update a version; the task fails when a named entry is missing from it.
+
+## The nikol command's archive
+
+The `nikol` command released on its own (`tooling.md`, "Releasing the nikol command") has no About window, so `scripts/package-cli.sh` writes `THIRD-PARTY-NOTICES.txt` into its archive: the libraries the command links, listed by hand in the script, with the texts from `acknowledgements/` that the app shows. Update the list when a dependency of `cli/`, or of a module it depends on, is added or removed.

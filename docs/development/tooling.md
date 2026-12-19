@@ -79,3 +79,7 @@ Nikol's own sidebar, footer and header are the lenses in `examples/lenses/`, cop
 ## Installing
 
 `make install` builds the app, puts it in `/Applications` and links the `nikol` command inside it (`Contents/app/resources/nikol`) into `~/.local/bin`, as kDiffViewer does with `kdv`.
+
+## Releasing the nikol command
+
+Pushing a tag that starts with `v` runs `.github/workflows/release.yml`, which links the `nikol` command for macOS and for Linux (`modules.md`, "cli"), packs each with `scripts/package-cli.sh` and publishes `nikol-macos-arm64.tar.gz`, `nikol-linux-x64.tar.gz` and their `.sha256` files as that tag's GitHub release, so that a CI can run `nikol lens lint` and `nikol settings lint` on a config folder without building Nikol. An archive holds the command, `LICENSE` and `THIRD-PARTY-NOTICES.txt` (`licenses.md`, "The nikol command's archive"). The app is not released: its bundle is not signed with a Developer ID, so Gatekeeper stops a downloaded copy, while a command fetched with `curl` or `gh` carries no quarantine mark and runs with the linker's ad-hoc signature. The builds run with a token that only reads, and a last job without a checkout publishes their archives once both are there. A run for a tag that already has a release fails rather than replace its archives; delete the release to publish it again.

@@ -67,6 +67,19 @@ jobs:
           path: lens/runtime/build/outputs/roborazzi/
           retention-days: 7
 
+  # The nikol command's Linux build, which CIs download to lint a config folder: its tests run only on Linux, and no other job builds it.
+  # No Kotlin/Native bundle is cached for Linux, so each run downloads it. A cache for it needs a prefix of its own in prune-caches, where "konan-" would keep only the newer of the two systems'.
+  cli-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Reads the lint job's Gradle home, the one saved on Linux, and saves none.
+      - uses: ./.github/actions/gradle-setup
+        with:
+          cache: lint
+      - run: ./gradlew :cli:linuxX64Test
+
   # detekt and the architecture tests only read the sources, those of the Kotlin/Native modules included, so lint needs no macOS runner, which takes longer to get.
   lint:
     runs-on: ubuntu-latest

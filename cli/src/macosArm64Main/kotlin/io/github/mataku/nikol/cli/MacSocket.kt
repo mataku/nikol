@@ -23,6 +23,8 @@ private const val SOCKADDR_UN_SIZE = 106
 
 fun socketPath(home: String): String = "$home/Library/Application Support/nikol/nikol.sock"
 
+internal actual fun connectToNikol(home: String): Int = connectSocket(socketPath(home))
+
 /** A descriptor connected to the socket at [path], whose writes never raise SIGPIPE. */
 internal fun connectSocket(path: String): Int {
   val bytes = path.encodeToByteArray()

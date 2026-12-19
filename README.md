@@ -82,6 +82,18 @@ Agents use the `nikol` command to hand work to other agents, and you can use it 
 | `nikol settings lint [folder]` | Checks `settings.json`, its theme, sounds and shortcuts without Nikol running |
 | `nikol lens lint [folder]` | Checks the lenses in a config folder without Nikol running |
 
+To check a dotfiles repository on CI without building Nikol, download the command from a [release](https://github.com/mataku/nikol/releases). The Linux build (`nikol-linux-x64`) has the two lints only; on an Apple Silicon macOS runner, use `nikol-macos-arm64`.
+
+```sh
+curl -fsSLO https://github.com/mataku/nikol/releases/latest/download/nikol-linux-x64.tar.gz
+curl -fsSL https://github.com/mataku/nikol/releases/latest/download/nikol-linux-x64.tar.gz.sha256 | shasum -a 256 -c -
+tar -xzf nikol-linux-x64.tar.gz
+nikol-linux-x64/nikol settings lint path/to/nikol
+nikol-linux-x64/nikol lens lint path/to/nikol/lenses
+```
+
+The lens lint runs each lens's top-level JavaScript, and the settings lint follows links out of the folder. On a repository that takes pull requests from others, run them on `pull_request` with a read-only token and no secrets, never on `pull_request_target`.
+
 ## Development
 
 ```sh

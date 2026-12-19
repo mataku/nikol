@@ -13,7 +13,7 @@ How Nikol's code is split into Gradle modules, what each one may depend on, and 
 | `settings-core` | The settings, themes, sounds and shortcut rules with `nikol settings lint`'s checks, shared with the command |
 | `platform` | The layer that connects Nikol to the OS: the calls and interfaces that differ by OS |
 | `lens:runtime` | The lens feature: the machinery, the bundled lenses, and the views that draw a lens's tree |
-| `cli` | The `nikol` command (Kotlin/Native) |
+| `cli` | The `nikol` command (Kotlin/Native), for macOS and, with its lints alone, for Linux; see "cli" below |
 | `terminal:protocol` | The shapes the app and the terminal server speak; see `terminal-server.md` |
 | `terminal:server` | `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY; see `terminal-server.md` |
 | `lens:protocol` | The frames and messages the app and the lens server speak; see `lens-server.md` |
@@ -26,9 +26,19 @@ How Nikol's code is split into Gradle modules, what each one may depend on, and 
 
 The libc functions bound through FFM, the interfaces that differ by OS, and thin helpers built straight on them, such as the bounded file reads in `platform/file/` and `platform.file.FolderWatcher`. Code there depends on neither the UI toolkit (`PlatformWithoutToolkit`, `lint/architecture`, which reads its imports) nor Nikol's own rules (`checkModules`), so that the app and other modules reach the OS through one set of definitions. Code that decides what Nikol does with a call, such as `app.process.PtyProcess` or `app.control.UnixSocketServer`, stays in the app. Bindings of the libraries Nikol ships itself, such as libghostty-vt and the web view, stay in the app too, since they are not the OS. The terminal server and the `nikol` command run on Kotlin/Native and call the OS through cinterop, outside this module.
 
-Calls that differ by OS sit behind an interface chosen at run time (see "Boundaries" in `AGENTS.md`): `platform.process.Libc` holds only what every POSIX system has; the rest, such as reading another process's name or working directory, belongs to a `platform.process.ProcessPlatform`, picked by `os.name` as sounds are. The Unix socket of `nikol agent` follows the same split: `platform.control.SocketLibc` and `platform.control.SocketPlatform` (the address layout, the peer's process id, SIGPIPE, and where the socket lives), with `platform.control.MacSocketPlatform` for macOS, and in the command, `cli/src/macosArm64Main/.../MacSocket.kt`. Nikol's own folders come from `platform/file/FolderPlatform.kt`.
+Calls that differ by OS sit behind an interface chosen at run time (see "Boundaries" in `AGENTS.md`): `platform.process.Libc` holds only what every POSIX system has; the rest, such as reading another process's name or working directory, belongs to a `platform.process.ProcessPlatform`, picked by `os.name` as sounds are. The Unix socket of `nikol agent` follows the same split: `platform.control.SocketLibc` and `platform.control.SocketPlatform` (the address layout, the peer's process id, SIGPIPE, and where the socket lives), with `platform.control.MacSocketPlatform` for macOS, and in the command, `cli/src/macosArm64Main/.../MacSocket.kt` (see "cli" below). Nikol's own folders come from `platform/file/FolderPlatform.kt`.
 
 `PlatformApi` and `PlatformPath` (`lint/code`) fail `./gradlew check` on running a command, `java.awt.Desktop`, loading a system library, reading `os.name`, or writing a macOS folder such as `Library/Application Support` outside the platform places their `excludes` in `config/detekt.yml` list. A use that must stay elsewhere, such as loading the libghostty-vt that Nikol ships, takes `@Suppress` with the reason beside it.
+
+### cli
+
+The command is built for two targets. `macosArm64` is the one the app ships. `linuxX64` exists so that a CI checks a config folder with `nikol lens lint` and `nikol settings lint` on a Linux runner, which starts sooner and costs less than a Mac: Nikol does not run there, so the agent commands end with a message that says so (`linuxX64Main/.../LinuxSocket.kt`) rather than look for a socket. `agent-protocol`, `lens:core` and `settings-core` have the `linuxX64` target for it and nothing else does.
+
+What both targets share sits in `nativeMain`, on the POSIX calls the two have in common: reading files and folders for the lints, and QuickJS. What differs by OS is an `expect` there with an `actual` in `macosArm64Main` and `linuxX64Main`, which today is only the connection to Nikol. A lint gives the same answer on both, since a config folder checked on Linux is used on macOS: the lints read only the folder they are given, and a check added to them must not ask the OS it runs on for anything else. `./gradlew :cli:linuxX64Test` runs `commonTest` and `nativeTest` on Linux, and `macosArm64Test` on a Mac; a Linux host also compiles the macOS code (`:cli:compileKotlinMacosArm64`) but cannot link or run it.
+
+On a Mac, `./gradlew check` and `./gradlew build` also compile and link the Linux binaries, which downloads the Linux sysroot once; `run`, `jvmTest`, `macosArm64Test` and `createDistributable` name the macOS tasks and build nothing more.
+
+A lint on CI reads a folder that a pull request may have written. The lens lint runs each lens's top-level JavaScript in QuickJS inside the command, without the lens server's sandbox; and the settings lint follows links, as a dotfiles folder needs, so a `settings.json` linked to another JSON file shows that file's key names in the log. Both are left as they are and `README.md` says how to run the lint for them: on `pull_request` with a token that only reads and no secrets.
 
 ### settings-core
 
