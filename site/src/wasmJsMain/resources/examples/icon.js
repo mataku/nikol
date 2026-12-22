@@ -1,6 +1,6 @@
 import { ui, register } from "nikol";
 
-const names = ["play", "stop", "reload", "branch", "plus"];
+const names = ["play", "stop", "reload", "branch", "plus", "sort"];
 
 register({
   render() {

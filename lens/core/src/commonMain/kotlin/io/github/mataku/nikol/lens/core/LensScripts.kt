@@ -77,6 +77,7 @@ const val LENS_BOOTSTRAP = """
       rail: (rails, options) => withOptions({ type: "rail", rails: rails || [] }, options),
       scroll: (children, options) => withOptions({ type: "scroll", children: children || [] }, options),
       button: (id, children, options) => withOptions({ type: "button", id: String(id), children: children || [] }, options),
+      menuButton: (id, children, options) => withOptions({ type: "menuButton", id: String(id), children: children || [] }, options),
       closeButton: (id, options) => withOptions({ type: "closeButton", id: String(id) }, options),
       item: (title, options) => withOptions({ type: "item", title: String(title) }, options),
       spacer: (size) => ({ type: "spacer", size: Number(size) || 0 }),

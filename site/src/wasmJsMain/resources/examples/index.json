@@ -12,6 +12,7 @@
   { "id": "markdown", "title": "ui.markdown", "group": "Text", "summary": "A Markdown document that takes the height left and scrolls by itself." },
   { "id": "diff", "title": "ui.diff", "group": "Text", "summary": "A unified diff, as git diff prints it, that takes the height left and scrolls by itself." },
   { "id": "button", "title": "ui.button", "group": "Inputs", "summary": "Its children, clickable; a click sends \"click\" to the lens." },
+  { "id": "menu-button", "title": "ui.menuButton", "group": "Inputs", "summary": "Its children, such as an icon; a click opens a menu, and choosing an item sends \"menu\"." },
   { "id": "close-button", "title": "ui.closeButton", "group": "Inputs", "summary": "Nikol's ×; a click sends \"click\", and the lens decides what it closes." },
   { "id": "switch", "title": "ui.switch", "group": "Inputs", "summary": "An on/off switch; the lens flips its own value on \"click\"." },
   { "id": "checkbox", "title": "ui.checkbox", "group": "Inputs", "summary": "A checkbox with an optional label." },

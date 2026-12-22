@@ -240,6 +240,43 @@ class LensTreeTest {
   }
 
   @Test
+  fun readsAMenuButtonWithItsItemsAndTheOneChecked() {
+    val items = (1..30).joinToString(",") { """{"id":"i$it","label":"Item $it"}""" }
+    val reply = """{"tree":{"type":"menuButton","id":"order","tooltip":"Order\u202e","children":[{"type":"icon","name":"sort"}],
+      "items":[{"id":"","label":"Empty"},{"id":"manual","label":"Manual\norder"},{"id":"recent","label":"Last updated first","checked":true},{"id":"z","label":"Z","checked":"yes"},$items]}}"""
+    val button = assertIs<LensNode.MenuButton>(assertIs<LensTree.Shown>(lensTree(reply, LensSlot.SIDEBAR)).node)
+    assertEquals("order", button.id)
+    assertEquals("Order", button.tooltip)
+    assertEquals(listOf(LensNode.Icon("sort")), button.children)
+    assertEquals(listOf(LensNode.MenuItem("manual", "Manual order"), LensNode.MenuItem("recent", "Last updated first", checked = true), LensNode.MenuItem("z", "Z")), button.items.take(3))
+    assertEquals(MAX_MENU_ITEMS, button.items.size)
+  }
+
+  // Only a menu button shows a check: in a right-click menu the items are actions, which have no state to mark.
+  @Test
+  fun aButtonsOwnMenuReadsNoCheck() {
+    val reply = """{"tree":{"type":"button","id":"b","children":[],"menu":[{"id":"x","label":"Close","checked":true}]}}"""
+    assertEquals(listOf(LensNode.MenuItem("x", "Close")), assertIs<LensNode.Button>(assertIs<LensTree.Shown>(lensTree(reply)).node).menu)
+  }
+
+  @Test
+  fun aMenuButtonNeedsAnIdAndAPlaceThatCanSendItsItem() {
+    assertEquals("a menu button needs an id", refused("""{"type":"menuButton","children":[]}""", LensSlot.SIDEBAR))
+    assertEquals("a menu button does not fit the footer", refused("""{"type":"menuButton","id":"m"}""", LensSlot.FOOTER))
+    assertEquals("a menu button cannot show in a popup", refused("""{"type":"menuButton","id":"m"}""", LensSlot.POPUP))
+    assertEquals("menuButton does not fit the header", refused("""{"type":"menuButton","id":"m"}""", LensSlot.HEADER))
+    assertEquals(
+      "a menu button cannot hold a terminal, a web view, a markdown view or a diff view",
+      refused("""{"type":"menuButton","id":"m","children":[{"type":"markdown","id":"d","text":"x"}]}""", LensSlot.RIGHT),
+    )
+  }
+
+  @Test
+  fun aSpinnerInsideAMenuButtonIsFound() {
+    assertTrue(hasSpinner(LensNode.MenuButton("m", listOf(LensNode.Spinner()), emptyList())))
+  }
+
+  @Test
   fun anAgeNeedsTheTimeItCountsFrom() {
     assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"age"}}"""))
     assertIs<LensTree.Invalid>(lensTree("""{"tree":{"type":"age","since":"yesterday"}}"""))

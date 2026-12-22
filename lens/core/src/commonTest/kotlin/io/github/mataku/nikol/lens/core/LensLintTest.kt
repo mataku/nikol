@@ -143,7 +143,7 @@ class LensLintTest {
   @Test
   fun reportsButtonsNikolWouldNotShowAsWritten() {
     assertEquals(
-      listOf("\"button.icon\" must be one of play, stop, reload, branch, plus, or an SVG file in the lens's folder", "\"button.label\" is longer than 12 characters"),
+      listOf("\"button.icon\" must be one of play, stop, reload, branch, plus, sort, or an SVG file in the lens's folder", "\"button.label\" is longer than 12 characters"),
       manifestProblems("""{"button":{"icon":"inbox","label":"Containers and images"}}"""),
     )
     assertEquals(listOf("\"button\" needs \"icon\" or \"label\""), manifestProblems("""{"button":{"label":" ","tooltip":"Docker"}}"""))

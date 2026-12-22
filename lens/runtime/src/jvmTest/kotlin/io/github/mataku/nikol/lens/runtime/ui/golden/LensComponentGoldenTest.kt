@@ -268,6 +268,22 @@ class LensComponentGoldenTest {
   )
 
   @Test
+  fun menuButton() = golden(
+    "menu-button",
+    60,
+    column(
+      Row(
+        listOf(
+          Text("Files", style = TextStyle.LABEL),
+          LensNode.Fill,
+          LensNode.MenuButton("order", listOf(Icon("sort", size = 24)), listOf(LensNode.MenuItem("name", "Name", checked = true), LensNode.MenuItem("date", "Date modified"))),
+        ),
+        align = RowAlign.CENTER,
+      ),
+    ),
+  )
+
+  @Test
   fun select() = golden(
     "select",
     100,
@@ -391,7 +407,7 @@ class LensComponentGoldenTest {
     "icon",
     200,
     column(
-      *listOf("play", "stop", "reload", "branch", "plus").map { Row(listOf(Icon(it), Text(it)), gap = 8, align = RowAlign.CENTER) }.toTypedArray(),
+      *listOf("play", "stop", "reload", "branch", "plus", "sort").map { Row(listOf(Icon(it), Text(it)), gap = 8, align = RowAlign.CENTER) }.toTypedArray(),
       Row(listOf(Icon("play", size = 20, color = "status.done"), Icon("stop", size = 20, color = "status.error"), Icon("reload", size = 20, opacity = 0.4)), gap = 12),
     ),
   )
