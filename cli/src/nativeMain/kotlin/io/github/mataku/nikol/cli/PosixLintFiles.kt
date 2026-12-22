@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, UnsafeNumber::class)
 
 package io.github.mataku.nikol.cli
 
@@ -7,7 +7,9 @@ import io.github.mataku.nikol.lens.core.FileState
 import io.github.mataku.nikol.lens.core.LensLintFiles
 import io.github.mataku.nikol.settings.core.SettingsLintFiles
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UnsafeNumber
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
@@ -31,7 +33,8 @@ object PosixLintFiles : LensLintFiles, SettingsLintFiles {
   private fun stat(path: String, follow: Boolean = true): Stat? = memScoped {
     val buffer = alloc<stat>()
     val result = if (follow) stat(path, buffer.ptr) else lstat(path, buffer.ptr)
-    if (result != 0) null else Stat(buffer.st_mode.toInt(), buffer.st_size)
+    // convert(), not toInt(): st_mode is 16 bits wide on macOS and 32 on Linux, and the metadata compilation of nativeMain, which ./gradlew assemble runs and the tests do not, rejects a call that names either width.
+    if (result != 0) null else Stat(buffer.st_mode.convert(), buffer.st_size)
   }
 
   override fun folders(folder: String): List<String>? {

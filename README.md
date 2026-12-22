@@ -82,6 +82,20 @@ Agents use the `nikol` command to hand work to other agents, and you can use it 
 | `nikol settings lint [folder]` | Checks `settings.json`, its theme, sounds and shortcuts without Nikol running |
 | `nikol lens lint [folder]` | Checks the lenses in a config folder without Nikol running |
 
+To check a dotfiles repository on CI without building Nikol, download the command from a [release](https://github.com/mataku/nikol/releases). The Linux build (`nikol-linux-x64`) has the two lints only; on an Apple Silicon macOS runner, use `nikol-macos-arm64`.
+
+```sh
+curl -fsSLO https://github.com/mataku/nikol/releases/latest/download/nikol-linux-x64.tar.gz
+curl -fsSL https://github.com/mataku/nikol/releases/latest/download/nikol-linux-x64.tar.gz.sha256 | sha256sum -c -
+tar -xzf nikol-linux-x64.tar.gz
+nikol-linux-x64/nikol settings lint path/to/nikol
+nikol-linux-x64/nikol lens lint path/to/nikol/lenses
+```
+
+On a macOS runner, `shasum -a 256 -c -` reads the same `.sha256` file. The file comes from the same release as the archive, so this check catches a broken download and not a release whose files were replaced. To catch that too, download from one tag (`releases/download/<tag>/nikol-linux-x64.tar.gz`) and compare the archive with a SHA-256 kept in your own repository: `echo "<sha256>  nikol-linux-x64.tar.gz" | sha256sum -c -`.
+
+The lens lint runs each lens's top-level JavaScript, and both lints follow links out of the folder: the settings lint reads what `settings.json`, the theme and the sounds link to, and the lens lint checks the folder that a linked lenses folder or lens folder points to. So lint a folder from a pull request you do not trust only in a job with a read-only token and no secrets, on a GitHub-hosted runner: on `pull_request`, not on `pull_request_target` or another trigger that has secrets, and not on a self-hosted runner. Give the job `timeout-minutes`, since each lens may run for two seconds.
+
 ## Development
 
 ```sh

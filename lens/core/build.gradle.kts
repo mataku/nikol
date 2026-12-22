@@ -5,6 +5,8 @@ plugins {
 kotlin {
   jvm()
   macosArm64()
+  // For the nikol command's Linux build, which lints a config folder on CI (docs/development/modules.md, "cli").
+  linuxX64()
   browserWasm()
   sourceSets {
     commonMain.dependencies {

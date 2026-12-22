@@ -1,0 +1,120 @@
+name: release
+
+# Publishes the nikol command alone, for a CI that runs "nikol lens lint" and "nikol settings lint" without building Nikol.
+# Not the app: a bundle that is not signed with a Developer ID is stopped by Gatekeeper once a browser has downloaded it.
+# The version is the one in cli/version, and the tag is made here from it, not pushed: a pushed tag could name any commit, while this runs only for one on develop.
+# A change of that file on develop starts a release; workflow_dispatch is for running it again after a release failed, with the fix merged and no change of the version.
+on:
+  push:
+    branches: [develop]
+    paths: [cli/version]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Stops before the builds when no release can come of them: started from another branch, a version that is not three numbers, or a tag that is already there.
+  # Only three numbers, since a 1.2.3-rc1 would become the release that releases/latest/download in README.md serves.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        env:
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$REF" != refs/heads/develop ]; then
+            echo "::error::A release is made from develop, not from $REF."
+            exit 1
+          fi
+          if [ ! -f cli/version ]; then
+            echo "::error::cli/version is missing, so there is no version to release."
+            exit 1
+          fi
+          version="$(cat cli/version)"
+          if ! printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::cli/version must hold three numbers such as 1.2.3."
+            exit 1
+          fi
+          # ls-remote ends with 2 only when no such tag is there, so that a failed lookup is not read as a free tag.
+          status=0
+          git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/v$version" > /dev/null || status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "::error::The tag v$version is already there or could not be looked up: raise cli/version, or delete the release and its tag to publish it again."
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+  # Builds with a token that only reads: Gradle runs every plugin and dependency here, and none of them should hold a token that can write a release.
+  cli:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            target: MacosArm64
+            runner: xcode-27
+          - platform: linux-x64
+            target: LinuxX64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # No cache is restored, neither the Gradle home nor the Kotlin/Native bundle of native-setup, and --no-build-cache keeps Gradle from taking a task's output from one: a few minutes longer, for a binary that no earlier run's files went into.
+      - uses: ./.github/actions/gradle-setup
+        with:
+          restore: 'false'
+      - run: ./gradlew ":cli:linkReleaseExecutable$TARGET" --no-build-cache -Pkotlin.native.parallelThreads=0
+        env:
+          TARGET: ${{ matrix.target }}
+      - run: scripts/package-cli.sh "$PLATFORM" "$RUNNER_TEMP/release"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - run: scripts/check-cli-archive.sh "$PLATFORM" "$RUNNER_TEMP/release"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nikol-${{ matrix.platform }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The one job that can write a release: no checkout and no build, only the archives of the jobs above.
+  # It takes the two artifacts by name, so that a file another step leaves in the run is not published, and needs both, so that a release is never published with one platform's archive missing, which would fail every CI that downloads the latest.
+  publish:
+    needs: [version, cli]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # The tag is looked up again, since one made while the builds ran would take the release: gh release create keeps an existing tag where it is, on a commit these archives were not built from.
+      # --target is the commit of this run and not the branch, which may have moved on since the builds started.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          TAG: ${{ needs.version.outputs.tag }}
+          TARGET: ${{ github.sha }}
+        run: |
+          status=0
+          git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/$TAG" > /dev/null || status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "::error::The tag $TAG is already there or could not be looked up."
+            exit 1
+          fi
+          gh run download "$RUN_ID" --repo "$REPO" --dir "$RUNNER_TEMP/release" -n nikol-macos-arm64 -n nikol-linux-x64
+          gh release create "$TAG" --repo "$REPO" --target "$TARGET" --title "$TAG" --generate-notes "$RUNNER_TEMP"/release/*/*

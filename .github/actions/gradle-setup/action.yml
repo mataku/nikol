@@ -5,6 +5,9 @@ inputs:
   cache:
     description: The name of the job's own Gradle home cache. A job that saves none, such as package, reads the test job's.
     default: test
+  restore:
+    description: Whether to restore that cache. The release sets it to false, so that what it publishes is built from the tagged commit and what Gradle downloads, not from what an earlier run left.
+    default: 'true'
 
 outputs:
   cache-key:
@@ -24,6 +27,7 @@ runs:
         cache-disabled: true
     # A key cannot be overwritten, so each run saves under its own and prune-caches deletes the older entries.
     - id: gradle-cache
+      if: inputs.restore == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

@@ -68,7 +68,7 @@ private class ClosedException : Exception("Nikol is still closed")
 
 private class UsageException(message: String) : Exception(message)
 
-private class CliException(message: String) : Exception(message)
+internal class CliException(message: String) : Exception(message)
 
 const val EXIT_ERROR = 1
 const val EXIT_USAGE = 2
