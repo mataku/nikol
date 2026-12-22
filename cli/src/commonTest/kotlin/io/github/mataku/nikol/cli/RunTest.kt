@@ -485,6 +485,17 @@ class RunTest {
   }
 
   @Test
+  fun versionPrintsTheCommandsVersionWithoutNikolRunning() {
+    platform.reachable = false
+    assertEquals(0, run("--version"))
+    assertTrue(Regex("""nikol \d+\.\d+\.\d+""").matches(out.single()), out.single())
+    assertEquals(emptyList(), err)
+    assertEquals(emptyList(), platform.requests)
+    assertEquals(0, run("--help"))
+    assertTrue(out.last().contains("nikol --version"))
+  }
+
+  @Test
   fun lensLintReadsTheLensesFolderNikolReadsByDefault() {
     platform.lens("/Users/me/.config/nikol/lenses/inbox", """{"slot":"side"}""", main = false)
     assertEquals(1, run("lens", "lint"))

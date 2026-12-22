@@ -11,4 +11,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 tar -xzf "$dir/$name.tar.gz" -C "$work"
 "$work/$name/nikol" --help
+# The tag of a release comes from cli/version, so a command that names another version would be published under the wrong one.
+version="$("$work/$name/nikol" --version)"
+if [ "$version" != "nikol $(cat cli/version)" ]; then
+  echo "The command says '$version', and cli/version holds $(cat cli/version)." >&2
+  exit 1
+fi
 "$work/$name/nikol" lens lint examples/lenses
