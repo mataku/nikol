@@ -107,13 +107,24 @@ export function menuOf(line) {
   return line.menu;
 }
 
-function headingView() {
+const ORDERS = [
+  { id: "manual", label: "Manual" },
+  { id: "recent", label: "Last updated first" },
+];
+
+/** The orders the heading's menu offers, the one in use checked. */
+export function orderItems(state) {
+  return ORDERS.map((order) => ({ ...order, checked: order.id === (state.workspaceOrder ?? "manual") }));
+}
+
+function headingView(state) {
   return nikol.ui.column([
     nikol.ui.spacer(GAP),
     nikol.ui.row(
       [
         nikol.ui.spacer(GAP),
         nikol.ui.text("Workspaces", { style: "label", fontSize: 12, maxLines: 1 }),
+        nikol.ui.menuButton("workspace.order", [nikol.ui.icon("sort", { size: 24, opacity: 0.8 })], { items: orderItems(state), tooltip: "Workspace order" }),
         nikol.ui.button("workspace.create", [nikol.ui.icon("plus", { size: 24, opacity: 0.8 })], { tooltip: "New workspace" }),
       ],
       { paddingX: GAP, paddingY: 4, align: "center" },
@@ -200,7 +211,7 @@ function listView(children, top, bottom) {
 
 function splitView(state, agents) {
   return nikol.ui.column([
-    nikol.ui.column([headingView(), listView(state.workspaces.map((workspace) => reorderable(state, workspace, [workspaceView(workspace, false)])), 4, 4)], { grow: 1 }),
+    nikol.ui.column([headingView(state), listView(state.workspaces.map((workspace) => reorderable(state, workspace, [workspaceView(workspace, false)])), 4, 4)], { grow: 1 }),
     nikol.ui.column(
       [
         nikol.ui.column([nikol.ui.divider()], { paddingX: 12 }),
@@ -225,7 +236,7 @@ function nestedView(state, agents) {
     else groups[groups.length - 1].rows.push(agentView(line, i));
   });
   return nikol.ui.column([
-    headingView(),
+    headingView(state),
     listView(
       groups.map((group) => reorderable(state, group.workspace, group.rows)),
       4,
@@ -244,6 +255,7 @@ nikol.register({
       else if (payload.id.startsWith("workspace:") || payload.id.startsWith("group:")) nikol.run("workspace.select", { id: idOf(payload.id) });
     }
     if (name === "menu") {
+      if (payload.id === "workspace.order") nikol.run("settings.workspaceOrder.set", { order: payload.item });
       if (payload.id.startsWith("workspace:") && payload.item === "rename") renaming = idOf(payload.id);
       if (payload.id.startsWith("workspace:") && payload.item === "close") nikol.run("workspace.close", { id: idOf(payload.id) });
       if (payload.id.startsWith("tab:") && payload.item === "close") nikol.run("tab.close", { id: idOf(payload.id) });

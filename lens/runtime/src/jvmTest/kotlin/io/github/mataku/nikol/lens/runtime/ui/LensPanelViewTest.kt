@@ -193,12 +193,13 @@ class LensPanelViewTest {
       assertIs<LensResult.Reply>(engine.load(File("examples/lenses/sidebar/main.js").readText()))
       assertIs<LensTree.Shown>(lensTree(assertIs<LensResult.Reply>(engine.dispatch("""{"start":true,"state":$state}""")).json, slot = LensSlot.SIDEBAR)).node
     }
-    assertEquals(listOf("workspace.create", "workspace:1", "group:1", "tab:1:1"), buttonIds(tree))
+    assertEquals(listOf("workspace.order", "workspace.create", "workspace:1", "group:1", "tab:1:1"), buttonIds(tree))
     draw(tree)
   }
 
   private fun buttonIds(node: LensNode): List<String> = when (node) {
     is LensNode.Button -> listOf(node.id) + node.children.flatMap(::buttonIds)
+    is LensNode.MenuButton -> listOf(node.id) + node.children.flatMap(::buttonIds)
     is LensNode.Column -> node.children.flatMap(::buttonIds)
     is LensNode.Row -> node.children.flatMap(::buttonIds)
     is LensNode.Scroll -> node.children.flatMap(::buttonIds)

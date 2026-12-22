@@ -245,6 +245,9 @@ class AppLensStateTest {
     assertEquals(Command.CloseTab(TabId(5)), lensCommand("tab.close", """{"id":5}""", byUser = true))
     assertEquals(Command.RenameWorkspace(WorkspaceId(2), "api"), lensCommand("workspace.rename", """{"id":2,"name":"api"}""", byUser = true))
     assertEquals(Command.CloseIdleWorkers(TabId(5)), lensCommand("agent.run.closeIdle", """{"id":5}""", byUser = true))
+    assertEquals(Command.SetWorkspaceOrder(WorkspaceOrder.RECENT), lensCommand("settings.workspaceOrder.set", """{"order":"recent"}""", byUser = true))
+    assertEquals(Command.SetWorkspaceOrder(WorkspaceOrder.MANUAL), lensCommand("settings.workspaceOrder.set", """{"order":"manual"}""", byUser = true))
+    assertNull(lensCommand("settings.workspaceOrder.set", """{"order":"recent"}"""))
   }
 
   // A timer or a state change is no act of the user's, and closing a workspace stops its programs without asking.
@@ -259,6 +262,9 @@ class AppLensStateTest {
   @Test
   fun closingOrRenamingNeedsWhatToActOn() {
     assertNull(lensCommand("tab.close", "{}", byUser = true))
+    assertNull(lensCommand("settings.workspaceOrder.set", """{"order":"newest"}""", byUser = true))
+    assertNull(lensCommand("settings.workspaceOrder.set", """{"order":1}""", byUser = true))
+    assertNull(lensCommand("settings.workspaceOrder.set", "{}", byUser = true))
     assertNull(lensCommand("workspace.close", """{"id":"x"}""", byUser = true))
     assertNull(lensCommand("workspace.rename", """{"id":2}""", byUser = true))
     assertNull(lensCommand("workspace.rename", """{"id":2,"name":3}""", byUser = true))

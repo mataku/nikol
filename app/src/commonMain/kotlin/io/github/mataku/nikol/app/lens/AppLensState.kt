@@ -154,6 +154,11 @@ private fun userCommand(name: String, args: JsonObject, id: Int?, lens: String):
   "workspace.rename" -> (args["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { text -> id?.let { Command.RenameWorkspace(WorkspaceId(it), text) } }
   "agent.run.closeIdle" -> id?.let { Command.CloseIdleWorkers(TabId(it)) }
   "workspace.move" -> id?.let { moved -> before(args)?.let { Command.MoveWorkspace(WorkspaceId(moved), it.value?.let(::WorkspaceId)) } }
+  "settings.workspaceOrder.set" -> when ((args["order"] as? JsonPrimitive)?.takeIf { it.isString }?.content) {
+    "manual" -> Command.SetWorkspaceOrder(WorkspaceOrder.MANUAL)
+    "recent" -> Command.SetWorkspaceOrder(WorkspaceOrder.RECENT)
+    else -> null
+  }
   "tab.move" -> id?.let { moved -> before(args)?.let { Command.MoveTab(TabId(moved), it.value?.let(::TabId)) } }
   else -> null
 }
