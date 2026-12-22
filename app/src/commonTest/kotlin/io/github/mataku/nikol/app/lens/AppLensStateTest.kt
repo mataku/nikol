@@ -9,6 +9,7 @@ import io.github.mataku.nikol.settings.core.KeyBinding
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SidebarLayout
 import io.github.mataku.nikol.settings.core.SidebarSettings
+import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import io.github.mataku.nikol.lens.runtime.LensTab
@@ -185,6 +186,19 @@ class AppLensStateTest {
   }
 
   @Test
+  fun givesTheWorkspacesInTheOrderShownAndSaysWhichOrderItIs() {
+    val second = Workspace(WorkspaceId(2), listOf(Tab(TabId(3), TerminalId(3))), TabId(3), updateRank = 1)
+    val two = state.copy(workspaces = state.workspaces + second)
+    val manual = lensState(two)
+    assertEquals("manual", manual.workspaceOrder)
+    assertEquals(listOf(1, 2), manual.workspaces.map { it.id })
+    val recent = lensState(two.copy(settings = Settings(workspaceOrder = WorkspaceOrder.RECENT)))
+    assertEquals("recent", recent.workspaceOrder)
+    assertEquals(listOf(2, 1), recent.workspaces.map { it.id })
+    assertEquals("Workspace 2", recent.workspaces.first().name)
+  }
+
+  @Test
   fun carriesTheSessionIdOfTheAgentInATab() {
     val id = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"
     val tabs = lensState(state) { terminal, _ -> if (terminal == TerminalId(2)) id else null }.workspaces.single().tabs
@@ -210,7 +224,8 @@ class AppLensStateTest {
     assertEquals(Command.ToggleShortcuts, lensCommand("app.shortcuts.toggle", "{}"))
     assertEquals(Command.OpenSettings(), lensCommand("app.settings.open", "{}"))
     assertEquals(Command.CreateTab(), lensCommand("tab.create", "{}"))
-    assertEquals(Command.CreateWorkspace(), lensCommand("workspace.create", "{}"))
+    assertEquals(Command.CreateWorkspace(byUser = false), lensCommand("workspace.create", "{}"))
+    assertEquals(Command.CreateWorkspace(), lensCommand("workspace.create", "{}", byUser = true))
     assertEquals(Command.NextWorkspace, lensCommand("workspace.next", "{}"))
     assertEquals(Command.PreviousWorkspace, lensCommand("workspace.previous", "{}"))
     assertEquals(Command.TogglePopup("containers"), lensCommand("lens.popup.toggle", """{"id":"containers"}"""))
@@ -230,6 +245,9 @@ class AppLensStateTest {
     assertEquals(Command.CloseTab(TabId(5)), lensCommand("tab.close", """{"id":5}""", byUser = true))
     assertEquals(Command.RenameWorkspace(WorkspaceId(2), "api"), lensCommand("workspace.rename", """{"id":2,"name":"api"}""", byUser = true))
     assertEquals(Command.CloseIdleWorkers(TabId(5)), lensCommand("agent.run.closeIdle", """{"id":5}""", byUser = true))
+    assertEquals(Command.SetWorkspaceOrder(WorkspaceOrder.RECENT), lensCommand("settings.workspaceOrder.set", """{"order":"recent"}""", byUser = true))
+    assertEquals(Command.SetWorkspaceOrder(WorkspaceOrder.MANUAL), lensCommand("settings.workspaceOrder.set", """{"order":"manual"}""", byUser = true))
+    assertNull(lensCommand("settings.workspaceOrder.set", """{"order":"recent"}"""))
   }
 
   // A timer or a state change is no act of the user's, and closing a workspace stops its programs without asking.
@@ -244,6 +262,9 @@ class AppLensStateTest {
   @Test
   fun closingOrRenamingNeedsWhatToActOn() {
     assertNull(lensCommand("tab.close", "{}", byUser = true))
+    assertNull(lensCommand("settings.workspaceOrder.set", """{"order":"newest"}""", byUser = true))
+    assertNull(lensCommand("settings.workspaceOrder.set", """{"order":1}""", byUser = true))
+    assertNull(lensCommand("settings.workspaceOrder.set", "{}", byUser = true))
     assertNull(lensCommand("workspace.close", """{"id":"x"}""", byUser = true))
     assertNull(lensCommand("workspace.rename", """{"id":2}""", byUser = true))
     assertNull(lensCommand("workspace.rename", """{"id":2,"name":3}""", byUser = true))

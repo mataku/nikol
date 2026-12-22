@@ -57,6 +57,8 @@ data class TerminalInfo(
   val worker: Boolean = false,
   // Not read from the records when the shell comes back: the shell's next prompt ends them, and it reaches nikol before the foreground change does.
   val agentReportedSinceShell: Boolean = false,
+  // Whether an agent stopping here has moved the workspace up since the user last typed here; see withAgentStopped.
+  val stopMovedWorkspace: Boolean = false,
   val place: PanePlace? = null,
 )
 
@@ -73,8 +75,18 @@ data class Split(val root: SplitNode, val focused: TabId) {
   }
 }
 
-/** [tabs] holds every pane, workers included; [activeTab] is the focused pane of the tab on screen. */
-data class Workspace(val id: WorkspaceId, val tabs: List<Tab>, val activeTab: TabId, val name: String? = null, val splits: List<Split> = emptyList()) {
+/**
+ * [tabs] holds every pane, workers included; [activeTab] is the focused pane of the tab on screen.
+ * [updateRank] is higher the later the workspace was updated, by the user typing in it or by an agent of its own stopping, and 0 when it never was.
+ */
+data class Workspace(
+  val id: WorkspaceId,
+  val tabs: List<Tab>,
+  val activeTab: TabId,
+  val name: String? = null,
+  val splits: List<Split> = emptyList(),
+  val updateRank: Int = 0,
+) {
   init {
     require(tabs.any { it.id == activeTab }) { "workspace ${id.value} has no tab ${activeTab.value}" }
     val panes = splits.flatMap { it.root.leaves }

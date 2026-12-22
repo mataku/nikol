@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SidebarLayout
+import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import io.github.mataku.nikol.ui.core.BUNDLED_INTERFACE_FONT
 import io.github.mataku.nikol.ui.core.Spacing
 import io.github.mataku.nikol.ui.core.interfaceFontFamily
@@ -108,7 +109,15 @@ internal fun InterfaceRows(
       enabled = sidebarOverride == null,
     )
   }
+  SettingRow("Workspace order", "Drag workspaces into place, or show the one updated last first, when you type in it or an agent in it stops; ⌘1 to ⌘9 and the Workspace menu follow the same order") {
+    ChoicePicker(settings.workspaceOrder, WorkspaceOrder.entries, ::workspaceOrderLabel, "workspace-order", { onCommand(Command.SetWorkspaceOrder(it)) }, width = 220.dp)
+  }
   AgentIconRow(iconFolder, onRevealIcons)
+}
+
+private fun workspaceOrderLabel(order: WorkspaceOrder): String = when (order) {
+  WorkspaceOrder.MANUAL -> "Manual"
+  WorkspaceOrder.RECENT -> "Last updated first"
 }
 
 const val SIDEBAR_LAYOUT_NOTE =

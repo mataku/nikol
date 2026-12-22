@@ -382,7 +382,15 @@ private fun PaneArea(model: PaneAreaModel, theme: Theme, keys: KeyMap, host: App
               // The lambda captures the terminal alone: the worker's model is made anew with each pane area model, and would make the lambda anew with it.
               val workerTerminal = worker.terminal
               WorkerPopup(worker.title, theme, run) { popup ->
-                key(workerTerminal) { TerminalView(workerSession, glyphs, theme, null, run, popup, takesFocus = takesFocus, keyMap = keys, onDropFiles = { run(Command.DropFiles(workerTerminal, it)) }) }
+                key(workerTerminal) {
+                  TerminalView(
+                    workerSession, glyphs, theme, null, run, popup,
+                    takesFocus = takesFocus,
+                    keyMap = keys,
+                    onDropFiles = { run(Command.DropFiles(workerTerminal, it)) },
+                    onTyped = { run(Command.TerminalTyped(workerTerminal)) },
+                  )
+                }
               }
             }
             findBar?.let { bar ->
@@ -424,6 +432,7 @@ private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Th
               run(Command.SelectTab(tab))
               run(Command.DropFiles(terminal, paths))
             },
+            onTyped = { run(Command.TerminalTyped(terminal)) },
           )
         }
       }

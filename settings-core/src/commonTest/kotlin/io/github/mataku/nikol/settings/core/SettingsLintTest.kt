@@ -43,6 +43,7 @@ class SettingsLintTest {
       notices = NoticeSettings(workerDone = false),
       workers = WorkerSettings(saveHistory = true, idleLimit = null),
       sidebar = SidebarSettings(SidebarLayout.NESTED),
+      workspaceOrder = WorkspaceOrder.RECENT,
     )
     assertEquals(emptyList(), lint(SettingsCodec.encode(changed)))
   }

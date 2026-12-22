@@ -6,7 +6,7 @@ import io.github.mataku.nikol.app.scheduler.TASK_FILE_NAME
 import io.github.mataku.nikol.app.ui.mac.onSystemWake
 import io.github.mataku.nikol.ui.core.mac.MenuBarContent
 import io.github.mataku.nikol.ui.core.mac.LocalMenuBar
-import io.github.mataku.nikol.app.state.workspaceName
+import io.github.mataku.nikol.app.state.namedWorkspaces
 import io.github.mataku.nikol.app.chrome.appMenuBar
 import io.github.mataku.nikol.app.ui.keyShortcutOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -216,7 +216,7 @@ fun launchApp(launch: AppLaunch) {
         onWindowMoved = { windowFile?.changed(it) },
       )
     }
-    val menuNames = remember(state) { state.workspaces.mapIndexed { index, workspace -> state.workspaceName(workspace, index) } }
+    val menuNames = remember(state) { state.namedWorkspaces().map { it.second } }
     val menuBar = remember(keys, menuNames) { MenuBarContent(appMenuBar(keys, menuNames), run, ::keyShortcutOf) }
     CompositionLocalProvider(LocalMenuBar provides menuBar) {
       AppWindow(state, keys, popupLenses, appLenses, windowHost, run)

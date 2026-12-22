@@ -51,7 +51,7 @@ fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout {
         val run = runs[saved.terminal]?.let { savedRun(it, workspace) }
         tab(saved.terminal).copy(worker = state.terminals[saved.terminal]?.worker == true || run != null, run = run)
       }
-      SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, tabs, workspace.name, workspace.savedSplits())
+      SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, tabs, workspace.name, workspace.savedSplits(), workspace.updateRank)
     },
     sidebarWidth = state.sidebarWidth.takeIf { it != SIDEBAR_DEFAULT_WIDTH },
     // Runs stay in the state after their tabs close, so their ids are counted too: an old id in the caller's conversation must not reach a new run.

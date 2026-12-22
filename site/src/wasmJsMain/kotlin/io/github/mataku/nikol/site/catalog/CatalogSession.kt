@@ -35,6 +35,8 @@ class CatalogSession(private val dispatch: (String) -> String) {
 
   fun click(id: String) = send(lensEvent("click", "id" to JsonPrimitive(id)))
 
+  fun menu(id: String, item: String) = send(lensEvent("menu", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item)))
+
   fun select(id: String, item: String) = send(lensEvent("select", "id" to JsonPrimitive(id), "item" to JsonPrimitive(item)))
 
   fun change(id: String, value: Int) = send(lensEvent("change", "id" to JsonPrimitive(id), "value" to JsonPrimitive(value)))

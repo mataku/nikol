@@ -117,7 +117,8 @@ sealed interface LensNode {
     val noteFontSize: Int? = null,
   ) : LensNode
 
-  data class MenuItem(val id: String, val label: String)
+  /** [checked] marks the item in a menu button's menu, such as the choice in use; a button's right-click menu does not read it. */
+  data class MenuItem(val id: String, val label: String, val checked: Boolean = false)
 
   /**
    * [menu] opens on a right click and sends `"menu"` with the button's id and the item's.
@@ -132,6 +133,9 @@ sealed interface LensNode {
     val joinAbove: Boolean = false,
     val joinBelow: Boolean = false,
   ) : LensNode
+
+  /** Its children; a click opens [items] under it and sends no `"click"`, and choosing one sends `"menu"` with [id] and the item's. */
+  data class MenuButton(val id: String, val children: List<LensNode>, val items: List<MenuItem>, val tooltip: String? = null) : LensNode
 
   /** Nikol's ×; a click sends `"click"` with [id], and the lens decides what it closes. */
   data class CloseButton(val id: String, val size: Int = CLOSE_BUTTON_SIZE, val color: String? = null, val tooltip: String? = null) : LensNode
@@ -294,6 +298,7 @@ private fun idsOf(node: LensNode, idOf: (LensNode) -> String?): Set<String> = bu
       is LensNode.Row -> node.children.forEach(::visit)
       is LensNode.Scroll -> node.children.forEach(::visit)
       is LensNode.Button -> node.children.forEach(::visit)
+      is LensNode.MenuButton -> node.children.forEach(::visit)
       is LensNode.Disclosure -> node.children.forEach(::visit)
       is LensNode.Card -> node.children.forEach(::visit)
       is LensNode.Panel -> {
@@ -405,6 +410,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
       "scroll" -> scroll(fields, depth)
       "item" -> item(fields)
       "button" -> button(fields, depth)
+      "menuButton" -> menuButton(fields, depth)
       "closeButton" -> closeButton(fields)
       "spacer" -> LensNode.Spacer(fields.int("size", 0, 200))
       "fill" -> LensNode.Fill
@@ -615,7 +621,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     children(fields, depth),
     fields.boolean("selected") ?: false,
     fields.string("tooltip")?.let(::visibleText)?.ifBlank { null },
-    menu(fields),
+    menu(fields, "menu", checks = false),
     fields.boolean("joinAbove") ?: false,
     fields.boolean("joinBelow") ?: false,
   )
@@ -627,11 +633,21 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
     fields.string("tooltip")?.let { oneLine(it, MAX_TOOLTIP) }?.ifBlank { null },
   )
 
-  private fun menu(fields: JsonObject): List<LensNode.MenuItem> =
-    (fields["menu"] as? JsonArray).orEmpty().asSequence().mapNotNull { it as? JsonObject }.mapNotNull { item ->
+  // The footer and a popup have nowhere to send the item, as for a button's menu, and a popup would close on the click in the list.
+  private fun menuButton(fields: JsonObject, depth: Int): LensNode.MenuButton {
+    val id = id(fields, "a menu button")
+    if (slot == LensSlot.FOOTER) throw InvalidTree("a menu button does not fit the footer")
+    if (slot == LensSlot.POPUP) throw InvalidTree("a menu button cannot show in a popup")
+    val children = children(fields, depth)
+    if (fillsPanel(LensNode.Column(children))) throw InvalidTree("a menu button cannot hold a terminal, a web view, a markdown view or a diff view")
+    return LensNode.MenuButton(id, children, menu(fields, "items", checks = true), fields.string("tooltip")?.let { oneLine(it, MAX_TOOLTIP) }?.ifBlank { null })
+  }
+
+  private fun menu(fields: JsonObject, key: String, checks: Boolean): List<LensNode.MenuItem> =
+    (fields[key] as? JsonArray).orEmpty().asSequence().mapNotNull { it as? JsonObject }.mapNotNull { item ->
       val id = item.string("id")?.ifBlank { null } ?: return@mapNotNull null
       val label = item.string("label")?.let { menuLabel(it) }?.ifEmpty { null } ?: return@mapNotNull null
-      LensNode.MenuItem(id.take(MAX_TERMINAL_ID), label)
+      LensNode.MenuItem(id.take(MAX_TERMINAL_ID), label, checks && item.boolean("checked") == true)
     }.take(MAX_MENU_ITEMS).toList()
 
   // A terminal in the title row would get no height to draw in, and would still hold one of the lens's pseudo-terminals.

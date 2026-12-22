@@ -150,6 +150,18 @@ class SavedLayoutTest {
   }
 
   @Test
+  fun updateRanksAreCountedAnewSoThatTheyCannotRunOut() {
+    val saved = SavedLayout(workspaces = listOf(Int.MAX_VALUE, 0, -4, 7).map { SavedWorkspace(0, listOf(SavedTab("/a")), updateRank = it) })
+    assertEquals(listOf(2, 0, 0, 1), saved.normalized().workspaces.map { it.updateRank })
+  }
+
+  @Test
+  fun keepingTabsKeepsTheInputRanks() {
+    val saved = SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/a")), updateRank = 2), SavedWorkspace(0, listOf(SavedTab("/b")), updateRank = 1)))
+    assertEquals(listOf(1), saved.keepingTabs { w, _ -> w == 1 }.workspaces.map { it.updateRank })
+  }
+
+  @Test
   fun keepingTabsWithoutTheActiveOnesFallsBackToTheFirst() {
     val layout = SavedLayout(activeWorkspace = 1, workspaces = listOf(SavedWorkspace(0, listOf(SavedTab("/a"), SavedTab("/b"))), SavedWorkspace(1, listOf(SavedTab("/c"), SavedTab("/d")))))
     val kept = layout.keepingTabs { w, tab -> w == 0 && tab == 1 }

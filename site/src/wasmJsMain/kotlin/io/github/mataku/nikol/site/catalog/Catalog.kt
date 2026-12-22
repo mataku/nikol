@@ -23,6 +23,7 @@ import io.github.mataku.nikol.lens.runtime.ui.LocalLensTextField
 import io.github.mataku.nikol.lens.runtime.ui.LensTextFieldHost
 import io.github.mataku.nikol.lens.runtime.ui.LensInput
 import io.github.mataku.nikol.lens.runtime.ui.LensPanelView
+import io.github.mataku.nikol.lens.runtime.ui.LocalLensMenu
 import io.github.mataku.nikol.ui.core.Spacing
 import io.github.mataku.nikol.ui.core.crossfadeOnChange
 import io.github.mataku.nikol.ui.core.mac.LocalMacColors
@@ -47,6 +48,7 @@ fun Catalog(session: CatalogSession, font: FontFamily, light: Boolean) {
     LocalInterfaceText provides text,
     LocalMacColors provides colors,
     LocalLensInput provides input,
+    LocalLensMenu provides session::menu,
     LocalLensShowsDocuments provides true,
     LocalLensTextField provides field,
   ) {

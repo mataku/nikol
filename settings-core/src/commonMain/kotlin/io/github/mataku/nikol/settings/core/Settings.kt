@@ -40,6 +40,8 @@ data class Settings(
   val dockBadge: DockBadgeSettings = DockBadgeSettings(),
   val workers: WorkerSettings = WorkerSettings(),
   val sidebar: SidebarSettings = SidebarSettings(),
+  // Not under sidebar: the menu and the keys follow it too, and a value Nikol cannot read there would drop the layout with it.
+  val workspaceOrder: WorkspaceOrder = WorkspaceOrder.MANUAL,
   val scheduler: SchedulerSettings = SchedulerSettings(),
 ) {
   /** Whether Quit keeps the programs running: only while workspaces are restored, since a kept program comes back only through its saved tab. */
@@ -67,6 +69,16 @@ enum class SidebarLayout {
 
   @SerialName("nested")
   NESTED,
+}
+
+/** [MANUAL] is the order the user drags them into, new ones last; [RECENT] puts the one updated last first, by the user typing in it or by an agent in it stopping. */
+@Serializable
+enum class WorkspaceOrder {
+  @SerialName("manual")
+  MANUAL,
+
+  @SerialName("recent")
+  RECENT,
 }
 
 val IDLE_WORKER_LIMITS: List<Int?> = listOf(1, 2, 3, 5, 10, null)

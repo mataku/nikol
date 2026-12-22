@@ -14,11 +14,11 @@ fun <T> stepped(ids: List<T>, active: T?, by: Int): T? {
 
 /**
  * Another tab whose agent waits for the user: one that asks for input or failed before one that finished, and among equals the
- * first after the tab taking input, across workspaces in their order and around to the start.
+ * first after the tab taking input, across workspaces in the order shown and around to the start.
  * Seeing a tab clears its unread marks, so running this again moves on; a blocked tab stays until it is answered.
  */
 fun AppState.nextWaitingTab(): TabId? {
-  val tabs = workspaces.flatMap { it.tabs }
+  val tabs = orderedWorkspaces().flatMap { it.tabs }
   val at = tabs.indexOfFirst { it.terminal == active }
   return (1 until tabs.size + if (at < 0) 1 else 0).map { tabs[(at + it).mod(tabs.size)] }
     .mapNotNull { tab -> terminals[tab.terminal]?.agent?.waiting?.let { tab to urgencyOf(it) } }
@@ -70,7 +70,7 @@ fun AppState.withoutTab(id: TabId): AppState {
 
 fun AppState.withoutWorkspace(workspace: Workspace): AppState = copy(
   workspaces = workspaces - workspace,
-  activeWorkspace = activeAfterRemoving(workspaces.map { it.id }, activeWorkspace, workspace.id),
+  activeWorkspace = activeAfterRemoving(orderedWorkspaces().map { it.id }, activeWorkspace, workspace.id),
   overlays = overlays.copy(
     pendingClose = overlays.pendingClose?.takeIf { pending -> workspace.tabs.none { it.id == pending.tab } },
   ),

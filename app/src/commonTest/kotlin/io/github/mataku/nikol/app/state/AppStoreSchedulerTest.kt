@@ -10,6 +10,7 @@ import io.github.mataku.nikol.settings.core.LoadedSettings
 import io.github.mataku.nikol.settings.core.SchedulerSettings
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SettingsLoad
+import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.app.terminal.ProgramStatus.State
 import kotlin.test.Test
@@ -129,6 +130,19 @@ class AppStoreSchedulerTest {
     assertEquals(emptyList(), runs())
     store.run(Command.SchedulerRunNow("review"))
     assertEquals(1, runs().size)
+  }
+
+  @Test
+  fun aRunThatStopsBringsTheSchedulerWorkspaceToTheTopOfTheRecentOrder() {
+    settings = Settings(workspaceOrder = WorkspaceOrder.RECENT)
+    withTask()
+    store.run(Command.SchedulerFire(listOf("review")))
+    val first = runs().single().terminal
+    send(first, TerminalEvent.ForegroundChanged("claude", isShell = false))
+    send(first, report(State.WORKING))
+    assertEquals(schedulerWorkspace(), state.orderedWorkspaces().last())
+    send(first, report(State.DONE))
+    assertEquals(schedulerWorkspace(), state.orderedWorkspaces().first())
   }
 
   @Test

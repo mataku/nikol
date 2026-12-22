@@ -22,6 +22,7 @@ import kotlin.time.Clock
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.ScrollState
@@ -112,6 +113,8 @@ import io.github.mataku.nikol.ui.core.mac.LocalMacColors
 import io.github.mataku.nikol.ui.core.mac.MacColors
 import io.github.mataku.nikol.ui.core.mac.MacSwitch
 import io.github.mataku.nikol.ui.core.mac.MacDisclosureChevron
+import io.github.mataku.nikol.ui.core.mac.MacMenuChoice
+import io.github.mataku.nikol.ui.core.mac.MacMenuPopup
 import androidx.compose.ui.focus.focusProperties
 import kotlin.math.floor
 
@@ -201,6 +204,7 @@ fun NodeView(node: LensNode, colors: LensColors, body: TextStyle, onClick: (Stri
     is LensNode.Item -> ItemView(node, colors, body, modifier)
     is LensNode.Scroll -> ScrollView(node, colors, body, onClick, modifier)
     is LensNode.Button -> ButtonView(node, colors, body, onClick, modifier)
+    is LensNode.MenuButton -> key(node.id) { MenuButtonView(node, colors, body, onClick, modifier) }
     is LensNode.CloseButton -> MacTooltip(node.tooltip, body.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) {
       CloseCross(colors.of(node.color ?: "dim"), { onClick(node.id) }, modifier.testTag("lens-close-button-${node.id}"), node.size.dp)
     }
@@ -573,6 +577,47 @@ private fun ButtonView(node: LensNode.Button, colors: LensColors, body: TextStyl
   MacTooltip(node.tooltip, body.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) { withMenu() }
 }
 
+// Where no menu item can be sent, as in a popup or the footer, it shows its children and opens nothing, as a button's own menu does not open there.
+@Composable
+private fun MenuButtonView(node: LensNode.MenuButton, colors: LensColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
+  val onMenu = LocalLensMenu.current
+  val hover = remember { MutableInteractionSource() }
+  val hovered by hover.collectIsHoveredAsState()
+  // Closed when the lens draws other items: the row under the pointer would otherwise become another item just before the click.
+  var open by remember(node.id, node.items) { mutableStateOf(false) }
+  // The press that closes the open menu is also a click on the button when it lands there, and would open the menu again.
+  var closedByPressHere by remember { mutableStateOf(false) }
+  LaunchedEffect(hovered) { if (!hovered) closedByPressHere = false }
+  var height by remember { mutableIntStateOf(0) }
+  val fill = colors.of("fg").copy(alpha = if (open) 0.14f else if (hovered) 0.06f else 0f)
+  // The tooltip stays the same while the menu is open: without a text, MacTooltip draws its content from another place, which would build the button anew under the press that closes the menu.
+  MacTooltip(node.tooltip, body.copy(fontSize = LocalInterfaceText.current.type.note.sp), colors.background, colors.of("fg").copy(alpha = 0.18f)) {
+    Box(modifier) {
+      Column(
+        Modifier
+          .onSizeChanged { height = it.height }
+          .background(fill, Corners.controlShape)
+          .hoverable(hover)
+          .macTap { if (closedByPressHere) closedByPressHere = false else if (onMenu != null && node.items.isNotEmpty()) open = true },
+      ) {
+        Over(fill, colors) { node.children.forEach { NodeView(it, colors, body, onClick, stacked(it)) } }
+      }
+      if (open && onMenu != null) {
+        val close = {
+          open = false
+          closedByPressHere = hovered
+        }
+        CompositionLocalProvider(LocalMacColors provides colors.mac) {
+          MacMenuPopup(node.items.map { MacMenuChoice(it.label, it.checked) }, IntOffset(0, height), "lens-menu-${node.id}", close) { index ->
+            open = false
+            node.items.getOrNull(index)?.let { onMenu(node.id, it.id) }
+          }
+        }
+      }
+    }
+  }
+}
+
 private fun joinedShape(above: Boolean, below: Boolean): Shape {
   if (!above && !below) return Corners.controlShape
   val top = if (above) 0.dp else Corners.control
@@ -629,6 +674,12 @@ private fun IconView(node: LensNode.Icon, colors: LensColors, modifier: Modifier
         val stroke = w * 0.045f
         drawLine(color, Offset(w * 0.32f, h * 0.5f), Offset(w * 0.68f, h * 0.5f), stroke)
         drawLine(color, Offset(w * 0.5f, h * 0.32f), Offset(w * 0.5f, h * 0.68f), stroke)
+      }
+      "sort" -> {
+        val stroke = w * 0.06f
+        drawLine(color, Offset(w * 0.22f, h * 0.36f), Offset(w * 0.78f, h * 0.36f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.22f, h * 0.5f), Offset(w * 0.62f, h * 0.5f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.22f, h * 0.64f), Offset(w * 0.46f, h * 0.64f), stroke, StrokeCap.Round)
       }
       "reload" -> {
         val stroke = w * 0.12f

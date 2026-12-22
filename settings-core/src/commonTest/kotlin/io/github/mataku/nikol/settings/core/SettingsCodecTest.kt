@@ -52,6 +52,14 @@ class SettingsCodecTest {
   }
 
   @Test
+  fun workspacesAreInTheManualOrderUnlessSetToRecent() {
+    assertEquals(WorkspaceOrder.MANUAL, SettingsCodec.load("{}").settings.workspaceOrder)
+    val recent = Settings(workspaceOrder = WorkspaceOrder.RECENT)
+    assertTrue("\"workspaceOrder\": \"recent\"" in SettingsCodec.encode(recent))
+    assertEquals(LoadedSettings(recent, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(recent)))
+  }
+
+  @Test
   fun anUnknownSidebarLayoutOpensTheSplitSidebar() {
     val loaded = SettingsCodec.load("""{"fontSize":16,"sidebar":{"layout":"tree"}}""")
     assertEquals(LoadedSettings(Settings(fontSize = 16), SettingsLoad.PARTIAL), loaded)

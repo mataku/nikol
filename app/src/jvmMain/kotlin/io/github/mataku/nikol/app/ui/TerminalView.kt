@@ -100,11 +100,13 @@ fun TerminalView(
   dimmed: Boolean = false,
   onFocusPane: () -> Unit = {},
   onDropFiles: ((paths: List<String>) -> Unit)? = null,
+  onTyped: () -> Unit = {},
 ) {
   val currentKeyMap by rememberUpdatedState(keyMap)
   val currentProbe by rememberUpdatedState(probe)
   val focusPane by rememberUpdatedState(onFocusPane)
   val dropFiles by rememberUpdatedState(onDropFiles)
+  val typed by rememberUpdatedState(onTyped)
   val dropTarget = remember { FileDropTarget { dropFiles?.invoke(it) } }
   val density = LocalDensity.current.density
   val alerts = LocalAlerts.current
@@ -126,6 +128,7 @@ fun TerminalView(
       onScrollbarChanged = { frames++ },
       onFocusPane = { focusPane() },
       onOpenLink = { openLink(it.url, alerts, confirm = it.confirm) },
+      onTyped = { typed() },
     )
   }
   SideEffect { state.focusedPane = focusedPane }

@@ -13,6 +13,7 @@ import io.github.mataku.nikol.lens.runtime.LensRun
 import io.github.mataku.nikol.lens.runtime.LensSidebar
 import io.github.mataku.nikol.lens.runtime.LensState
 import io.github.mataku.nikol.settings.core.SidebarLayout
+import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import io.github.mataku.nikol.app.state.runningAgent
 import io.github.mataku.nikol.lens.runtime.LensTab
 import io.github.mataku.nikol.lens.runtime.LensWorkspace
@@ -22,7 +23,7 @@ import io.github.mataku.nikol.app.persist.SavedAgent
 import io.github.mataku.nikol.app.persist.isSessionId
 import io.github.mataku.nikol.app.state.agentRows
 import io.github.mataku.nikol.app.state.tabName
-import io.github.mataku.nikol.app.state.workspaceName
+import io.github.mataku.nikol.app.state.namedWorkspaces
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.barItems
 import io.github.mataku.nikol.app.state.shownTabs
@@ -54,12 +55,12 @@ fun lensState(
   val runs = state.workers.values.flatten().associateBy { it.tab }
   val shownTabs = state.shownTabs()
   return LensState(
-    workspaces = state.workspaces.mapIndexed { index, workspace ->
+    workspaces = state.namedWorkspaces().map { (workspace, name) ->
       val groups = state.barItems(workspace).flatMap { item -> item.panes.map { it to item.panes.first().value } }.toMap()
       val shown = if (workspace.id == state.activeWorkspace) shownTabs else emptySet()
       LensWorkspace(
         id = workspace.id.value,
-        name = state.workspaceName(workspace, index),
+        name = name,
         active = workspace.id == state.activeWorkspace,
         tabs = workspace.tabs.map { tab ->
           val info = state.terminals[tab.terminal]
@@ -91,6 +92,10 @@ fun lensState(
       },
     ),
     header = header,
+    workspaceOrder = when (state.settings.workspaceOrder) {
+      WorkspaceOrder.MANUAL -> "manual"
+      WorkspaceOrder.RECENT -> "recent"
+    },
   )
 }
 
@@ -134,7 +139,7 @@ fun lensCommand(name: String, argsJson: String, byUser: Boolean = false, lens: S
     "app.shortcuts.toggle" -> Command.ToggleShortcuts
     "app.settings.open" -> Command.OpenSettings()
     "tab.create" -> Command.CreateTab()
-    "workspace.create" -> Command.CreateWorkspace()
+    "workspace.create" -> Command.CreateWorkspace(byUser = byUser)
     "workspace.next" -> Command.NextWorkspace
     "workspace.previous" -> Command.PreviousWorkspace
     "clipboard.write" -> (args["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(Command::WriteClipboard)
@@ -149,6 +154,11 @@ private fun userCommand(name: String, args: JsonObject, id: Int?, lens: String):
   "workspace.rename" -> (args["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { text -> id?.let { Command.RenameWorkspace(WorkspaceId(it), text) } }
   "agent.run.closeIdle" -> id?.let { Command.CloseIdleWorkers(TabId(it)) }
   "workspace.move" -> id?.let { moved -> before(args)?.let { Command.MoveWorkspace(WorkspaceId(moved), it.value?.let(::WorkspaceId)) } }
+  "settings.workspaceOrder.set" -> when ((args["order"] as? JsonPrimitive)?.takeIf { it.isString }?.content) {
+    "manual" -> Command.SetWorkspaceOrder(WorkspaceOrder.MANUAL)
+    "recent" -> Command.SetWorkspaceOrder(WorkspaceOrder.RECENT)
+    else -> null
+  }
   "tab.move" -> id?.let { moved -> before(args)?.let { Command.MoveTab(TabId(moved), it.value?.let(::TabId)) } }
   else -> null
 }
