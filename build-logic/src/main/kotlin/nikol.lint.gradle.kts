@@ -12,6 +12,7 @@ dependencies {
 }
 
 // Lint reads the sources and nothing else: detekt runs its per source set tasks, which resolve no types, so that lintMain needs neither a module's classpath nor a build of the modules it depends on.
+// A source file a task writes, such as cli's Version.kt, is a source too: that task runs before detekt, and compiles nothing.
 // A rule tells what it looks for by how the code is written, as ForbiddenReferences does from a file's imports; a detekt rule that needs types would not run in these tasks.
 // The rules about how declarations are laid out are Konsist tests in lint:architecture, which lintMain runs too.
 // The tasks are picked by name, since matching on Task objects would create every task in the module.

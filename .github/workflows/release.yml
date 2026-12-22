@@ -41,7 +41,9 @@ jobs:
             exit 1
           fi
           version="$(cat cli/version)"
-          if ! printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+          # grep reads line by line, so a second line would pass it and reach GITHUB_OUTPUT as an output of its own: anything but digits and dots is refused first.
+          case "$version" in *[!0-9.]*) version= ;; esac
+          if ! printf '%s\n' "$version" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
             echo "::error::cli/version must hold three numbers such as 1.2.3."
             exit 1
           fi
@@ -49,7 +51,7 @@ jobs:
           status=0
           git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/v$version" > /dev/null || status=$?
           if [ "$status" -ne 2 ]; then
-            echo "::error::The tag v$version is already there or could not be looked up: raise cli/version, or delete the release and its tag to publish it again."
+            echo "::error::The tag v$version is already there or could not be looked up: raise cli/version, since a released tag cannot be made again."
             exit 1
           fi
           echo "tag=v$version" >> "$GITHUB_OUTPUT"

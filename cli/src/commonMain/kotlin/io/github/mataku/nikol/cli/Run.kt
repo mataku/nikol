@@ -108,6 +108,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val command = args.firstOrNull() ?: throw UsageException("no command")
     return when (command) {
       "--help", "-h", "help" -> 0.also { out(USAGE) }
+      "--version" -> 0.also { out("nikol $VERSION") }
       "agent-guide" -> 0.also { out(guide()) }
       "agent" -> agent(args.drop(1))
       "lens" -> lens(args.drop(1))

@@ -14,6 +14,7 @@ Usage:
   nikol lens lint [<folder>]
   nikol settings lint [<folder>]
   nikol --help
+  nikol --version
 
 Run the agent commands from a tab in Nikol. "nikol agent-guide" explains how a coding agent uses them; a worker can only ask the agent that started it.
 "nikol lens lint" checks the lenses in a folder, by default the one Nikol reads, or a single lens's folder, without Nikol running.

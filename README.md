@@ -81,6 +81,7 @@ Agents use the `nikol` command to hand work to other agents, and you can use it 
 | `nikol agent ...` | Starts, waits for and talks to worker agents (see [Orchestrate with Agents](docs/orchestration.md)) |
 | `nikol settings lint [folder]` | Checks `settings.json`, its theme, sounds and shortcuts without Nikol running |
 | `nikol lens lint [folder]` | Checks the lenses in a config folder without Nikol running |
+| `nikol --version` | Prints the version of the command, which is the one its [release](https://github.com/mataku/nikol/releases) is named after |
 
 To check a dotfiles repository on CI without building Nikol, download the command from a [release](https://github.com/mataku/nikol/releases). The Linux build (`nikol-linux-x64`) has the two lints only; on an Apple Silicon macOS runner, use `nikol-macos-arm64`.
 
