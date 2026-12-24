@@ -1,8 +1,13 @@
-# Names in the lens API
+# The lens API
 
 A lens's author writes JavaScript and reads the lens guide in `docs/lenses/`; they should not need to know that Nikol draws with Compose. Every name a lens sees follows from that: the functions on `ui`, their options and option values, the events and their payloads, and the functions on `nikol`.
 
-## The rule
+## Options
+
+- **Nikol's own value is the default,** so that the bundled lenses and the user's existing ones look as they did. For example, the space between a `ui.progress` bar's segments was one pixel for every bar, and is now its `gap` option, one pixel unless given.
+- **An option is bounded.** Clamp it to a range that cannot break the window, as `gap` is to 0 to 16 dp, and keep each option to what it names, so that a wrong value spoils at most the part that uses it.
+
+## Names
 
 Name a part, an option or an event by the word web frontend and mobile developers already use for it, so that someone who knows HTML and CSS, a web component library, or iOS and Android can guess what it does from the name alone.
 

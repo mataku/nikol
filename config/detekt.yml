@@ -125,7 +125,6 @@ nikol:
   # Sizes of controls, lines and shapes drawn on a canvas keep their own values, so only the calls that lay out space or round corners are checked.
   SpacingLiteral:
     active: true
-    excludes: ['**/io/github/mataku/nikol/ui/Spacing.kt']
     calls: ['padding', 'absolutePadding', 'PaddingValues', 'spacedBy', 'RoundedCornerShape']
   # A confirmation asks with Alert in ui/core/mac, not by changing a button's label until a second click.
   ClickTwiceConfirmation:

@@ -22,4 +22,18 @@ tasks.withType<Test>().configureEach {
   inputs.files(rootProject.fileTree(rootDir) { include(sources) })
     .withPropertyName("checkedSources")
     .withPathSensitivity(PathSensitivity.RELATIVE)
+  // InstructionsTest reads these, and which files the repository has: a file renamed anywhere can leave a path behind in them.
+  inputs.files(rootProject.fileTree(rootDir) { include("AGENTS.md", "docs/development/*.md", "config/detekt*.yml") })
+    .withPropertyName("checkedInstructions")
+    .withPathSensitivity(PathSensitivity.RELATIVE)
+  // Sorted and without deleted files, which git lists until the deletion is staged. Outside a git checkout only InstructionsTest fails.
+  val root = rootDir
+  inputs.property(
+    "repositoryFiles",
+    providers.exec {
+      commandLine("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+      workingDir = root
+      isIgnoreExitValue = true
+    }.standardOutput.asText.map { out -> out.split('\u0000').filter { it.isNotEmpty() && root.resolve(it).isFile }.sorted().joinToString("\n") },
+  )
 }
