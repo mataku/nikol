@@ -27,6 +27,8 @@ register({
 });
 ```
 
+For a list of items to choose from, `chooser` does this with fuzzy matching, the arrows and Return; see [A list to choose from](chooser.md).
+
 To wait until typing stops before running a program, set a `timer.after` on each `"change"` and run it when the timer of the last change fires.
 
 ## Give it a key
