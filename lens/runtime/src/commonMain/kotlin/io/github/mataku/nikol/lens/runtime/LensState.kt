@@ -33,6 +33,7 @@ data class LensRun(val id: Int, val role: String?, val task: String?, val result
  * [startedBy] is, for a worker, the tab of the agent that started it; [idleWorkers] counts this tab's workers that are done.
  * [app] is the coding agent running in the tab, or for a worker the one it was started as, even before it reports.
  * [run] is a worker's run, while its tab and its caller's are open.
+ * [updateRank] is higher the later the tab was updated among those of its workspace, and 0 when it never was.
  */
 data class LensTab(
   val id: Int,
@@ -49,6 +50,7 @@ data class LensTab(
   val idleWorkers: Int = 0,
   val app: String? = null,
   val run: LensRun? = null,
+  val updateRank: Int = 0,
 )
 
 @Serializable
