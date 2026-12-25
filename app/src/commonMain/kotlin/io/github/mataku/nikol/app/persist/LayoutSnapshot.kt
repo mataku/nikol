@@ -49,7 +49,7 @@ fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout {
     workspaces = state.workspaces.map { workspace ->
       val tabs = workspace.tabs.map { saved ->
         val run = runs[saved.terminal]?.let { savedRun(it, workspace) }
-        tab(saved.terminal).copy(worker = state.terminals[saved.terminal]?.worker == true || run != null, run = run)
+        tab(saved.terminal).copy(worker = state.terminals[saved.terminal]?.worker == true || run != null, run = run, updateRank = saved.updateRank)
       }
       SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, tabs, workspace.name, workspace.savedSplits(), workspace.updateRank)
     },

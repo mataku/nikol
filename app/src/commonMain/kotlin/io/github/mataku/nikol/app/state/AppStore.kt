@@ -348,7 +348,7 @@ class AppStore(
     val agents = state.value.settings.workerAgents()
     val runs = ArrayList<AgentRun>()
     val workspaces = plan.layout.workspaces.zip(plan.tabs) { workspace, planned ->
-      val tabs = planned.map { Tab(TabId(nextTab++), restoredTerminal(it, size)) }
+      val tabs = planned.map { Tab(TabId(nextTab++), restoredTerminal(it, size), it.saved.updateRank) }
       val ids = tabs.map { it.id }
       val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeOrCaller()].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }, workspace.updateRank).let { it.focusing(it.activeTab) }
       planned.forEachIndexed { index, tab ->

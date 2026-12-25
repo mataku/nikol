@@ -4,6 +4,8 @@ import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import kotlin.test.Test
 import io.github.mataku.nikol.app.agent.AgentRecords
+import io.github.mataku.nikol.app.delegation.AgentRun
+import io.github.mataku.nikol.app.delegation.RunId
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.app.terminal.ProgramStatus.State
 import kotlin.test.assertEquals
@@ -104,5 +106,34 @@ class WorkspaceOrderTest {
   fun closingTheActiveWorkspaceShowsTheOneBelowItInTheOrderShown() {
     val state = stateOf(workspace(1, 2), workspace(2, 3), workspace(3, 1))
     assertEquals(WorkspaceId(3), state.withoutWorkspace(state.workspaces.first()).activeWorkspace)
+  }
+
+  private fun tabsOf(vararg ranks: Int, rank: Int = 1) = stateOf(
+    Workspace(WorkspaceId(1), ranks.mapIndexed { index, tabRank -> Tab(TabId(index + 1), TerminalId(index + 1), tabRank) }, TabId(1), updateRank = rank),
+  ).let { state -> state.copy(terminals = ranks.indices.associate { TerminalId(it + 1) to TerminalInfo() }) }
+
+  private fun AppState.tabRanks() = workspaces.first().tabs.map { it.updateRank }
+
+  @Test
+  fun typingRaisesTheTabAlsoWhenItsWorkspaceIsTheTopOne() {
+    val typed = tabsOf(2, 1, 0).withTypedIn(TerminalId(2))
+    assertEquals(listOf(2, 3, 0), typed.tabRanks())
+    assertEquals(listOf(1, 2, 3), typed.workspaces.first().tabs.map { it.id.value })
+    assertSame(typed, typed.withTypedIn(TerminalId(2)))
+  }
+
+  @Test
+  fun anAgentStoppingRaisesItsTabOnceUntilTheUserTypesThereAgain() {
+    val stopped = tabsOf(2, 1).withAgentStopped(TerminalId(2))
+    assertEquals(listOf(2, 3), stopped.tabRanks())
+    val elsewhere = stopped.withTypedIn(TerminalId(1))
+    assertSame(elsewhere, elsewhere.withAgentStopped(TerminalId(2)))
+  }
+
+  // The sidebar shows a worker under the agent that started it, so a rank of its own would show nowhere.
+  @Test
+  fun typingInAWorkerRaisesTheTabOfTheAgentThatStartedIt() {
+    val run = AgentRun(RunId(1), "codex", TabId(3), TerminalId(3), "/runs/1-1", true, phaseSince = 0, workspace = WorkspaceId(1), caller = TabId(1))
+    assertEquals(listOf(3, 2, 0), tabsOf(1, 2, 0).copy(runs = mapOf(run.id to run)).withTypedIn(TerminalId(3)).tabRanks())
   }
 }

@@ -56,6 +56,8 @@ data class SavedTab(
   val run: SavedRun? = null,
   /** The terminal server's id for the terminal, by which the tab finds its program again when it kept running while nikol was closed. */
   val live: String? = null,
+  /** Higher the later the tab was updated among those of its workspace, and 0 when it never was. */
+  val updateRank: Int = 0,
 )
 
 @Serializable
@@ -108,22 +110,27 @@ fun SavedTab.normalized(): SavedTab = SavedTab(
   worker = worker || run != null,
   run = run?.normalized(),
   live = live?.takeIf(LIVE_ID::matches),
+  updateRank = updateRank,
 )
 
 private val LIVE_ID = Regex("[0-9a-f]{32}")
+
+// Counted anew from 1 at each launch, so that typing, which takes the highest rank plus one, cannot overflow whatever the file says.
+private fun countedAnew(ranks: List<Int>): Map<Int, Int> =
+  ranks.filter { it > 0 }.distinct().sorted().withIndex().associate { (index, rank) -> rank to index + 1 }
 
 fun SavedLayout.normalized(): SavedLayout {
   val kept = workspaces.withIndex().filter { it.value.tabs.isNotEmpty() }
   val active = kept.indexOfFirst { it.index == activeWorkspace }.coerceAtLeast(0)
   // Only the first tab naming a kept terminal connects to it: two tabs on one terminal would both read its output and type into it, and closing either would end the other's program.
   val claimedLive = HashSet<String>()
-  // Counted anew from 1 at each launch, so that typing, which takes the highest rank plus one, cannot overflow whatever the file says.
-  val ranks = kept.map { it.value.updateRank }.filter { it > 0 }.distinct().sorted().withIndex().associate { (index, rank) -> rank to index + 1 }
+  val ranks = countedAnew(kept.map { it.value.updateRank })
   return SavedLayout(
     version = SavedLayout.VERSION,
     activeWorkspace = active,
     workspaces = kept.map { (_, workspace) ->
-      val tabs = workspace.tabs.map { tab -> tab.normalized().let { if (it.live == null || claimedLive.add(it.live)) it else it.copy(live = null) } }
+      val tabRanks = countedAnew(workspace.tabs.map { it.updateRank })
+      val tabs = workspace.tabs.map { tab -> tab.normalized().copy(updateRank = tabRanks[tab.updateRank] ?: 0).let { if (it.live == null || claimedLive.add(it.live)) it else it.copy(live = null) } }
       SavedWorkspace(
         activeTab = workspace.activeTab.takeIf { it in workspace.tabs.indices } ?: 0,
         tabs = tabs,
