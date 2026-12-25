@@ -10,10 +10,11 @@ Everything needed to write a lens is in this skill's folder, so it works without
 - `references/` is the guide, one page per topic. Read only the pages the lens needs, before writing code, and prefer them over what you remember about Nikol:
   - Always: `references/basics.md` (what a lens may do, where lenses live, `manifest.json`, how a lens runs, the state, limits, logs), `references/api.md` (the functions a lens calls) and, for almost every lens, `references/components.md` (the parts it draws with).
   - For the slot: `references/popup.md`, `references/side.md`, `references/sidebar.md`, `references/footer.md` or `references/header.md`; a panel lens (`right`) needs none.
+  - For a popup that lists items to filter and choose from: `references/chooser.md` (`chooser`).
   - To run a program: `references/programs.md`. To show a web page: `references/web-pages.md`.
   - To check or test it: `references/checking.md` (`nikol lens lint`, testing with node).
   - Only to explain a lens to the user step by step: `references/first-lens.md`; start a lens from an example instead.
-- `examples/lenses/` holds the example lenses the guide names (`agents`, `hello`, `containers`, `footer`, `header`, `sidebar`, `preview`, `markdown`, `diff`); a path such as `examples/lenses/agents` in the guide is relative to this skill's folder. Start from the one closest to the request.
+- `examples/lenses/` holds the example lenses the guide names (`agents`, `hello`, `containers`, `footer`, `header`, `sidebar`, `preview`, `markdown`, `diff`, `tabs`); a path such as `examples/lenses/agents` in the guide is relative to this skill's folder. Start from the one closest to the request.
 
 ## Steps
 
