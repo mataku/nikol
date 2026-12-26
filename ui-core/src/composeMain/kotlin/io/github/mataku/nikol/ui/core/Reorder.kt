@@ -18,8 +18,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -143,9 +146,18 @@ fun <K> Modifier.reorderItem(state: ReorderState<K>, key: K, horizontal: Boolean
   }
 }
 
+/** A list that scrolls around a row or column whose items reorder, so that a drag of one of them can scroll it; [viewport] is where the list shows, once laid out. */
+class ReorderList(internal val scroll: ScrollState) {
+  internal var viewport: LayoutCoordinates? = null
+
+  /** Goes on the list itself, before its scroll. */
+  val place: Modifier = Modifier.onGloballyPositioned { viewport = it }
+}
+
 /**
  * Follows a drag with the primary button over the items that [slotsAt] gives for the place pressed, in the items' own coordinates.
  * Place it on the row or column that holds the items and before a [scroll] of it, which it adds to the pointer, and scrolls while the pointer is near an end.
+ * Items in a column further inside a list give that list as [around] instead.
  * [onStart] gets the item that starts following the pointer, and [onMove] the move a release makes.
  */
 // One handler on the row rather than one per item: an item moved with graphicsLayer carries its own pointer coordinates along, so the pointer would seem to stand still over it.
@@ -156,17 +168,36 @@ fun <K> Modifier.reorderGesture(
   slotsAt: (Float) -> List<ReorderSlot<K>>,
   onStart: (K) -> Unit,
   onMove: (ReorderMove<K>) -> Unit,
-): Modifier = pointerInput(state) {
+  around: ReorderList? = null,
+): Modifier {
+  val place = arrayOfNulls<LayoutCoordinates>(1)
+  val placed = if (around == null) this else onGloballyPositioned { place[0] = it }
+  return placed.pointerInput(state, around) { followReorder(state, horizontal, scroll, slotsAt, onStart, onMove, around) { place[0] } }
+}
+
+private suspend fun <K> PointerInputScope.followReorder(
+  state: ReorderState<K>,
+  horizontal: Boolean,
+  scroll: ScrollState?,
+  slotsAt: (Float) -> List<ReorderSlot<K>>,
+  onStart: (K) -> Unit,
+  onMove: (ReorderMove<K>) -> Unit,
+  around: ReorderList?,
+  place: () -> LayoutCoordinates?,
+) {
   fun along(at: Offset) = if (horizontal) at.x else at.y
   val offset = { scroll?.value?.toFloat() ?: 0f }
   coroutineScope {
-    val edge = scroll?.let { EdgeScroll(state, it, EDGE_ZONE.toPx(), EDGE_STEP.toPx(), this) }
+    val edge = (scroll ?: around?.scroll)?.let { EdgeScroll(state, it, EDGE_ZONE.toPx(), EDGE_STEP.toPx(), this) }
     awaitEachGesture {
       val down = awaitFirstDown(requireUnconsumed = false)
       val pressed = along(down.position) + offset()
       if (!currentEvent.buttons.isPrimaryPressed || !state.press(slotsAt(pressed), pressed)) return@awaitEachGesture
       try {
-        followDrag(down.id, state, ::along, offset, onStart, onMove) { pointer -> edge?.follow(pointer, (if (horizontal) size.width else size.height).toFloat()) }
+        followDrag(down.id, state, ::along, offset, onStart, onMove) { pointer ->
+          val length = (if (horizontal) size.width else size.height).toFloat()
+          if (around == null) edge?.follow(pointer, length, pointer + offset()) else edge?.followIn(around, place(), pointer, horizontal)
+        }
       } finally {
         edge?.stop()
         if (state.following != null) state.cancel()
@@ -192,6 +223,8 @@ private suspend fun <K> AwaitPointerEventScope.followDrag(
       state.release()?.let(onMove)
       return
     }
+    // An item inside this one, dragged among its own, hears each move first: once it follows the pointer, this one stays where it is.
+    if (state.following == null && change.isConsumed) return
     val pointer = along(change.position)
     state.moveTo(pointer + offset())?.let(onStart)
     if (state.following == null) continue
@@ -210,20 +243,35 @@ private class EdgeScroll<K>(
 ) {
   private var pointer = 0f
   private var length = 0f
+
+  // Where the pointer was among the items, and how far the list was scrolled then: what scrolls since moves the items by under a pointer that stands still.
+  private var at = 0f
+  private var scrolled = 0
   private var job: Job? = null
 
-  fun follow(pointer: Float, length: Float) {
+  fun follow(pointer: Float, length: Float, at: Float) {
     this.pointer = pointer
     this.length = length
+    this.at = at
+    scrolled = scroll.value
     if (job?.isActive == true || edgeScroll(pointer, length, zone, step) == 0f) return
     job = scope.launch {
       while (state.following != null) {
         val by = edgeScroll(this@EdgeScroll.pointer, this@EdgeScroll.length, zone, step)
         if (by == 0f || scroll.scrollBy(by) == 0f) break
-        state.moveTo(this@EdgeScroll.pointer + scroll.value)
+        state.moveTo(at + scroll.value - scrolled)
         delay(EDGE_STEP_MILLIS)
       }
     }
+  }
+
+  /** [follow] for a [pointer] in a column at [own], somewhere inside [list]. */
+  // The column moves under the pointer as the list scrolls, so where the pointer is in the list says whether to scroll, and where it is in the column what to move past.
+  fun followIn(list: ReorderList, own: LayoutCoordinates?, pointer: Float, horizontal: Boolean) {
+    val viewport = list.viewport?.takeIf { it.isAttached } ?: return
+    if (own?.isAttached != true) return
+    val shown = viewport.localPositionOf(own, if (horizontal) Offset(pointer, 0f) else Offset(0f, pointer))
+    if (horizontal) follow(shown.x, viewport.size.width.toFloat(), pointer) else follow(shown.y, viewport.size.height.toFloat(), pointer)
   }
 
   fun stop() {

@@ -14,6 +14,7 @@ import io.github.mataku.nikol.ui.core.mac.MacCheckbox
 import io.github.mataku.nikol.ui.core.mac.MacSegmentedControl
 import io.github.mataku.nikol.ui.core.mac.MacSlider
 import io.github.mataku.nikol.ui.core.opaque
+import io.github.mataku.nikol.ui.core.ReorderList
 import io.github.mataku.nikol.ui.core.rememberReorder
 import io.github.mataku.nikol.ui.core.reorderGesture
 import io.github.mataku.nikol.ui.core.reorderItem
@@ -307,7 +308,7 @@ private fun DisclosureView(node: LensNode.Disclosure, colors: LensColors, body: 
 
 @Composable
 private fun ColumnView(node: LensNode.Column, colors: LensColors, body: TextStyle, onClick: (String) -> Unit, modifier: Modifier) {
-  val reorder = rememberColumnReorder(node.children, node.gap, scroll = null)
+  val reorder = rememberColumnReorder(node.children, node.gap, scroll = null, around = LocalList.current)
   Column(
     // Only as wide as what it holds otherwise, and then there is no room to move a child to the centre or the end.
     (if (node.align == ColumnAlign.START) modifier else modifier.fillMaxWidth()).padding(node.sides()).then(reorder?.gesture ?: Modifier),
@@ -410,8 +411,11 @@ private fun ScrollView(node: LensNode.Scroll, colors: LensColors, body: TextStyl
     } else {
       val scroll = rememberScrollState()
       val reorder = rememberColumnReorder(node.children, node.gap, scroll)
-      Column(modifier.then(reorder?.gesture ?: Modifier).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
-        node.children.forEachIndexed { index, it -> NodeView(it, colors, body, onClick, stacked(it).then(reorder?.item(index, it) ?: Modifier)) }
+      val list = remember(scroll) { ReorderList(scroll) }
+      Column(modifier.then(reorder?.gesture ?: Modifier).then(list.place).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(node.gap.dp)) {
+        CompositionLocalProvider(LocalList provides list) {
+          node.children.forEachIndexed { index, it -> NodeView(it, colors, body, onClick, stacked(it).then(reorder?.item(index, it) ?: Modifier)) }
+        }
       }
     }
   }
@@ -422,7 +426,7 @@ private fun ScrollView(node: LensNode.Scroll, colors: LensColors, body: TextStyl
  * or where no "reorder" event can go, as in a popup or the footer.
  */
 @Composable
-private fun rememberColumnReorder(children: List<LensNode>, gap: Int, scroll: ScrollState?): ColumnReorder? {
+private fun rememberColumnReorder(children: List<LensNode>, gap: Int, scroll: ScrollState?, around: ReorderList? = null): ColumnReorder? {
   val onReorder = LocalLensInput.current?.reorder ?: return null
   // Not remembered by children: a key compares by equals, which for these data classes walks every node under them on each new tree.
   val ids = children.mapNotNull { child -> (child as? LensNode.Column)?.takeIf { it.reorder != null }?.id }
@@ -433,7 +437,7 @@ private fun rememberColumnReorder(children: List<LensNode>, gap: Int, scroll: Sc
   val gapPx = with(LocalDensity.current) { gap.dp.toPx() }
   val latest by rememberUpdatedState(children)
   val reorder by rememberUpdatedState(onReorder)
-  return remember(state, gapPx, scroll) {
+  return remember(state, gapPx, scroll, around) {
     ColumnReorder(state, heights, Modifier.reorderGesture(
       state,
       horizontal = false,
@@ -441,6 +445,7 @@ private fun rememberColumnReorder(children: List<LensNode>, gap: Int, scroll: Sc
       slotsAt = { at -> columnSlots(latest, heights, gapPx, at) },
       onStart = {},
       onMove = { move -> reorder(move.key, move.before) },
+      around = around,
     ))
   }
 }
@@ -469,6 +474,9 @@ private fun columnSlots(children: List<LensNode>, heights: Map<Int, Float>, gap:
 // A button in a list is as wide as the list, so that the whole row takes the click; in a row it is as wide as what it holds.
 fun stacked(node: LensNode): Modifier =
   if (node is LensNode.Button || node is LensNode.Disclosure || node is LensNode.Checkbox || node is LensNode.Card || node is LensNode.Slider) Modifier.fillMaxWidth() else Modifier
+
+// The list a column sits in, which a drag of what the column holds scrolls.
+private val LocalList = compositionLocalOf<ReorderList?> { null }
 
 private val LocalReveal = compositionLocalOf<String?> { null }
 
