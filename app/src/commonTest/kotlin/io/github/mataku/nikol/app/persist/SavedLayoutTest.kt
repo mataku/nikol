@@ -236,4 +236,14 @@ class SavedLayoutTest {
     ).normalized()
     assertEquals(listOf(live, null, null), layout.workspaces.flatMap { it.tabs }.map { it.live })
   }
+
+  @Test
+  fun aProjectsPlacesAreCheckedAndFollowTheTabsThatComeBack() {
+    val id = "a".repeat(32)
+    fun workspace(project: SavedProject) = SavedWorkspace(tabs = listOf(SavedTab("/a"), SavedTab("/b")), project = project)
+    val layout = SavedLayout(workspaces = listOf(workspace(SavedProject(id, 1)), workspace(SavedProject(id, 0)), workspace(SavedProject("../x", 0)), workspace(SavedProject("b".repeat(32), 9)))).normalized()
+    assertEquals(listOf(SavedProject(id, 1), null, null, SavedProject("b".repeat(32), null)), layout.workspaces.map { it.project })
+    assertEquals(SavedProject(id, 0), layout.keepingTabs { _, tab -> tab == 1 }.workspaces.first().project)
+    assertEquals(SavedProject(id, null), layout.keepingTabs { _, tab -> tab == 0 }.workspaces.first().project)
+  }
 }

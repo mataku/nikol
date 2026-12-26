@@ -36,6 +36,8 @@ import androidx.compose.ui.text.font.FontFamily
 import io.github.mataku.nikol.app.state.workerLines
 import io.github.mataku.nikol.app.state.workerPromptLines
 import io.github.mataku.nikol.app.state.orchestratorLines
+import io.github.mataku.nikol.app.state.projectLines
+import io.github.mataku.nikol.app.state.shownProjectPrompt
 import io.github.mataku.nikol.ui.core.mac.LocalMacColors
 import io.github.mataku.nikol.ui.core.mac.MacPushButton
 import io.github.mataku.nikol.ui.core.mac.MacSwitch
@@ -115,6 +117,12 @@ internal fun AgentPane(settings: Settings, inputs: OrchestrationInputs, roles: R
     BasicText("Orchestrate with Agents", style = label)
     orchestratorLines(settings, orchestratorFolder).forEach { BasicText(it, style = code) }
     GroupDivider()
+    BasicText("A project's orchestrator", style = label)
+    projectLines("${inputs.projectsFolder}/<project>").forEach { BasicText(it, style = code) }
+    BasicText("What Nikol adds to its system prompt, after the agent guide and project.md or orchestrator.md", style = label)
+    BasicText(shownProjectPrompt("${inputs.projectsFolder}/<project>/state"), style = code)
+    BasicText("Projects are kept in ${inputs.projectsFolder}. An orchestrator is told to write only in its project's state folder.", style = note)
+    GroupDivider()
     BasicText("Around the task in a worker's prompt", style = label)
     workerPromptLines().forEach { BasicText(it, style = code) }
     GroupDivider()
@@ -179,7 +187,7 @@ data class RunsInputs(val folder: String = "", val usage: RunFolders.Usage? = nu
 
 /**
  * What the Orchestration page shows besides the settings: the roles' folder, the orchestrator's folder, what edits roles, the run folders,
- * and the command that links `nikol` onto PATH.
+ * the command that links `nikol` onto PATH, and the folder that holds the projects.
  */
 @Stable
 data class OrchestrationInputs(
@@ -188,4 +196,5 @@ data class OrchestrationInputs(
   val roleEditor: RoleEditor? = null,
   val runs: RunsInputs = RunsInputs(),
   val linkCommand: String? = null,
+  val projectsFolder: String = "",
 )

@@ -26,9 +26,9 @@ import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.ui.core.Spacing
 import kotlinx.coroutines.flow.drop
 
-/** A one-line text field in the settings' style that reports each change; a line break typed or pasted is left out. */
+/** A one-line text field in the settings' style that reports each change; a line break typed or pasted is left out. Without [outlined] it is only its text, for a row of a group that is the field's own ground. */
 @Composable
-fun MacTextField(value: String, onValueChange: (String) -> Unit, tag: String, modifier: Modifier = Modifier, placeholder: String = "") {
+fun MacTextField(value: String, onValueChange: (String) -> Unit, tag: String, modifier: Modifier = Modifier, placeholder: String = "", outlined: Boolean = true) {
   val colors = LocalMacColors.current
   val text = TextStyle(color = colors.text, fontSize = 13.sp)
   val field = remember { TextFieldState(value) }
@@ -41,7 +41,7 @@ fun MacTextField(value: String, onValueChange: (String) -> Unit, tag: String, mo
   LaunchedEffect(field) {
     snapshotFlow { field.text.toString() }.drop(1).collect { change(it) }
   }
-  Box(modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs)) {
+  Box(modifier.then(if (outlined) Modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs) else Modifier)) {
     if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
     BasicTextField(
       field,
@@ -54,9 +54,9 @@ fun MacTextField(value: String, onValueChange: (String) -> Unit, tag: String, mo
   }
 }
 
-/** A text field of several lines in the settings' style that reports each change, for text such as a prompt. */
+/** A text field of several lines in the settings' style that reports each change, for text such as a prompt; [outlined] as for [MacTextField]. */
 @Composable
-fun MacTextArea(value: String, onValueChange: (String) -> Unit, tag: String, modifier: Modifier = Modifier, placeholder: String = "", minLines: Int = 4, maxLines: Int = 12) {
+fun MacTextArea(value: String, onValueChange: (String) -> Unit, tag: String, modifier: Modifier = Modifier, placeholder: String = "", minLines: Int = 4, maxLines: Int = 12, outlined: Boolean = true) {
   val colors = LocalMacColors.current
   val text = TextStyle(color = colors.text, fontSize = 13.sp)
   val field = remember { TextFieldState(value) }
@@ -68,7 +68,7 @@ fun MacTextArea(value: String, onValueChange: (String) -> Unit, tag: String, mod
   LaunchedEffect(field) {
     snapshotFlow { field.text.toString() }.drop(1).collect { change(it) }
   }
-  Box(modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs)) {
+  Box(modifier.then(if (outlined) Modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs) else Modifier)) {
     if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
     BasicTextField(
       field,

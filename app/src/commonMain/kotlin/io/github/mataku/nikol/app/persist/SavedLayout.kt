@@ -2,6 +2,7 @@ package io.github.mataku.nikol.app.persist
 
 import io.github.mataku.nikol.app.chrome.sidebarWidth
 import io.github.mataku.nikol.app.delegation.isSavedRoleName
+import io.github.mataku.nikol.app.project.isProjectId
 import io.github.mataku.nikol.app.state.workspaceNameInput
 import io.github.mataku.nikol.app.terminal.singleLine
 import kotlinx.serialization.SerializationException
@@ -68,7 +69,12 @@ data class SavedWorkspace(
   val splits: List<SavedSplit> = emptyList(),
   /** Higher the later the workspace was updated, and 0 when it never was. */
   val updateRank: Int = 0,
+  val project: SavedProject? = null,
 )
+
+/** The project a workspace was open for, by its id, and the place of its orchestrator's tab, or null when that tab had closed. */
+@Serializable
+data class SavedProject(val id: String, val orchestratorTab: Int? = null)
 
 @Serializable
 data class SavedLayout(
@@ -124,6 +130,8 @@ fun SavedLayout.normalized(): SavedLayout {
   val active = kept.indexOfFirst { it.index == activeWorkspace }.coerceAtLeast(0)
   // Only the first tab naming a kept terminal connects to it: two tabs on one terminal would both read its output and type into it, and closing either would end the other's program.
   val claimedLive = HashSet<String>()
+  // Two workspaces of one project would each start an orchestrator, and both would write its notes.
+  val claimedProjects = HashSet<String>()
   val ranks = countedAnew(kept.map { it.value.updateRank })
   return SavedLayout(
     version = SavedLayout.VERSION,
@@ -137,6 +145,7 @@ fun SavedLayout.normalized(): SavedLayout {
         name = workspace.name?.let(::workspaceNameInput),
         splits = normalizedSplits(workspace.splits, tabs),
         updateRank = ranks[workspace.updateRank] ?: 0,
+        project = workspace.project?.takeIf { isProjectId(it.id) && claimedProjects.add(it.id) }?.let { it.copy(orchestratorTab = it.orchestratorTab?.takeIf { at -> tabs.getOrNull(at)?.worker == false }) },
       )
     },
     sidebarWidth = sidebarWidth?.let(::sidebarWidth),
@@ -200,6 +209,8 @@ fun SavedWorkspace.activeOrCaller(): Int = tabs[activeTab].let { if (it.worker) 
 
 /** Whether [run], saved in this workspace's tab [index], has a caller that comes back as an agent: only that caller can wait for the worker. */
 fun SavedWorkspace.callerResumes(run: SavedRun, index: Int): Boolean {
+  // A project's orchestrator starts anew and knows nothing of the workers of the one before.
+  if (project?.orchestratorTab == run.callerTab) return false
   val caller = tabs.getOrNull(run.callerTab)?.takeIf { run.callerTab != index } ?: return false
   return !caller.worker && caller.agent?.resumeInput() != null
 }
@@ -222,6 +233,7 @@ fun SavedLayout.keepingTabs(keep: (workspace: Int, tab: Int) -> Boolean): SavedL
         name = workspace.name,
         splits = workspace.splits.mapNotNull { it.moved(places) },
         updateRank = workspace.updateRank,
+        project = workspace.project?.let { it.copy(orchestratorTab = places[it.orchestratorTab]) },
       )
     },
   )

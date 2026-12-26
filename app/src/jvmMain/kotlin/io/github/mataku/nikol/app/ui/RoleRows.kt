@@ -23,10 +23,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mataku.nikol.app.control.Presence
+import io.github.mataku.nikol.app.control.RoleEntry
 import io.github.mataku.nikol.app.control.RoleTemplates
 import io.github.mataku.nikol.app.delegation.ROLE_EXTENSION
-import io.github.mataku.nikol.app.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.app.delegation.PROJECT_ROLE
 import io.github.mataku.nikol.app.delegation.RoleFields
+import io.github.mataku.nikol.app.delegation.isWorkerRoleName
 import io.github.mataku.nikol.app.delegation.fields
 import io.github.mataku.nikol.lens.core.visibleText
 import io.github.mataku.nikol.ui.core.mac.Alert
@@ -48,34 +50,46 @@ fun deleteRoleQuestion(name: String): AlertQuestion =
 
 private fun summary(fields: RoleFields): String = listOfNotNull(fields.agent ?: "the caller's agent", fields.model, fields.effort).joinToString(" · ") { visibleText(it) }
 
-/** The entry's own role, orchestrator.md, apart from the workers' since it is the agent the user talks to. */
+/** The roles of the agents the user talks to, orchestrator.md and project.md, apart from the workers'. */
 @Composable
 internal fun OrchestratorGroup(roles: RoleList) {
+  val entries by roles.entries.collectAsState()
+  val own = entries.filter { !isWorkerRoleName(it.name) }
+  if (own.isEmpty()) return
+  SettingsGroup {
+    own.forEachIndexed { index, entry ->
+      if (index > 0) GroupDivider()
+      EntryRoleRow(entry, if (entry.name == PROJECT_ROLE) NO_PROJECT_ROLE else NO_ORCHESTRATOR_ROLE, roles)
+    }
+  }
+}
+
+private const val NO_ORCHESTRATOR_ROLE = "No file yet: Orchestrate with Agents starts Claude Code with Nikol's agent guide alone"
+private const val NO_PROJECT_ROLE = "No file yet: a project's orchestrator follows orchestrator.md"
+
+@Composable
+private fun EntryRoleRow(entry: RoleEntry, missing: String, roles: RoleList) {
   val colors = LocalMacColors.current
   val label = TextStyle(color = colors.text, fontSize = 13.sp)
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
-  val entries by roles.entries.collectAsState()
-  val entry = entries.firstOrNull { it.name == ORCHESTRATOR_ROLE } ?: return
-  SettingsGroup {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        BasicText("orchestrator.md", style = label.copy(fontWeight = FontWeight.SemiBold))
-        val role = entry.role
-        BasicText(
-          when {
-            entry.problem != null -> "orchestrator.md ${entry.problem}"
-            role == null -> "No file yet: Orchestrate with Agents starts Claude Code with Nikol's agent guide alone"
-            else -> listOfNotNull(role.agent ?: "claude", role.model, role.effort).joinToString(" · ") { visibleText(it) }
-          },
-          style = if (entry.problem != null) note.copy(color = colors.warning) else note,
-        )
-      }
-      val role = entry.role
-      when {
-        role == null && entry.problem == null -> MacPushButton("Create", { roles.change { it.create(ORCHESTRATOR_ROLE) } }, Modifier.testTag("role-create-orchestrator"))
-        role != null -> MacPushButton("Edit…", { roles.open(RoleDraft.edit(ORCHESTRATOR_ROLE, role.fields)) }, Modifier.testTag("role-edit-orchestrator"))
-        else -> MacPushButton("Show in Finder", { roles.reveal(ORCHESTRATOR_ROLE) }, Modifier.testTag("role-reveal-orchestrator"))
-      }
+  val name = entry.name
+  val role = entry.role
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+      BasicText("$name.md", style = label.copy(fontWeight = FontWeight.SemiBold))
+      BasicText(
+        when {
+          entry.problem != null -> "$name.md ${entry.problem}"
+          role == null -> missing
+          else -> listOfNotNull(role.agent ?: "claude", role.model, role.effort).joinToString(" · ") { visibleText(it) }
+        },
+        style = if (entry.problem != null) note.copy(color = colors.warning) else note,
+      )
+    }
+    when {
+      role == null && entry.problem == null -> MacPushButton("Create", { roles.change { it.create(name) } }, Modifier.testTag("role-create-$name"))
+      role != null -> MacPushButton("Edit…", { roles.open(RoleDraft.edit(name, role.fields)) }, Modifier.testTag("role-edit-$name"))
+      else -> MacPushButton("Show in Finder", { roles.reveal(name) }, Modifier.testTag("role-reveal-$name"))
     }
   }
 }
@@ -89,7 +103,7 @@ internal fun WorkerRoleGroup(roles: RoleList, onRevealRoles: () -> Unit) {
   val entries by roles.entries.collectAsState()
   val problem by roles.problem.collectAsState()
   var confirming by remember(roles) { mutableStateOf<String?>(null) }
-  val workers = entries.filter { it.name != ORCHESTRATOR_ROLE }
+  val workers = entries.filter { isWorkerRoleName(it.name) }
   problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("role-problem")) }
   SettingsGroup {
     if (workers.isEmpty()) BasicText("No roles yet. Roles are optional: without them every worker runs on the entry's agent with only the task it is given. Add one, or add a template set.", style = note)
@@ -145,10 +159,9 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
   val current = draft ?: return
   val colors = LocalMacColors.current
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
-  val isOrchestrator = current.name == ORCHESTRATOR_ROLE
+  val talksToUser = !current.isNew && !isWorkerRoleName(current.name)
   val title = when {
     current.isNew -> "New Role"
-    isOrchestrator -> "orchestrator.md"
     else -> "${current.name}.md"
   }
   Sheet(title, onCancel = roles::cancel, tag = "role-sheet") {
@@ -164,7 +177,7 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
         shown,
         { agent ->
           when {
-            agent == null -> if (isOrchestrator) "claude (default)" else "The caller's agent"
+            agent == null -> if (talksToUser) "claude (default)" else "The caller's agent"
             agent !in agents -> "${visibleText(agent)} (not in agents)"
             else -> agent
           }
@@ -180,13 +193,13 @@ internal fun RoleSheet(roles: RoleList, agents: List<String>) {
     SheetRow("Effort") {
       MacTextField(current.fields.effort.orEmpty(), onValueChange = { roles.update { d -> d.copy(fields = d.fields.copy(effort = it)) } }, tag = "sheet-effort", modifier = Modifier.fillMaxWidth(), placeholder = "the agent's default")
     }
-    if (!isOrchestrator) {
+    if (!talksToUser) {
       SheetRow("Description") {
         MacTextField(current.fields.description.orEmpty(), onValueChange = { roles.update { d -> d.copy(fields = d.fields.copy(description = it)) } }, tag = "sheet-description", modifier = Modifier.fillMaxWidth(), placeholder = "What the role is for")
       }
     }
     BasicText(
-      if (isOrchestrator) "Its text goes into the system prompt of the agent you talk to." else "The entry agent picks a role by its description.",
+      if (talksToUser) "Its text goes into the system prompt of the agent you talk to." else "The entry agent picks a role by its description.",
       style = note,
     )
     problem?.let { BasicText(it, style = note.copy(color = colors.warning), modifier = Modifier.testTag("sheet-problem")) }

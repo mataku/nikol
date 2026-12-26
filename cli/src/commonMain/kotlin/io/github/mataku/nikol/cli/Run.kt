@@ -286,8 +286,8 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
 
   // The fixed text still helps when nikol is not running, so a failure to reach it only leaves the user's part out.
   private fun guide(): String {
-    val instructions = try {
-      Codec.result(call(seconds = 0) { Codec.request(Methods.GUIDE) }, GuideResult.serializer()).instructions
+    val result = try {
+      Codec.result(call(seconds = 0) { Codec.request(Methods.GUIDE) }, GuideResult.serializer())
     } catch (_: TransportException) {
       null
     } catch (_: CliException) {
@@ -295,7 +295,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     } catch (_: IllegalArgumentException) {
       null
     }
-    return guideWith(instructions)
+    return if (result == null) guideWith(null) else guideWith(result.instructions, result.role)
   }
 
   private fun roles(options: Options): Int {

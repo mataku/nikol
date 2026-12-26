@@ -17,7 +17,10 @@ const val ROLE_EXTENSION = ".md"
 // It is never listed or started as a worker: a worker with the entry's instructions would hand work out again.
 const val ORCHESTRATOR_ROLE = "orchestrator"
 
-fun isWorkerRoleName(name: String): Boolean = isRoleName(name) && name != ORCHESTRATOR_ROLE
+// Apart from the orchestrator's, since a project goes on for days and keeps notes; without the file a project follows orchestrator.md.
+const val PROJECT_ROLE = "project"
+
+fun isWorkerRoleName(name: String): Boolean = isRoleName(name) && name != ORCHESTRATOR_ROLE && name != PROJECT_ROLE
 
 // A file's name holds at most 255 bytes, ".md" included, so a longer name names no role; kept and saved names are held to it, since each goes to every lens on every change of state.
 const val MAX_ROLE_NAME_LENGTH = 252

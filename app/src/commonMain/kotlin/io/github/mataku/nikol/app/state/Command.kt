@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.app.state
 
 import io.github.mataku.nikol.app.git.PanePlace
+import io.github.mataku.nikol.app.project.ProjectForm
+import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.app.scheduler.TaskForm
 import io.github.mataku.nikol.settings.core.input.KeyAction
 import io.github.mataku.nikol.settings.core.input.KeyChord
@@ -36,6 +38,23 @@ sealed class Command(val name: String) {
 
   /** Moves workspace [id] right before [before], or to the end without one. */
   data class MoveWorkspace(val id: WorkspaceId, val before: WorkspaceId?) : Command("workspace.move")
+
+  /** Opens the form for project [id], or for a new one; with another form open, that one is asked first. */
+  data class OpenProjectForm(val id: ProjectId? = null) : Command("project.form.open")
+
+  /** Closes the form with what was typed in it, and opens the one that waits, if one does. */
+  data object CloseProjectForm : Command("project.form.close")
+
+  /** Stays with the open form, and forgets the one that waits. */
+  data object KeepProjectForm : Command("project.form.keep")
+
+  /** Makes a project from [form] and opens it. */
+  data class CreateProject(val form: ProjectForm) : Command("project.create")
+
+  data class EditProject(val id: ProjectId, val form: ProjectForm) : Command("project.edit")
+
+  /** Shows the project's workspace, or opens one with a new orchestrator. */
+  data class OpenProject(val id: ProjectId) : Command("project.open")
 
   data class SetSidebarWidth(val width: Int) : Command("sidebar.width.set")
 
