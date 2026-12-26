@@ -26,6 +26,7 @@ import io.github.mataku.nikol.app.control.Presence
 import io.github.mataku.nikol.app.control.RoleEntry
 import io.github.mataku.nikol.app.control.RoleTemplates
 import io.github.mataku.nikol.app.delegation.ROLE_EXTENSION
+import io.github.mataku.nikol.app.delegation.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.app.delegation.PROJECT_ROLE
 import io.github.mataku.nikol.app.delegation.RoleFields
 import io.github.mataku.nikol.app.delegation.isWorkerRoleName
@@ -242,12 +243,16 @@ internal fun TemplateSetSheet(roles: RoleList) {
     val adds = current.files.any { it.presence == Presence.MISSING }
     BasicText(
       if (adds) {
-        "Their text goes into the agents' prompts: orchestrator.md into the entry's, the others into each worker's. A file already in the roles folder is never replaced."
+        "Their text goes into the agents' prompts: orchestrator.md into the entry's, project.md into that of a project's orchestrator, the others into each worker's. A file already in the roles folder is never replaced."
       } else {
         "Every file of this set is already in the roles folder."
       },
       style = note,
     )
+    // Adding the file alone changes what projects follow, though the user's orchestrator.md is kept.
+    if (current.files.any { it.name == PROJECT_ROLE && it.presence == Presence.MISSING } && current.files.any { it.name == ORCHESTRATOR_ROLE && it.presence == Presence.PRESENT }) {
+      BasicText("Projects follow your orchestrator.md now. With project.md added, they follow that instead.", style = note, modifier = Modifier.testTag("template-project-note"))
+    }
     FormButtons(
       cancel = FormButton("Cancel", roles::cancelTemplateSet, "template-cancel"),
       primary = if (adds) FormButton("Add", roles::addTemplateSet, "template-add") else null,

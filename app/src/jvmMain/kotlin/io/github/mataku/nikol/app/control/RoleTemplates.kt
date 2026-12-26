@@ -2,6 +2,7 @@ package io.github.mataku.nikol.app.control
 
 import io.github.mataku.nikol.app.persist.defaultLayoutPath
 import io.github.mataku.nikol.app.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.app.delegation.PROJECT_ROLE
 import io.github.mataku.nikol.app.delegation.ROLE_EXTENSION
 import io.github.mataku.nikol.app.delegation.parseRole
 import java.io.IOException
@@ -34,7 +35,7 @@ class RoleTemplates(val folder: Path) {
 
   companion object {
     val SETS = listOf("any-agent", "claude-and-codex")
-    val NAMES = listOf(ORCHESTRATOR_ROLE, "investigate", "architect", "implement", "bugfix", "perf", "refactor", "review")
+    val NAMES = listOf(ORCHESTRATOR_ROLE, PROJECT_ROLE, "investigate", "architect", "implement", "bugfix", "perf", "refactor", "review")
 
     // What nikol wrote at the top of the folder before the templates came in sets.
     private val SINGLE_SET = listOf(ORCHESTRATOR_ROLE, "implement", "review")
