@@ -62,6 +62,7 @@ class ChooserTest {
           const item = list.event(name, payload);
           if (item !== null) picked = JSON.stringify(item);
           if (name === "read") picked = JSON.stringify({ query: list.query, selected: list.selected });
+          if (name === "checked") picked = JSON.stringify(list.checked);
         },
         render() { return nikol.ui.column([list.view(), nikol.ui.text(picked)]); },
       });
@@ -75,6 +76,14 @@ class ChooserTest {
   private fun type(text: String): Shown = event("change", buildJsonObject { put("id", "chooser:query"); put("text", text) }.toString())
 
   private fun key(key: String): Shown = event("key", """{"key":"$key"}""")
+
+  private fun tab(shift: Boolean = false): Shown = event("key", """{"key":"tab","shift":$shift}""")
+
+  /** The titles of the rows drawn with a check, in a list that takes several. */
+  private val Shown.checks get() = buttons.map(::texts).filter { it.first() == "✓" }.map { it[1] }
+
+  /** The title of the selected row in a list that takes several, whose rows start with the check. */
+  private val Shown.at get() = buttons.singleOrNull { it.selected }?.let { texts(it)[1] }
 
   private val fruits = listOf("apple", "banana", "cherry")
 
@@ -348,6 +357,177 @@ class ChooserTest {
     assertTrue(shown.buttons.all { it.id.startsWith("fruit:row:") })
     assertEquals(fruits, type("an").titles)
     assertEquals(listOf("banana"), event("change", """{"id":"fruit:query","text":"an"}""").titles)
+  }
+
+  @Test
+  fun withoutMultipleTabDoesNothingAndTheListHasNoChecks() {
+    list("{}", fruits)
+    val shown = tab()
+    assertEquals("apple", shown.selected)
+    assertEquals(listOf("apple"), texts(shown.buttons[0]))
+    assertEquals("[]", event("checked", "{}").picked)
+    assertEquals("\"apple\"", key("enter").picked)
+  }
+
+  @Test
+  fun tabChecksTheSelectedRowAndMovesDownAndWithShiftUp() {
+    list("{ multiple: true }", fruits)
+    val first = tab()
+    assertEquals(listOf("apple"), first.checks)
+    assertEquals("banana", first.at)
+    assertEquals(listOf("1 checked"), first.notes)
+    val second = tab(shift = true)
+    assertEquals(listOf("apple", "banana"), second.checks)
+    assertEquals("apple", second.at)
+    val third = tab(shift = true)
+    assertEquals(listOf("banana"), third.checks)
+    assertEquals("apple", third.at)
+  }
+
+  // Going round would take the checks off again from the top for someone who holds Tab down; at the end only the last row's check turns.
+  @Test
+  fun tabStopsAtTheLastRow() {
+    list("{ multiple: true }", fruits)
+    tab()
+    tab()
+    val last = tab()
+    assertEquals(fruits, last.checks)
+    assertEquals("cherry", last.at)
+    assertEquals(listOf("apple", "banana"), tab().checks)
+  }
+
+  @Test
+  fun returnGivesTheCheckedItemsInTheOrderOfTheItems() {
+    list("{ multiple: true }", fruits)
+    key("down")
+    key("down")
+    tab()
+    key("up")
+    key("up")
+    tab()
+    assertEquals("""["apple","cherry"]""", key("enter").picked)
+  }
+
+  @Test
+  fun returnWithNothingCheckedGivesTheSelectedItemAloneAndNothingWithoutRows() {
+    list("{ multiple: true }", fruits)
+    assertEquals("""["banana"]""", key("down").let { key("enter") }.picked)
+    list("{ multiple: true }", fruits)
+    type("zzz")
+    assertEquals("", key("enter").picked)
+  }
+
+  @Test
+  fun aCheckStaysWhileItsRowIsFilteredOutOrPastTheLimit() {
+    list("{ multiple: true, limit: 2 }", fruits)
+    tab()
+    val filtered = type("cherry")
+    assertEquals(emptyList(), filtered.checks)
+    assertEquals(listOf("1 checked"), filtered.notes)
+    tab()
+    val all = type("")
+    assertEquals(listOf("apple"), all.checks)
+    assertEquals(listOf("1 more", "2 checked"), all.notes)
+    assertEquals("""["apple","cherry"]""", key("enter").picked)
+  }
+
+  @Test
+  fun aClickChecksTheRowAndChoosesNothing() {
+    val shown = list("{ multiple: true }", fruits)
+    val clicked = event("click", """{"id":"${shown.buttons[1].id}"}""")
+    assertEquals("", clicked.picked)
+    assertEquals(listOf("banana"), clicked.checks)
+    assertEquals("banana", clicked.at)
+    assertEquals(emptyList(), event("click", """{"id":"${shown.buttons[1].id}"}""").checks)
+  }
+
+  // The click was sent for the row the user saw; it must not check the item that took the row's place.
+  @Test
+  fun aClickOnARowWhoseItemHasGoneChecksNothing() {
+    val shown = list("{ multiple: true }", fruits)
+    event("items", """{"items":["cherry","damson"]}""")
+    val clicked = event("click", """{"id":"${shown.buttons[0].id}"}""")
+    assertEquals(emptyList(), clicked.checks)
+    assertEquals("[]", event("checked", "{}").picked)
+  }
+
+  // What Return gives is always among the items the lens holds now.
+  @Test
+  fun newItemsDropTheChecksOfItemsThatLeftAndKeepTheOthers() {
+    list("{ multiple: true }", fruits)
+    tab()
+    tab()
+    val changed = event("items", """{"items":["damson","banana"]}""")
+    assertEquals(listOf("banana"), changed.checks)
+    assertEquals(listOf("1 checked"), changed.notes)
+    event("items", """{"items":["apple","banana"]}""")
+    assertEquals("""["banana"]""", event("checked", "{}").picked)
+  }
+
+  // A popup that stays open after Return would otherwise give the same items again, some of them filtered out of sight.
+  @Test
+  fun returnTakesTheChecksOffTheItemsItGives() {
+    list("{ multiple: true }", fruits)
+    tab()
+    val given = key("enter")
+    assertEquals("""["apple"]""", given.picked)
+    assertEquals(emptyList(), given.checks)
+    assertEquals(emptyList(), given.notes)
+    assertEquals("[]", event("checked", "{}").picked)
+  }
+
+  @Test
+  fun tabWithAnotherModifierIsLeftToTheLens() {
+    list("{ multiple: true }", fruits)
+    for (modifier in listOf("ctrl", "alt", "cmd")) {
+      val shown = event("key", """{"key":"tab","shift":false,"$modifier":true}""")
+      assertEquals(emptyList(), shown.checks)
+      assertEquals("apple", shown.at)
+    }
+  }
+
+  // The lens's own match may throw while new items are ranked; the rows of the items before must not stay to be checked or given.
+  @Test
+  fun aMatchThatThrowsOnNewItemsLeavesNoRowOfTheOldOnes() {
+    val shown = list("""{ multiple: true, match: (query, item) => { if (item === "damson") throw new Error("no"); return 0; } }""", fruits)
+    type("a")
+    engine.dispatch("""{"event":{"name":"items","payload":{"items":["damson"]}}}""")
+    engine.dispatch("""{"event":{"name":"click","payload":{"id":"${shown.buttons[0].id}"}}}""")
+    tab()
+    assertEquals("[]", event("checked", "{}").picked)
+    val given = key("enter")
+    assertEquals("[]", given.picked)
+    assertEquals(emptyList(), given.buttons)
+  }
+
+  // As a lens that lists tabs does: the items are set again with every new state, as new objects with the same ids.
+  @Test
+  fun checksOnItemsSetAgainAsNewObjectsAreAllGivenAsTheNewObjects() {
+    val tabs = """[{"id":3,"title":"fish","detail":"one"},{"id":5,"title":"claude","detail":"one"},{"id":8,"title":"vim","detail":"two"}]"""
+    list("{ multiple: true }")
+    event("items", """{"items":$tabs}""")
+    tab()
+    event("items", """{"items":$tabs}""")
+    key("down")
+    val checked = tab()
+    assertEquals(listOf("fish", "vim"), checked.checks)
+    assertEquals(listOf("2 checked"), checked.notes)
+    event("items", """{"items":${tabs.replace("claude", "✳ claude")}}""")
+    assertEquals("""[{"id":3,"title":"fish","detail":"one"},{"id":8,"title":"vim","detail":"two"}]""", key("enter").picked)
+  }
+
+  @Test
+  fun aLensDrawsItsOwnRowsWithTheirChecks() {
+    list("""{ multiple: true, row: (item, selected, checked) => nikol.ui.text((checked ? "[x] " : "[ ] ") + item) }""", fruits)
+    assertEquals(listOf("[x] apple", "[ ] banana", "[ ] cherry"), tab().titles)
+  }
+
+  @Test
+  fun anItemGivenAsAnObjectIsCheckedByItsIdAndGivenBackAsItIs() {
+    list("""{ multiple: true, items: [{ id: 7, title: "Seven", note: "a number" }, { id: 8 }] }""")
+    val shown = tab()
+    assertEquals(listOf("✓", "Seven", "a number"), texts(shown.buttons[0]))
+    assertEquals("""[{"id":7,"title":"Seven","note":"a number"}]""", key("enter").picked)
   }
 
   @Test
