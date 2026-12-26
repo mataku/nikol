@@ -84,6 +84,7 @@ fun lensState(
             idleWorkers = state.workers[tab.id].orEmpty().count { it.idle },
             app = info?.runningAgent?.id ?: runs[tab.id]?.agent?.let(::visibleText)?.take(MAX_PLACE_LENGTH),
             run = runs[tab.id]?.let { LensRun(it.id.value, it.role, it.task, it.resultPath, it.startedAt) },
+            updateRank = tab.updateRank,
           )
         },
         project = workspace.project?.id?.value,

@@ -59,7 +59,7 @@ data class TerminalInfo(
   val worker: Boolean = false,
   // Not read from the records when the shell comes back: the shell's next prompt ends them, and it reaches nikol before the foreground change does.
   val agentReportedSinceShell: Boolean = false,
-  // Whether an agent stopping here has moved the workspace up since the user last typed here; see withAgentStopped.
+  // Whether an agent stopping here has moved the tab and its workspace up since the user last typed here; see withAgentStopped.
   val stopMovedWorkspace: Boolean = false,
   val place: PanePlace? = null,
 )
@@ -67,7 +67,8 @@ data class TerminalInfo(
 val TerminalInfo.runningAgent: AgentApp?
   get() = if (foregroundIsShell) null else agent.records.values.filterNot { it.ended }.firstNotNullOfOrNull { AgentApp.of(it.app) }
 
-data class Tab(val id: TabId, val terminal: TerminalId)
+/** [updateRank] is higher the later the tab was updated among those of its workspace, by what updates a [Workspace], and 0 when it never was. */
+data class Tab(val id: TabId, val terminal: TerminalId, val updateRank: Int = 0)
 
 /** A tab of two or more panes; a tab of one pane has none. [focused] is the pane it comes back to. */
 data class Split(val root: SplitNode, val focused: TabId) {

@@ -109,7 +109,7 @@ internal fun InterfaceRows(
       enabled = sidebarOverride == null,
     )
   }
-  SettingRow("Workspace order", "Drag workspaces into place, or show the one updated last first, when you type in it or an agent in it stops; ⌘1 to ⌘9 and the Workspace menu follow the same order") {
+  SettingRow("Workspace order", "Drag workspaces into place, or show the one updated last first, when you type in it or an agent in it stops; ⌘1 to ⌘9 and the Workspace menu follow the same order, and so do the agents of each workspace in the sidebar") {
     ChoicePicker(settings.workspaceOrder, WorkspaceOrder.entries, ::workspaceOrderLabel, "workspace-order", { onCommand(Command.SetWorkspaceOrder(it)) }, width = 220.dp)
   }
   AgentIconRow(iconFolder, onRevealIcons)

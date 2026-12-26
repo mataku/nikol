@@ -31,6 +31,9 @@ private inline fun <T> List<T>.inSections(projectsBelow: Boolean, workspace: (T)
 /** The rank that puts a workspace above all others in the recent order. */
 fun AppState.nextUpdateRank(): Int = (workspaces.maxOfOrNull { it.updateRank } ?: 0) + 1
 
+/** The rank that puts a tab above all others of its workspace in the recent order. */
+fun Workspace.nextTabRank(): Int = tabs.maxOf { it.updateRank } + 1
+
 /** The state after the user typed in [terminal]; this same state when nothing changes, as for every key but the first. */
 fun AppState.withTypedIn(terminal: TerminalId): AppState {
   val info = terminals[terminal] ?: return this
@@ -39,7 +42,7 @@ fun AppState.withTypedIn(terminal: TerminalId): AppState {
 }
 
 /**
- * The state after an agent in [terminal] stopped: its workspace moves up once for each time the user typed there, and once for a new tab.
+ * The state after an agent in [terminal] stopped: its tab and its workspace move up once for each time the user typed there, and once for a new tab.
  *
  * Not at every stop: the stop is whatever the program in the tab reports, and a file shown with cat or the far side of an ssh session can report too.
  * Moving at every report would let it put its workspace first again and again, each time changing where ⌘1 to ⌘9 lead just before the user presses one.
@@ -52,10 +55,24 @@ fun AppState.withAgentStopped(terminal: TerminalId): AppState {
 }
 
 private fun AppState.withUpdated(terminal: TerminalId): AppState {
-  val updated = workspaceOfTerminal(terminal) ?: return this
-  if (updated.updateRank > 0 && workspaces.none { it.id != updated.id && it.updateRank >= updated.updateRank }) return this
-  val rank = nextUpdateRank()
-  return copy(workspaces = workspaces.map { if (it.id == updated.id) it.copy(updateRank = rank) else it })
+  val workspace = workspaceOfTerminal(terminal) ?: return this
+  val tab = workspace.tabs.first { it.terminal == terminal }.id
+  val isLast = workspace.updateRank > 0 && workspaces.none { it.id != workspace.id && it.updateRank >= workspace.updateRank }
+  val raised = workspace.withTabUpdated(callerOf(tab) ?: tab)
+  if (isLast && raised === workspace) return this
+  val updated = if (isLast) raised else raised.copy(updateRank = nextUpdateRank())
+  return copy(workspaces = workspaces.map { if (it.id == updated.id) updated else it })
+}
+
+// A worker shows under the agent that started it and moves with it, so typing in the worker updates that agent's tab.
+private fun AppState.callerOf(tab: TabId): TabId? =
+  if (tab in workerTabs) workers.entries.first { (_, runs) -> runs.any { it.tab == tab } }.key else null
+
+private fun Workspace.withTabUpdated(id: TabId): Workspace {
+  val tab = tabs.firstOrNull { it.id == id } ?: return this
+  if (tabs.none { it.id != id && it.updateRank >= tab.updateRank }) return this
+  val rank = nextTabRank()
+  return copy(tabs = tabs.map { if (it.id == id) it.copy(updateRank = rank) else it })
 }
 
 /**

@@ -203,6 +203,15 @@ class AppLensStateTest {
   }
 
   @Test
+  fun givesTheTabsInTheTabBarsOrderWithTheirRanksInEitherOrder() {
+    val ranked = state.copy(workspaces = state.workspaces.map { it.copy(tabs = it.tabs.mapIndexed { index, tab -> tab.copy(updateRank = index + 1) }) })
+    for (order in WorkspaceOrder.entries) {
+      val tabs = lensState(ranked.copy(settings = Settings(workspaceOrder = order))).workspaces.single().tabs
+      assertEquals(listOf(1 to 1, 2 to 2), tabs.map { it.id to it.updateRank }, "$order")
+    }
+  }
+
+  @Test
   fun carriesTheSessionIdOfTheAgentInATab() {
     val id = "7a9412ae-d34d-4fa9-9053-1dcc88c96070"
     val tabs = lensState(state) { terminal, _ -> if (terminal == TerminalId(2)) id else null }.workspaces.single().tabs

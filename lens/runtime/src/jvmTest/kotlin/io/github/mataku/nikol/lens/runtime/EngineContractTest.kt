@@ -127,6 +127,33 @@ abstract class EngineContractTest {
     )
   }
 
+  // A call past the limit stops the lens and the reply is then a failure, so this holds the slowest input the list's own limits allow inside one call:
+  // ten thousand items of the longest text it reads, and eight words whose letters are found only at each text's end.
+  @Test
+  fun aChooserRanksTenThousandLongItemsAgainstEightWordsInsideOneCall() {
+    val engine = engine()
+    engine.load(
+      """
+      const list = nikol.chooser({ limit: 2 });
+      list.items = Array.from({ length: 10000 }, (_, at) => ({ id: at, title: "a".repeat(380) + "/File" + at + ".kz" }));
+      nikol.register({
+        event(name, payload) { list.event(name, payload); },
+        render() { return nikol.ui.text(list.selected.id + " of " + list.view().children.length); },
+      });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals(
+      """{"tree":{"type":"text","text":"0 of 4"}}""",
+      engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"kz kz kz kz kz kz kz kz"}}}""").reply(),
+    )
+    assertEquals(
+      """{"tree":{"type":"text","text":"4242 of 3"}}""",
+      engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"e4242 kz"}}}""").reply(),
+    )
+  }
+
   @Test
   fun theLastStateIsKeptForAnEventWithoutOne() {
     val engine = engine()

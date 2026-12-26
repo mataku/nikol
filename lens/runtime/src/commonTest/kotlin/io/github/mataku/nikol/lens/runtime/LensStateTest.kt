@@ -16,7 +16,7 @@ class LensStateTest {
     val json = Json.parseToJsonElement(lensStateJson(LensState(listOf(LensWorkspace(1, "nikol", true, listOf(tab))), focused = true))).jsonObject
     val sent = json["workspaces"]!!.jsonArray[0].jsonObject["tabs"]!!.jsonArray[0].jsonObject
 
-    assertEquals(emptySet(), setOf("group", "shown", "place", "branch", "startedBy", "idleWorkers", "app", "run") - sent.keys)
+    assertEquals(emptySet(), setOf("group", "shown", "place", "branch", "startedBy", "idleWorkers", "app", "run", "updateRank") - sent.keys)
     assertEquals(emptySet(), setOf("since", "children") - sent["agents"]!!.jsonArray[0].jsonObject.keys)
     assertEquals("""{"layout":"split","sections":["projects","workspaces"]}""", (json["sidebar"] as JsonObject).toString())
   }

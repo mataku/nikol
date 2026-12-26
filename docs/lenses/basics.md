@@ -103,7 +103,8 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
           "startedBy": null,
           "idleWorkers": 0,
           "app": "claude-code",
-          "run": null
+          "run": null,
+          "updateRank": 1
         }
       ]
     }
@@ -127,6 +128,7 @@ For complete lenses, read `examples/lenses/agents` (a tree of workspaces and tab
 - `projects` are the user's projects, open or not, by title. `workspace` is the `id` of the workspace a project is open in, or `null` while it is closed, and that workspace has the project's `id` in its `project`, `null` in the others, and the project's title for its `name`. `done` is a mark the user sets. A project's instructions and folders are left out.
 - `sidebar.sections` are the sidebar's parts from the top, the workspaces of projects (`projects`) and the others (`workspaces`), in the order the user drags them into.
 - `workspaces` are in the order Nikol shows them, section by section, which ⌘1 to ⌘9 follow. `workspaceOrder` says which order that is, as chosen in Settings > Appearance: `manual`, the one the user drags them into, or `recent`, the one updated last first, in each section, by the user typing in it or by an agent in it stopping. With `recent`, `run("workspace.move", …)` does nothing.
+- A workspace's `tabs` are always in the order of the tab bar. `updateRank` is higher the later the tab was updated among those of its workspace, by the user making it, typing in it or in a worker its agent started, or by its agent stopping. Only which of two is higher means something: `0` is a tab that nothing has raised yet, which a workspace's only tab can stay while the user types in it. To list agents as the workspaces are listed, sort the tabs by it, highest first, when `workspaceOrder` is `recent`, taking the highest of a `group` for all its panes so that they stay together. Do not sort workers by their own: list each under the tab in `startedBy`, which is raised for it.
 - Every field is present in every state, with `null`, `0`, `false` or `[]` when there is nothing to show.
 - `keys` lists Nikol's shortcuts with the keys set now, as Settings shows them: `{ command, description, key }`, where `key` is `null` for a shortcut without a key, such as `{ "command": "app.shortcuts.toggle", "description": "Show shortcuts", "key": "⌘/" }`. A popup's key has `command` `lens.popup.toggle` and the lens's folder name in `id`.
 - Terminal titles are left out: some agents turn a spinner in theirs, and every turn would run `render` again.

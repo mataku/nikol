@@ -37,6 +37,38 @@ test("a worker without a report gets a line named after its tab, with its agent'
   assert.equal(line.app, "codex");
 });
 
+const ranked = (workspaceOrder) => ({
+  workspaceOrder,
+  workspaces: [
+    {
+      id: 1,
+      name: "nikol",
+      active: true,
+      tabs: [
+        tab(1, "Claude Code", [agent("Never typed in", "idle")], { updateRank: 0 }),
+        tab(2, "Claude Code", [agent("Older", "blocked")], { updateRank: 1 }),
+        tab(3, "Claude Code", [agent("Never typed in either", "idle")], { updateRank: 0 }),
+        tab(4, "Claude Code", [agent("Newest", "working", [agent("Explore", "working")])], { updateRank: 2 }),
+        tab(5, "Codex", [agent("Review", "done")], { startedBy: 4, updateRank: 0 }),
+      ],
+    },
+  ],
+});
+
+test("in the recent order a workspace's agents go by which was updated last, each with its subagents and workers", () => {
+  assert.deepEqual(agents(agentLines(ranked("recent"))), ["# nikol", "Newest", "  Explore", "  Review", "Older", "Never typed in", "Never typed in either"]);
+});
+
+test("in the recent order the panes of a split tab stay together, where the one updated last puts them", () => {
+  const pane = (id, name, group, updateRank) => tab(id, "Claude Code", [agent(name, "idle")], { group, updateRank });
+  const tabs = [pane(1, "Other", 1, 2), pane(2, "Left", 2, 1), pane(3, "Right", 2, 3)];
+  assert.deepEqual(agents(agentLines({ workspaceOrder: "recent", workspaces: [{ id: 1, name: "nikol", active: true, tabs }] })), ["# nikol", "Left", "Right", "Other"]);
+});
+
+test("in the manual order a workspace's agents keep the order of the tab bar", () => {
+  assert.deepEqual(agents(agentLines(ranked("manual"))), ["# nikol", "Never typed in", "Older", "Never typed in either", "Newest", "  Explore", "  Review"]);
+});
+
 test("a worker closes on its own, and an agent with workers that are done can close those", () => {
   const menus = agentLines(state).filter((line) => !line.group).map((line) => menuOf(line).map((item) => item.id));
   assert.deepEqual(menus, [[], ["closeIdle"], [], ["close"], ["close"]]);

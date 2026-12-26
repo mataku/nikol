@@ -27,7 +27,7 @@ const val LENS_MAIN_NAME = "main.js"
 /** The source of the `nikol` module, which hands out the global the bootstrap made. */
 const val NIKOL_EXPORTS = """
   const nikol = globalThis.nikol;
-  export const { ui, register, home, place, readTextFile, listFolder, watchFolder, timer, run, popup, side, button, dock, exec, data, clipboard, notice } = nikol;
+  export const { ui, chooser, register, home, place, readTextFile, listFolder, watchFolder, timer, run, popup, side, button, dock, exec, data, clipboard, notice } = nikol;
   export default nikol;
 """
 
@@ -125,8 +125,189 @@ const val LENS_BOOTSTRAP = """
       },
     };
 
+    const WORD_BREAKS = "/-_. :";
+    // A capital differs from its folded letter, so no letter is folded again while ranking.
+    const startsWord = (entry, at) =>
+      at === 0 || WORD_BREAKS.includes(entry.text[at - 1]) || (entry.text[at] !== entry.folded[at] && entry.text[at - 1] === entry.folded[at - 1]);
+    // The shortest run of within that holds word and ends at end, scored; indexOf and lastIndexOf rather than a loop over the letters, which the engine runs many times slower.
+    const runScore = (word, entry, within, end) => {
+      let score = 0;
+      let later = -1;
+      let at = end;
+      for (let next = word.length - 1; next >= 0; next--) {
+        at = within.lastIndexOf(word[next], at);
+        score += 1 + (startsWord(entry, at) ? 8 : 0) + (later === at + 1 ? 5 : 0);
+        later = at;
+        at--;
+      }
+      return score - (end - later + 1 - word.length) + (later === 0 ? 4 : 0);
+    };
+    // The better of the first run that holds word and the last: the first alone would rank "kt" in "src/kotlin/App.kt" by the letters of "kotlin".
+    const wordScore = (word, entry) => {
+      const within = word.folds ? entry.folded : entry.text;
+      const letters = word.text;
+      let end = -1;
+      for (let next = 0; next < letters.length; next++) {
+        end = within.indexOf(letters[next], end + 1);
+        if (end < 0) return null;
+      }
+      const first = runScore(letters, entry, within, end);
+      const last = within.lastIndexOf(letters[letters.length - 1]);
+      return last === end ? first : Math.max(first, runScore(letters, entry, within, last));
+    };
+    const fuzzyScore = (words, entry) => {
+      let score = 0;
+      for (const word of words) {
+        const one = wordScore(word, entry);
+        if (one === null) return null;
+        score += one;
+      }
+      return score - entry.text.length / 1000;
+    };
+    // Lower case of the same length as text, so that a position in one is the same letter in the other: a letter whose lower case is longer, as "İ", stays as it is.
+    const foldedOf = (text) => {
+      const folded = text.toLowerCase();
+      if (folded.length === text.length) return folded;
+      return Array.from(text, (letter) => (letter.toLowerCase().length === letter.length ? letter.toLowerCase() : letter)).join("");
+    };
+    // Each letter typed ranks every item against every word inside one call, which has a time limit; a pasted line of a thousand characters would be hundreds of words, and one item of a megabyte a scan of all of it.
+    const MAX_CHOOSER_QUERY = 100;
+    const MAX_CHOOSER_WORDS = 8;
+    const MAX_CHOOSER_TEXT = 400;
+    const MAX_CHOOSER_ID = 64;
+
+    const chooser = (options) => {
+      const given = options || {};
+      const prefix = given.id === undefined || given.id === null ? "chooser" : String(given.id).slice(0, MAX_CHOOSER_ID);
+      const field = prefix + ":query";
+      const rowPrefix = prefix + ":row:";
+      const limit = Number.isFinite(given.limit) ? Math.min(100, Math.max(1, Math.floor(given.limit))) : 50;
+      const empty = given.empty === undefined ? "No matches" : String(given.empty);
+      const page = 10;
+      let entries = [];
+      let matched = [];
+      let query = "";
+      let cursor = null;
+      // A row keeps its number while its item stays, and a number is never given again: a click sent before the items changed must not choose the item that took the row's place.
+      let rowNumbers = new Map();
+      let nextRow = 0;
+
+      const entriesOf = (items) => {
+        const seen = new Set();
+        const read = [];
+        const numbers = new Map();
+        for (const item of Array.isArray(items) ? items : []) {
+          const named = item !== null && typeof item === "object";
+          const raw = named ? item.id : item;
+          if (typeof raw !== "string" && typeof raw !== "number") continue;
+          const id = String(raw);
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const title = (named && item.title !== undefined && item.title !== null ? String(item.title) : id).slice(0, MAX_CHOOSER_TEXT);
+          const keywords = named && Array.isArray(item.keywords) ? item.keywords.map(String).join(" ") : "";
+          const text = (keywords === "" ? title : title + " " + keywords).slice(0, MAX_CHOOSER_TEXT);
+          const number = rowNumbers.has(id) ? rowNumbers.get(id) : nextRow++;
+          numbers.set(id, number);
+          read.push({ id, title, text, folded: foldedOf(text), item, row: rowPrefix + number });
+        }
+        rowNumbers = numbers;
+        return read;
+      };
+      const shown = () => (matched.length > limit ? matched.slice(0, limit) : matched);
+      const refresh = (keep) => {
+        const words = query
+          .slice(0, MAX_CHOOSER_QUERY)
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, MAX_CHOOSER_WORDS)
+          .map((text) => ({ text, folds: text === text.toLowerCase() }));
+        if (words.length === 0) {
+          matched = entries;
+        } else {
+          const scored = [];
+          for (const entry of entries) {
+            const score = given.match ? given.match(query, entry.item) : fuzzyScore(words, entry);
+            if (typeof score === "number" && !Number.isNaN(score)) scored.push({ entry, score });
+          }
+          // The sort is stable, so items of one score stay in the order the lens gave them.
+          scored.sort((a, b) => b.score - a.score);
+          matched = scored.map((one) => one.entry);
+        }
+        const rows = shown();
+        cursor = keep !== null && rows.some((entry) => entry.id === keep) ? keep : rows.length > 0 ? rows[0].id : null;
+      };
+      const selected = () => {
+        const entry = shown().find((one) => one.id === cursor);
+        return entry ? entry.item : null;
+      };
+      const move = (by, round) => {
+        const rows = shown();
+        if (rows.length === 0) return;
+        const at = Math.max(0, rows.findIndex((entry) => entry.id === cursor));
+        const to = round ? (at + by + rows.length) % rows.length : Math.min(rows.length - 1, Math.max(0, at + by));
+        cursor = rows[to].id;
+      };
+      const rowView = (entry, selected) => {
+        if (given.row) return given.row(entry.item, selected);
+        const item = entry.item !== null && typeof entry.item === "object" ? entry.item : {};
+        const title = ui.text(entry.title, { maxLines: 1 });
+        const main = item.note === undefined || item.note === null ? title : ui.column([title, ui.text(String(item.note).slice(0, MAX_CHOOSER_TEXT), { style: "note", maxLines: 1 })]);
+        const parts = item.detail === undefined || item.detail === null ? [main] : [main, ui.text(String(item.detail).slice(0, MAX_CHOOSER_TEXT), { style: "dim", maxLines: 1, grow: false })];
+        return ui.row(parts, { gap: 8, paddingX: 8, paddingY: 4, align: "center" });
+      };
+
+      entries = entriesOf(given.items);
+      refresh(null);
+      return {
+        get items() {
+          return entries.map((entry) => entry.item);
+        },
+        set items(items) {
+          entries = entriesOf(items);
+          refresh(cursor);
+        },
+        get query() {
+          return query;
+        },
+        get selected() {
+          return selected();
+        },
+        event(name, payload) {
+          if (name === "change" && payload.id === field) {
+            query = String(payload.text === undefined || payload.text === null ? "" : payload.text);
+            refresh(null);
+          } else if (name === "key") {
+            if (payload.key === "down") move(1, true);
+            else if (payload.key === "up") move(-1, true);
+            else if (payload.key === "pagedown") move(page, false);
+            else if (payload.key === "pageup") move(-page, false);
+            else if (payload.key === "enter") return selected();
+          } else if (name === "click" && typeof payload.id === "string" && payload.id.startsWith(rowPrefix)) {
+            const entry = shown().find((one) => one.row === payload.id);
+            if (!entry) return null;
+            cursor = entry.id;
+            return entry.item;
+          }
+          return null;
+        },
+        view() {
+          const rows = shown();
+          const parts = [ui.textField(field, "", given.placeholder === undefined || given.placeholder === null ? undefined : { placeholder: String(given.placeholder) }), ui.divider()];
+          if (rows.length === 0) {
+            parts.push(ui.text(empty, { style: "dim" }));
+          } else {
+            const at = rows.find((entry) => entry.id === cursor);
+            parts.push(ui.scroll(rows.map((entry) => ui.button(entry.row, [rowView(entry, entry.id === cursor)], { selected: entry.id === cursor })), { reveal: at ? at.row : undefined }));
+          }
+          if (matched.length > rows.length) parts.push(ui.text(matched.length - rows.length + " more", { style: "dim" }));
+          return ui.column(parts, { gap: 4 });
+        },
+      };
+    };
+
     return {
       ui,
+      chooser,
       register(definition) {
         lens = definition;
       },

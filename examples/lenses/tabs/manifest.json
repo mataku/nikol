@@ -1,0 +1,6 @@
+{
+  "name": "Tabs",
+  "slot": "popup",
+  "popup": { "width": 560, "maxHeight": 0.6 },
+  "enabled": false
+}
