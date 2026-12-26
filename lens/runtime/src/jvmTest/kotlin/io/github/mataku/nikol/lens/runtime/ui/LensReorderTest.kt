@@ -1,5 +1,14 @@
 package io.github.mataku.nikol.lens.runtime.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -206,5 +215,44 @@ class LensReorderTest {
     show(three, given = input.withoutReorder())
     drag(15f, 190f)
     assertEquals(emptyList(), reordered)
+  }
+
+  // A heading of 30 px and two columns, twice, as the sidebar's sections of workspaces.
+  private fun section(id: String, vararg columns: String) = LensNode.Column(listOf(LensNode.Spacer(30)) + columns.map { column(it, group = id) }, id = id, reorder = "sections")
+
+  @Test
+  fun aColumnInsideAnotherOneIsDraggedAlone() {
+    show(LensNode.Scroll(listOf(section("s", "a", "b"), section("t", "c", "d"))))
+    drag(45f, 80f)
+    assertEquals(listOf<Pair<String, String?>>("a" to null), reordered)
+  }
+
+  @Test
+  fun aColumnThatHoldsOthersIsDraggedByWhatIsNoneOfThem() {
+    show(LensNode.Scroll(listOf(section("s", "a", "b"), section("t", "c", "d"))))
+    drag(15f, 150f)
+    assertEquals(listOf<Pair<String, String?>>("s" to null), reordered)
+  }
+
+  // Ten columns of 30 px under a heading, in a list of 200: the last is out of view until the drag scrolls the list.
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun aColumnInsideAnotherOneIsDraggedToAPlaceTheListHasToScrollTo() = runComposeUiTest {
+    val tree = LensNode.Scroll(listOf(section("s", *Array(10) { "c$it" }), section("t", "x")))
+    setContent {
+      CompositionLocalProvider(LocalDensity provides Density(1f), LocalLensInput provides input) {
+        Box(Modifier.size(100.dp, 200.dp)) { NodeView(tree, LensColors(Theme.DEFAULT), LocalInterfaceText.current.style(13f, Color.White), {}) }
+      }
+    }
+    onRoot().performMouseInput {
+      moveTo(Offset(50f, 45f))
+      press()
+      moveTo(Offset(50f, 120f))
+      moveTo(Offset(50f, 195f))
+    }
+    mainClock.advanceTimeBy(3_000)
+    onRoot().performMouseInput { release() }
+    waitForIdle()
+    assertEquals(listOf<Pair<String, String?>>("c0" to null), reordered)
   }
 }

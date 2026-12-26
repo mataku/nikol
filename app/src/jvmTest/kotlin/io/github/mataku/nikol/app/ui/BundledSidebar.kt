@@ -54,8 +54,7 @@ class BundledSidebar(state: AppState, private val onCommand: (Command) -> Unit =
     private set
 
   init {
-    val source = BundledSidebar::class.java.classLoader.getResourceAsStream("lenses/sidebar/main.js")!!.use { it.readBytes().decodeToString() }
-    check(engine.load(source) { null } is LensResult.Reply)
+    check(engine.load(shipped("main.js")) { null } is LensResult.Reply)
     reply("""{"start":true,"state":${lensStateJson(lensState(state))}}""")
   }
 
@@ -88,12 +87,14 @@ class BundledSidebar(state: AppState, private val onCommand: (Command) -> Unit =
   private fun reply(message: String) {
     val reply = engine.dispatch(message, null)
     check(reply is LensResult.Reply) { "the sidebar failed: $reply" }
-    when (val tree = lensTree(reply.json, slot = LensSlot.SIDEBAR)) {
+    when (val tree = lensTree(reply.json, slot = LensSlot.SIDEBAR, svg = ::shipped)) {
       is LensTree.Shown -> panel = LensPanel("Sidebar", tree.node, null)
       LensTree.Unchanged -> Unit
       else -> error("the sidebar drew $tree")
     }
   }
+
+  private fun shipped(name: String): String = BundledSidebar::class.java.classLoader.getResourceAsStream("lenses/sidebar/$name")!!.use { it.readBytes().decodeToString() }
 
   override fun close() = engine.close()
 

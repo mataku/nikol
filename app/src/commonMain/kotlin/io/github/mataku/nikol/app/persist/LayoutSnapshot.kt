@@ -56,6 +56,7 @@ fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout {
     sidebarWidth = state.sidebarWidth.takeIf { it != SIDEBAR_DEFAULT_WIDTH },
     // Runs stay in the state after their tabs close, so their ids are counted too: an old id in the caller's conversation must not reach a new run.
     nextRun = maxOf(state.nextRun, (state.runs.keys.maxOfOrNull { it.value } ?: 0) + 1).takeIf { it > 1 },
+    projectsBelow = state.projectsBelow,
   )
 }
 
@@ -69,12 +70,13 @@ private fun savedRun(run: AgentRun, workspace: Workspace): SavedRun? {
 }
 
 /** The parts of [AppState] that a saved layout is made from; when they are unchanged after a command, the layout needs no new save. */
-data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val sidebarWidth: Int, val terminals: Map<TerminalId, List<String>>)
+data class LayoutInputs(val workspaces: List<Workspace>, val active: WorkspaceId?, val sidebarWidth: Int, val projectsBelow: Boolean, val terminals: Map<TerminalId, List<String>>)
 
 fun layoutInputs(state: AppState) = LayoutInputs(
   state.workspaces,
   state.activeWorkspace,
   state.sidebarWidth,
+  state.projectsBelow,
   state.terminals.mapValues { (_, info) ->
     val running = info.agent.records.values.filterNot { it.ended }
     listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
@@ -84,7 +86,7 @@ fun layoutInputs(state: AppState) = LayoutInputs(
 /** Whether a saved layout made from [after] could differ from one made from [before]. */
 // The parts a layout is made from are compared by reference first: an agent's title spinner changes the state several times a second, and building and sorting every terminal's inputs twice for each change would follow the whole state rather than what changed.
 fun layoutChanged(before: AppState, after: AppState): Boolean {
-  if (before.workspaces !== after.workspaces || before.activeWorkspace != after.activeWorkspace || before.sidebarWidth != after.sidebarWidth) {
+  if (before.workspaces !== after.workspaces || before.activeWorkspace != after.activeWorkspace || before.sidebarWidth != after.sidebarWidth || before.projectsBelow != after.projectsBelow) {
     return layoutInputs(before) != layoutInputs(after)
   }
   if (before.terminals === after.terminals) return false

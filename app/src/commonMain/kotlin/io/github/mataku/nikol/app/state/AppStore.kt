@@ -89,6 +89,9 @@ import kotlin.concurrent.Volatile
 private const val MAX_UNREAD_SAVES = 8
 private const val PROJECTS_NAME = "Projects"
 
+// Longer than a click takes from its press until a lens has answered it.
+private const val CLICK_MILLIS = 500L
+
 /** [run] must only be called on one thread; [post] moves terminal events onto it. [saveSettings] runs on that thread and must not block it. */
 class AppStore(
   private val host: TerminalHost,
@@ -124,6 +127,8 @@ class AppStore(
 
   // Held while the kept terminals connect: a workspace made meanwhile would open the socket for nikol agent before the restored runs and their ids are back, and be saved alone over the layout.
   private var restoring = false
+  // A press outside a popup closes it before the click it ends in reaches a button, and one that toggles the popup would open it again.
+  private var popupPressedAway: Pair<String, Long>? = null
   private val waitingForRestore = ArrayList<Command>()
 
   val state: StateFlow<AppState> = mutableState.asStateFlow()
@@ -171,6 +176,10 @@ class AppStore(
       is Command.CreateProject -> command.form.takeIf { state.value.overlays.projectForm?.let { it.id == null } == true }?.toProject(newProjectId())?.let { if (saveProject(it)) openProject(it.id) }
       is Command.EditProject -> state.value.projects.firstOrNull { it.id == command.id }?.let { command.form.toProject(it.id, it.done) }?.let(::saveProject)
       is Command.OpenProject -> openProject(command.id)
+      is Command.SetProjectDone -> state.value.projects.firstOrNull { it.id == command.id && it.done != command.done }?.copy(done = command.done)?.let { project ->
+        if (projectFiles.save(project)) mutableState.update { it.copy(projects = it.projects.with(project)) } else projectNotice("Nikol could not save ${project.title}")
+      }
+      is Command.SetProjectsBelow -> mutableState.update { it.copy(projectsBelow = command.below) }
       is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
       is Command.SetPanelLensWidth -> mutableState.update { it.copy(panelLensWidth = command.width.coerceIn(PANEL_LENS_WIDTHS)) }
       is Command.SetSideLensWidth -> mutableState.update { it.copy(sideLensWidths = it.sideLensWidths + (command.id to command.width.coerceIn(SIDE_LENS_WIDTHS))) }
@@ -231,7 +240,15 @@ class AppStore(
       is Command.CloseSettings -> mutableState.update { it.withOverlays { it.copy(settingsWindow = null) } }
       is Command.OpenAbout -> mutableState.update { it.withOverlays { it.copy(showingAbout = true) } }
       is Command.CloseAbout -> mutableState.update { it.withOverlays { it.copy(showingAbout = false) } }
-      is Command.TogglePopup -> mutableState.update { it.withOverlays { it.copy(floating = toggleFloating(it.floating, Floating.Popup(command.id))) } }
+      is Command.TogglePopup -> {
+        val byThisClick = popupPressedAway?.let { (id, at) -> id == command.id && clock() - at < CLICK_MILLIS } == true
+        popupPressedAway = null
+        if (!byThisClick) mutableState.update { it.withOverlays { it.copy(floating = toggleFloating(it.floating, Floating.Popup(command.id))) } }
+      }
+      is Command.ClosePopupByPress -> {
+        popupPressedAway = state.value.overlays.popupLens?.let { it to clock() }
+        handle(Command.ClosePopup)
+      }
       is Command.ClosePopup -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.Popup }) } }
       is Command.TogglePanel -> mutableState.update { it.copy(panelHidden = !it.panelHidden) }
       is Command.WriteClipboard -> clipboard.write(command.text)
@@ -415,6 +432,7 @@ class AppStore(
   private fun restore(saved: SavedLayout, size: GridSize?) {
     val normalized = saved.normalized().withKnownProjects()
     normalized.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
+    mutableState.update { it.copy(projectsBelow = normalized.projectsBelow) }
     val agents = state.value.settings.workerAgents()
     val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
     // Read once for all projects, and only when one comes back.

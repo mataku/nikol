@@ -579,6 +579,14 @@ class RunTest {
   }
 
   @Test
+  fun settingsLintKnowsNikolsOwnPopupsUnlessALensOfTheUsersTakesTheirPlace() {
+    platform.lensTexts["/Users/me/src/app/dotfiles/nikol/settings.json"] = """{"keys":[{"key":"cmd+shift+p","command":"lens.popup.toggle","args":{"id":"projects"}}]}"""
+    assertEquals(0, run("settings", "lint", "dotfiles/nikol"))
+    platform.lens("/Users/me/src/app/dotfiles/nikol/lenses/projects", """{"slot":"popup","enabled":false}""")
+    assertEquals(1, run("settings", "lint", "dotfiles/nikol"))
+  }
+
+  @Test
   fun settingsLintOfAFolderWithoutSettingsIsFine() {
     assertEquals(0, run("settings", "lint", "dotfiles"))
     assertEquals(emptyList(), out)

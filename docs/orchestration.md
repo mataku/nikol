@@ -63,11 +63,13 @@ The templates are kept short on purpose and leave the rest to the model's judgme
 
 A project is for work that takes days and several pull requests, such as moving an app to a new Ruby, or that never ends, such as looking into errors as they come. Orchestrate with Agents keeps such work in one conversation, which an agent shortens once it gets long, and what it keeps then is not certain. A project keeps it in notes instead, and starts from them.
 
-Choose New… in the Project menu, and give it a title, what it is for, the repositories it changes, one folder per line, and instructions for its orchestrator. Create opens it in a workspace of its own, named after the project, with an orchestrator running in the first repository. The orchestrator hands work out as the one from Orchestrate with Agents does, with the same roles, and its workers can be Claude Code or Codex.
+Click + beside Projects in the sidebar, or choose New… in the Project menu, and give it a title, what it is for, the repositories it changes, one folder per line, and instructions for its orchestrator. Create opens it in a workspace of its own, named after the project, with an orchestrator running in the first repository. The orchestrator hands work out as the one from Orchestrate with Agents does, with the same roles, and its workers can be Claude Code or Codex.
 
 - Opening a project does not send the orchestrator anything. It reads its notes when you give it the first message, so "go on" is enough.
 - The notes are two files in the project's folder: `state/now.md`, what is in progress and what was decided, which it reads each time, and `state/log.md`, what is finished, which it searches when it needs to.
 - Close the workspace when you are done for the day. Opening the project again, or restarting Nikol, starts a new orchestrator, which goes on from the notes; the old conversation is not resumed, and its workers do not come back.
+- The sidebar lists the open projects under Projects, each with its agents, and the other workspaces under Workspaces. Drag a heading to put one section above the other; ⌘1 to ⌘9 follow the order you see.
+- The button beside the Projects heading opens the list of all projects, open or not, to open, edit or mark one done. A done project stays in the list, under Done, and leaves the Project menu; one that never ends needs no mark. Give the list a key in Settings, under Keyboard.
 - Edit Current… changes the project on screen. Its orchestrator reads the change the next time the project opens.
 - Claude Code asks at each start whether to trust the repositories after the first, since they lie outside the folder it runs in.
 

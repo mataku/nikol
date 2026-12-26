@@ -44,4 +44,10 @@ class LayoutInputsTest {
     val after = before.copy(terminals = before.terminals.mapValues { (_, info) -> info.copy(agent = AgentRecords(info.agent.records.mapValues { (_, r) -> r.copy(message = "reading") })) })
     assertFalse(layoutChanged(before, after))
   }
+
+  @Test
+  fun theSidebarsSectionsTradingPlacesIsALayoutChange() {
+    val before = state(TerminalInfo())
+    assertTrue(layoutChanged(before, before.copy(projectsBelow = true)))
+  }
 }

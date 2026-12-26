@@ -83,6 +83,7 @@ data class SavedLayout(
   val workspaces: List<SavedWorkspace> = emptyList(),
   val sidebarWidth: Int? = null,
   val nextRun: Int? = null,
+  val projectsBelow: Boolean = false,
 ) {
   companion object {
     const val VERSION = 1
@@ -150,6 +151,7 @@ fun SavedLayout.normalized(): SavedLayout {
     },
     sidebarWidth = sidebarWidth?.let(::sidebarWidth),
     nextRun = nextRun?.takeIf { it > 0 },
+    projectsBelow = projectsBelow,
   )
 }
 

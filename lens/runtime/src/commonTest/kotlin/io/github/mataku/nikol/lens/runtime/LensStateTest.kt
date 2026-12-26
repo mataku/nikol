@@ -18,7 +18,7 @@ class LensStateTest {
 
     assertEquals(emptySet(), setOf("group", "shown", "place", "branch", "startedBy", "idleWorkers", "app", "run", "updateRank") - sent.keys)
     assertEquals(emptySet(), setOf("since", "children") - sent["agents"]!!.jsonArray[0].jsonObject.keys)
-    assertEquals("""{"layout":"split"}""", (json["sidebar"] as JsonObject).toString())
+    assertEquals("""{"layout":"split","sections":["projects","workspaces"]}""", (json["sidebar"] as JsonObject).toString())
   }
 
   @Test

@@ -56,6 +56,11 @@ sealed class Command(val name: String) {
   /** Shows the project's workspace, or opens one with a new orchestrator. */
   data class OpenProject(val id: ProjectId) : Command("project.open")
 
+  data class SetProjectDone(val id: ProjectId, val done: Boolean) : Command("project.done.set")
+
+  /** Puts the sidebar's section of projects below the other workspaces, or above them. */
+  data class SetProjectsBelow(val below: Boolean) : Command("sidebar.section.move")
+
   data class SetSidebarWidth(val width: Int) : Command("sidebar.width.set")
 
   data class SetPanelLensWidth(val width: Int) : Command("lens.panel.width.set")
@@ -160,6 +165,9 @@ sealed class Command(val name: String) {
   data class TogglePopup(val id: String) : Command("lens.popup.toggle")
 
   data object ClosePopup : Command("lens.popup.close")
+
+  /** Closes the popup by a press outside it, whose click may be on the button that opens it. */
+  data object ClosePopupByPress : Command("lens.popup.pressOutside")
 
   data object TogglePanel : Command("lens.panel.toggle")
 

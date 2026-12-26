@@ -385,4 +385,34 @@ class AppStoreProjectTest {
     store.run(Command.CloseTab(state.currentWorkspace!!.project!!.orchestrator!!))
     assertEquals(SavedProject(ruby.id.value, null), store.snapshot()?.workspaces?.single()?.project)
   }
+
+  @Test
+  fun theOrderOfTheSectionsIsSavedAndComesBack() {
+    store.run(Command.CreateWorkspace())
+    store.run(Command.SetProjectsBelow(true))
+    val saved = store.snapshot()!!
+    assertTrue(saved.projectsBelow)
+    val next = AppStore(FakeHost(), FakeClipboard()) { it() }
+    next.run(Command.RestoreWorkspaces(saved))
+    assertTrue(next.state.value.projectsBelow)
+  }
+
+  @Test
+  fun aProjectIsMarkedDoneAndBackOnceThatIsSaved() {
+    store.run(Command.SetProjectDone(ruby.id, true))
+    assertEquals(listOf(ruby.copy(done = true)), files.saved)
+    assertTrue(state.projects.single { it.id == ruby.id }.done)
+    files.writes = false
+    store.run(Command.SetProjectDone(ruby.id, false))
+    assertTrue(state.projects.single { it.id == ruby.id }.done)
+    assertContains(state.lensNotices.single().text, "could not save")
+  }
+
+  // The mark is set from the list while the form may hold something typed.
+  @Test
+  fun markingAProjectDoneLeavesTheOpenFormAlone() {
+    store.run(Command.OpenProjectForm(ruby.id))
+    store.run(Command.SetProjectDone(auth.id, true))
+    assertEquals(OpenProjectForm(ruby.id), state.overlays.projectForm)
+  }
 }

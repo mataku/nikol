@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.state
 
+import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import kotlin.test.Test
@@ -106,6 +107,22 @@ class WorkspaceOrderTest {
   fun closingTheActiveWorkspaceShowsTheOneBelowItInTheOrderShown() {
     val state = stateOf(workspace(1, 2), workspace(2, 3), workspace(3, 1))
     assertEquals(WorkspaceId(3), state.withoutWorkspace(state.workspaces.first()).activeWorkspace)
+  }
+
+  private fun project(n: Int, rank: Int = 0) = workspace(n, rank).copy(project = WorkspaceProject(ProjectId("$n".repeat(32)), TabId(n)))
+
+  @Test
+  fun projectsComeInASectionOfTheirOwnInEitherOrder() {
+    val workspaces = arrayOf(workspace(1, 4), project(2, 1), workspace(3, 2), project(4, 3))
+    assertEquals(listOf(2, 4, 1, 3), stateOf(*workspaces, order = WorkspaceOrder.MANUAL).shownOrder())
+    assertEquals(listOf(4, 2, 1, 3), stateOf(*workspaces).shownOrder())
+    assertEquals(listOf(1, 3, 4, 2), stateOf(*workspaces).copy(projectsBelow = true).shownOrder())
+  }
+
+  @Test
+  fun theNamesFollowTheSectionsAndKeepTheirNumbers() {
+    val named = stateOf(workspace(1), project(2), order = WorkspaceOrder.MANUAL).namedWorkspaces()
+    assertEquals(listOf(2 to "Workspace 2", 1 to "Workspace 1"), named.map { (workspace, name) -> workspace.id.value to name })
   }
 
   private fun tabsOf(vararg ranks: Int, rank: Int = 1) = stateOf(
