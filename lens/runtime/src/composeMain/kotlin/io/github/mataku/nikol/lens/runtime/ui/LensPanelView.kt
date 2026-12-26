@@ -553,7 +553,8 @@ private fun ButtonView(node: LensNode.Button, colors: LensColors, body: TextStyl
   val hovered by hover.collectIsHoveredAsState()
   val reveal = remember { BringIntoViewRequester() }
   val revealed = LocalReveal.current == node.id
-  LaunchedEffect(revealed) { if (revealed) reveal.bringIntoView() }
+  // The id too: a list that puts another row where the revealed one was, as a chooser does on each letter, reveals it again after the user scrolled away.
+  LaunchedEffect(revealed, node.id) { if (revealed) reveal.bringIntoView() }
   val fill = colors.of("fg").copy(alpha = if (node.selected) 0.14f else if (hovered) 0.06f else 0f)
   val shape = remember(node.joinAbove, node.joinBelow) { joinedShape(node.joinAbove, node.joinBelow) }
   val onMenu = LocalLensMenu.current

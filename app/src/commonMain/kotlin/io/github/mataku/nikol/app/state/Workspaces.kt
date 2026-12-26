@@ -35,10 +35,11 @@ fun <T> activeAfterRemoving(ids: List<T>, active: T?, removed: T): T? {
   return rest.getOrNull(at.coerceAtMost(rest.size - 1))
 }
 
+/** The workspace with the user's new [tab] after the one on screen, as the tab updated last. */
 fun Workspace.withTab(tab: Tab): Workspace {
   val panes = panesOf(activeTab)
   val at = tabs.indexOfLast { it.id in panes } + 1
-  return copy(tabs = tabs.take(at) + tab + tabs.drop(at), activeTab = tab.id)
+  return copy(tabs = tabs.take(at) + tab.copy(updateRank = nextTabRank()) + tabs.drop(at), activeTab = tab.id)
 }
 
 fun Workspace.withTabAfter(tab: Tab, after: TabId): Workspace {

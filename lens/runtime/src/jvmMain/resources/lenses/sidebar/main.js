@@ -42,6 +42,16 @@ function agentsOf(tab) {
   return [{ app: tab.app || "", name: tab.name, status: "idle", message: "", since: null, children: [] }];
 }
 
+// The order the workspaces are in goes for the agents of each too: as the tab bar has them, or the tab updated last first.
+// Not each pane by its own rank: another tab's agent would come between the panes of a split tab, which show on screen together.
+function orderedTabs(state, workspace) {
+  if (state.workspaceOrder !== "recent") return workspace.tabs;
+  const ranks = new Map();
+  const itemOf = (tab) => tab.group ?? tab.id;
+  for (const tab of workspace.tabs) ranks.set(itemOf(tab), Math.max(ranks.get(itemOf(tab)) ?? 0, tab.updateRank ?? 0));
+  return [...workspace.tabs].sort((a, b) => ranks.get(itemOf(b)) - ranks.get(itemOf(a)));
+}
+
 // One group per workspace that runs an agent: each agent, then the workers it started, sorted so that the workspace that most needs you comes first.
 function groupsOf(state) {
   const groups = [];
@@ -54,7 +64,7 @@ function groupsOf(state) {
     }
     const lines = [];
     let urgency = URGENCY.idle;
-    for (const tab of workspace.tabs) {
+    for (const tab of orderedTabs(state, workspace)) {
       if (tab.startedBy !== null) continue;
       const workers = workersOf.get(tab.id) || [];
       if (tab.agents.length === 0 && workers.length === 0) continue;

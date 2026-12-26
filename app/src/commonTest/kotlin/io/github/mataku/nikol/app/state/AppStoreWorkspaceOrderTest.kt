@@ -8,6 +8,7 @@ import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SettingsLoad
 import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import io.github.mataku.nikol.app.delegation.RunId
+import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.app.terminal.ProgramStatus.State
 import kotlin.test.Test
@@ -206,5 +207,32 @@ class AppStoreWorkspaceOrderTest {
     store.run(Command.RestoreWorkspaces(saved, null))
     assertEquals(listOf("/3", "/2", "/1"), shown().map { host.directories[it] })
     assertEquals(saved.workspaces.map { it.updateRank }, store.snapshot()!!.workspaces.map { it.updateRank })
+  }
+
+  private fun tabsByRank() = state.currentWorkspace!!.tabs.sortedByDescending { it.updateRank }.map { it.terminal }
+
+  @Test
+  fun aNewTabOrPaneIsTheOneUpdatedLastAndTheTabBarKeepsItsOrder() {
+    val first = create()
+    store.run(Command.CreateTab())
+    val second = state.active!!
+    store.run(Command.TerminalTyped(first))
+    assertEquals(listOf(first, second), tabsByRank())
+    store.run(Command.SplitPane(Axis.HORIZONTAL, GridSize(200, 50)))
+    val pane = state.active!!
+    assertEquals(listOf(pane, first, second), tabsByRank())
+    store.run(Command.TerminalTyped(first))
+    val bar = state.currentWorkspace!!.tabs
+    store.run(Command.TerminalTyped(second))
+    assertEquals(bar.map { it.id }, state.currentWorkspace!!.tabs.map { it.id })
+    assertEquals(listOf(second, first, pane), tabsByRank())
+  }
+
+  @Test
+  fun theOrderOfTheTabsComesBackAfterARestart() {
+    val saved = SavedLayout(workspaces = listOf(SavedWorkspace(0, listOf(1, 3, 2).map { SavedTab("/$it", updateRank = it) })))
+    store.run(Command.RestoreWorkspaces(saved, null))
+    assertEquals(listOf("/3", "/2", "/1"), tabsByRank().map { host.directories[it] })
+    assertEquals(listOf(1, 3, 2), store.snapshot()!!.workspaces.single().tabs.map { it.updateRank })
   }
 }

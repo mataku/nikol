@@ -179,7 +179,7 @@ fun Workspace.withPane(target: TabId, axis: Axis, pane: Tab): Workspace {
   val existing = splitOf(target)
   val root = split(existing?.root ?: SplitNode.Leaf(target), target, axis, pane.id)
   val splits = if (existing == null) splits + Split(root, pane.id) else splits.map { if (it == existing) Split(root, pane.id) else it }
-  return copy(tabs = tabs.take(at) + pane + tabs.drop(at), activeTab = pane.id, splits = splits)
+  return copy(tabs = tabs.take(at) + pane.copy(updateRank = nextTabRank()) + tabs.drop(at), activeTab = pane.id, splits = splits)
 }
 
 /** The split of [tab] after [tab] goes, with its focus moved to the pane that touched it; null when one pane is left. */

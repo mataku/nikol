@@ -15,6 +15,7 @@ Start with your first lens and the basics, then read the page of the slot your l
 - [Components](components.md): the parts a lens draws with, `ui.text` to `ui.webview`, and their options.
 - [API](api.md): the functions a lens calls, such as `readTextFile`, `exec` and `timer.after`.
 - Slots: [a popup lens](popup.md), [side lenses](side.md), [the sidebar](sidebar.md), [the footer](footer.md) and [the header](header.md). A panel lens, the default slot, needs nothing beyond the basics.
+- [A list to choose from](chooser.md): `chooser`, which builds a popup's text field, matching rows and selection from a list of items.
 - [Run a program](programs.md): naming the commands a lens may run in its manifest, and calling them with `exec`.
 - [Web pages](web-pages.md): showing a page with `ui.webview`.
 - [Checking a lens](checking.md): `nikol lens lint`, and testing a lens with node.
