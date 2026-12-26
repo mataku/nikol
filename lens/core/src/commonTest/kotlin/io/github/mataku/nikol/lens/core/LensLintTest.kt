@@ -270,6 +270,31 @@ class LensLintTest {
   }
 
   @Test
+  fun reportsAFolderThatIsNeitherAPathNorOneParameter() {
+    fun problems(command: String) = manifestProblems("""{"permissions":{"exec":{"x":$command}}}""")
+    assertEquals(emptyList(), problems("""{"program":"git","args":["status"],"directory":"{dir}"}"""))
+    assertEquals(emptyList(), problems("""{"program":"git","args":"*","directory":"~/src"}"""))
+    val shape = "\"permissions.exec.x.directory\" must be an absolute path, a path from the home folder such as \"~/src\", or one parameter such as \"{folder}\""
+    assertEquals(listOf(shape), problems("""{"program":"ls","directory":"src"}"""))
+    assertEquals(listOf(shape), problems("""{"program":"ls","directory":"{dirs...}"}"""))
+    assertEquals(listOf(shape), problems("""{"program":"ls","directory":["/tmp"]}"""))
+    assertEquals(
+      listOf("\"permissions.exec.x.directory\" must be a path, since a command with \"args\": \"*\" takes no parameters"),
+      problems("""{"program":"git","args":"*","directory":"{dir}"}"""),
+    )
+    assertEquals(
+      listOf("\"permissions.exec.x.directory\" uses a parameter that \"permissions.exec.x.args\" takes as a list, so Nikol leaves the command out"),
+      problems("""{"program":"ls","args":["{dir...}"],"directory":"{dir}"}"""),
+    )
+    assertEquals(
+      listOf("\"permissions.exec.x.args\" uses a parameter both as {name} and as {name...}, so Nikol leaves the command out"),
+      problems("""{"program":"ls","args":["{a}","{a...}"],"directory":"/tmp"}"""),
+    )
+    assertEquals(listOf("\"permissions.directory\" must be true or false"), manifestProblems("""{"permissions":{"directory":"yes"}}"""))
+    assertEquals(emptyList(), manifestProblems("""{"permissions":{"directory":true}}"""))
+  }
+
+  @Test
   fun reportsAParameterUsedAsOneValueAndAsAList() {
     assertEquals(
       listOf("\"permissions.exec.x.args\" uses a parameter both as {name} and as {name...}, so Nikol leaves the command out"),

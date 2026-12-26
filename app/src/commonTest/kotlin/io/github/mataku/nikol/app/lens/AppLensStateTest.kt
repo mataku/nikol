@@ -228,6 +228,45 @@ class AppLensStateTest {
     assertEquals(Command.ClosePopup, lensCommand("lens.popup.close", "{}"))
   }
 
+  // The runtime lets the folder through only for a lens whose manifest allows it; here it must still be the user's key or click and a path Nikol can open.
+  @Test
+  fun aLensAnsweringTheUserOpensATabOrAWorkspaceInAFolder() {
+    assertEquals(Command.CreateTab(directory = "/Users/me/src/nikol"), lensCommand("tab.create", """{"directory":"/Users/me/src/nikol"}""", byUser = true))
+    assertEquals(Command.CreateWorkspace(directory = "/Users/me/src/nikol"), lensCommand("workspace.create", """{"directory":"/Users/me/src/nikol"}""", byUser = true))
+    assertNull(lensCommand("tab.create", """{"directory":"/Users/me/src/nikol"}"""))
+    assertNull(lensCommand("workspace.create", """{"directory":"/Users/me/src/nikol"}"""))
+    for (folder in listOf("\"src/nikol\"", "\"~/src\"", "\"\"", "null", "7", "[\"/tmp\"]", "\"/a\\u0000b\"", "\"/${"a".repeat(1024)}\"")) {
+      assertNull(lensCommand("tab.create", """{"directory":$folder}""", byUser = true), folder)
+      assertNull(lensCommand("workspace.create", """{"directory":$folder}""", byUser = true), folder)
+    }
+  }
+
+  @Test
+  fun aFolderThatIsGoneOpensNothingAndTheNoticeShowsItCleaned() {
+    val gone = "/Users/me/go\u202Ene"
+    assertEquals("Could not open a tab: /Users/me/gone is gone", openRefusal(Command.CreateTab(directory = gone)) { false })
+    assertEquals("Could not open a workspace: /Users/me/gone is gone", openRefusal(Command.CreateWorkspace(directory = gone)) { false })
+    assertNull(openRefusal(Command.CreateTab(directory = gone)) { true })
+    assertNull(openRefusal(Command.CreateTab()) { false })
+    assertNull(openRefusal(Command.CreateWorkspace()) { false })
+    assertNull(openRefusal(Command.NextWorkspace) { false })
+  }
+
+  @Test
+  fun aLookAtAFolderThatTookTooLongDropsWhatItWasFor() {
+    val open = Command.CreateTab(directory = "/Volumes/x/repo")
+    fun after(command: Command, tookMillis: Long, there: Boolean): Command? {
+      var now = 5_000_000_000L
+      return afterFolderLook(command, "Repos", null, { now += tookMillis * 1_000_000; there }, { now })
+    }
+    assertEquals(open, after(open, 10, there = true))
+    assertEquals(Command.ShowLensNotice("Repos", "Could not open a tab: /Volumes/x/repo is gone"), after(open, 10, there = false))
+    assertNull(after(open, FOLDER_LOOK_MILLIS + 1, there = true))
+    assertNull(after(open, FOLDER_LOOK_MILLIS + 1, there = false))
+    assertEquals(Command.CreateTab(), after(Command.CreateTab(), 0, there = false))
+    assertEquals(Command.NextWorkspace, after(Command.NextWorkspace, 0, there = false))
+  }
+
   @Test
   fun aLensMayRunWhatTheUserRunsByKeyWithoutLosingWork() {
     assertEquals(Command.ToggleShortcuts, lensCommand("app.shortcuts.toggle", "{}"))

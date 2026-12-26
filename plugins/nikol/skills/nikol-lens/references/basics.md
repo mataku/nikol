@@ -2,7 +2,7 @@
 
 ## What a lens may do
 
-A lens runs with your rights: it can read any file under your home folder, and it can run the commands its manifest names in `permissions.exec`. Put in the lenses folder only lenses whose code you have read or whose author you trust.
+A lens runs with your rights: it can read any file under your home folder, it can run the commands its manifest names in `permissions.exec`, and with `permissions.directory` it can open a tab or a workspace in a folder it names. Put in the lenses folder only lenses whose code you have read or whose author you trust.
 
 `permissions` is not a promise of safety. It keeps a lens that names nothing, such as Nikol's own sidebar, from running programs or showing web pages even if a page or a file it reads takes over the JavaScript engine it runs in. A command with its arguments written out keeps a lens taken over to those arguments, with only the values it fills in left to the lens (see [Run a program](programs.md)); a command that takes any arguments lets it do anything, since most programs can run others from their arguments: `git -c alias.x='!<command>' x`, `sh -c`, `find -exec`, `docker run`. Even a fixed command does what its program does with the values a lens passes, such as `docker start` on any container. Each lens with `permissions` runs in a lens server of its own, so that one taken over gets only what its own manifest names.
 
@@ -39,8 +39,9 @@ Nikol watches the lenses folder. Saving a file of the running lens loads it agai
 | `side.closeButton` | For a side lens, whether its title row ends in a × that hides it. A lens with a `button` hides from that button, so it has no × unless this is `true` or the header lens leaves its button out; a lens without one always has the ×, its only way to be hidden, even when this is `false` | `false` with a `button`, `true` without |
 | `sidebar.layout` | For a sidebar lens, `split` or `nested`: the layout `state.sidebar.layout` gives the lens, in place of the one chosen in Settings > Appearance, which then shows the lens's name and cannot be changed | the one in Settings |
 | `button` | For a panel, side or popup lens, the button at the right end of the tab bar that opens and closes it, which the header lens places: `icon` (a name from `ui.icon` or an SVG file of the lens, as for `ui.icon`), `label` (up to 12 characters; one of the two is needed) and `tooltip`, which the header shows only when the header lens passes it on from `state.header.items` (see [The header](header.md)) | none |
-| `permissions.exec` | The commands `exec` may run, up to 32, by name: each a `program` and its `args`, a list of up to 64 strings, where `"{name}"` takes a value and `"{name...}"` a list of them, or `"*"` for any (see [Run a program](programs.md#run-a-program)). A lens with none may not show `ui.terminal` either | none |
+| `permissions.exec` | The commands `exec` may run, up to 32, by name: each a `program` and its `args`, a list of up to 64 strings, where `"{name}"` takes a value and `"{name...}"` a list of them, or `"*"` for any, and optionally a `directory`, the folder the program runs in (see [Run a program](programs.md#run-a-program)). A lens with none may not show `ui.terminal` either | none |
 | `permissions.webview` | `true` lets the lens show `ui.webview` | `false` |
+| `permissions.directory` | `true` lets the lens pass a `directory` to `run("tab.create", …)` and `run("workspace.create", …)`, the folder the new shell starts in | `false` |
 
 ## Header buttons
 

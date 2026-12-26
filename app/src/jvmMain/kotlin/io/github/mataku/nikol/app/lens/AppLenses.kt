@@ -112,8 +112,7 @@ class AppLenses(
     runUserCommand = { name, args, lens ->
       lensCommand(name, args, byUser = true, lens = lens)?.let { command ->
         // Checked here, on the lens's thread, rather than in the store: a folder under a network mount that stopped answering would hold the window until the mount timed out.
-        val refusal = (command as? Command.ResumeAgent)?.let { resume -> resumeRefusal(resume, lensStates.replayCache.lastOrNull()?.state) { File(it).isDirectory } }
-        SwingUtilities.invokeLater { run(if (refusal == null) command else Command.ShowLensNotice(lens, refusal)) }
+        afterFolderLook(command, lens, lensStates.replayCache.lastOrNull()?.state, { File(it).isDirectory }, System::nanoTime)?.let { checked -> SwingUtilities.invokeLater { run(checked) } }
       }
     },
     log = log::write,

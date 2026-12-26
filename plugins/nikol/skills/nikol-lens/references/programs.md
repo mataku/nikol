@@ -28,7 +28,7 @@ with this in its manifest:
 "permissions": { "exec": { "date": { "program": "date" } } }
 ```
 
-The manifest names each command the lens may run, with its program and its arguments; the lens calls it by name. A command the manifest does not name is not run, and its `"exec"` event comes with the error `"permission-denied"`. Programs run in your home folder and are found through the PATH your login shell sets up, so those from Homebrew or Docker are found even when Nikol was opened from the Dock.
+The manifest names each command the lens may run, with its program and its arguments; the lens calls it by name. A command the manifest does not name is not run, and its `"exec"` event comes with the error `"permission-denied"`. Programs run in your home folder, unless the command names another (see [The folder a program runs in](#the-folder-a-program-runs-in)), and are found through the PATH your login shell sets up, so those from Homebrew or Docker are found even when Nikol was opened from the Dock.
 
 ## Why commands are written out
 
@@ -73,6 +73,30 @@ and the lens calls it with `exec("roots", { folders: ["/Users/me/src/a", "/Users
 
 Nikol does not know which other values a program reads as more than a value, so write the command to keep them out: `less`, `more` and `vim` run a value starting with `+` as a command (`+!sh`), and compilers read one starting with `@` as a file of arguments. Put such a parameter after `--`, or name a program that does not read them.
 
+## The folder a program runs in
+
+A program runs in your home folder. A command's `"directory"` names another: a path, absolute or from your home folder as `"~/src/nikol"`, or one parameter, for which the lens passes the folder. This command creates a branch in whatever folder the lens passes:
+
+```json
+"permissions": { "exec": { "create": { "program": "git", "args": ["-c", "core.fsmonitor=false", "switch", "-c", "{name}"], "directory": "{dir}" } } }
+```
+
+```js
+exec("create", { name: "feature/x", dir: tab.directory });
+```
+
+A tab's `directory` in the state is where its shell is, so a popup can run a program in the folder of the tab on screen, also while a coding agent holds that tab: the program runs in the lens, and nothing is typed into the tab. `examples/lenses/branch` does this, and finds the tab that takes input as the tab with `active` in the workspace with `active`.
+
+The folder a lens passes must be an absolute path, as the state's are; Nikol refuses another, `~/` included, with `"invalid-params"`. When the folder is not there as the program is about to start, nothing runs and the event comes with `error: "no-directory"`. A program does what its folder tells it to: git reads the repository's config, which can name a program to run (`core.fsmonitor`), and runs its hooks, and a shell function runs whatever it calls there. And a tab's `directory` is what was reported in the tab, which any program's output there can set, such as a file printed with `cat` or a machine you are logged in to: it can name any folder of your Mac, and the folder of that name on your Mac is where the program runs, or the event comes with `"no-directory"` when there is none. So show the folder before running in it, as the example does, and turn off what you do not need, as it does with `-c core.fsmonitor=false`.
+
+A shell function or an alias is not a program, but your shell can run it for the lens. This runs the fish function `gnew` with the name the lens passes:
+
+```json
+"gnew": { "program": "fish", "args": ["-c", "gnew $argv", "{name}"], "directory": "{dir}" }
+```
+
+A command with `"args": "*"` takes no parameters, so its `"directory"` is a path.
+
 ## The event
 
 The `"exec"` event names the command it answers and the values passed for its parameters, `{ command: "start", params: { id: "a1" } }`, so that the containers example knows which container finished without keeping a list of its own:
@@ -96,4 +120,5 @@ Its `id` is the command's name too, unless the call gives one in its options, as
 - `nikol lens lint` says a file *calls the command "x", which "permissions.exec" in manifest.json does not name*: add the command to the manifest, in the shape the message shows.
 - The `"exec"` event comes with `error: "permission-denied"`: the manifest does not name the command the lens called; check the name's spelling in both places.
 - It comes with `error: "invalid-params"`: a parameter is missing, extra, of the wrong kind, or holds a value Nikol refuses. `~/Library/Logs/nikol/lenses.log` says which, on a line with the lens's name.
+- It comes with `error: "no-directory"`: the command's `"directory"` is not a folder on this Mac, such as the folder of a tab logged in to another machine.
 - It comes with `error: "not-found"`: the program is not on the PATH your login shell sets up, or the manifest names it by a path that does not exist.

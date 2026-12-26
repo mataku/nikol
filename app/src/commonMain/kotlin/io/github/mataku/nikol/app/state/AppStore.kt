@@ -145,7 +145,7 @@ class AppStore(
       return
     }
     when (command) {
-      is Command.CreateWorkspace -> createWorkspace(command.size, command.byUser)
+      is Command.CreateWorkspace -> createWorkspace(command.size, command.byUser, command.directory)
       is Command.RestoreWorkspaces -> restore(command.layout, command.size)
       is Command.RestoreTabs -> restoreTabs(command.plan, command.size)
       is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
@@ -160,7 +160,7 @@ class AppStore(
       is Command.MoveWorkspace -> mutableState.update { it.withWorkspaceMoved(command.id, command.before) }
       is Command.MoveTab -> mutableState.update { it.withTabMoved(command.id, command.before) }
       is Command.SetLensFieldFocused -> mutableState.update { it.withOverlays { it.copy(focusedLensFields = if (command.focused) it.focusedLensFields + command.field else it.focusedLensFields - command.field) } }
-      is Command.CreateTab -> createTab(command.tab)
+      is Command.CreateTab -> createTab(command.tab, command.directory)
       is Command.ResumeAgent -> resumeAgent(command)
       is Command.OpenNewTabMenu -> {
         // Read outside update, which may run its block again when it races.
@@ -314,8 +314,8 @@ class AppStore(
     shown.distinct().filter { state.terminals[it]?.agent?.hasUnread == true }.forEach { id -> change(id) { it.copy(agent = it.agent.seen()) } }
   }
 
-  private fun createWorkspace(size: GridSize?, byUser: Boolean = true) {
-    val tab = Tab(TabId(nextTab++), startTerminal(size, null))
+  private fun createWorkspace(size: GridSize?, byUser: Boolean = true, directory: String? = null) {
+    val tab = Tab(TabId(nextTab++), startTerminal(size, directory))
     val workspace = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id, updateRank = if (byUser) state.value.nextUpdateRank() else 0)
     mutableState.update { it.copy(workspaces = it.workspaces + workspace, activeWorkspace = workspace.id, shownWorker = null) }
     hasOpened = true
@@ -398,12 +398,12 @@ class AppStore(
     timed = false,
   )
 
-  private fun createTab(launch: NewTab) {
+  private fun createTab(launch: NewTab, given: String? = null) {
     mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.NewTabMenu }) } }
     val workspace = state.value.currentWorkspace ?: return
     val shown = workspace.activeTerminal
     // The directory alone: a full probe also asks a kept tab's server for its foreground program, a round trip the window would wait for.
-    val directory = state.value.terminals[shown]?.let { tabDirectoryFrom(it, host.directory(shown), hostName) }
+    val directory = given ?: state.value.terminals[shown]?.let { tabDirectoryFrom(it, host.directory(shown), hostName) }
     val input = if (launch == NewTab.Orchestrator) orchestratorInput() ?: return else launchInput(launch)
     val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = input))
     replace(workspace.withTab(tab))

@@ -516,6 +516,80 @@ class LensRuntimeTest {
     }
   }
 
+  @Test
+  fun aCommandRunsInTheFolderTheLensNames() {
+    val project = java.nio.file.Files.createDirectories(home.resolve("src/project")).toRealPath()
+    lens(
+      """
+        let shown = [];
+        nikol.register({
+          start() {
+            nikol.exec("where", { dir: "$project" });
+            nikol.exec("where", { dir: "$project/gone" }, { id: "gone" });
+            nikol.exec("where", { dir: "src/project" }, { id: "relative" });
+            nikol.exec("fixed", {}, { id: "fixed" });
+          },
+          event(name, payload) { if (name === "exec") shown.push(payload.id + ":" + (payload.error ?? payload.stdout.trim())); },
+          render() { return nikol.ui.text(shown.sort().join(",")); },
+        });
+      """,
+      """{ "exec": { "where": { "program": "pwd", "directory": "{dir}" }, "fixed": { "program": "pwd", "directory": "~/src/project" } } }""",
+    )
+    runtime.start()
+    awaitPanel { (it?.tree as? LensNode.Text)?.text == "fixed:$project,gone:no-directory,relative:invalid-params,where:$project" }
+  }
+
+  // A shell runs what the folder it starts in holds, so only a lens that says so names the folder, and only on the user's click.
+  @Test
+  fun onlyALensThatSaysSoOpensAFolderAndOnlyOnAClick() {
+    fun asked(permissions: String?): Pair<List<String>, List<String>> {
+      val user = mutableListOf<String>()
+      val other = mutableListOf<String>()
+      val running = LensRuntime(
+        lenses,
+        LensFiles(home),
+        states,
+        { name, args -> synchronized(other) { other += "$name $args" } },
+        log = ::logLine,
+        runUserCommand = { name, args, _ -> synchronized(user) { user += "$name $args" }; changes.changed() },
+      )
+      try {
+        lens(
+          """
+            nikol.register({
+              start() { nikol.run("tab.create", { directory: "/tmp" }); nikol.run("tab.create", {}); },
+              event(name) {
+                if (name !== "click") return;
+                nikol.run("tab.create", { directory: "/tmp" });
+                nikol.run("workspace.create", { directory: "/tmp" });
+                nikol.run("workspace.create", {});
+              },
+              render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
+            });
+          """,
+          permissions,
+        )
+        running.start()
+        runBlocking { withTimeout(10_000) { running.panel.first { it?.tree != null } } }
+        running.click("b")
+        changes.await { synchronized(user) { user.any { it.startsWith("workspace.create {}") } } }
+        return synchronized(user) { user.toList() } to synchronized(other) { other.toList() }
+      } finally {
+        running.close()
+      }
+    }
+
+    val (allowed, allowedOther) = asked("""{ "directory": true }""")
+    assertEquals(listOf("""tab.create {"directory":"/tmp"}""", """workspace.create {"directory":"/tmp"}""", "workspace.create {}"), allowed)
+    assertEquals(listOf("tab.create {}"), allowedOther)
+    val (refused, refusedOther) = asked(null)
+    assertEquals(listOf("workspace.create {}"), refused)
+    assertEquals(listOf("tab.create {}"), refusedOther)
+    val lines = synchronized(logged) { logged.toList() }
+    assertTrue(lines.any { "a folder is opened only for a lens with \"permissions.directory\": true" in it }, lines.toString())
+    assertTrue(lines.any { "a folder is opened only while the lens handles a click or a key" in it }, lines.toString())
+  }
+
   // Each resume starts a coding agent, so a lens that loops over its rows on one click must not start one per row.
   @Test
   fun aClickResumesOneSessionAtMost() {
