@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.app.control
 
 import io.github.mataku.nikol.app.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.app.delegation.PROJECT_ROLE
 import io.github.mataku.nikol.app.delegation.fields
 import io.github.mataku.nikol.app.delegation.parseRole
 import io.github.mataku.nikol.app.delegation.roleFieldsProblem
@@ -58,13 +59,22 @@ class RoleTemplatesTest {
 
   @Test
   fun theClaudeAndCodexSetWorksOnClaudeCodeAndReviewsOnCodex() {
-    for (name in RoleTemplates.NAMES - ORCHESTRATOR_ROLE - "review") assertEquals("claude", role("claude-and-codex", name).agent, name)
+    for (name in RoleTemplates.NAMES - ORCHESTRATOR_ROLE - PROJECT_ROLE - "review") assertEquals("claude", role("claude-and-codex", name).agent, name)
     assertEquals("codex", role("claude-and-codex", "review").agent)
   }
 
   @Test
-  fun theEntryRunsOnClaudeCodeInBothSets() {
-    for (set in RoleTemplates.SETS) assertNull(role(set, ORCHESTRATOR_ROLE).agent, set)
+  fun theEntryAndAProjectsOrchestratorRunOnClaudeCodeInBothSets() {
+    for (set in RoleTemplates.SETS) {
+      for (name in listOf(ORCHESTRATOR_ROLE, PROJECT_ROLE)) assertNull(role(set, name).agent, "$set/$name")
+    }
+  }
+
+  // project.md is read instead of orchestrator.md, not after it, so a rule on handing work out that only one of them has is missing from the other.
+  @Test
+  fun aProjectsOrchestratorHandsWorkOutByTheEntrysRules() {
+    fun rules(name: String) = role("any-agent", name).instructions.lines().filter { it.startsWith("- ") && !it.startsWith("- review:") }
+    assertEquals(emptyList(), rules(ORCHESTRATOR_ROLE) - rules(PROJECT_ROLE).toSet())
   }
 
   @Test
