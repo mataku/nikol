@@ -179,6 +179,13 @@ class RunTest {
   }
 
   @Test
+  fun theGuideNamesTheRoleItsInstructionsComeFrom() {
+    platform.reply = { Codec.success(GuideResult.serializer(), GuideResult("Keep now.md short.", "project")) }
+    assertEquals(0, run("agent-guide"))
+    assertTrue(out.single().endsWith("roles/project.md):\n\nKeep now.md short."), out.single())
+  }
+
+  @Test
   fun theGuideIsPrintedEvenWhenNikolCannotBeReached() {
     platform.reachable = false
     assertEquals(0, run("agent-guide"))

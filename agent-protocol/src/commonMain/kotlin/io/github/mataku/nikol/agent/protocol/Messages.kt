@@ -114,4 +114,4 @@ data class RoleSummary(
 data class RolesResult(val roles: List<RoleSummary>)
 
 @Serializable
-data class GuideResult(val instructions: String? = null)
+data class GuideResult(val instructions: String? = null, val role: String = "orchestrator")

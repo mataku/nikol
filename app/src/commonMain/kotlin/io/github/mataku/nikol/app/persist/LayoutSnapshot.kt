@@ -51,13 +51,15 @@ fun savedLayout(state: AppState, tab: (TerminalId) -> SavedTab): SavedLayout {
         val run = runs[saved.terminal]?.let { savedRun(it, workspace) }
         tab(saved.terminal).copy(worker = state.terminals[saved.terminal]?.worker == true || run != null, run = run)
       }
-      SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, tabs, workspace.name, workspace.savedSplits(), workspace.updateRank)
+      SavedWorkspace(workspace.tabs.indexOfFirst { it.id == workspace.activeTab }, tabs, workspace.name, workspace.savedSplits(), workspace.updateRank, workspace.savedProject())
     },
     sidebarWidth = state.sidebarWidth.takeIf { it != SIDEBAR_DEFAULT_WIDTH },
     // Runs stay in the state after their tabs close, so their ids are counted too: an old id in the caller's conversation must not reach a new run.
     nextRun = maxOf(state.nextRun, (state.runs.keys.maxOfOrNull { it.value } ?: 0) + 1).takeIf { it > 1 },
   )
 }
+
+private fun Workspace.savedProject(): SavedProject? = project?.let { open -> SavedProject(open.id.value, tabs.indexOfFirst { it.id == open.orchestrator }.takeIf { it >= 0 }) }
 
 // Without its caller's tab the run answers nobody, so it is not kept; nor is one whose agent kept no session, since a resume of it would fail into a shell.
 private fun savedRun(run: AgentRun, workspace: Workspace): SavedRun? {

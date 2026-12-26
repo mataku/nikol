@@ -60,7 +60,9 @@ import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.LayoutSaver
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.app.terminal.shellEnvironment
+import io.github.mataku.nikol.app.state.projectFormStart
 import io.github.mataku.nikol.app.ui.AboutWindow
+import io.github.mataku.nikol.app.ui.ProjectFormWindow
 import io.github.mataku.nikol.app.sound.platformSounds
 import io.github.mataku.nikol.app.ui.AwtClipboard
 import io.github.mataku.nikol.app.ui.LatencyProbe
@@ -70,7 +72,10 @@ import io.github.mataku.nikol.app.ui.SidebarOverride
 import io.github.mataku.nikol.lens.runtime.LensLayout
 import io.github.mataku.nikol.settings.core.SidebarLayout
 import io.github.mataku.nikol.app.control.AgentRunService
+import io.github.mataku.nikol.app.chrome.ProjectMenu
 import io.github.mataku.nikol.app.control.OrchestratorFolder
+import io.github.mataku.nikol.app.control.ProjectFolder
+import io.github.mataku.nikol.app.control.defaultProjectsFolder
 import io.github.mataku.nikol.app.control.defaultResumeScriptFolder
 import io.github.mataku.nikol.app.control.defaultStartScriptFolder
 import io.github.mataku.nikol.app.control.RoleFiles
@@ -134,6 +139,7 @@ fun launchApp(launch: AppLaunch) {
   val lensFolders = LensFolders.default()
   val roleFiles = RoleFiles(defaultConfigDirectory().resolve("roles"))
   val orchestratorFolder = defaultLayoutPath().parent.resolve("orchestrator")
+  val projectFolder = ProjectFolder(roleFiles, defaultProjectsFolder())
   val hostName = localHostName()
   // Posts only after start(), below, by which time the store exists.
   lateinit var schedulerStore: AppStore
@@ -151,6 +157,7 @@ fun launchApp(launch: AppLaunch) {
     orchestratorFiles = OrchestratorFolder(roleFiles, orchestratorFolder),
     resumeScripts = defaultResumeScriptFolder(),
     schedulerFiles = schedulerFolder,
+    projectFiles = projectFolder,
   ) {
     SwingUtilities.invokeLater(it)
   }
@@ -160,12 +167,14 @@ fun launchApp(launch: AppLaunch) {
   onSystemWake(schedulerClock::rearm)
   layoutFile?.source = store::snapshot
   val answersAgents = AtomicBoolean(false)
-  val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultRunsFolder(), { store.state.value }, answersAgents::get), CliLink.current.command())
+  val agentFolders = AgentFolders(roleFiles.folder, orchestratorFolder, RunFolders(defaultRunsFolder(), { store.state.value }, answersAgents::get), CliLink.current.command(), projectFolder.path)
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
+  val projectFrontRequests = mutableIntStateOf(0)
   val run: (Command) -> Unit = { command ->
     if (command is Command.OpenSettings && store.state.value.overlays.showingSettings) settingsFrontRequests.intValue++
     if (command == Command.OpenAbout && store.state.value.overlays.showingAbout) aboutFrontRequests.intValue++
+    if (command is Command.OpenProjectForm && store.state.value.overlays.projectForm != null) projectFrontRequests.intValue++
     store.run(command)
   }
   AppMenuHandlers.install(
@@ -217,10 +226,12 @@ fun launchApp(launch: AppLaunch) {
       )
     }
     val menuNames = remember(state) { state.namedWorkspaces().map { it.second } }
-    val menuBar = remember(keys, menuNames) { MenuBarContent(appMenuBar(keys, menuNames), run, ::keyShortcutOf) }
+    val projectMenu = remember(state.projects, state.currentWorkspace?.project) { ProjectMenu(state.projects.filter { !it.done }.map { it.id to it.title }, state.currentWorkspace?.project?.id) }
+    val menuBar = remember(keys, menuNames, projectMenu) { MenuBarContent(appMenuBar(keys, menuNames, projectMenu), run, ::keyShortcutOf) }
     CompositionLocalProvider(LocalMenuBar provides menuBar) {
       AppWindow(state, keys, popupLenses, appLenses, windowHost, run)
       if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
+      state.overlays.projectForm?.let { ProjectFormWindow(it, state.projectFormStart(it), projectFrontRequests.intValue, keys, menuBar, state.theme, run) }
       state.overlays.settingsWindow?.let { page ->
         val sidebarLayout by appLenses.sidebar.layout.collectAsState()
         SettingsWindow(

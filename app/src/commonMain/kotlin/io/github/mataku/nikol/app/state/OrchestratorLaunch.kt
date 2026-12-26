@@ -39,8 +39,7 @@ fun orchestratorLaunch(settings: Settings, role: Role?, folder: String): Orchest
   orchestratorProblem(role)?.let { return OrchestratorPlan.Refused(it) }
   val app = orchestratorApp(role) ?: return OrchestratorPlan.Refused(orchestratorSummary(role))
   val prompt = guideWith(role?.instructions)
-  // The default definition, as the program typed is always the bare default one, whatever the settings point the workers' claude at.
-  val args = DEFAULT_AGENTS[app.program]?.choiceArgs(Choice(role?.model?.trim(), role?.effort?.trim())).orEmpty()
+  val args = orchestratorArgs(app, role)
   return when (app) {
     AgentApp.CLAUDE_CODE -> OrchestratorPlan.Ready(
       OrchestratorLaunch(
@@ -51,7 +50,7 @@ fun orchestratorLaunch(settings: Settings, role: Role?, folder: String): Orchest
     )
     // Codex takes developer instructions only as a value, so a script under /bin/sh reads them from a file: typed into fish or zsh, the text would need each shell's quoting.
     AgentApp.CODEX -> {
-      val instructions = tomlString(prompt).takeIf { it.encodeToByteArray().size <= MAX_CODEX_INSTRUCTIONS_BYTES }
+      val instructions = codexInstructions(prompt)
         ?: return OrchestratorPlan.Refused("roles/$ORCHESTRATOR_ROLE.md is too long to pass to Codex")
       OrchestratorPlan.Ready(
         OrchestratorLaunch(
@@ -59,8 +58,7 @@ fun orchestratorLaunch(settings: Settings, role: Role?, folder: String): Orchest
           files = mapOf(
             ORCHESTRATOR_PROMPT_FILE to prompt,
             ORCHESTRATOR_INSTRUCTIONS_FILE to instructions,
-            ORCHESTRATOR_START_FILE to "#!/bin/sh\nexec ${codexWords(args).joinToString(" ", transform = ::shellQuoted)} " +
-              "\"developer_instructions=\$(cat ${shellQuoted("$folder/$ORCHESTRATOR_INSTRUCTIONS_FILE")})\"\n",
+            ORCHESTRATOR_START_FILE to "#!/bin/sh\nexec ${codexWords(args).joinToString(" ", transform = ::shellQuoted)} ${codexInstructionsArgument(folder)}\n",
           ),
         ),
       )
@@ -68,11 +66,21 @@ fun orchestratorLaunch(settings: Settings, role: Role?, folder: String): Orchest
   }
 }
 
+// The default definition, as the program typed is always the bare default one, whatever the settings point the workers' claude at.
+internal fun orchestratorArgs(app: AgentApp, role: Role?): List<String> =
+  DEFAULT_AGENTS[app.program]?.choiceArgs(Choice(role?.model?.trim(), role?.effort?.trim())).orEmpty()
+
+/** [prompt] as Codex reads it from a file, or null when it is too long to pass. */
+internal fun codexInstructions(prompt: String): String? = tomlString(prompt).takeIf { it.encodeToByteArray().size <= MAX_CODEX_INSTRUCTIONS_BYTES }
+
+/** The value of Codex's `-c` in a script under /bin/sh, read from the instructions file in [folder]. */
+internal fun codexInstructionsArgument(folder: String): String = "\"developer_instructions=\$(cat ${shellQuoted("$folder/$ORCHESTRATOR_INSTRUCTIONS_FILE")})\""
+
 // Refused rather than left out, as a worker's role is: starting on the agent's own default would hide a mistake in the role.
 internal fun orchestratorProblem(role: Role?): String? {
   val values = listOfNotNull(role?.model?.trim(), role?.effort?.trim()).filter { it.isNotEmpty() }
   return if (values.all(::isChoiceValue)) null
-  else "roles/$ORCHESTRATOR_ROLE.md has a model or an effort Nikol does not pass on; use letters, digits and . _ : / [ ] -"
+  else "roles/${role?.name ?: ORCHESTRATOR_ROLE}.md has a model or an effort Nikol does not pass on; use letters, digits and . _ : / [ ] -"
 }
 
 private fun claudeWords(args: List<String>, folder: String): List<String> =

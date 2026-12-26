@@ -9,6 +9,7 @@ Before building, find the screen below that does the same thing, and build the n
 | Situation | Precedent | Where |
 |---|---|---|
 | Add or edit an item in the Settings window | A sheet over the window: `RoleSheet` and `TemplateSetSheet`, built on `Sheet` | `app/.../ui/RoleRows.kt`, `ui-core/.../ui/core/mac/Sheet.kt` |
+| A form the user fills in while reading the terminals, or longer than a pane holds | A window of its own, one at a time, that asks before it drops what was typed: the project form. Quitting does not ask, as it asks for nothing else in Nikol | `app/.../ui/ProjectFormWindow.kt` |
 | List, add or edit items in a pane of the main window | The form replaces the list inside the pane, with its name in the pane's header row: the Scheduler | `app/.../ui/SchedulerPane.kt` |
 | Rows of labels and controls | `SettingsGroup` around the rows, `GroupDivider` between them; in the Settings window, `Section` and `SettingRow` | `ui-core/.../ui/core/mac/Groups.kt`, `app/.../ui/SettingsRows.kt` |
 | The buttons under a form | `FormButtons` | `ui-core/.../ui/core/mac/FormButtons.kt` |

@@ -57,6 +57,22 @@ In Settings, Orchestration shows every role, lets you change its agent, model, e
 
 The templates are kept short on purpose and leave the rest to the model's judgment and the project's instruction files. Their `orchestrator.md` has the entry read the project's instruction files first, start a new review worker for every change, send fixes back to the worker that made the change, and follow the project's instructions and yours on commits and pushes. The worker roles tell each worker to run nothing that reaches beyond your machine, such as a push or a deploy; that is an instruction to the agent, so the permissions you give workers in Settings still decide what they can do. A Codex reviewer in the workspace-write sandbox may be unable to run a project's build, for example when the build writes outside the project; its findings are then marked as read only, not proven by a run.
 
+`project.md` is the same for a project's orchestrator (see [Projects](#projects)). Without it, a project follows `orchestrator.md`. It is never started as a worker either; if you had a worker role of that name, give it another.
+
+## Projects
+
+A project is for work that takes days and several pull requests, such as moving an app to a new Ruby, or that never ends, such as looking into errors as they come. Orchestrate with Agents keeps such work in one conversation, which an agent shortens once it gets long, and what it keeps then is not certain. A project keeps it in notes instead, and starts from them.
+
+Choose New… in the Project menu, and give it a title, what it is for, the repositories it changes, one folder per line, and instructions for its orchestrator. Create opens it in a workspace of its own, named after the project, with an orchestrator running in the first repository. The orchestrator hands work out as the one from Orchestrate with Agents does, with the same roles, and its workers can be Claude Code or Codex.
+
+- Opening a project does not send the orchestrator anything. It reads its notes when you give it the first message, so "go on" is enough.
+- The notes are two files in the project's folder: `state/now.md`, what is in progress and what was decided, which it reads each time, and `state/log.md`, what is finished, which it searches when it needs to.
+- Close the workspace when you are done for the day. Opening the project again, or restarting Nikol, starts a new orchestrator, which goes on from the notes; the old conversation is not resumed, and its workers do not come back.
+- Edit Current… changes the project on screen. Its orchestrator reads the change the next time the project opens.
+- Claude Code asks at each start whether to trust the repositories after the first, since they lie outside the folder it runs in.
+
+Projects are kept in `~/Library/Application Support/nikol/projects/`. To remove one, close its workspace, quit Nikol and delete its folder there.
+
 ## Workers
 
 A worker runs in a terminal of its own. It does not show as a tab: the sidebar lists it under the agent that started it, and clicking it shows its terminal over the entry's. Hide puts it away; it keeps working. Workers go with the entry: when the entry's agent exits or its tab closes, Nikol closes the workers it started, and closing the tab asks first while one of them is running.
@@ -94,6 +110,7 @@ Each worker's prompt and report are kept in a folder under `~/Library/Applicatio
 
 Nikol changes nothing in Claude Code's or Codex's own settings, and starts every agent from a command you can see in its terminal. Settings lists the exact commands under What Nikol runs.
 
+- A project's orchestrator starts through a script in the project's `launch/` folder, with the agent guide, `project.md` or `orchestrator.md`, and the project with the rules for its notes in its system prompt. It may read and write the project's `state/` folder without asking: Claude Code through `--settings`, Codex through `--add-dir`. That it writes nowhere else in the project's folder is an instruction, not a limit. Settings shows the lines and the text.
 - The entry starts with Nikol's agent guide and the text of `orchestrator.md` in its system prompt: Claude Code through `--append-system-prompt-file`, Codex through `developer_instructions`. Nikol writes these files into `~/Library/Application Support/nikol/orchestrator/`. Open a new tab after editing `orchestrator.md`.
 - A worker's prompt gets the role's text before the task, and after it a line asking for the report file and saying how to ask the entry a question.
 - A Claude Code worker also gets settings that allow writing that one report file, passed with `--settings`.

@@ -30,7 +30,7 @@ class RoleFilesTest {
     folder.resolve("review.md").writeText("---\nagent: codex\n---\nReview.")
     folder.resolve("implement.md").writeText("Implement.")
     val entries = files.entries()
-    assertEquals(listOf("orchestrator", "implement", "review"), entries.map { it.name })
+    assertEquals(listOf("orchestrator", "project", "implement", "review"), entries.map { it.name })
     assertNull(entries.first().role)
     assertEquals("codex", entries.last().role?.agent)
   }

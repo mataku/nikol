@@ -2,6 +2,7 @@ package io.github.mataku.nikol.app.control
 
 import io.github.mataku.nikol.app.delegation.MAX_ROLE_BYTES
 import io.github.mataku.nikol.app.delegation.ORCHESTRATOR_ROLE
+import io.github.mataku.nikol.app.delegation.PROJECT_ROLE
 import io.github.mataku.nikol.app.delegation.RoleFields
 import io.github.mataku.nikol.app.delegation.roleFieldsProblem
 import io.github.mataku.nikol.app.delegation.withFields
@@ -52,8 +53,8 @@ class RoleFiles(val folder: Path) {
     is Text.Unreadable -> Read.Unreadable(text.reason)
   }
 
-  /** The orchestrator's role first, also while it has no file, then the workers' by name, for the settings. */
-  fun entries(): List<RoleEntry> = (listOf(ORCHESTRATOR_ROLE) + workerNames().take(MAX_SHOWN_ROLES)).map { name ->
+  /** The orchestrator's role and the projects' first, also while they have no file, then the workers' by name, for the settings. */
+  fun entries(): List<RoleEntry> = (listOf(ORCHESTRATOR_ROLE, PROJECT_ROLE) + workerNames().take(MAX_SHOWN_ROLES)).map { name ->
     when (val read = read(name)) {
       is Read.Found -> RoleEntry(name, read.role, null)
       Read.Missing -> RoleEntry(name, null, null)

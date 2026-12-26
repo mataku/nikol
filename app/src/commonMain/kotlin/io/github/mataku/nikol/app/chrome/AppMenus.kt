@@ -8,12 +8,19 @@ import io.github.mataku.nikol.ui.core.menu.AppMenu
 import io.github.mataku.nikol.ui.core.menu.MenuBarModel
 import io.github.mataku.nikol.ui.core.menu.MenuEntry
 import io.github.mataku.nikol.ui.core.menu.WindowAction
+import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.app.state.Command
 
 private val MINIMIZE_KEY = KeyChord("m", cmd = true)
 
+/** Whether a menu item acts on the terminal on screen, which it must not do from another window that has text of its own: Paste would type into an agent there. */
+fun actsOnTerminalText(command: Command): Boolean = command is Command.Copy || command is Command.Paste || command is Command.OpenFind || command is Command.FindNext || command is Command.FindPrevious
+
+/** The projects the menu opens, by id and title, and the one on screen, which it edits. */
+data class ProjectMenu(val projects: List<Pair<ProjectId, String>> = emptyList(), val current: ProjectId? = null)
+
 /** nikol's menus, each item named without the target its menu already names and running the command its shortcut runs. */
-fun appMenuBar(keys: KeyMap, workspaceNames: List<String>): MenuBarModel<Command> {
+fun appMenuBar(keys: KeyMap, workspaceNames: List<String>, projects: ProjectMenu = ProjectMenu()): MenuBarModel<Command> {
   fun keysOf(command: String): List<KeyChord> = keys.rows.firstOrNull { it.action == KeyAction.Builtin(command) }?.keys.orEmpty()
   fun item(title: String, command: String) = MenuEntry.Item(title, commandOf(command, 0), keysOf(command).firstOrNull())
   val numbers = keysOf("workspace.selectAt")
@@ -25,6 +32,13 @@ fun appMenuBar(keys: KeyMap, workspaceNames: List<String>): MenuBarModel<Command
         listOf(item("New", "workspace.create"), separator, item("Next", "workspace.next"), item("Previous", "workspace.previous")) +
           (if (workspaceNames.isEmpty()) emptyList() else listOf(separator)) +
           workspaceNames.mapIndexed { index, name -> MenuEntry.Item(name, Command.SelectWorkspaceAt(index), numbers.getOrNull(index)) },
+      ),
+      AppMenu(
+        "Project",
+        listOf(MenuEntry.Item("New…", Command.OpenProjectForm(), null)) +
+          listOfNotNull(projects.current?.let { MenuEntry.Item("Edit Current…", Command.OpenProjectForm(it), null) }) +
+          (if (projects.projects.isEmpty()) emptyList() else listOf(separator)) +
+          projects.projects.map { (id, title) -> MenuEntry.Item(title, Command.OpenProject(id), null) },
       ),
       AppMenu(
         "Edit",

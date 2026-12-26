@@ -21,7 +21,7 @@ fun AppState.workspaceOf(tab: TabId): Workspace? = workspaces.firstOrNull { work
 fun AppState.workspaceName(workspace: Workspace): String = workspaceName(workspace, workspaces.indexOf(workspace))
 
 /** [index] is [workspace]'s place in [AppState.workspaces], for callers that go over all of them, which would otherwise look each one up. */
-fun AppState.workspaceName(workspace: Workspace, index: Int): String = workspace.name ?: automaticWorkspaceName(workspace, index)
+fun AppState.workspaceName(workspace: Workspace, index: Int): String = projectOf(workspace)?.title ?: workspace.name ?: automaticWorkspaceName(workspace, index)
 
 fun AppState.automaticWorkspaceName(workspace: Workspace): String = automaticWorkspaceName(workspace, workspaces.indexOf(workspace))
 
