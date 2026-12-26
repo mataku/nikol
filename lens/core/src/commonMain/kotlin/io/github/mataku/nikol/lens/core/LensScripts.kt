@@ -386,6 +386,8 @@ const val LENS_BOOTSTRAP = """
           lastTree = tree;
           return JSON.stringify({ tree });
         } catch (e) {
+          // QuickJS throws null when the lens is out of memory and has no room left for the error that would say so; the text is written out, since building one could fail again.
+          if (e === null) return '{"error":"the lens threw null, as QuickJS does for a lens that is out of memory"}';
           return JSON.stringify({ error: e && e.stack ? String(e) + "\n" + e.stack : String(e) });
         }
       },
