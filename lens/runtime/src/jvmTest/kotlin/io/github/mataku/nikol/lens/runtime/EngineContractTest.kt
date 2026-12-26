@@ -256,6 +256,16 @@ abstract class EngineContractTest {
     assertIs<LensResult.Failed>(engine.dispatch("""{"state":{"spin":false}}"""))
   }
 
+  // Whether a lens out of memory still has room for the error that says so depends on what else it holds, so null must read as that too.
+  @Test
+  fun aThrownNullIsReportedAsWhatQuickJsThrowsWhenOutOfMemory() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { throw null; } });""").reply()
+
+    val failed = assertIs<LensResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertEquals("the lens threw null, as QuickJS does for a lens that is out of memory", failed.message)
+  }
+
   @Test
   fun aLensThatAllocatesWithoutEndStopsAtTheMemoryLimit() {
     val engine = engine(LensLimits(loadMillis = 10_000, callMillis = 20_000, memoryBytes = 8L * 1024 * 1024))

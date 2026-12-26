@@ -184,6 +184,9 @@ const val LENS_BOOTSTRAP = """
       const limit = Number.isFinite(given.limit) ? Math.min(100, Math.max(1, Math.floor(given.limit))) : 50;
       const empty = given.empty === undefined ? "No matches" : String(given.empty);
       const page = 10;
+      const multiple = given.multiple === true;
+      // By id, not by row: a check stays while its item is filtered out or past the limit.
+      let checks = new Set();
       let entries = [];
       let matched = [];
       let query = "";
@@ -211,6 +214,7 @@ const val LENS_BOOTSTRAP = """
           read.push({ id, title, text, folded: foldedOf(text), item, row: rowPrefix + number });
         }
         rowNumbers = numbers;
+        if (checks.size > 0) checks = new Set([...checks].filter((id) => numbers.has(id)));
         return read;
       };
       const shown = () => (matched.length > limit ? matched.slice(0, limit) : matched);
@@ -247,12 +251,28 @@ const val LENS_BOOTSTRAP = """
         const to = round ? (at + by + rows.length) % rows.length : Math.min(rows.length - 1, Math.max(0, at + by));
         cursor = rows[to].id;
       };
+      const checked = () => (checks.size === 0 ? [] : entries.filter((entry) => checks.has(entry.id)).map((entry) => entry.item));
+      const toggle = (id) => {
+        if (!checks.delete(id)) checks.add(id);
+      };
+      const chosen = () => {
+        if (!multiple) return selected();
+        if (checks.size > 0) {
+          const items = checked();
+          checks = new Set();
+          return items;
+        }
+        const item = selected();
+        return item === null ? null : [item];
+      };
       const rowView = (entry, selected) => {
-        if (given.row) return given.row(entry.item, selected);
+        const isChecked = checks.has(entry.id);
+        if (given.row) return given.row(entry.item, selected, isChecked);
         const item = entry.item !== null && typeof entry.item === "object" ? entry.item : {};
         const title = ui.text(entry.title, { maxLines: 1 });
         const main = item.note === undefined || item.note === null ? title : ui.column([title, ui.text(String(item.note).slice(0, MAX_CHOOSER_TEXT), { style: "note", maxLines: 1 })]);
         const parts = item.detail === undefined || item.detail === null ? [main] : [main, ui.text(String(item.detail).slice(0, MAX_CHOOSER_TEXT), { style: "dim", maxLines: 1, grow: false })];
+        if (multiple) parts.unshift(ui.text(isChecked ? "✓" : "", { width: 12 }));
         return ui.row(parts, { gap: 8, paddingX: 8, paddingY: 4, align: "center" });
       };
 
@@ -264,13 +284,23 @@ const val LENS_BOOTSTRAP = """
         },
         set items(items) {
           entries = entriesOf(items);
-          refresh(cursor);
+          try {
+            refresh(cursor);
+          } catch (error) {
+            // The lens's own match threw: the rows ranked before are of items that may be gone, and must not be checked or given.
+            matched = [];
+            cursor = null;
+            throw error;
+          }
         },
         get query() {
           return query;
         },
         get selected() {
           return selected();
+        },
+        get checked() {
+          return checked();
         },
         event(name, payload) {
           if (name === "change" && payload.id === field) {
@@ -281,12 +311,17 @@ const val LENS_BOOTSTRAP = """
             else if (payload.key === "up") move(-1, true);
             else if (payload.key === "pagedown") move(page, false);
             else if (payload.key === "pageup") move(-page, false);
-            else if (payload.key === "enter") return selected();
+            else if (payload.key === "enter") return chosen();
+            else if (multiple && payload.key === "tab" && !payload.ctrl && !payload.alt && !payload.cmd && cursor !== null) {
+              toggle(cursor);
+              move(payload.shift === true ? -1 : 1, false);
+            }
           } else if (name === "click" && typeof payload.id === "string" && payload.id.startsWith(rowPrefix)) {
             const entry = shown().find((one) => one.row === payload.id);
             if (!entry) return null;
             cursor = entry.id;
-            return entry.item;
+            if (!multiple) return entry.item;
+            toggle(entry.id);
           }
           return null;
         },
@@ -300,6 +335,7 @@ const val LENS_BOOTSTRAP = """
             parts.push(ui.scroll(rows.map((entry) => ui.button(entry.row, [rowView(entry, entry.id === cursor)], { selected: entry.id === cursor })), { reveal: at ? at.row : undefined }));
           }
           if (matched.length > rows.length) parts.push(ui.text(matched.length - rows.length + " more", { style: "dim" }));
+          if (checks.size > 0) parts.push(ui.text(checks.size + " checked", { style: "dim" }));
           return ui.column(parts, { gap: 4 });
         },
       };
@@ -386,6 +422,8 @@ const val LENS_BOOTSTRAP = """
           lastTree = tree;
           return JSON.stringify({ tree });
         } catch (e) {
+          // QuickJS throws null when the lens is out of memory and has no room left for the error that would say so; the text is written out, since building one could fail again.
+          if (e === null) return '{"error":"the lens threw null, as QuickJS does for a lens that is out of memory"}';
           return JSON.stringify({ error: e && e.stack ? String(e) + "\n" + e.stack : String(e) });
         }
       },

@@ -31,11 +31,12 @@ It is for a popup lens, since it shows a `ui.textField`, and a lens shows one li
 
 | Name | What it is |
 |---|---|
-| `event(name, payload)` | Call it from your `event` with every event. It takes the `"change"` of its own field, the keys ↑, ↓, Page Up, Page Down and Return, and a click on one of its rows, and leaves every other event alone. It returns the item chosen, by Return or by a click, as you gave it, and `null` otherwise |
+| `event(name, payload)` | Call it from your `event` with every event. It takes the `"change"` of its own field, the keys ↑, ↓, Page Up, Page Down and Return, and a click on one of its rows, and leaves every other event alone. It returns the item chosen, by Return or by a click, as you gave it, and `null` otherwise; with `multiple`, an array of items, as [Choosing several](#choosing-several) says |
 | `view()` | The tree: the field, a line, and the rows in a `ui.scroll` that keeps the selected row in view. Return it from `render`, alone or inside your own column or row |
 | `items` | The items, which you may set at any time, such as when a program has printed them. The selection stays on its item while that item is still shown |
 | `query` | The text typed so far |
 | `selected` | The item the selection is on, or `null` when nothing matches; for showing more about it beside the list |
+| `checked` | With `multiple`, the checked items, in the order you gave the items; an empty array otherwise |
 
 An item is a text, or an object with an `id` (a text or a number) and any of `title`, the row's text, which is the `id` unless given, `note`, a quieter line under it, `detail`, a short text at the row's end, and `keywords`, texts the filter matches besides the title. Your own fields stay on it, and you get the same object back when it is chosen. An item without an `id`, and a second item with an `id` already seen, are left out. A title, a note and a detail show their first 400 characters, and the filter reads the first 400 of the title and the keywords together.
 
@@ -47,7 +48,8 @@ An item is a text, or an object with an `id` (a text or a number) and any of `ti
 | `placeholder` | The field's text while it is empty | none |
 | `empty` | What shows when nothing matches | `"No matches"` |
 | `limit` | How many rows are drawn, 1 to 100. When more match, a line under the rows says how many are left, and typing more brings them up; ↑ and ↓ move among the rows drawn | 50 |
-| `row` | `(item, selected) => tree`: what a row holds, in place of the title, note and detail. The list wraps it in the `ui.button` that takes the click and shows the selection | the title over the note, the detail at the end |
+| `multiple` | `true` lets the user check several items and choose them together, as [Choosing several](#choosing-several) says | one item is chosen |
+| `row` | `(item, selected, checked) => tree`: what a row holds, in place of the title, note and detail, and with `multiple` in place of the check too. The list wraps it in the `ui.button` that takes the click and shows the selection | the title over the note, the detail at the end |
 | `match` | `(query, item) => number or null`: your own ranking, called for each item while the field holds text. Items with the highest number come first, and `null` leaves an item out | the matching below |
 | `id` | The start of the ids of its field and rows, up to 64 characters, so that they differ from those of your own buttons | `chooser` |
 
@@ -56,6 +58,37 @@ An item is a text, or an object with an `id` (a text or a number) and any of `ti
 An item matches when its title, or its title followed by its keywords, holds the letters typed in the same order, not necessarily next to each other: `skt` finds `src/app/Main.kt`. Letters next to each other, letters that start a word (after `/`, `-`, `_`, `.`, `:` or a space, and a capital after a small letter) and a match at the very start rank higher, and among equals the shorter title comes first. A word typed in small letters matches capitals too; a word with a capital in it matches only as typed, so `Read` finds `Readme` and not `README`. Words typed with a space between them must each match, in any order; only the first 100 characters typed are read, and of their words the first eight.
 
 With the field empty, every item shows in the order you gave.
+
+## Choosing several
+
+With `multiple: true`, Tab checks the selected row, or takes its check off, and moves down a row, and ⇧Tab does the same and moves up; both stop at the list's ends. Tab with ⌃, ⌥ or ⌘ is left to your lens. A click checks a row too, and chooses nothing, so that a slip of the mouse while checking does not run what the popup is for. Return then gives every checked item in an array, in the order you gave the items, or the selected item alone in an array when none is checked, so that one item still takes one key, and takes the checks off, so that a popup that stays open does not give the same items twice:
+
+```js
+const containers = chooser({ placeholder: "Containers…", multiple: true });
+
+register({
+  event(name, payload) {
+    if (name === "exec" && payload.id === "list") containers.items = payload.stdout.trim().split("\n");
+    const chosen = containers.event(name, payload);
+    if (chosen !== null) exec("remove", { names: chosen });
+  },
+  render() {
+    return containers.view();
+  },
+});
+```
+
+A check stays on its item while typing filters the row out or leaves it past `limit`, and Return gives such an item too; a line under the rows says how many are checked. Setting `items` takes the check off an item whose `id` is no longer among them, and leaves it on one whose `id` still is, so what Return gives is always among the items you hold. A lens that [searches with a program](#beside-the-list) and sets `items` on every search so keeps a check only while the item comes back in the next result, where it may be past `limit`; give such items an `id` that names the thing, such as its path, not its place in the result, or a check would pass to whatever comes at that place next.
+
+Give the items to one program together rather than starting one for each: a lens runs four programs at a time, and a fifth `exec` answers `"busy"`. A [list parameter](programs.md) takes them all:
+
+```json
+"remove": { "program": "docker", "args": ["rm", "{names...}"] }
+```
+
+Likewise, of the commands that start an agent, such as `agent.resume`, one click or key runs one, so a lens cannot start an agent for each checked item.
+
+To choose with a button of your own instead of Return, read `checked` when it is clicked. Without `multiple`, the list leaves Tab alone, so your lens may take it.
 
 ## Beside the list
 
@@ -83,5 +116,3 @@ To search with a program instead of filtering a list you hold, read `query` afte
 ## How many items
 
 The items live in your lens, so Nikol sets no limit on them, but each letter typed ranks them all inside one call of the lens, which must answer within half a second. Ten thousand paths of 60 characters take well under a tenth of that for a word or two, and more with every word; for far more, search with a program. Setting `items` ranks them all again, so set them when they change, not on every `render`, which also runs after each letter.
-
-Tab is left alone, for choosing several items at once, which the list does not do yet.
