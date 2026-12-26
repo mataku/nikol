@@ -3,6 +3,7 @@ package io.github.mataku.nikol.cli
 import io.github.mataku.nikol.lens.core.LensLintFiles
 import io.github.mataku.nikol.lens.core.LensLoader
 import io.github.mataku.nikol.lens.core.lintLenses
+import io.github.mataku.nikol.lens.core.SHIPPED_POPUPS
 import io.github.mataku.nikol.lens.core.lensManifests
 import io.github.mataku.nikol.settings.core.input.PopupLens
 import io.github.mataku.nikol.settings.core.SettingsLintFiles
@@ -154,7 +155,10 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val given = lintFolder(options)
     val folder = given?.let(::absolute) ?: configFolder()
     if (platform.realpath(folder) == null) throw CliException("no folder at ${given ?: folder}")
-    val popups = lensManifests("$folder/lenses", platform.lensFiles).filter { (_, manifest) -> manifest.enabled && manifest.popup != null }.map { (id, manifest) -> PopupLens(id, manifest.name) }
+    val lenses = lensManifests("$folder/lenses", platform.lensFiles)
+    // One of the user's takes the place of Nikol's own of the same name, also when it is off.
+    val shipped = SHIPPED_POPUPS.filterKeys { id -> lenses.none { it.first == id } }.map { (id, name) -> PopupLens(id, name) }
+    val popups = shipped + lenses.filter { (_, manifest) -> manifest.enabled && manifest.popup != null }.map { (id, manifest) -> PopupLens(id, manifest.name) }
     return report(given, folder, lintSettings(folder, platform.settingsFiles, popups).map { it.path to it.message })
   }
 
@@ -286,8 +290,8 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
 
   // The fixed text still helps when nikol is not running, so a failure to reach it only leaves the user's part out.
   private fun guide(): String {
-    val instructions = try {
-      Codec.result(call(seconds = 0) { Codec.request(Methods.GUIDE) }, GuideResult.serializer()).instructions
+    val result = try {
+      Codec.result(call(seconds = 0) { Codec.request(Methods.GUIDE) }, GuideResult.serializer())
     } catch (_: TransportException) {
       null
     } catch (_: CliException) {
@@ -295,7 +299,7 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     } catch (_: IllegalArgumentException) {
       null
     }
-    return guideWith(instructions)
+    return if (result == null) guideWith(null) else guideWith(result.instructions, result.role)
   }
 
   private fun roles(options: Options): Int {

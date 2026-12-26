@@ -25,6 +25,8 @@ import io.github.mataku.nikol.agent.protocol.WaitResult
 import io.github.mataku.nikol.app.delegation.MonotonicClock
 import io.github.mataku.nikol.app.delegation.workerSettings
 import io.github.mataku.nikol.app.delegation.RunId
+import io.github.mataku.nikol.app.project.Project
+import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.app.state.AppStore
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.FakeClipboard
@@ -62,7 +64,9 @@ class AgentRunServiceTest {
   private val storeThread = Executors.newSingleThreadExecutor()
   private val closing = LinkedBlockingQueue<TerminalId>()
   private val host = FakeHost().apply { onClose = closing::add }
-  private val store = AppStore(host, FakeClipboard()) { storeThread.execute(it) }
+  private val project = Project(ProjectId("a".repeat(32)), "Ruby", "", "", listOf(work.toString()))
+  private val projects = ProjectFolder(RoleFiles(rolesDir), root.resolve("projects")).apply { save(project) }
+  private val store = AppStore(host, FakeClipboard(), projectFiles = projects) { storeThread.execute(it) }
   private val parents = mutableMapOf(CALLER_PID to SHELL_PID, SHELL_PID to 1)
   private val service = AgentRunService(
     runsDir,
@@ -276,6 +280,8 @@ class AgentRunServiceTest {
   fun theOrchestratorsRoleIsNeitherListedNorStartedAsAWorker() {
     role("orchestrator", "---\nagent: claude\n---\nReview every change.")
     role("review", "Review it.")
+    role("project", "Keep now.md short.")
+    assertEquals(ErrorCodes.UNKNOWN_ROLE, start(role = "project").error?.code)
     assertEquals(listOf("review"), Codec.result(call(Codec.request(Methods.ROLES)), RolesResult.serializer()).roles.map { it.name })
     assertEquals(ErrorCodes.UNKNOWN_ROLE, start(role = "orchestrator").error?.code)
   }
@@ -284,6 +290,18 @@ class AgentRunServiceTest {
   fun theGuideCarriesTheOrchestratorsInstructions() {
     role("orchestrator", "---\nagent: claude\n---\nReview every change with codex.\n")
     assertEquals(GuideResult("Review every change with codex."), Codec.result(call(Codec.request(Methods.GUIDE)), GuideResult.serializer()))
+  }
+
+  @Test
+  fun theGuideCarriesTheProjectsRoleOnlyInTheTabOfAProjectsOrchestrator() {
+    role("orchestrator", "Review every change.")
+    role("project", "Keep now.md short.")
+    fun guide() = Codec.result(call(Codec.request(Methods.GUIDE)), GuideResult.serializer())
+    assertEquals(GuideResult("Review every change."), guide())
+    onStore { store.run(Command.OpenProject(project.id)) }
+    host.probes[caller] = TerminalProbe(null, null, null)
+    host.probes[store.state.value.active!!] = TerminalProbe(null, null, SHELL_PID)
+    assertEquals(GuideResult("Keep now.md short.", "project"), guide())
   }
 
   @Test

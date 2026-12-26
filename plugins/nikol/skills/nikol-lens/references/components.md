@@ -68,4 +68,6 @@ Nikol draws the drag and tells the lens once, when the column is let go: `"reord
 if (name === "reorder") nikol.run("workspace.move", { id: Number(payload.id.split(":")[1]), before: payload.before === null ? null : Number(payload.before.split(":")[1]) });
 ```
 
+A column with `reorder` may hold others of another group, as the shipped sidebar's sections hold their workspaces: a press on one of those drags it alone, and a press anywhere else drags the column around them.
+
 A popup and the footer do not reorder: they have no room to drag in.

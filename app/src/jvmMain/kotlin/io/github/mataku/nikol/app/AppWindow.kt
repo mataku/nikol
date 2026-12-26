@@ -253,7 +253,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
   val paneDrag = rememberPaneDrag(paneWants(state, sidebarShown, shownSide?.second, shownPanel), sideId, shownPanel != null)
   val shownSideId by rememberUpdatedState(sideId)
   CompositionLocalProvider(LocalContextMenuRepresentation provides contextMenu) {
-    Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupLens != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopup) }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupLens != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopupByPress) }) {
       Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
         if (sidebarShown) AppSidebar(lenses, theme, run, paneDrag.sidebarWidth, titleBar)
         Column(Modifier.weight(1f).fillMaxHeight()) {

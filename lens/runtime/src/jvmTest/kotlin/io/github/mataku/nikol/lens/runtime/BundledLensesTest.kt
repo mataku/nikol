@@ -1,6 +1,8 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensSlot
+import io.github.mataku.nikol.lens.core.SHIPPED_POPUPS
+import io.github.mataku.nikol.lens.core.lensManifest
 import java.io.File
 import java.nio.file.Files
 import kotlin.io.path.readText
@@ -29,8 +31,8 @@ class BundledLensesTest {
   }
 
   @Test
-  fun theFooterHeaderAndSidebarExamplesAreTheBundledOnes() {
-    for (lens in listOf("footer", "header", "sidebar")) {
+  fun theExamplesOfNikolsOwnLensesAreTheBundledOnes() {
+    for (lens in BUNDLED_LENSES.keys) {
       for (name in BUNDLED_LENSES.getValue(lens)) {
         assertEquals(File("lens/runtime/src/jvmMain/resources/lenses/$lens/$name").readText(), File("examples/lenses/$lens/$name").readText(), "$lens/$name")
       }
@@ -55,7 +57,7 @@ class BundledLensesTest {
     val lenses = root.resolve("config/lenses")
     assertEquals(emptyMap(), bundledLensCopies(lenses))
     assertEquals(null, exportBundledLens("sidebar", lenses))
-    for (name in listOf("manifest.json", "main.js")) {
+    for (name in BUNDLED_LENSES.getValue("sidebar")) {
       assertEquals(File("lens/runtime/src/jvmMain/resources/lenses/sidebar/$name").readText(), lenses.resolve("sidebar/$name").readText(), name)
     }
     assertEquals(mapOf("sidebar" to LensCopy.FOLDER), bundledLensCopies(lenses))
@@ -204,6 +206,7 @@ class BundledLensesTest {
     val drawn = mapOf(
       "sidebar" to trees("sidebar", """{"start":true,"state":${sidebarState("split")}}""", """{"state":${sidebarState("nested")}}""", rename),
       "footer" to trees("footer", """{"start":true,"state":${sidebarState("split")}}"""),
+      "projects" to trees("projects", """{"start":true,"state":{"projects":[{"id":"a","title":"Ruby","description":"Upgrade","done":false,"workspace":1}]}}""", """{"state":{"projects":[]}}"""),
       "header" to trees("header", """{"start":true,"state":${sidebarState("split")}}"""),
     )
     for ((lens, replies) in drawn) {
@@ -212,5 +215,11 @@ class BundledLensesTest {
     }
     assertTrue(drawn.getValue("sidebar").any { """"type":"textField"""" in it.toString() }, "the rename field was not drawn")
     assertTrue(drawn.getValue("sidebar").any { """"type":"age"""" in it.toString() }, "no age was drawn")
+  }
+
+  @Test
+  fun theSettingsLintIsToldOfEveryPopupNikolShips() {
+    val popups = BUNDLED_LENSES.keys.mapNotNull { id -> lensManifest(shippedLensFile(id, "manifest.json")!!, id)?.takeIf { it.popup != null }?.let { id to it.name } }
+    assertEquals(SHIPPED_POPUPS, popups.toMap())
   }
 }

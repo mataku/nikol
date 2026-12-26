@@ -27,7 +27,7 @@ fun orchestratorApp(role: Role?): AgentApp? {
 }
 
 fun orchestratorSummary(role: Role?): String = orchestratorProblem(role) ?: orchestratorApp(role)?.let { "${it.label} hands work to other agents in new tabs" }
-  ?: "roles/$ORCHESTRATOR_ROLE.md names ${role?.agent?.lineSequence()?.first()?.filterNot { it < ' ' }?.let(::visibleText)?.take(MAX_SHOWN_AGENT)}; the menu starts only claude or codex"
+  ?: "roles/${role?.name ?: ORCHESTRATOR_ROLE}.md names ${role?.agent?.lineSequence()?.first()?.filterNot { it < ' ' }?.let(::visibleText)?.take(MAX_SHOWN_AGENT)}; the menu starts only claude or codex"
 
 private const val MAX_SHOWN_AGENT = 40
 

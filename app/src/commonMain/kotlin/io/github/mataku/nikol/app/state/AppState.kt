@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.app.state
 
+import io.github.mataku.nikol.app.project.Project
+import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.app.scheduler.SchedulerState
 
 import io.github.mataku.nikol.app.terminal.ProgramStatus
@@ -77,7 +79,14 @@ data class Split(val root: SplitNode, val focused: TabId) {
 }
 
 /**
+ * The project a workspace is open for, and the tab its orchestrator was started in, which may have closed since; null once the orchestrator exited or did not come back at a restart.
+ * [startedAt] is when it was started, on the store's clock.
+ */
+data class WorkspaceProject(val id: ProjectId, val orchestrator: TabId?, val startedAt: Long = 0)
+
+/**
  * [tabs] holds every pane, workers included; [activeTab] is the focused pane of the tab on screen.
+ * [project] is set on the workspace a project is open in, which shows the project's title for its name.
  * [updateRank] is higher the later the workspace was updated, by the user typing in it or by an agent of its own stopping, and 0 when it never was.
  */
 data class Workspace(
@@ -87,6 +96,7 @@ data class Workspace(
   val name: String? = null,
   val splits: List<Split> = emptyList(),
   val updateRank: Int = 0,
+  val project: WorkspaceProject? = null,
 ) {
   init {
     require(tabs.any { it.id == activeTab }) { "workspace ${id.value} has no tab ${activeTab.value}" }
@@ -125,6 +135,9 @@ data class AppState(
   /** A worker's tab shown over its caller's; it is not a tab of its own in the tab bar. */
   val shownWorker: TabId? = null,
   val scheduler: SchedulerState = SchedulerState(),
+  val projects: List<Project> = emptyList(),
+  /** Whether the sidebar's section of projects sits below the other workspaces rather than above them. */
+  val projectsBelow: Boolean = false,
 ) {
   val currentWorkspace: Workspace? get() = workspaces.firstOrNull { it.id == activeWorkspace }
 
@@ -170,6 +183,8 @@ data class Overlays(
   /** The page of the settings window, or null while it is closed. */
   val settingsWindow: SettingsPage? = null,
   val showingAbout: Boolean = false,
+  /** The window with a project's form, or null while it is closed. */
+  val projectForm: OpenProjectForm? = null,
   val find: FindBar? = null,
   /** The ids of the lenses' text fields, such as the sidebar's for a workspace name, that took the keyboard and have not let go of it. */
   // A set rather than one flag: the field that takes the keyboard says so before the one that loses it lets go.
@@ -181,6 +196,15 @@ data class Overlays(
   val popupLens: String? get() = (floating as? Floating.Popup)?.lens
   val showingSettings: Boolean get() = settingsWindow != null
 }
+
+/**
+ * The form for project [id], or for a new one without it; [problem] is why the last try to save it failed.
+ * [folder] is the one of the tab that was on screen, which a new project starts with.
+ * [wanted] is another project's form the user asked for meanwhile, which waits until the window says that nothing typed is lost.
+ */
+data class OpenProjectForm(val id: ProjectId?, val problem: String? = null, val folder: String? = null, val wanted: WantedProjectForm? = null)
+
+data class WantedProjectForm(val id: ProjectId?)
 
 fun AppState.withOverlays(change: (Overlays) -> Overlays): AppState = copy(overlays = change(overlays))
 

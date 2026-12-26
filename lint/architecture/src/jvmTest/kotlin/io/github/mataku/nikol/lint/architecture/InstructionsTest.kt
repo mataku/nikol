@@ -93,8 +93,8 @@ class InstructionsTest {
   }
 
   private companion object {
-    // What scripts/build-native.sh writes, a folder of the published site, the report a worker writes, and the user's own instructions.
-    val GENERATED = setOf("native/stamp", "lens/fonts", "result.md", "CLAUDE.md")
+    // What scripts/build-native.sh writes, a folder of the published site, the report a worker writes, the user's own instructions, and a project's role and notes.
+    val GENERATED = setOf("native/stamp", "lens/fonts", "result.md", "CLAUDE.md", "project.md", "state/now.md", "state/log.md")
 
     // Where a path of something else starts: the packaged app, the user's roles folder, and the repositories licenses.md reads.
     val OUTSIDE = setOf("Contents", "roles", "deps", "quickjs", "skiko")

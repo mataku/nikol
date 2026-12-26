@@ -9,6 +9,7 @@ import io.github.mataku.nikol.ui.core.menu.MenuEntry
 import io.github.mataku.nikol.ui.core.menu.WindowAction
 import io.github.mataku.nikol.settings.core.KeyBinding
 import io.github.mataku.nikol.app.state.Axis
+import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.app.state.Command
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,7 +24,7 @@ class AppMenusTest {
 
   @Test
   fun menusFollowNikolsUnitsWithWindowAndHelpLast() {
-    assertEquals(listOf("Workspace", "Edit", "Tab", "Pane", "Window", "Help"), appMenuBar(KeyMap.DEFAULT, emptyList()).menus.map { it.title })
+    assertEquals(listOf("Workspace", "Project", "Edit", "Tab", "Pane", "Window", "Help"), appMenuBar(KeyMap.DEFAULT, emptyList()).menus.map { it.title })
   }
 
   @Test
@@ -64,6 +65,23 @@ class AppMenusTest {
   }
 
   @Test
+  fun theProjectMenuListsProjectsAndEditsTheOneOnScreen() {
+    val ruby = ProjectId("a".repeat(32))
+    val projects = ProjectMenu(listOf(ruby to "Ruby 4.1"), null)
+    assertEquals(listOf("New…", "Ruby 4.1"), menu(appMenuBar(KeyMap.DEFAULT, emptyList(), projects), "Project").entries.filterIsInstance<MenuEntry.Item<Command>>().map { it.title })
+    val model = appMenuBar(KeyMap.DEFAULT, emptyList(), projects.copy(current = ruby))
+    assertEquals(Command.OpenProject(ruby), item(model, "Project", "Ruby 4.1").action)
+    assertEquals(Command.OpenProjectForm(ruby), item(model, "Project", "Edit Current…").action)
+  }
+
+  @Test
+  fun theEditMenuIsWhatActsOnTheTerminalsText() {
+    val acting = appMenuBar(KeyMap.DEFAULT, emptyList()).menus.filter { menu -> menu.entries.filterIsInstance<MenuEntry.Item<Command>>().any { actsOnTerminalText(it.action) } }
+    assertEquals(listOf("Edit"), acting.map { it.title })
+    assertTrue(acting.single().entries.filterIsInstance<MenuEntry.Item<Command>>().all { actsOnTerminalText(it.action) })
+  }
+
+  @Test
   fun workspacesPastTheNinthHaveNoNumberKey() {
     val names = (1..10).map { "w$it" }
     assertNull(item(appMenuBar(KeyMap.DEFAULT, names), "Workspace", "w10").shortcut)
@@ -76,9 +94,10 @@ class AppMenusTest {
     assertEquals(KeyChord("m", cmd = true), window.first().shortcut)
   }
 
+  // Not the projects: a shortcut names no project.
   @Test
   fun everyItemRunsACommandAShortcutCanRun() {
-    val names = appMenuBar(KeyMap.DEFAULT, listOf("a")).menus.flatMap { it.entries }.filterIsInstance<MenuEntry.Item<Command>>().map { it.action.name }
+    val names = appMenuBar(KeyMap.DEFAULT, listOf("a")).menus.filter { it.title != "Project" }.flatMap { it.entries }.filterIsInstance<MenuEntry.Item<Command>>().map { it.action.name }
     assertTrue(names.isNotEmpty())
     assertTrue(names.all { it in io.github.mataku.nikol.settings.core.input.KEY_COMMANDS }, "$names")
   }

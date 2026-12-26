@@ -112,9 +112,16 @@ private val PATTERN_CHARACTERS = setOf('*', '?', '[', ']', '{', '}', '\\', '!')
 // A path with a pattern character is refused, since the rule would then match more than the one file.
 fun workerSettings(resultPath: String): String {
   require(resultPath.none { it in PATTERN_CHARACTERS }) { "the report's path $resultPath has a pattern character" }
-  val rules = listOf("Write", "Edit").map { JsonPrimitive("$it(/$resultPath)") }
-  return JsonObject(mapOf("permissions" to JsonObject(mapOf("allow" to JsonArray(rules))))).toString()
+  return allowing(listOf("Write", "Edit").map { "$it(/$resultPath)" })
 }
+
+/** Claude Code settings that allow reading and writing under [folder], a project's notes, or null when its path has a pattern character. */
+fun folderSettings(folder: String): String? {
+  if (folder.any { it in PATTERN_CHARACTERS }) return null
+  return allowing(listOf("Read", "Write", "Edit").map { "$it(/$folder/**)" })
+}
+
+private fun allowing(rules: List<String>): String = JsonObject(mapOf("permissions" to JsonObject(mapOf("allow" to JsonArray(rules.map(::JsonPrimitive)))))).toString()
 
 private fun AgentDefinition.flags(runFolder: String, choice: Choice): List<String> =
   writableDirFlag?.let { listOf(it, runFolder) }.orEmpty() + args +

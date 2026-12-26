@@ -280,6 +280,23 @@ class RoleRowsTest {
   }
 
   @Test
+  fun theTemplateSheetSaysWhenAddingProjectMdTakesProjectsFromTheUsersOrchestratorMd() = runComposeUiTest {
+    fun noteIn(presence: Map<String, Presence>): Boolean {
+      editor.presence = presence
+      onNodeWithTag("role-add-set").performScrollTo().performClick()
+      waitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isNotEmpty() }
+      val shown = onAllNodesWithTag("template-project-note").fetchSemanticsNodes().isNotEmpty()
+      onNodeWithTag("template-cancel").performClick()
+      waitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isEmpty() }
+      return shown
+    }
+    showScreen()
+    assertEquals(true, noteIn(mapOf("orchestrator" to Presence.PRESENT)))
+    assertEquals(false, noteIn(emptyMap()))
+    assertEquals(false, noteIn(mapOf("orchestrator" to Presence.PRESENT, "project" to Presence.PRESENT)))
+  }
+
+  @Test
   fun choosingTheOtherSetListsItsFiles() = runComposeUiTest {
     showScreen()
     onNodeWithTag("role-add-set").performScrollTo().performClick()

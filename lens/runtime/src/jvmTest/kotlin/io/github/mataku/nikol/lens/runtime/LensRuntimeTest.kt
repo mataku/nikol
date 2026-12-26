@@ -590,9 +590,9 @@ class LensRuntimeTest {
     assertTrue(lines.any { "a folder is opened only while the lens handles a click or a key" in it }, lines.toString())
   }
 
-  // Each resume starts a coding agent, so a lens that loops over its rows on one click must not start one per row.
+  // Each resume and each project opened starts a coding agent, so a lens that loops over its rows on one click must not start one per row, nor one by each command.
   @Test
-  fun aClickResumesOneSessionAtMost() {
+  fun aClickStartsOneAgentAndMarksOneProjectAtMost() {
     val user = mutableListOf<String>()
     val running = LensRuntime(
       lenses,
@@ -606,7 +606,7 @@ class LensRuntimeTest {
       lens(
         """
           nikol.register({
-            event(name) { if (name === "click") { nikol.run("agent.resume", { n: 1 }); nikol.run("agent.resume", { n: 2 }); } },
+            event(name) { if (name === "click") { for (const name of ["project.open", "agent.resume", "project.done.set"]) for (const n of [1, 2]) nikol.run(name, { n }); } },
             render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
           });
         """,
@@ -615,9 +615,10 @@ class LensRuntimeTest {
       runBlocking { withTimeout(10_000) { running.panel.first { it?.tree != null } } }
       running.click("b")
       running.click("b")
-      changes.await { synchronized(user) { user.size } >= 2 }
+      changes.await { synchronized(user) { user.size } >= 4 }
       running.awaitQueued()
-      assertEquals(listOf("""Note agent.resume {"n":1}""", """Note agent.resume {"n":1}"""), synchronized(user) { user.toList() })
+      val click = listOf("""Note project.open {"n":1}""", """Note project.done.set {"n":1}""")
+      assertEquals(click + click, synchronized(user) { user.toList() })
     } finally {
       running.close()
     }

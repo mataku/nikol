@@ -54,7 +54,18 @@ data class LensTab(
 )
 
 @Serializable
-data class LensWorkspace(val id: Int, val name: String, val active: Boolean, val tabs: List<LensTab>)
+data class LensWorkspace(
+  val id: Int,
+  val name: String,
+  val active: Boolean,
+  val tabs: List<LensTab>,
+  /** The id of the project the workspace is open for, whose title is its [name]. */
+  val project: String? = null,
+)
+
+/** [workspace] is the one the project is open in, or null while it is closed. Its instructions and folders are left out, as a lens has no use for them. */
+@Serializable
+data class LensProject(val id: String, val title: String, val description: String, val done: Boolean, val workspace: Int?)
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -65,9 +76,9 @@ data class LensKey(
   @EncodeDefault(EncodeDefault.Mode.NEVER) val id: String? = null,
 )
 
-/** [layout] is `split` or `nested`: the settings' layout, or the one the running sidebar lens's manifest asks for. */
+/** [layout] is `split` or `nested`: the settings' layout, or the one the running sidebar lens's manifest asks for. [sections] are its parts, from the top. */
 @Serializable
-data class LensSidebar(val layout: String = "split")
+data class LensSidebar(val layout: String = "split", val sections: List<String> = listOf("projects", "workspaces"))
 
 /**
  * Something a header button can open: [id] is what `ui.headerButton` names it by, and [kind] is `popup`, `side`, `panel` or `scheduler`.
@@ -88,6 +99,7 @@ data class LensState(
   val sidebar: LensSidebar = LensSidebar(),
   val header: LensHeader = LensHeader(),
   val workspaceOrder: String = "manual",
+  val projects: List<LensProject> = emptyList(),
 )
 
 // Defaults are sent too: the guide gives each field's value for "none", such as `startedBy: null`, which a lens may compare against.

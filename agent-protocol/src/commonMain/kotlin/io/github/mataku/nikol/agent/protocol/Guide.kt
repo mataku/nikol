@@ -84,8 +84,6 @@ Notes
 - A prompt, with the role's instructions, is at most $MAX_PROMPT_KIB KiB, and a report longer than 4 MiB is cut.
 """.trim()
 
-const val ORCHESTRATOR_HEADING = "The user's instructions for you when you hand work out (roles/orchestrator.md):"
-
-/** The guide, with the orchestrator role's body after it when there is one. */
-fun guideWith(instructions: String?): String =
-  if (instructions.isNullOrBlank()) AGENT_GUIDE else "$AGENT_GUIDE\n\n$ORCHESTRATOR_HEADING\n\n${instructions.trim()}"
+/** The guide, with the body of [role], the orchestrator's or a project's, after it when there is one. */
+fun guideWith(instructions: String?, role: String = "orchestrator"): String =
+  if (instructions.isNullOrBlank()) AGENT_GUIDE else "$AGENT_GUIDE\n\nThe user's instructions for you when you hand work out (roles/$role.md):\n\n${instructions.trim()}"

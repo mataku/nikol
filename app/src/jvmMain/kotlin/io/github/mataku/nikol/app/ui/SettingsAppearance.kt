@@ -157,7 +157,7 @@ data class AppearanceInputs(
 )
 
 /**
- * Nikol's own header, footer and sidebar lenses as the Appearance page shows them: the lenses [folder], what it already holds under their names in [copies], null until read,
+ * Nikol's own header, footer, sidebar and projects lenses as the Appearance page shows them: the lenses [folder], what it already holds under their names in [copies], null until read,
  * and why the last export failed in [problem].
  */
 @Stable
@@ -169,7 +169,7 @@ data class OwnLenses(
   val onReveal: (String) -> Unit = {},
 )
 
-private val OWN_LENSES = listOf("header" to "Header", "footer" to "Footer", "sidebar" to "Sidebar")
+private val OWN_LENSES = listOf("header" to "Header", "footer" to "Footer", "sidebar" to "Sidebar", "projects" to "List of projects")
 
 @Composable
 private fun OwnLensRows(lenses: OwnLenses) {
@@ -202,5 +202,5 @@ private fun OwnLensRows(lenses: OwnLenses) {
 internal fun AppearancePane(settings: Settings, inputs: AppearanceInputs, onCommand: (Command) -> Unit) {
   Section("Theme") { ThemeRows(settings.theme, inputs.themeFiles, inputs.themeProblem, inputs.themeFolder.path, onCommand, inputs.themeFolder.onReveal) }
   Section("Interface") { InterfaceRows(settings, inputs.interfaceFamilies, inputs.usedInterfaceFamily, inputs.iconFolder.path, onCommand, inputs.iconFolder.onReveal, inputs.sidebarOverride) }
-  Section("Header, Footer and Sidebar") { OwnLensRows(inputs.ownLenses) }
+  Section("Header, Footer, Sidebar and Projects") { OwnLensRows(inputs.ownLenses) }
 }

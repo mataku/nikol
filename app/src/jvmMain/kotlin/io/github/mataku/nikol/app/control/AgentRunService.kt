@@ -63,6 +63,8 @@ import io.github.mataku.nikol.app.delegation.runOutcome
 import io.github.mataku.nikol.app.delegation.savesSession
 import io.github.mataku.nikol.app.delegation.startScript
 import io.github.mataku.nikol.app.state.AppState
+import io.github.mataku.nikol.app.state.ProjectRole
+import io.github.mataku.nikol.app.state.isProjectOrchestrator
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.hasTab
@@ -158,7 +160,7 @@ class AgentRunService(
         Methods.CLOSE -> close(caller, Codec.params(request, CloseParams.serializer()))
         Methods.LIST -> list(caller)
         Methods.ROLES -> roles()
-        Methods.GUIDE -> guide()
+        Methods.GUIDE -> guide(state.isProjectOrchestrator(caller))
         else -> Codec.failure(ErrorCodes.BAD_REQUEST, "Nikol does not know ${request.method}")
       }
     } catch (e: IllegalArgumentException) {
@@ -392,9 +394,9 @@ class AgentRunService(
     return Codec.success(RolesResult.serializer(), RolesResult(roles))
   }
 
-  private fun guide(): String {
-    val orchestrator = (roleFiles.read(ORCHESTRATOR_ROLE) as? RoleFiles.Read.Found)?.role
-    return Codec.success(GuideResult.serializer(), GuideResult(orchestrator?.instructions?.takeIf { it.isNotBlank() }))
+  private fun guide(inProject: Boolean): String {
+    val role = if (inProject) (projectRole(roleFiles) as? ProjectRole.Found)?.role else (roleFiles.read(ORCHESTRATOR_ROLE) as? RoleFiles.Read.Found)?.role
+    return Codec.success(GuideResult.serializer(), GuideResult(role?.instructions?.takeIf { it.isNotBlank() }, role?.name ?: ORCHESTRATOR_ROLE))
   }
 
   private fun shownLine(text: String): String = visibleText(text.lineSequence().first().filterNot { it < ' ' }).take(MAX_DESCRIPTION_CHARS)

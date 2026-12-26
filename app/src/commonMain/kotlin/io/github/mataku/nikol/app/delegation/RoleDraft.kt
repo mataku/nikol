@@ -6,7 +6,7 @@ data class RoleDraft(val name: String, val isNew: Boolean, val shown: RoleFields
   fun problem(taken: Set<String>): String? {
     if (isNew) {
       if (name.isBlank()) return "name the role"
-      if (!isWorkerRoleName(name)) return "a role's name is lowercase letters, digits and -, and not orchestrator"
+      if (!isWorkerRoleName(name)) return "a role's name is lowercase letters, digits and -, and not orchestrator or project"
       if (name in taken) return "$name.md already exists"
     }
     return roleFieldsProblem(cleaned(fields))

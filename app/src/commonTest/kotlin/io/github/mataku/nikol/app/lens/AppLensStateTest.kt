@@ -1,5 +1,9 @@
 package io.github.mataku.nikol.app.lens
 
+import io.github.mataku.nikol.lens.runtime.LensProject
+import io.github.mataku.nikol.app.state.WorkspaceProject
+import io.github.mataku.nikol.app.project.ProjectId
+import io.github.mataku.nikol.app.project.Project
 import io.github.mataku.nikol.settings.core.input.PopupLens
 import io.github.mataku.nikol.app.input.keyMap
 import io.github.mataku.nikol.lens.runtime.LensKey
@@ -413,5 +417,45 @@ class AppLensStateTest {
     assertEquals(LensKey("app.shortcuts.toggle", "Show shortcuts", "⌘K"), listed.single { it.command == "app.shortcuts.toggle" })
     assertEquals(LensKey("tab.create", "New tab", null), listed.single { it.command == "tab.create" })
     assertEquals(LensKey("lens.popup.toggle", "Open Containers", "⇧⌘C", id = "containers"), listed.single { it.command == "lens.popup.toggle" })
+  }
+
+  private val ruby = Project(ProjectId("a".repeat(32)), "Ruby 4.1", "Upgrade", "Keep it secret", listOf("/src/app"))
+
+  @Test
+  fun aLensSeesTheProjectsAndWhichWorkspaceIsWhose() {
+    val auth = ruby.copy(id = ProjectId("b".repeat(32)), title = "Auth", done = true)
+    val workspace = Workspace(WorkspaceId(7), listOf(Tab(TabId(7), TerminalId(7))), TabId(7), project = WorkspaceProject(ruby.id, TabId(7)))
+    val lens = lensState(AppState(workspaces = listOf(workspace), projects = listOf(auth, ruby)))
+    assertEquals(listOf(LensProject(auth.id.value, "Auth", "Upgrade", true, null), LensProject(ruby.id.value, "Ruby 4.1", "Upgrade", false, 7)), lens.projects)
+    assertEquals(ruby.id.value, lens.workspaces.single().project)
+    assertTrue("secret" !in lens.toString() && "/src/app" !in lens.toString())
+    assertEquals(listOf("projects", "workspaces"), lens.sidebar.sections)
+    assertEquals(listOf("workspaces", "projects"), lensState(AppState(projectsBelow = true)).sidebar.sections)
+  }
+
+  // Opening a project starts an agent, so a timer must not.
+  @Test
+  fun aLensRunsProjectCommandsOnlyForTheUser() {
+    val id = ruby.id.value
+    val commands = listOf(
+      Triple("project.open", """{"id":"$id"}""", Command.OpenProject(ruby.id)),
+      Triple("project.form.open", """{"id":"$id"}""", Command.OpenProjectForm(ruby.id)),
+      Triple("project.form.open", "{}", Command.OpenProjectForm()),
+      Triple("project.done.set", """{"id":"$id","done":true}""", Command.SetProjectDone(ruby.id, true)),
+      Triple("sidebar.section.move", """{"id":"projects","before":null}""", Command.SetProjectsBelow(true)),
+      Triple("sidebar.section.move", """{"id":"workspaces","before":null}""", Command.SetProjectsBelow(false)),
+      Triple("sidebar.section.move", """{"id":"workspaces","before":"projects"}""", Command.SetProjectsBelow(true)),
+      Triple("sidebar.section.move", """{"id":"projects","before":"workspaces"}""", Command.SetProjectsBelow(false)),
+    )
+    for ((name, args, command) in commands) {
+      assertEquals(command, lensCommand(name, args, byUser = true), "$name $args")
+      assertNull(lensCommand(name, args), name)
+    }
+  }
+
+  @Test
+  fun aProjectCommandWithWrongArgumentsDoesNothing() {
+    listOf("project.open" to "{}", "project.open" to """{"id":"../x"}""", "project.form.open" to """{"id":3}""", "project.done.set" to """{"id":"${ruby.id.value}"}""", "sidebar.section.move" to """{"id":"agents","before":null}""", "sidebar.section.move" to """{"id":"projects","before":"projects"}""")
+      .forEach { (name, args) -> assertNull(lensCommand(name, args, byUser = true), "$name $args") }
   }
 }

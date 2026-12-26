@@ -44,6 +44,7 @@ import io.github.mataku.nikol.app.persist.RestoredTab
 import io.github.mataku.nikol.app.persist.TabStart
 import io.github.mataku.nikol.app.persist.restorePlan
 import io.github.mataku.nikol.app.persist.resumeInput
+import io.github.mataku.nikol.app.persist.runsOrchestrator
 import io.github.mataku.nikol.app.persist.savedLayout
 import io.github.mataku.nikol.app.persist.savedTab
 import io.github.mataku.nikol.app.persist.tabDirectoryFrom
@@ -75,6 +76,10 @@ import io.github.mataku.nikol.app.terminal.directoryHost
 import io.github.mataku.nikol.app.terminal.titleTopic
 import io.github.mataku.nikol.app.terminal.workingDirectory
 import io.github.mataku.nikol.app.vt.FindCount
+import io.github.mataku.nikol.app.project.Project
+import io.github.mataku.nikol.app.project.ProjectId
+import io.github.mataku.nikol.app.project.isRepositoryPath
+import io.github.mataku.nikol.app.project.newProjectId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,6 +87,10 @@ import kotlinx.coroutines.flow.update
 import kotlin.concurrent.Volatile
 
 private const val MAX_UNREAD_SAVES = 8
+private const val PROJECTS_NAME = "Projects"
+
+// Longer than a click takes from its press until a lens has answered it.
+private const val CLICK_MILLIS = 500L
 
 /** [run] must only be called on one thread; [post] moves terminal events onto it. [saveSettings] runs on that thread and must not block it. */
 class AppStore(
@@ -99,9 +108,10 @@ class AppStore(
   private val orchestratorFiles: OrchestratorFiles = OrchestratorFiles.NONE,
   private val resumeScripts: ResumeScripts = ResumeScripts.NONE,
   private val schedulerFiles: SchedulerFiles = SchedulerFiles.NONE,
+  private val projectFiles: ProjectFiles = ProjectFiles.NONE,
   private val post: (() -> Unit) -> Unit,
 ) {
-  private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load))
+  private val mutableState = MutableStateFlow(AppState(settings = settings.settings, settingsLoad = settings.load, projects = projectFiles.load()))
   private var nextTerminal = 1
   private var nextWorkspace = 1
   private var nextTab = 1
@@ -117,6 +127,8 @@ class AppStore(
 
   // Held while the kept terminals connect: a workspace made meanwhile would open the socket for nikol agent before the restored runs and their ids are back, and be saved alone over the layout.
   private var restoring = false
+  // A press outside a popup closes it before the click it ends in reaches a button, and one that toggles the popup would open it again.
+  private var popupPressedAway: Pair<String, Long>? = null
   private val waitingForRestore = ArrayList<Command>()
 
   val state: StateFlow<AppState> = mutableState.asStateFlow()
@@ -145,9 +157,29 @@ class AppStore(
       return
     }
     when (command) {
-      is Command.CreateWorkspace -> createWorkspace(command.size, command.byUser, command.directory)
+      is Command.CreateWorkspace -> {
+        createWorkspace(command.size, command.byUser, command.directory)
+        runWaiting()
+      }
       is Command.RestoreWorkspaces -> restore(command.layout, command.size)
       is Command.RestoreTabs -> restoreTabs(command.plan, command.size)
+      is Command.OpenProjectForm -> changeProjectForm { open ->
+        when {
+          open == null -> projectForm(command.id)
+          open.id == command.id -> open
+          else -> open.copy(wanted = WantedProjectForm(command.id))
+        }
+      }
+      is Command.CloseProjectForm -> changeProjectForm { open -> open?.wanted?.let { projectForm(it.id) } }
+      is Command.KeepProjectForm -> changeProjectForm { it?.copy(wanted = null) }
+      // Only from an open form: a second click on Create can come after the first has closed it, and would make a second project.
+      is Command.CreateProject -> command.form.takeIf { state.value.overlays.projectForm?.let { it.id == null } == true }?.toProject(newProjectId())?.let { if (saveProject(it)) openProject(it.id) }
+      is Command.EditProject -> state.value.projects.firstOrNull { it.id == command.id }?.let { command.form.toProject(it.id, it.done) }?.let(::saveProject)
+      is Command.OpenProject -> openProject(command.id)
+      is Command.SetProjectDone -> state.value.projects.firstOrNull { it.id == command.id && it.done != command.done }?.copy(done = command.done)?.let { project ->
+        if (projectFiles.save(project)) mutableState.update { it.copy(projects = it.projects.with(project)) } else projectNotice("Nikol could not save ${project.title}")
+      }
+      is Command.SetProjectsBelow -> mutableState.update { it.copy(projectsBelow = command.below) }
       is Command.SetSidebarWidth -> mutableState.update { it.copy(sidebarWidth = sidebarWidth(command.width)) }
       is Command.SetPanelLensWidth -> mutableState.update { it.copy(panelLensWidth = command.width.coerceIn(PANEL_LENS_WIDTHS)) }
       is Command.SetSideLensWidth -> mutableState.update { it.copy(sideLensWidths = it.sideLensWidths + (command.id to command.width.coerceIn(SIDE_LENS_WIDTHS))) }
@@ -156,7 +188,11 @@ class AppStore(
       is Command.NextWorkspace -> stepWorkspace(1)
       is Command.PreviousWorkspace -> stepWorkspace(-1)
       is Command.CloseWorkspace -> closeWorkspace(command.id)
-      is Command.RenameWorkspace -> mutableState.update { it.withWorkspaceRenamed(command.id, command.text) }
+      is Command.RenameWorkspace -> {
+        val project = state.value.workspaces.firstOrNull { it.id == command.id }?.let(state.value::projectOf)
+        if (project == null) mutableState.update { it.withWorkspaceRenamed(command.id, command.text) }
+        else if (workspaceNameInput(command.text) != project.title) projectNotice("${project.title} is a project's title: change it with Edit Current… in the Project menu")
+      }
       is Command.MoveWorkspace -> mutableState.update { it.withWorkspaceMoved(command.id, command.before) }
       is Command.MoveTab -> mutableState.update { it.withTabMoved(command.id, command.before) }
       is Command.SetLensFieldFocused -> mutableState.update { it.withOverlays { it.copy(focusedLensFields = if (command.focused) it.focusedLensFields + command.field else it.focusedLensFields - command.field) } }
@@ -204,7 +240,15 @@ class AppStore(
       is Command.CloseSettings -> mutableState.update { it.withOverlays { it.copy(settingsWindow = null) } }
       is Command.OpenAbout -> mutableState.update { it.withOverlays { it.copy(showingAbout = true) } }
       is Command.CloseAbout -> mutableState.update { it.withOverlays { it.copy(showingAbout = false) } }
-      is Command.TogglePopup -> mutableState.update { it.withOverlays { it.copy(floating = toggleFloating(it.floating, Floating.Popup(command.id))) } }
+      is Command.TogglePopup -> {
+        val byThisClick = popupPressedAway?.let { (id, at) -> id == command.id && clock() - at < CLICK_MILLIS } == true
+        popupPressedAway = null
+        if (!byThisClick) mutableState.update { it.withOverlays { it.copy(floating = toggleFloating(it.floating, Floating.Popup(command.id))) } }
+      }
+      is Command.ClosePopupByPress -> {
+        popupPressedAway = state.value.overlays.popupLens?.let { it to clock() }
+        handle(Command.ClosePopup)
+      }
       is Command.ClosePopup -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.Popup }) } }
       is Command.TogglePanel -> mutableState.update { it.copy(panelHidden = !it.panelHidden) }
       is Command.WriteClipboard -> clipboard.write(command.text)
@@ -321,12 +365,86 @@ class AppStore(
     hasOpened = true
   }
 
+  private fun saveProject(project: Project): Boolean {
+    if (!projectFiles.save(project)) {
+      val failed = "Nikol could not save ${project.title}"
+      changeProjectForm { it?.copy(problem = failed) }
+      return false
+    }
+    changeProjectForm { null }
+    mutableState.update { it.copy(projects = it.projects.with(project)) }
+    return true
+  }
+
+  // A line break in a folder that OSC 7 reported would add a repository to the form out of the user's sight, so only a folder the form would take as one is used.
+  private fun projectForm(id: ProjectId?): OpenProjectForm {
+    val shown = state.value.active.takeIf { id == null }
+    val folder = shown?.let { terminal -> state.value.terminals[terminal]?.let { tabDirectoryFrom(it, host.directory(terminal), hostName) } }
+    return OpenProjectForm(id, folder = folder?.takeIf(::isRepositoryPath))
+  }
+
+  private fun changeProjectForm(change: (OpenProjectForm?) -> OpenProjectForm?) = mutableState.update { it.withOverlays { it.copy(projectForm = change(it.projectForm)) } }
+
+  private fun projectNotice(text: String) = handle(Command.ShowLensNotice(PROJECTS_NAME, text))
+
+  private fun openProject(id: ProjectId) {
+    // Before the saved workspaces are back, the project may be in one of them: opened now, it would have two orchestrators writing the same notes.
+    if (restoring || !hasOpened) {
+      waitingForRestore += Command.OpenProject(id)
+      return
+    }
+    val open = state.value.workspaceOfProject(id)
+    if (open != null && state.value.hasOrchestrator(open, clock())) return select(open.id)
+    val project = state.value.projects.firstOrNull { it.id == id } ?: return
+    val input = projectInput(project, projectFiles.role()) ?: return
+    val directory = folderOf(project.repositories.first(), projectFiles.folders(id).home)
+    val tab = Tab(TabId(nextTab++), startTerminal(null, directory, input = input))
+    val opened = WorkspaceProject(id, tab.id, clock())
+    if (open != null) {
+      replace(open.withTab(tab).copy(project = opened))
+      select(open.id)
+    } else {
+      val workspace = Workspace(WorkspaceId(nextWorkspace++), listOf(tab), tab.id, updateRank = state.value.nextUpdateRank(), project = opened)
+      mutableState.update { it.copy(workspaces = it.workspaces + workspace, activeWorkspace = workspace.id) }
+    }
+    mutableState.update { it.copy(shownWorker = null) }
+  }
+
+  // Null when the orchestrator cannot start, and then a notice says why.
+  private fun projectInput(project: Project, role: ProjectRole): String? {
+    val reason = when (role) {
+      is ProjectRole.Unreadable -> role.reason
+      is ProjectRole.Found -> when (val plan = projectLaunch(project, role.role, projectFiles.folders(project.id))) {
+        is OrchestratorPlan.Refused -> plan.reason
+        is OrchestratorPlan.Ready -> if (projectFiles.writeLaunch(project.id, plan.launch.files)) return plan.launch.input else "Nikol could not write the files it starts the orchestrator with"
+      }
+    }
+    projectNotice("Could not start ${project.title}: $reason")
+    return null
+  }
+
+  // A project whose file is gone leaves an ordinary workspace.
+  private fun SavedLayout.withKnownProjects(): SavedLayout {
+    val known = state.value.projects.mapTo(HashSet()) { it.id.value }
+    return copy(workspaces = workspaces.map { if (it.project == null || it.project.id in known) it else it.copy(project = null) })
+  }
+
   private fun restore(saved: SavedLayout, size: GridSize?) {
-    val normalized = saved.normalized()
+    val normalized = saved.normalized().withKnownProjects()
     normalized.sidebarWidth?.let { width -> mutableState.update { it.copy(sidebarWidth = width) } }
+    mutableState.update { it.copy(projectsBelow = normalized.projectsBelow) }
     val agents = state.value.settings.workerAgents()
     val claimed = state.value.runs.keys.mapTo(HashSet()) { it.value }
-    val plan = restorePlan(normalized, normalized.keptTabs(host.kept()), claimed, resumeScripts::isRunFolder) { workerResumeInput(it, agents, resumeScripts) }
+    // Read once for all projects, and only when one comes back.
+    val role by lazy { projectFiles.role() }
+    val plan = restorePlan(
+      normalized,
+      normalized.keptTabs(host.kept()),
+      claimed,
+      resumeScripts::isRunFolder,
+      workerInput = { workerResumeInput(it, agents, resumeScripts) },
+      projectInput = { id -> state.value.projects.firstOrNull { it.id.value == id }?.let { projectInput(it, role) } },
+    )
     host.discard(plan.discard)
     if (plan.reattach.isEmpty()) return restoreTabs(plan, size)
     // Tabs are made once every attach has ended rather than each waiting for its own here, on the UI thread, where a slow server would hold the window.
@@ -336,12 +454,13 @@ class AppStore(
 
   private fun restoreTabs(plan: RestorePlan, size: GridSize?) {
     restoring = false
-    val waiting = waitingForRestore.toList().also { waitingForRestore.clear() }
     // A quit while the attaches ran leaves the kept programs and the saved layout for the next launch.
     if (state.value.quitting) return
     openRestoredTabs(plan, size)
-    waiting.forEach(::handle)
+    runWaiting()
   }
+
+  private fun runWaiting() = waitingForRestore.toList().also { waitingForRestore.clear() }.forEach(::handle)
 
   private fun openRestoredTabs(plan: RestorePlan, size: GridSize?) {
     if (plan.layout.workspaces.isEmpty()) return createWorkspace(size)
@@ -350,7 +469,7 @@ class AppStore(
     val workspaces = plan.layout.workspaces.zip(plan.tabs) { workspace, planned ->
       val tabs = planned.map { Tab(TabId(nextTab++), restoredTerminal(it, size), it.saved.updateRank) }
       val ids = tabs.map { it.id }
-      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeOrCaller()].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }, workspace.updateRank).let { it.focusing(it.activeTab) }
+      val restored = Workspace(WorkspaceId(nextWorkspace++), tabs, tabs[workspace.activeOrCaller()].id, workspace.name, workspace.splits.mapNotNull { it.toSplit(ids) }, workspace.updateRank, workspace.project?.let { open -> WorkspaceProject(ProjectId(open.id), open.orchestratorTab?.takeIf { planned[it].start.runsOrchestrator }?.let(ids::get), clock()) }).let { it.focusing(it.activeTab) }
       planned.forEachIndexed { index, tab ->
         tab.run?.let { run -> runs += restoredRun(run, tabs[index], restored, tabs[run.callerTab], agents, running = tab.start is TabStart.Reattach) }
       }
@@ -375,6 +494,7 @@ class AppStore(
     return when (val start = tab.start) {
       is TabStart.Reattach -> startTerminal(size, saved.directory, input = null, worker = saved.worker, live = start.live)
       TabStart.Unreachable -> startTerminal(size, saved.directory, input = null, worker = saved.worker, unreachable = saved)
+      is TabStart.Project -> startTerminal(size, saved.directory, input = start.input)
       is TabStart.Fresh -> startTerminal(size, saved.directory, saved.agent, input = start.input, worker = saved.worker)
     }
   }
@@ -565,7 +685,10 @@ class AppStore(
     changeRuns(id, checksIdle = !replayed) { it.foreground(isShell, time) }
     if (id in state.value.scheduler.terminals) changeScheduler { scheduler -> scheduler.copy(runs = scheduler.runs.map { if (it.terminal == id) it.foreground(isShell, wallClock()) else it }) }
     // Only an agent heard from before the shell came back counts: nikol typed into the shell, and a restored tab before its resume, also go back to it.
-    if (closesWorkers && isShell && before?.agentReportedSinceShell == true) closeWorkersOf(id)
+    if (closesWorkers && isShell && before?.agentReportedSinceShell == true) {
+      closeWorkersOf(id)
+    }
+    if (closesWorkers && before != null) mutableState.update { it.withForegroundOfProject(id, before, isShell, time) }
   }
 
   // The server took reports only while a program was in front, as reportStatus does, so they are not checked again; the program in front now says nothing of then.

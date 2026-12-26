@@ -179,6 +179,13 @@ class RunTest {
   }
 
   @Test
+  fun theGuideNamesTheRoleItsInstructionsComeFrom() {
+    platform.reply = { Codec.success(GuideResult.serializer(), GuideResult("Keep now.md short.", "project")) }
+    assertEquals(0, run("agent-guide"))
+    assertTrue(out.single().endsWith("roles/project.md):\n\nKeep now.md short."), out.single())
+  }
+
+  @Test
   fun theGuideIsPrintedEvenWhenNikolCannotBeReached() {
     platform.reachable = false
     assertEquals(0, run("agent-guide"))
@@ -569,6 +576,14 @@ class RunTest {
     platform.lensTexts["/Users/me/src/app/dotfiles/nikol/settings.json"] = """{"keys":[$keys]}"""
     assertEquals(1, run("settings", "lint", "dotfiles/nikol"))
     assertEquals(listOf("dotfiles/nikol/settings.json: \"keys\": lens.popup.toggle names \"off\", but no enabled popup lens is in a folder of that name"), out)
+  }
+
+  @Test
+  fun settingsLintKnowsNikolsOwnPopupsUnlessALensOfTheUsersTakesTheirPlace() {
+    platform.lensTexts["/Users/me/src/app/dotfiles/nikol/settings.json"] = """{"keys":[{"key":"cmd+shift+p","command":"lens.popup.toggle","args":{"id":"projects"}}]}"""
+    assertEquals(0, run("settings", "lint", "dotfiles/nikol"))
+    platform.lens("/Users/me/src/app/dotfiles/nikol/lenses/projects", """{"slot":"popup","enabled":false}""")
+    assertEquals(1, run("settings", "lint", "dotfiles/nikol"))
   }
 
   @Test
