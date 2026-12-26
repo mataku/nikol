@@ -6,11 +6,11 @@ import io.github.mataku.nikol.app.delegation.workspaceOfTerminal
 import io.github.mataku.nikol.app.terminal.ProgramStatus.State
 import io.github.mataku.nikol.settings.core.WorkspaceOrder
 
-/** The workspaces in the order the user sees them, which the sidebar, the menu and the keys all follow; [AppState.workspaces] stays in the manual order. */
+/** The workspaces in the order the user sees them, which the sidebar, the menu and the keys all follow: by section, projects and the rest, and in each by the setting. [AppState.workspaces] stays in the manual order. */
 fun AppState.orderedWorkspaces(): List<Workspace> = when (settings.workspaceOrder) {
   WorkspaceOrder.MANUAL -> workspaces
   WorkspaceOrder.RECENT -> workspaces.sortedByDescending { it.updateRank }
-}
+}.inSections(projectsBelow) { it }
 
 /** [orderedWorkspaces] with their names. */
 // Named by their places in the manual order: by the order shown, "Workspace 2" would become "Workspace 1" when the user types in it.
@@ -20,7 +20,12 @@ fun AppState.namedWorkspaces(): List<Pair<Workspace, String>> {
     WorkspaceOrder.MANUAL -> workspaces.withIndex()
     WorkspaceOrder.RECENT -> workspaces.withIndex().sortedByDescending { it.value.updateRank }
   }
-  return places.map { (index, workspace) -> workspace to workspaceName(workspace, index) }
+  return places.toList().inSections(projectsBelow) { it.value }.map { (index, workspace) -> workspace to workspaceName(workspace, index) }
+}
+
+private inline fun <T> List<T>.inSections(projectsBelow: Boolean, workspace: (T) -> Workspace): List<T> {
+  val (projects, others) = partition { workspace(it).project != null }
+  return if (projectsBelow) others + projects else projects + others
 }
 
 /** The rank that puts a workspace above all others in the recent order. */

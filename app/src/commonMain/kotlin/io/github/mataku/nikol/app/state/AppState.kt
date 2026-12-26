@@ -135,6 +135,8 @@ data class AppState(
   val shownWorker: TabId? = null,
   val scheduler: SchedulerState = SchedulerState(),
   val projects: List<Project> = emptyList(),
+  /** Whether the sidebar's section of projects sits below the other workspaces rather than above them. */
+  val projectsBelow: Boolean = false,
 ) {
   val currentWorkspace: Workspace? get() = workspaces.firstOrNull { it.id == activeWorkspace }
 

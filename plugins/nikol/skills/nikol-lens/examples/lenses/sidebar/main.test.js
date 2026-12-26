@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 globalThis.nikol = { register: () => {}, ui: {} };
-const { agentLines, nestedLines, menuOf, workspaceLook, workspaceMove, reorderGroup, orderItems } = await import("./main.js");
+const { agentLines, nestedLines, menuOf, workspaceLook, workspaceMove, reorderGroup, orderItems, sectionsOf, workspaceMenu, moveOf } = await import("./main.js");
 
 const agent = (name, status, children = []) => ({ app: "claude-code", name, status, unread: false, message: "", since: 1000, children });
 const tab = (id, name, agents = [], extra = {}) => ({ id, name, directory: `/src/${name}`, active: false, agents, session: null, shown: false, startedBy: null, idleWorkers: 0, app: null, ...extra });
@@ -90,4 +90,28 @@ test("the heading's menu offers both orders and checks the one in use", () => {
   assert.deepEqual(checked({ workspaceOrder: "manual" }), ["manual"]);
   assert.deepEqual(checked({ workspaceOrder: "recent" }), ["recent"]);
   assert.deepEqual(checked({}), ["manual"]);
+});
+
+const ruby = "a".repeat(32);
+const withProject = { ...state, workspaces: [{ id: 9, name: "Ruby 4.1", active: false, project: ruby, tabs: [tab(9, "Claude Code")] }, ...state.workspaces] };
+const names = (state) => sectionsOf(state).map((section) => [section.id, section.workspaces.map((workspace) => workspace.name)]);
+
+test("a project's workspace is listed under Projects alone, in the order of the sections", () => {
+  assert.deepEqual(names(withProject), [["projects", ["Ruby 4.1"]], ["workspaces", ["nikol", "dotfiles", "api"]]]);
+  assert.deepEqual(names({ ...withProject, sidebar: { sections: ["workspaces", "projects"] } }).map(([id]) => id), ["workspaces", "projects"]);
+});
+
+test("a project is edited rather than renamed", () => {
+  assert.deepEqual(workspaceMenu(withProject.workspaces[0]).map((item) => item.id), [`edit:${ruby}`, "close"]);
+  assert.deepEqual(workspaceMenu(state.workspaces[0]).map((item) => item.id), ["rename", "close"]);
+});
+
+test("a section and a workspace each move with their own command", () => {
+  assert.deepEqual(moveOf({ id: "section:projects", before: null }), ["sidebar.section.move", { id: "projects", before: null }]);
+  assert.deepEqual(moveOf({ id: "section:workspaces", before: "section:projects" }), ["sidebar.section.move", { id: "workspaces", before: "projects" }]);
+  assert.deepEqual(moveOf({ id: "workspace:3", before: "workspace:1" }), ["workspace.move", { id: 3, before: 1 }]);
+});
+
+test("a workspace is dragged only among those of its section", () => {
+  assert.equal(reorderGroup({ workspaceOrder: "manual" }, "projects"), "projects");
 });

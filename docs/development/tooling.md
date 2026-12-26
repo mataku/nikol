@@ -58,7 +58,7 @@ Konsist is pinned in `gradle/libs.versions.toml`; it runs in the test JVM only a
 
 ## The bundled lenses
 
-Nikol's own sidebar, footer and header are the lenses in `examples/lenses/`, copied by hand into `lens/runtime/src/jvmMain/resources/lenses/`; `BundledLensesTest` fails while a copy differs. A user's sidebar lens that fails gives way to the bundled one, which says why. Tests draw the sidebar with `BundledSidebar` (`app/src/jvmTest/.../ui/`).
+Nikol's own sidebar, footer, header and list of projects are the lenses in `examples/lenses/`, copied by hand into `lens/runtime/src/jvmMain/resources/lenses/`; `BundledLensesTest` fails while a copy differs. A user's sidebar lens that fails gives way to the bundled one, which says why. Tests draw the sidebar with `BundledSidebar` (`app/src/jvmTest/.../ui/`).
 
 ## Pictures in the docs
 

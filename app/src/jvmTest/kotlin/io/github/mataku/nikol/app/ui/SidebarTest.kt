@@ -38,8 +38,10 @@ class SidebarTest {
   private val scene = ImageComposeScene(200, 300, Density(1f)) { sidebar.View() }
   private var time = 0L
 
-  private val addButton = Offset(181f, 21f)
-  private val secondRow = Offset(60f, 42f + 31f * 1.5f)
+  // The heading of the projects, none of which is open, comes above that of the workspaces.
+  private val projectsHeading = 38f
+  private val addButton = Offset(181f, projectsHeading + 21f)
+  private val secondRow = Offset(60f, projectsHeading + 42f + 31f * 1.5f)
 
   private fun workspaces(count: Int) = AppState(
     terminals = (1..count).associate { TerminalId(it) to TerminalInfo(if (it == 1) "~/src" else "") },
@@ -175,15 +177,24 @@ class SidebarTest {
   @Test
   fun theActiveRowHasRoundedCorners() {
     val bitmap = Bitmap.makeFromImage(scene.render(16_000_000))
-    val highlight = bitmap.getColor(100, 57)
-    assertNotEquals(highlight, bitmap.getColor(6, 42))
-    assertEquals(highlight, bitmap.getColor(9, 57))
+    val highlight = bitmap.getColor(100, 95)
+    assertNotEquals(highlight, bitmap.getColor(6, 80))
+    assertEquals(highlight, bitmap.getColor(9, 95))
+  }
+
+  @Test
+  fun theButtonsBesideProjectsOpenTheListAndANewProjectsForm() {
+    render()
+    click(Offset(155f, 21f), PointerButton.Primary)
+    click(Offset(181f, 21f), PointerButton.Primary)
+    assertEquals(listOf(Command.TogglePopup("projects"), Command.OpenProjectForm()), commands)
   }
 
   @Test
   fun theHeaderTitleIsNotAButton() {
     render()
     click(Offset(40f, 21f), PointerButton.Primary)
+    click(Offset(40f, projectsHeading + 21f), PointerButton.Primary)
     assertEquals(emptyList(), commands)
   }
 }

@@ -12,7 +12,12 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /** The lenses shipped in the app's resources under `lenses/`, by folder name, with their files. */
-val BUNDLED_LENSES: Map<String, List<String>> = mapOf("footer" to listOf("manifest.json", "main.js"), "header" to listOf("manifest.json", "main.js"), "sidebar" to listOf("manifest.json", "main.js"))
+val BUNDLED_LENSES: Map<String, List<String>> = mapOf(
+  "footer" to listOf("manifest.json", "main.js"),
+  "header" to listOf("manifest.json", "main.js"),
+  "projects" to listOf("manifest.json", "main.js"),
+  "sidebar" to listOf("manifest.json", "main.js", "list.svg"),
+)
 
 fun defaultBundledLensesPath(): Path = nikolSupportFolder().resolve("bundled-lenses")
 

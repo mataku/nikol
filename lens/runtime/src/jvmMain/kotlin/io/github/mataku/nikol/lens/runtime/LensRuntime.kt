@@ -161,7 +161,7 @@ class LensRuntime(
 
   // One notice per click or key: a lens looping over notice.show in one event would otherwise queue a state change for each call.
   private var noticeShown = false
-  private var resumeAsked = false
+  private val askedOnce = HashSet<String>()
 
   // The props a side was last shown with, kept until the side is loaded and shown, and then sent once as an "open" event.
   private var pendingOpen: JsonObject? = null
@@ -399,7 +399,7 @@ class LensRuntime(
   private fun sendInput(target: Loaded, message: String) {
     handlingInput = true
     noticeShown = false
-    resumeAsked = false
+    askedOnce.clear()
     try {
       send(target, message)
     } finally {
@@ -908,19 +908,17 @@ class LensRuntime(
 
     private fun runAsUser(name: String, argsJson: String) {
       val owner = target()
-      if (name == RESUME_AGENT && !firstResume(owner)) return
+      if (!firstOfInput(owner, name)) return
       runUserCommand(name, argsJson, shownName(owner))
     }
   }
 
-  // One resume for each click or key, since each starts a coding agent, and a lens that loops would start one per pass.
-  private fun firstResume(owner: Loaded): Boolean {
-    if (resumeAsked) {
-      log("${shownName(owner)}: $RESUME_AGENT resumes one session for each click or key")
-      return false
-    }
-    resumeAsked = true
-    return true
+  // One agent for each click or key, whichever command starts it, since a lens that loops would start one per pass; and one mark, since each writes a file on the UI thread.
+  private fun firstOfInput(owner: Loaded, name: String): Boolean {
+    val limit = ONCE_PER_INPUT[name] ?: return true
+    if (askedOnce.add(limit)) return true
+    log("${shownName(owner)}: $name: $limit for each click or key")
+    return false
   }
 
   private fun showSideOf(owner: Loaded, argsJson: String) {
@@ -971,7 +969,7 @@ class LensRuntime(
     const val SHOW_SIDE = "lens.side.show"
     const val HIDE_SIDE = "lens.side.hide"
     const val SHOW_NOTICE = "lens.notice.show"
-    const val RESUME_AGENT = "agent.resume"
+    val ONCE_PER_INPUT = mapOf("agent.resume" to "one agent starts", "project.open" to "one agent starts", "project.done.set" to "one project is marked")
     const val MAX_LOGGED_REFUSALS = 32
     const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024

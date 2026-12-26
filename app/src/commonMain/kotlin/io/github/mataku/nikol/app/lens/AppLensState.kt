@@ -1,5 +1,10 @@
 package io.github.mataku.nikol.app.lens
 
+import kotlinx.serialization.json.booleanOrNull
+import io.github.mataku.nikol.app.state.workspaceOfProject
+import io.github.mataku.nikol.app.project.isProjectId
+import io.github.mataku.nikol.app.project.ProjectId
+import io.github.mataku.nikol.lens.runtime.LensProject
 import io.github.mataku.nikol.app.agent.AgentMark
 import io.github.mataku.nikol.app.agent.AgentRow
 import io.github.mataku.nikol.app.delegation.idle
@@ -81,8 +86,10 @@ fun lensState(
             run = runs[tab.id]?.let { LensRun(it.id.value, it.role, it.task, it.resultPath, it.startedAt) },
           )
         },
+        project = workspace.project?.id?.value,
       )
     },
+    projects = state.projects.map { LensProject(it.id.value, it.title, it.description, it.done, state.workspaceOfProject(it.id)?.id?.value) },
     focused = state.windowFocused,
     keys = keys.rows.map(::lensKey),
     sidebar = LensSidebar(
@@ -90,6 +97,7 @@ fun lensState(
         SidebarLayout.SPLIT -> "split"
         SidebarLayout.NESTED -> "nested"
       },
+      if (state.projectsBelow) listOf(WORKSPACES_SECTION, PROJECTS_SECTION) else listOf(PROJECTS_SECTION, WORKSPACES_SECTION),
     ),
     header = header,
     workspaceOrder = when (state.settings.workspaceOrder) {
@@ -160,7 +168,35 @@ private fun userCommand(name: String, args: JsonObject, id: Int?, lens: String):
     else -> null
   }
   "tab.move" -> id?.let { moved -> before(args)?.let { Command.MoveTab(TabId(moved), it.value?.let(::TabId)) } }
+  else -> projectCommand(name, args)
+}
+
+private fun projectCommand(name: String, args: JsonObject): Command? = when (name) {
+  "project.open" -> projectId(args)?.let(Command::OpenProject)
+  "project.form.open" -> if (args["id"] == null || args["id"] == JsonNull) Command.OpenProjectForm() else projectId(args)?.let(Command::OpenProjectForm)
+  "project.done.set" -> projectId(args)?.let { project -> (args["done"] as? JsonPrimitive)?.booleanOrNull?.let { Command.SetProjectDone(project, it) } }
+  "sidebar.section.move" -> sectionMove(args)
   else -> null
+}
+
+private const val PROJECTS_SECTION = "projects"
+private const val WORKSPACES_SECTION = "workspaces"
+
+private fun projectId(args: JsonObject): ProjectId? = (args["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(::isProjectId)?.let(::ProjectId)
+
+// The sidebar has two sections, so a move says only which of them ends up below.
+private fun sectionMove(args: JsonObject): Command? {
+  val moved = (args["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+  val other = when (moved) {
+    PROJECTS_SECTION -> WORKSPACES_SECTION
+    WORKSPACES_SECTION -> PROJECTS_SECTION
+    else -> return null
+  }
+  val toEnd = when (val before = args["before"]) {
+    null, JsonNull -> true
+    else -> if ((before as? JsonPrimitive)?.takeIf { it.isString }?.content == other) false else return null
+  }
+  return Command.SetProjectsBelow((moved == PROJECTS_SECTION) == toEnd)
 }
 
 private class Before(val value: Int?)
