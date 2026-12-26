@@ -43,8 +43,8 @@ private const val MAX_LOAD_MESSAGE = 400
 private const val MANIFEST = "manifest.json"
 
 private val TOP_FIELDS = setOf("name", "slot", "main", "enabled", "popup", "button", "side", "sidebar", "permissions")
-private val PERMISSION_FIELDS = setOf("exec", "webview")
-private val COMMAND_FIELDS = setOf("program", "args")
+private val PERMISSION_FIELDS = setOf("exec", "webview", "directory")
+private val COMMAND_FIELDS = setOf("program", "args", "directory")
 private val SIDEBAR_FIELDS = setOf("layout")
 private val POPUP_FIELDS = setOf("width", "maxHeight")
 private val SIDE_FIELDS = setOf("width", "background", "closeButton")
@@ -199,7 +199,9 @@ private fun permissionsProblems(permissions: JsonObject, problems: MutableList<S
     is JsonObject -> commandProblems(exec, problems)
     else -> problems += "\"permissions.exec\" must name commands, such as {\"status\": {\"program\": \"git\", \"args\": [\"status\"]}}"
   }
-  if (permissions["webview"] != null && (permissions["webview"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"permissions.webview\" must be true or false"
+  for (flag in listOf("webview", "directory")) {
+    if (permissions[flag] != null && (permissions[flag] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == null) problems += "\"permissions.$flag\" must be true or false"
+  }
 }
 
 private fun commandProblems(exec: JsonObject, problems: MutableList<String>) {
@@ -225,8 +227,26 @@ private fun commandProblems(exec: JsonObject, problems: MutableList<String>) {
       }
       else -> if ((args as? JsonPrimitive)?.takeIf { it.isString }?.content != ANY_ARGS) problems += "\"$path.args\" must be a list of strings or \"$ANY_ARGS\""
     }
+    directoryProblem(path, value)?.let { problems += it }
   }
   if (exec.size > MAX_EXEC_PERMISSIONS) problems += "\"permissions.exec\" names more than $MAX_EXEC_PERMISSIONS commands, and Nikol reads only the first $MAX_EXEC_PERMISSIONS"
+}
+
+private fun directoryProblem(path: String, command: JsonObject): String? {
+  val value = command["directory"] ?: return null
+  val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+  val named = command["args"] !is JsonPrimitive
+  return when {
+    text != null && isCommandDirectory(text, named) ->
+      // Only the folder's own parameter: a mix within "args" alone is reported for "args".
+      if (named && LensCommand("", (command["args"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty(), text).let { it.directoryParam in it.lists }) {
+        "\"$path.directory\" uses a parameter that \"$path.args\" takes as a list, so Nikol leaves the command out"
+      } else {
+        null
+      }
+    text != null && !named && PARAM.matchEntire(text) != null -> "\"$path.directory\" must be a path, since a command with \"args\": \"$ANY_ARGS\" takes no parameters"
+    else -> "\"$path.directory\" must be an absolute path, a path from the home folder such as \"~/src\", or one parameter such as \"{folder}\""
+  }
 }
 
 private fun anyArgsWarnings(manifest: LensManifest): List<String> = manifest.permissions.commands.filterValues { it.args == null }.map { (name, command) ->

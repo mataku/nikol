@@ -12,6 +12,9 @@ const val PERMISSION_DENIED = "permission-denied"
 /** The error of a call whose arguments or parameters the command does not take. */
 const val INVALID_PARAMS = "invalid-params"
 
+/** The error of a call to a command whose "directory" is not a folder when the program is to start. */
+const val NO_DIRECTORY = "no-directory"
+
 /** The longest value a lens may pass for a parameter, the longest path macOS opens. */
 const val MAX_PARAM_CHARS = 1024
 
@@ -29,7 +32,8 @@ sealed interface ParamValue {
 }
 
 sealed interface CommandRun {
-  data class Run(val program: String, val args: List<String>) : CommandRun
+  /** [directory] is the folder to run in, as the manifest wrote it or the lens passed it; null for the home folder. */
+  data class Run(val program: String, val args: List<String>, val directory: String? = null) : CommandRun
 
   /** [reason] is for the log; the lens hears only [error]. */
   data class Refused(val error: String, val reason: String) : CommandRun
@@ -59,7 +63,7 @@ fun commandRun(permissions: LensPermissions, name: String, args: List<String>?, 
   val command = permissions.commands[name] ?: return CommandRun.Refused(PERMISSION_DENIED, "is not in \"permissions.exec\" of manifest.json")
   val fixed = command.args ?: run {
     if (params != null) return CommandRun.Refused(INVALID_PARAMS, "takes a list of arguments, not parameters")
-    return CommandRun.Run(command.program, args.orEmpty())
+    return CommandRun.Run(command.program, args.orEmpty(), command.directory)
   }
   if (args != null) return CommandRun.Refused(INVALID_PARAMS, "takes parameters by name, not a list of arguments")
   val given = params.orEmpty()
@@ -73,8 +77,13 @@ fun commandRun(permissions: LensPermissions, name: String, args: List<String>?, 
   val run = fixed.flatMap { arg -> PARAM.matchEntire(arg)?.let { values.getValue(it.groupValues[1]) } ?: listOf(arg) }
   // Past the system's limit the program would fail to start with no word of why.
   if (run.sumOf { it.length + 1 } > MAX_ARGS_CHARS) return CommandRun.Refused(INVALID_PARAMS, "has arguments longer than $MAX_ARGS_CHARS characters in all")
-  return CommandRun.Run(command.program, run)
+  val param = command.directoryParam ?: return CommandRun.Run(command.program, run, command.directory)
+  return folderRun(command.program, run, param, values.getValue(param).single())
 }
+
+// A relative path would be read against the home folder, and "~" is the shell's, which no shell reads here.
+private fun folderRun(program: String, args: List<String>, param: String, folder: String): CommandRun =
+  if (folder.startsWith('/')) CommandRun.Run(program, args, folder) else CommandRun.Refused(INVALID_PARAMS, "takes an absolute path for \"$param\", the folder it runs in")
 
 /** Puts the arguments [value] becomes for [param] into [values], or says why Nikol refuses it. */
 private fun valuesProblem(values: MutableMap<String, List<String>>, command: LensCommand, param: String, value: ParamValue, ttys: Set<String>): String? {

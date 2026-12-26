@@ -626,10 +626,16 @@ class LensRuntime(
   private fun ownServer(id: String, manifest: LensManifest): String? = manifest.permissions.takeIf { it.declared }?.let { permissions ->
     val commands = JsonObject(
       permissions.commands.mapValues { (_, command) ->
-        JsonArray(listOf(JsonPrimitive(command.program), command.args?.let { args -> JsonArray(args.map(::JsonPrimitive)) } ?: JsonPrimitive(ANY_ARGS)))
+        JsonArray(
+          listOf(
+            JsonPrimitive(command.program),
+            command.args?.let { args -> JsonArray(args.map(::JsonPrimitive)) } ?: JsonPrimitive(ANY_ARGS),
+            command.directory?.let(::JsonPrimitive) ?: JsonNull,
+          ),
+        )
       },
     )
-    "$id\u0000$commands\u0000${permissions.webview}"
+    "$id\u0000$commands\u0000${permissions.webview}\u0000${permissions.directory}"
   }
 
   private fun loadFailed(previous: Loaded?, next: Loaded, message: String) {
@@ -865,7 +871,7 @@ class LensRuntime(
           }
           owner.processes.refuse(id, run.error, onDone)
         }
-        is CommandRun.Run -> owner.processes.start(id, run.program, run.args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input, onDone)
+        is CommandRun.Run -> owner.processes.start(id, run.program, run.args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input, run.directory, onDone)
       }
     }
 
@@ -892,18 +898,20 @@ class LensRuntime(
         showNoticeOf(target(), argsJson)
         return
       }
-      if ((name == BUTTON_BADGE || name == DOCK_BADGE) && !target().ownsBadges) return
+      if (name == BUTTON_BADGE || name == DOCK_BADGE) return badge(name, argsJson)
+      if (name in OPENS_IN_FOLDER && !mayOpenFolder(target(), name, argsJson)) return
+      if (handlingInput) runAsUser(name, argsJson) else runCommand(name, argsJson)
+    }
+
+    private fun badge(name: String, argsJson: String) {
+      val owner = target()
+      if (!owner.ownsBadges) return
       if (name == BUTTON_BADGE) {
         mutableBadge.value = (Json.parseToJsonElement(argsJson) as? JsonObject)?.get("on")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
         return
       }
-      if (name == DOCK_BADGE) {
-        val owner = target()
-        owner.dockBadge = dockBadgeCount(argsJson)
-        if (loaded === owner) mutableDockBadge.value = owner.dockBadge
-        return
-      }
-      if (handlingInput) runAsUser(name, argsJson) else runCommand(name, argsJson)
+      owner.dockBadge = dockBadgeCount(argsJson)
+      if (loaded === owner) mutableDockBadge.value = owner.dockBadge
     }
 
     private fun runAsUser(name: String, argsJson: String) {
@@ -911,6 +919,24 @@ class LensRuntime(
       if (!firstOfInput(owner, name)) return
       runUserCommand(name, argsJson, shownName(owner))
     }
+  }
+
+  // A shell runs what the folder it starts in holds, such as a repository's fsmonitor program when its prompt shows git's status, and a lens can write folders of its own.
+  // So only a lens that says so in its manifest names the folder, which also gives it a lens server of its own, out of reach of one taken over through another lens.
+  private fun mayOpenFolder(owner: Loaded, name: String, argsJson: String): Boolean {
+    val names = try {
+      (Json.parseToJsonElement(argsJson) as? JsonObject)?.containsKey(DIRECTORY) == true
+    } catch (e: IllegalArgumentException) {
+      false
+    }
+    if (!names) return true
+    val refusal = when {
+      !owner.manifest.permissions.directory -> "$name: a folder is opened only for a lens with \"permissions.directory\": true in manifest.json"
+      !handlingInput -> "$name: a folder is opened only while the lens handles a click or a key"
+      else -> return true
+    }
+    if (owner.refusedCommands.size < MAX_LOGGED_REFUSALS && owner.refusedCommands.add(refusal)) log("${shownName(owner)}: $refusal, so Nikol did not open it")
+    return false
   }
 
   // One agent for each click or key, whichever command starts it, since a lens that loops would start one per pass; and one mark, since each writes a file on the UI thread.
@@ -970,6 +996,10 @@ class LensRuntime(
     const val HIDE_SIDE = "lens.side.hide"
     const val SHOW_NOTICE = "lens.notice.show"
     val ONCE_PER_INPUT = mapOf("agent.resume" to "one agent starts", "project.open" to "one agent starts", "project.done.set" to "one project is marked")
+
+    /** The commands that take the folder a shell starts in as "directory". */
+    val OPENS_IN_FOLDER = setOf("tab.create", "workspace.create")
+    const val DIRECTORY = "directory"
     const val MAX_LOGGED_REFUSALS = 32
     const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024

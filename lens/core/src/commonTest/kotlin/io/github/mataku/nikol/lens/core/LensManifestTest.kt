@@ -217,6 +217,37 @@ class LensManifestTest {
   }
 
   @Test
+  fun aCommandNamesTheFolderItRunsInAsAPathOrAParameter() {
+    val manifest = """{"permissions":{"exec":{
+      "new":{"program":"git","args":["switch","-c","{name}"],"directory":"{dir}"},
+      "fixed":{"program":"git","args":["status"],"directory":"~/src/nikol"},
+      "root":{"program":"ls","directory":"/"},
+      "any":{"program":"git","args":"*","directory":"~"},
+      "anyNamed":{"program":"git","args":"*","directory":"{dir}"},
+      "relative":{"program":"ls","directory":"src"},
+      "list":{"program":"ls","directory":"{dirs...}"},
+      "both":{"program":"ls","args":["{dir...}"],"directory":"{dir}"},
+      "hidden":{"program":"ls","directory":"/tmp/a\u200Bb"},
+      "notText":{"program":"ls","directory":true}
+    }}}"""
+    val commands = lensManifest(manifest, "t")?.permissions?.commands.orEmpty()
+    assertEquals(setOf("new", "fixed", "root", "any"), commands.keys)
+    assertEquals(LensCommand("git", listOf("switch", "-c", "{name}"), "{dir}"), commands["new"])
+    assertEquals(setOf("name", "dir"), commands.getValue("new").params)
+    assertEquals("dir", commands.getValue("new").directoryParam)
+    assertEquals(null, commands.getValue("fixed").directoryParam)
+    assertEquals("~", commands.getValue("any").directory)
+  }
+
+  @Test
+  fun aLensThatOpensFoldersSaysSoAndRunsApartLikeAnyWithPermissions() {
+    assertEquals(LensPermissions(directory = true), lensManifest("""{"permissions":{"directory":true}}""", "t")?.permissions)
+    assertEquals(true, lensManifest("""{"permissions":{"directory":true}}""", "t")?.permissions?.declared)
+    assertEquals(LensPermissions(), lensManifest("""{"permissions":{"directory":"true"}}""", "t")?.permissions)
+    assertEquals(false, lensManifest("{}", "t")?.permissions?.directory)
+  }
+
+  @Test
   fun aLensNamesABoundedNumberOfCommands() {
     val named = (1..100).joinToString(",") { "\"c$it\":{\"program\":\"date\"}" }
     assertEquals(MAX_EXEC_PERMISSIONS, lensManifest("""{"permissions":{"exec":{$named}}}""", "t")?.permissions?.commands?.size)

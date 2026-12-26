@@ -37,8 +37,8 @@ class LensProcessesTest {
 
   private fun next(): JsonObject = results.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no result arrived")
 
-  private fun run(id: String, program: String, vararg args: String, timeout: Long? = null, input: Boolean = false) =
-    processes.start(id, program, args.toList(), timeout, input) { results += it }
+  private fun run(id: String, program: String, vararg args: String, timeout: Long? = null, input: Boolean = false, directory: String? = null) =
+    processes.start(id, program, args.toList(), timeout, input, directory) { results += it }
 
   private fun awaitLaunch(id: String) {
     while (true) if ((launched.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("$id never launched")) == id) return
@@ -72,6 +72,81 @@ class LensProcessesTest {
     assertEquals("err\n", result.text("stderr"))
     assertEquals(false, result["truncated"]?.jsonPrimitive?.booleanOrNull)
     assertNull(result.text("error"))
+  }
+
+  @Test
+  fun runsInTheHomeFolderUnlessGivenAnother() {
+    val project = Files.createDirectories(home.resolve("src/project"))
+    run("home", "pwd")
+    assertEquals("$home\n", next().text("stdout"))
+    run("absolute", "pwd", directory = project.toString())
+    assertEquals("$project\n", next().text("stdout"))
+    run("fromHome", "pwd", directory = "~/src/project")
+    assertEquals("$project\n", next().text("stdout"))
+    run("homeItself", "pwd", directory = "~")
+    assertEquals("$home\n", next().text("stdout"))
+  }
+
+  @Test
+  fun aFolderThatIsNotThereStartsNothingAndLeavesRoomForTheNext() {
+    Files.writeString(home.resolve("file"), "")
+    // As many as may run at once: a refusal that kept its place would leave none for the program after them.
+    val gone = listOf("$home/gone", "$home/file", "~/gone", "/tmp/a\u0000b")
+    assertEquals(LensProcesses.MAX_RUNNING, gone.size)
+    for (gone in gone) {
+      run("x", "sh", "-c", "touch \"$home/ran\"", directory = gone, input = gone.endsWith("file"))
+      val result = next()
+      assertEquals(if ('\u0000' in gone) null else "no-directory", result.text("error")?.takeIf { it == "no-directory" }, gone)
+      assertTrue(result.text("error") != null, gone)
+    }
+    assertTrue(processes.isIdle)
+    assertTrue(Files.notExists(home.resolve("ran")))
+    run("after", "pwd")
+    assertEquals("$home\n", next().text("stdout"))
+  }
+
+  // A relative name is looked up from where Nikol runs; started from the lens's folder it would run whatever has that name there.
+  @Test
+  fun aProgramFoundByARelativeNameIsTheOneRunInAnotherFolder() {
+    val relative = Path.of("build", "nikol-relative-${System.nanoTime()}")
+    val planted = Files.createDirectories(home.resolve("project"))
+    fun tool(folder: Path, says: String) {
+      val file = Files.createDirectories(folder.resolve(relative)).resolve("tool")
+      Files.writeString(file, "#!/bin/sh\necho $says\n")
+      check(file.toFile().setExecutable(true))
+    }
+    tool(Path.of(""), "found")
+    tool(planted, "planted")
+    try {
+      run("named", relative.resolve("tool").toString(), directory = planted.toString())
+      assertEquals("found\n", next().text("stdout"))
+      val onPath = LensProcesses(home, environment = { mapOf("PATH" to relative.toString()) })
+      try {
+        onPath.start("path", "tool", emptyList(), null, directory = planted.toString()) { results += it }
+        assertEquals("found\n", next().text("stdout"))
+      } finally {
+        onPath.close()
+      }
+    } finally {
+      relative.toFile().deleteRecursively()
+    }
+  }
+
+  // A folder on a network mount that stopped answering: the look never comes back, and the program must not wait for it.
+  @Test
+  fun aFolderThatDoesNotAnswerGivesUpAndLeavesRoomForTheNext() {
+    val release = CountDownLatch(1)
+    val stalled = LensProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, folderCheckMillis = 100, isDirectory = { path -> if (path.endsWith("mount")) { release.await(); true } else Files.isDirectory(path) })
+    try {
+      repeat(LensProcesses.MAX_RUNNING) { stalled.start("x", "pwd", emptyList(), null, directory = "$home/mount") { results += it } }
+      repeat(LensProcesses.MAX_RUNNING) { assertEquals("no-directory", next().text("error")) }
+      assertTrue(stalled.isIdle)
+      stalled.start("after", "pwd", emptyList(), null, directory = "$home") { results += it }
+      assertEquals("$home\n", next().text("stdout"))
+    } finally {
+      release.countDown()
+      stalled.close()
+    }
   }
 
   // Waiting for the child to close the output would hold the program's place among the four until the child ends.

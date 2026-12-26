@@ -1,0 +1,11 @@
+{
+  "name": "New Branch",
+  "slot": "popup",
+  "popup": { "width": 480 },
+  "permissions": {
+    "exec": {
+      "create": { "program": "git", "args": ["-c", "core.fsmonitor=false", "switch", "-c", "{name}"], "directory": "{dir}" }
+    }
+  },
+  "enabled": false
+}

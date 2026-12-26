@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.lens.runtime
 
+import io.github.mataku.nikol.lens.core.NO_DIRECTORY
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -9,7 +10,9 @@ import java.io.InputStream
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -19,6 +22,8 @@ class LensProcesses(
   private val environment: () -> Map<String, String>,
   private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
   private val outputGraceMillis: Long = OUTPUT_GRACE_MILLIS,
+  private val folderCheckMillis: Long = FOLDER_CHECK_MILLIS,
+  private val isDirectory: (Path) -> Boolean = { Files.isDirectory(it) },
 ) : AutoCloseable {
   private val running = mutableSetOf<Process>()
   private val names = HashMap<Process, String>()
@@ -42,7 +47,8 @@ class LensProcesses(
   /** Answers a program the lens may not run as one that could not start, with [error] as the reason. */
   fun refuse(id: String, error: String, onDone: (JsonObject) -> Unit) = onDone(failure(id.take(MAX_ID_CHARS), error))
 
-  fun start(id: String, program: String, args: List<String>, timeout: Long?, input: Boolean = false, onDone: (JsonObject) -> Unit) {
+  /** [directory] is the folder the program runs in, absolute or from the home folder as `~/`; null for the home folder. */
+  fun start(id: String, program: String, args: List<String>, timeout: Long?, input: Boolean = false, directory: String? = null, onDone: (JsonObject) -> Unit) {
     val name = id.take(MAX_ID_CHARS)
     val waiting = if (input) Input() else null
     val owner = synchronized(running) {
@@ -56,7 +62,7 @@ class LensProcesses(
     val limit = if (timeout == 0L) null else (timeout ?: timeoutMillis).coerceIn(MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS)
     // The caller is the lens's own call, which has a time limit; the environment may come from a login shell that takes seconds.
     thread(name = "nikol-lens-exec", isDaemon = true) {
-      val process = launch(name, program, args, waiting, limit == null, owner, onDone) ?: return@thread
+      val process = launch(name, program, args, directory, waiting, limit == null, owner, onDone) ?: return@thread
       afterLaunch(name)
       val stdout = Capture(process.inputStream)
       val stderr = Capture(process.errorStream)
@@ -102,11 +108,23 @@ class LensProcesses(
     }
   }
 
-  private fun launch(name: String, program: String, args: List<String>, input: Input?, isUnlimited: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
-    // A program name that is no path, such as one with a NUL in it, throws here; it fails the call rather than the thread, which would keep its place among the four.
-    val (variables, executable) = try {
-      val variables = environment()
-      variables to resolve(program, variables["PATH"].orEmpty())
+  /** What a launch needs to start: the program and the folder it runs in. */
+  private class Ready(val variables: Map<String, String>, val executable: Path, val folder: Path)
+
+  /** What a launch found: [ready], or without it the [error] that says which of the two is missing. */
+  private class Found(val ready: Ready?, val error: String)
+
+  // A program name that is no path, such as one with a NUL in it, throws here; the caller fails the call rather than the thread, which would keep its place among the four.
+  private fun find(program: String, directory: String?): Found {
+    val variables = environment()
+    val executable = resolve(program, variables["PATH"].orEmpty())
+    val folder = if (directory == null) home else folderThere(directory)
+    return if (executable == null) Found(null, "not-found") else if (folder == null) Found(null, NO_DIRECTORY) else Found(Ready(variables, executable, folder), "")
+  }
+
+  private fun launch(name: String, program: String, args: List<String>, directory: String?, input: Input?, isUnlimited: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
+    val found = try {
+      find(program, directory)
     } catch (e: RuntimeException) {
       synchronized(running) { leaveStarting(input) }
       return giveUp(input) { onDone(failure(name, e.message ?: "could not start $program")) }
@@ -115,9 +133,11 @@ class LensProcesses(
       leaveStarting(input)
       if (owner != generation) return giveUp(input) {}
       if (isUnlimited && unlimitedStopped) return giveUp(input) { onDone(failure(name, "stopped")) }
-      if (executable == null) return giveUp(input) { onDone(failure(name, "not-found")) }
+      val ready = found.ready ?: return giveUp(input) { onDone(failure(name, found.error)) }
+      // Started under the lock though the lens chose the folder: the look above has just answered for it, so a mount would have to stop answering between the two,
+      // and then only this lens's own programs wait. Starting outside the lock would let a close miss a program that starts after it.
       val process = try {
-        startProcess(executable, args, piped = input != null, variables)
+        startProcess(ready.executable, args, piped = input != null, ready.variables, ready.folder)
       } catch (e: IOException) {
         return giveUp(input) { onDone(failure(name, e.message ?: "could not start $program")) }
       }
@@ -150,9 +170,9 @@ class LensProcesses(
 
   // Not moved to the platform code: this is nikol.exec itself, and what it runs is the lens's choice, not one that differs by OS.
   @Suppress("PlatformApi")
-  private fun startProcess(executable: Path, args: List<String>, piped: Boolean, variables: Map<String, String>): Process =
+  private fun startProcess(executable: Path, args: List<String>, piped: Boolean, variables: Map<String, String>, folder: Path): Process =
     ProcessBuilder(listOf(executable.toString()) + args)
-      .directory(home.toFile())
+      .directory(folder.toFile())
       // Not a pipe for every program: one that reads its input, as many tools do when given no file, would wait on it forever.
       .redirectInput(if (piped) ProcessBuilder.Redirect.PIPE else ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
       .also { builder ->
@@ -160,6 +180,31 @@ class LensProcesses(
         builder.environment().putAll(variables)
       }
       .start()
+
+  // The lens chose the folder, which may sit on a network mount that stopped answering: looked at on a thread of its own and waited for only so long,
+  // so that the program's place among the four comes back and the lens hears of it, where the look alone could wait for minutes. The thread stays until the mount answers.
+  private fun folderThere(directory: String): Path? {
+    val folder = folderOf(directory)
+    val there = CompletableFuture<Boolean>()
+    thread(name = "nikol-lens-folder", isDaemon = true) {
+      try {
+        there.complete(isDirectory(folder))
+      } catch (e: RuntimeException) {
+        there.complete(false)
+      }
+    }
+    return try {
+      folder.takeIf { there.get(folderCheckMillis, TimeUnit.MILLISECONDS) }
+    } catch (e: TimeoutException) {
+      null
+    }
+  }
+
+  private fun folderOf(directory: String): Path = when {
+    directory == "~" -> home
+    directory.startsWith("~/") -> home.resolve(directory.removePrefix("~/"))
+    else -> Path.of(directory)
+  }
 
   fun write(id: String, text: String) {
     val name = id.take(MAX_ID_CHARS)
@@ -217,8 +262,10 @@ class LensProcesses(
   private fun resolve(program: String, path: String): Path? {
     if (program.isEmpty()) return null
     val expanded = if (program.startsWith("~/")) home.resolve(program.removePrefix("~/")) else null
-    if (expanded != null || program.contains('/')) return (expanded ?: Path.of(program)).takeIf(Files::isExecutable)
-    return path.split(':').filter { it.isNotEmpty() }.map { Path.of(it, program) }.firstOrNull { Files.isRegularFile(it) && Files.isExecutable(it) }
+    // Made absolute: a relative name, or a relative entry of PATH, is found from where Nikol runs but would be started from the folder the program runs in,
+    // which the lens may choose, and so be another file than the one found.
+    if (expanded != null || program.contains('/')) return (expanded ?: Path.of(program)).takeIf(Files::isExecutable)?.toAbsolutePath()
+    return path.split(':').filter { it.isNotEmpty() }.map { Path.of(it, program) }.firstOrNull { Files.isRegularFile(it) && Files.isExecutable(it) }?.toAbsolutePath()
   }
 
   private fun failure(id: String, error: String) = JsonObject(
@@ -317,5 +364,8 @@ class LensProcesses(
     const val MIN_TIMEOUT_MILLIS = 100L
     const val MAX_TIMEOUT_MILLIS = 120_000L
     const val OUTPUT_GRACE_MILLIS = 1_000L
+
+    /** How long a program waits to learn whether the folder it is to run in is there. */
+    const val FOLDER_CHECK_MILLIS = 3_000L
   }
 }

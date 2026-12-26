@@ -20,7 +20,7 @@ import io.github.mataku.nikol.app.vt.FindCount
 
 sealed class Command(val name: String) {
   /** Without [byUser], as from a lens's timer, the workspace goes last in the recent order, which only the user's own actions change. */
-  data class CreateWorkspace(val size: GridSize? = null, val byUser: Boolean = true) : Command("workspace.create")
+  data class CreateWorkspace(val size: GridSize? = null, val byUser: Boolean = true, val directory: String? = null) : Command("workspace.create")
 
   data class RestoreWorkspaces(val layout: SavedLayout, val size: GridSize? = null) : Command("workspace.restore")
 
@@ -69,7 +69,8 @@ sealed class Command(val name: String) {
 
   data class SetLensFieldFocused(val field: String, val focused: Boolean) : Command("lens.field.focus")
 
-  data class CreateTab(val tab: NewTab = NewTab.Shell) : Command("tab.create")
+  /** The tab's shell starts in [directory], or without one where the tab on screen is. */
+  data class CreateTab(val tab: NewTab = NewTab.Shell, val directory: String? = null) : Command("tab.create")
 
   /** Opens a tab in [directory] that resumes [agent]'s session, in [workspace] or, without one, in a new workspace; [lens] names the lens that asked, for the notice when the folder has gone. */
   data class ResumeAgent(val agent: SavedAgent, val directory: String, val workspace: WorkspaceId?, val lens: String) : Command("agent.resume")

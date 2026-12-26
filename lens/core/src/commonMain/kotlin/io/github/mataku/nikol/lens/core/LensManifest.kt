@@ -93,24 +93,39 @@ internal val PARAM = Regex("""\{([A-Za-z_][A-Za-z0-9_]*)(\.\.\.)?\}""")
  * A program a lens may run: with exactly [args], where an argument that is only `{name}` takes the value the lens passes for name, or with any arguments when [args] is null.
  * An argument that is only `{name...}` takes a list of values, each one argument of its own, so that a command can take as many files or folders as the lens has.
  * A parameter fills a whole argument and never part of one, so that an argument such as docker's `{{json .}}` stays as written.
+ * [directory] is the folder the program runs in, a path or only `{name}`, for which the lens passes the folder; null for the home folder.
  */
-data class LensCommand(val program: String, val args: List<String>?) {
-  val params: Set<String> = args.orEmpty().mapNotNullTo(LinkedHashSet()) { PARAM.matchEntire(it)?.groupValues?.get(1) }
+data class LensCommand(val program: String, val args: List<String>?, val directory: String? = null) {
+  /** The parameter that names the folder the program runs in, when [directory] is one. */
+  val directoryParam: String? = directory?.let { PARAM.matchEntire(it) }?.groupValues?.get(1)
+
+  val params: Set<String> = args.orEmpty().mapNotNullTo(LinkedHashSet()) { PARAM.matchEntire(it)?.groupValues?.get(1) }.also { names -> directoryParam?.let(names::add) }
 
   /** The parameters that take a list. */
   val lists: Set<String> = args.orEmpty().mapNotNullTo(LinkedHashSet()) { arg -> PARAM.matchEntire(arg)?.takeIf { it.groups[2] != null }?.groupValues?.get(1) }
 
   /** Whether a parameter is written both as one value and as a list, which Nikol cannot fill. */
-  internal val mixesLists: Boolean get() = args.orEmpty().any { arg -> PARAM.matchEntire(arg)?.let { it.groups[2] == null && it.groupValues[1] in lists } == true }
+  internal val mixesLists: Boolean
+    get() = directoryParam in lists || args.orEmpty().any { arg -> PARAM.matchEntire(arg)?.let { it.groups[2] == null && it.groupValues[1] in lists } == true }
+}
+
+/**
+ * Whether [text] can be a command's "directory": only `{name}`, for a command that takes parameters ([named]), or an absolute path or one from the home folder (`~/`).
+ * A list parameter is none: a program runs in one folder.
+ */
+internal fun isCommandDirectory(text: String, named: Boolean): Boolean {
+  val param = PARAM.matchEntire(text)
+  if (param != null) return named && param.groups[2] == null
+  return (text.startsWith("/") || text == "~" || text.startsWith("~/")) && text.length <= MAX_PARAM_CHARS && visibleText(text) == text && text.none { it.isISOControl() }
 }
 
 /**
  * What a lens may ask of Nikol beyond drawing and reading files: the commands it may run, which `ui.terminal` needs too, and whether it may show a web page.
  * A lens without them runs with every other undeclared lens in one lens server; a lens with them runs in a server of its own, so that one taken over gets only its own.
  */
-/** [commands] holds the manifest's "permissions.exec" by name. */
-data class LensPermissions(val commands: Map<String, LensCommand> = emptyMap(), val webview: Boolean = false) {
-  val declared: Boolean get() = commands.isNotEmpty() || webview
+/** [commands] holds the manifest's "permissions.exec" by name; [directory] is whether the lens may open a tab or a workspace in a folder it names. */
+data class LensPermissions(val commands: Map<String, LensCommand> = emptyMap(), val webview: Boolean = false, val directory: Boolean = false) {
+  val declared: Boolean get() = commands.isNotEmpty() || webview || directory
 }
 
 data class LensManifest(
@@ -161,8 +176,8 @@ private fun lensPermissions(fields: JsonObject?): LensPermissions {
     .mapNotNull { (name, value) -> (value as? JsonObject)?.let(::lensCommand)?.let { name to it } }
     .take(MAX_EXEC_PERMISSIONS)
     .toMap()
-  val webview = (fields?.get("webview") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false
-  return LensPermissions(commands, webview)
+  fun flag(key: String) = (fields?.get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false
+  return LensPermissions(commands, flag("webview"), flag("directory"))
 }
 
 internal fun isProgramName(name: String): Boolean = name.isNotEmpty() && name.length <= MAX_PROGRAM_NAME && visibleText(name) == name
@@ -177,7 +192,11 @@ private fun lensCommand(fields: JsonObject): LensCommand? {
     is JsonArray -> value.map { (it as? JsonPrimitive)?.takeIf { arg -> arg.isString }?.content ?: return null }.takeIf { it.size <= MAX_COMMAND_ARGS } ?: return null
     else -> return null
   }
-  return LensCommand(program, args).takeIf { !it.mixesLists }
+  val directory = when (val value = fields["directory"]) {
+    null -> null
+    else -> (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { isCommandDirectory(it, named = args != null) } ?: return null
+  }
+  return LensCommand(program, args, directory).takeIf { !it.mixesLists }
 }
 
 private fun sidebarLayout(slot: LensSlot, fields: JsonObject?): String? =

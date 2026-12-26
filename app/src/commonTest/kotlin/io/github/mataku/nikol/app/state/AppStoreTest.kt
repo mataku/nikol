@@ -671,6 +671,19 @@ class AppStoreTest {
   }
 
   @Test
+  fun aTabOrAWorkspaceGivenAFolderStartsThere() {
+    val first = create()
+    send(first, TerminalEvent.DirectoryChanged("file:///tmp"))
+    store.run(Command.CreateTab(directory = "/Users/me/src/nikol"))
+    assertEquals("/Users/me/src/nikol", host.directories.getValue(state.active!!))
+    assertEquals(1, state.workspaces.size)
+    store.run(Command.CreateWorkspace(directory = "/Users/me/src/kdv"))
+    assertEquals("/Users/me/src/kdv", host.directories.getValue(state.active!!))
+    assertEquals(2, state.workspaces.size)
+    assertNull(state.workspaces.last().name)
+  }
+
+  @Test
   fun aTabNeedsAWorkspace() {
     store.run(Command.CreateTab())
     assertTrue(host.created.isEmpty())

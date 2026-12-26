@@ -20,6 +20,10 @@ class LensCommandsTest {
       "view" to LensCommand("viewer", listOf("--tty", "{tty}")),
       "git" to LensCommand("git", null),
       "roots" to LensCommand("sh", listOf("-c", "script", "sh", "{folders...}", "--", "{last}")),
+      "new" to LensCommand("git", listOf("switch", "-c", "{name}"), "{dir}"),
+      "here" to LensCommand("git", listOf("-C", "{dir}", "status"), "{dir}"),
+      "notes" to LensCommand("ls", emptyList(), "~/notes"),
+      "anyIn" to LensCommand("git", null, "/srv/repo"),
     ),
   )
 
@@ -38,6 +42,33 @@ class LensCommandsTest {
   @Test
   fun aParameterBecomesOneArgumentAsItIs() {
     assertEquals(CommandRun.Run("docker", listOf("start", "--", "a b; rm -rf ~")), run("start", params = mapOf("id" to "a b; rm -rf ~")))
+  }
+
+  @Test
+  fun aCommandRunsInTheFolderTheLensPassesOrTheManifestWrites() {
+    assertEquals(CommandRun.Run("git", listOf("switch", "-c", "feature/x"), "/Users/me/src/nikol"), run("new", params = mapOf("name" to "feature/x", "dir" to "/Users/me/src/nikol")))
+    assertEquals(CommandRun.Run("git", listOf("-C", "/a b", "status"), "/a b"), run("here", params = mapOf("dir" to "/a b")))
+    assertEquals(CommandRun.Run("ls", emptyList(), "~/notes"), run("notes"))
+    assertEquals(CommandRun.Run("git", listOf("log"), "/srv/repo"), run("anyIn", args = listOf("log")))
+    assertEquals(CommandRun.Run("docker", listOf("start", "--", "a")), run("start", params = mapOf("id" to "a")))
+  }
+
+  @Test
+  fun aFolderThatIsNotAnAbsolutePathOrIsMissingIsRefused() {
+    assertEquals(INVALID_PARAMS, refusal("new", params = mapOf("name" to "x")))
+    for (folder in listOf("src/nikol", "~/src/nikol", "", "-C", "/tmp/a\nb", "/" + "a".repeat(MAX_PARAM_CHARS))) {
+      assertEquals(INVALID_PARAMS, refusal("new", params = mapOf("name" to "x", "dir" to folder)), folder)
+    }
+    assertEquals(INVALID_PARAMS, refusal("new", params = mapOf("name" to "x", "dir" to null)))
+    assertEquals(INVALID_PARAMS, refusal("notes", params = mapOf("dir" to "/tmp")))
+  }
+
+  @Test
+  fun theEventRepeatsTheFolderPassed() {
+    assertEquals(
+      mapOf("command" to JsonPrimitive("new"), "params" to JsonObject(mapOf("name" to JsonPrimitive("x"), "dir" to JsonPrimitive("/tmp")))),
+      execCall(permissions, "new", JsonObject(mapOf("name" to JsonPrimitive("x"), "dir" to JsonPrimitive("/tmp")))),
+    )
   }
 
   @Test

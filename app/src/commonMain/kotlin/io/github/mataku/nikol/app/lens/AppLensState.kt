@@ -147,8 +147,8 @@ fun lensCommand(name: String, argsJson: String, byUser: Boolean = false, lens: S
     "lens.popup.toggle" -> (args["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.ifBlank { null }?.let(Command::TogglePopup)
     "app.shortcuts.toggle" -> Command.ToggleShortcuts
     "app.settings.open" -> Command.OpenSettings()
-    "tab.create" -> Command.CreateTab()
-    "workspace.create" -> Command.CreateWorkspace(byUser = byUser)
+    "tab.create" -> if (DIRECTORY in args) folder(args)?.takeIf { byUser }?.let { Command.CreateTab(directory = it) } else Command.CreateTab()
+    "workspace.create" -> if (DIRECTORY in args) folder(args)?.takeIf { byUser }?.let { Command.CreateWorkspace(directory = it) } else Command.CreateWorkspace(byUser = byUser)
     "workspace.next" -> Command.NextWorkspace
     "workspace.previous" -> Command.PreviousWorkspace
     "clipboard.write" -> (args["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(Command::WriteClipboard)
@@ -212,7 +212,7 @@ private fun resumeCommand(args: JsonObject, lens: String): Command? {
   fun text(key: String) = (args[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
   val app = text("app")?.takeIf { AgentApp.of(it) != null } ?: return null
   val session = text("session")?.takeIf(::isSessionId) ?: return null
-  val directory = text("directory")?.takeIf { it.startsWith("/") && it.length <= MAX_PATH_LENGTH && '\u0000' !in it } ?: return null
+  val directory = folder(args) ?: return null
   val workspace = when (val given = args["workspace"]) {
     null, JsonNull -> null
     else -> (given as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.let(::WorkspaceId) ?: return null
@@ -220,6 +220,42 @@ private fun resumeCommand(args: JsonObject, lens: String): Command? {
   val title = text("title")?.let { singleLine(it.take(AGENT_TITLE_LIMIT * 4), AGENT_TITLE_LIMIT) }
   return Command.ResumeAgent(SavedAgent(app, session, title = title), directory, workspace, lens)
 }
+
+private const val DIRECTORY = "directory"
+
+/** The folder a lens names for a shell to start in, or null when it is not an absolute path Nikol can open. */
+private fun folder(args: JsonObject): String? =
+  (args[DIRECTORY] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.startsWith("/") && it.length <= MAX_PATH_LENGTH && '\u0000' !in it }
+
+/**
+ * Why a tab or a workspace a lens asked for in a folder must not open, or null.
+ * A folder that is not there is refused, since the shell would start in the home folder, and what the user does next would happen there; one that goes between this look and the start still does.
+ */
+fun openRefusal(command: Command, isDirectory: (String) -> Boolean): String? {
+  val (directory, what) = when (command) {
+    is Command.CreateTab -> command.directory to "tab"
+    is Command.CreateWorkspace -> command.directory to "workspace"
+    else -> return null
+  }
+  if (directory == null || isDirectory(directory)) return null
+  return "Could not open a $what: ${shownFolder(directory)} is gone"
+}
+
+/** How long the look at a folder a lens named may take before what it was for is dropped. */
+const val FOLDER_LOOK_MILLIS = 2_000L
+
+/**
+ * What to run for [command], which a lens asked for while it handled the user's click or key, once its folder was looked at: the command, a notice under [lens] that says why not, or null.
+ * Null when the look took longer than [FOLDER_LOOK_MILLIS], as on a network mount that stopped answering: a tab that opens minutes after the click would take the keyboard from whatever the user does by then.
+ */
+fun afterFolderLook(command: Command, lens: String, state: LensState?, isDirectory: (String) -> Boolean, nanoTime: () -> Long): Command? {
+  val asked = nanoTime()
+  val refusal = (command as? Command.ResumeAgent)?.let { resumeRefusal(it, state, isDirectory) } ?: openRefusal(command, isDirectory)
+  if (nanoTime() - asked > FOLDER_LOOK_MILLIS * 1_000_000) return null
+  return if (refusal == null) command else Command.ShowLensNotice(lens, refusal)
+}
+
+private fun shownFolder(directory: String): String = visibleText(directory.take(MAX_SHOWN_FOLDER * 4)).take(MAX_SHOWN_FOLDER)
 
 /**
  * Why a resume a lens asked for must not open, or null.
@@ -229,8 +265,7 @@ private fun resumeCommand(args: JsonObject, lens: String): Command? {
 fun resumeRefusal(command: Command.ResumeAgent, state: LensState?, isDirectory: (String) -> Boolean): String? {
   if (state?.workspaces.orEmpty().any { workspace -> workspace.tabs.any { it.session == command.agent.session } }) return "Could not resume the session: it is open in a tab"
   if (isDirectory(command.directory)) return null
-  val folder = visibleText(command.directory.take(MAX_SHOWN_FOLDER * 4)).take(MAX_SHOWN_FOLDER)
-  return "Could not resume the session: $folder is gone"
+  return "Could not resume the session: ${shownFolder(command.directory)} is gone"
 }
 
 private const val MAX_SHOWN_FOLDER = 200
