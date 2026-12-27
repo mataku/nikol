@@ -18,7 +18,7 @@ Start with your first lens and the basics, then read the page of the slot your l
 - [A list to choose from](chooser.md): `chooser`, which builds a popup's text field, matching rows and selection from a list of items.
 - [Run a program](programs.md): naming the commands a lens may run in its manifest, and calling them with `exec`.
 - [Web pages](web-pages.md): showing a page with `ui.webview`.
-- [Checking a lens](checking.md): `nikol lens lint`, and testing a lens with node.
+- [Checking a lens](checking.md): `nikol lens lint`, checking a lens's types with `nikol.d.ts`, and testing a lens with node.
 
 ## Writing lenses with a coding agent
 

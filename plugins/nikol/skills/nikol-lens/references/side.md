@@ -17,7 +17,7 @@ A panel or side lens shows its `name` in a row at the top. To put controls in th
 ```js
 render() {
   return ui.panel({
-    header: [ui.text("6", { style: "dim", grow: false }), ui.fill(), ui.switch("enabled", on)],
+    header: [ui.text("6", { style: "dim", grow: false }), ui.fill(), ui.switch("enabled", on, { onClick: () => { on = !on; } })],
     body: ui.column([ui.text("Nothing waiting")]),
   });
 }
@@ -28,11 +28,11 @@ To leave the name out, such as in a view of one item whose header starts with a 
 A side lens with a button has no × of Nikol's in its title row. To close it from the row too, for example after asking whether to keep a draft, put a `ui.closeButton` at the end of the header and hide the side yourself:
 
 ```js
-event(name, payload) {
-  if (name === "click" && payload.id === "close") nikol.side.hide();
-},
 render() {
-  return ui.panel({ header: [ui.fill(), ui.closeButton("close", { tooltip: "Close" })], body: ui.text("Nothing waiting") });
+  return ui.panel({
+    header: [ui.fill(), ui.closeButton("close", { tooltip: "Close", onClick: () => nikol.side.hide() })],
+    body: ui.text("Nothing waiting"),
+  });
 }
 ```
 
@@ -56,6 +56,6 @@ event(name, payload) {
 }
 ```
 
-- `side.show` works only while the lens handles a `"click"`, a `"menu"` or a `"key"`, so that a side appears only as the answer to something you did; called from `start`, a timer or an `"exec"` event, it is ignored and the log says so. It shows only the lens's own side, never another lens's.
+- `side.show` works only while an `onClick` runs, of a part or of a menu's item, or while the lens's `event` handles a `"key"`, so that a side appears only as the answer to something you did; called from `start`, a timer or an `"exec"` event, it is ignored and the log says so. It shows only the lens's own side, never another lens's.
 - `props` is a JSON object of at most 16 KB. The side hears `"open"` once it is loaded and shown, after `start` and `"shown"`.
 - `data.read` and `data.write` reach the same folder from both copies, such as for the file the side showed last. Badges (`button.badge`, `dock.badge`) count only from the side.

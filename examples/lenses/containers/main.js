@@ -1,3 +1,5 @@
+/// <reference path="../nikol.d.ts" />
+// @ts-check
 // Docker containers in a popup, grouped by their Compose project; Enter starts or stops the selected one.
 // It runs `docker` from your PATH, so it shows what `docker ps -a` shows.
 
@@ -73,110 +75,110 @@ export function failureOf(result) {
   return clean(result.stderr.split("\n")[0]) || `docker exited with code ${result.code}`;
 }
 
-export function createContainers(nikol) {
-  const { ui } = nikol;
-  const model = { groups: [], cursor: null, failure: null, loading: false, listAgain: false, busy: new Set() };
-  let tree = null;
+const { ui } = nikol;
+const model = { groups: [], cursor: null, failure: null, loading: false, listAgain: false, busy: new Set() };
+let tree = null;
 
-  const ids = () => model.groups.flatMap((group) => group.containers.map((container) => container.id));
-  const find = (id) => model.groups.flatMap((group) => group.containers).find((container) => container.id === id);
+const ids = () => model.groups.flatMap((group) => group.containers.map((container) => container.id));
+const find = (id) => model.groups.flatMap((group) => group.containers).find((container) => container.id === id);
 
-  // One docker ps at a time: two running together may end in either order, and the older list would replace the newer one.
-  function list() {
-    if (model.loading) {
-      model.listAgain = true;
-      return;
-    }
-    model.loading = true;
-    nikol.exec("ps");
+// One docker ps at a time: two running together may end in either order, and the older list would replace the newer one.
+function list() {
+  if (model.loading) {
+    model.listAgain = true;
+    return;
   }
-
-  function listed(result) {
-    model.loading = false;
-    if (model.listAgain) {
-      model.listAgain = false;
-      return list();
-    }
-    model.failure = failureOf(result);
-    model.groups = model.failure === null ? groupContainers(parseContainers(result.stdout)) : [];
-    if (!ids().includes(model.cursor)) model.cursor = ids()[0] ?? null;
-  }
-
-  function toggle(id) {
-    const container = find(id);
-    if (!container || model.busy.has(id)) return;
-    model.busy.add(id);
-    nikol.exec(container.active ? "stop" : "start", { id });
-  }
-
-  function rowView(container) {
-    const cell = (width, text) => ui.text(text, { width, maxLines: 1, style: "dim" });
-    return ui.button(
-      `row:${container.id}`,
-      [
-        ui.row(
-          [
-            ui.spacer(12),
-            ui.dot(container.active ? "status.inProgress" : "status.pending", { size: 7 }),
-            ui.text(container.name, { maxLines: 1, color: container.active ? "fg" : "dim" }),
-            cell(170, container.image),
-            cell(170, model.busy.has(container.id) ? "…" : container.status),
-            cell(110, container.ports),
-          ],
-          { height: 30, gap: 8, padding: 2 },
-        ),
-      ],
-      { selected: container.id === model.cursor },
-    );
-  }
-
-  function view() {
-    const running = model.groups.flatMap((group) => group.containers).filter((container) => container.active).length;
-    const total = ids().length;
-    const header = ui.row(
-      [
-        ui.text("Containers", { style: "heading", maxLines: 1 }),
-        model.loading ? ui.spinner({ size: 14, color: "dim" }) : ui.text(`${running} running · ${total - running} stopped`, { style: "dim", grow: false }),
-      ],
-      { height: 36, gap: 8, padding: 6 },
-    );
-    const rows = model.groups.flatMap((group) => [
-      ui.row([ui.text(group.title, { style: "dim", maxLines: 1 })], { height: 28, padding: 2 }),
-      ...group.containers.map(rowView),
-    ]);
-    const body = model.failure !== null ? ui.text(model.failure, { color: "status.blocked" }) : ui.scroll(rows, { gap: 1, reveal: model.cursor === null ? undefined : `row:${model.cursor}` });
-    const hints = ui.row(["↑↓  select", "⏎  start / stop", "r  reload", "esc  close"].map((hint) => ui.text(hint, { style: "dim", grow: false })), { height: 28, gap: 16, padding: 6 });
-    return ui.column([header, ui.divider(), ui.column([body], { padding: 6 }), ui.divider(), hints], { padding: 4 });
-  }
-
-  return {
-    model,
-    start() {
-      list();
-      tree = view();
-    },
-    event(name, payload) {
-      if (name === "key" && !["down", "up", "enter", "r"].includes(payload.key)) return;
-      if (name === "exec" && payload.command === "ps") listed(payload);
-      if (name === "exec" && (payload.command === "start" || payload.command === "stop")) {
-        model.busy.delete(payload.params.id);
-        const failure = failureOf(payload);
-        if (failure !== null) model.failure = failure;
-        list();
-      }
-      if (name === "key") {
-        if (payload.key === "down") model.cursor = stepCursor(ids(), model.cursor, 1);
-        if (payload.key === "up") model.cursor = stepCursor(ids(), model.cursor, -1);
-        if (payload.key === "enter") toggle(model.cursor);
-        if (payload.key === "r") list();
-      }
-      if (name === "click" && payload.id.startsWith("row:")) model.cursor = payload.id.slice(4);
-      tree = view();
-    },
-    render() {
-      return tree;
-    },
-  };
+  model.loading = true;
+  nikol.exec("ps");
 }
 
-if (globalThis.nikol?.exec) globalThis.nikol.register(createContainers(globalThis.nikol));
+function listed(result) {
+  model.loading = false;
+  if (model.listAgain) {
+    model.listAgain = false;
+    return list();
+  }
+  model.failure = failureOf(result);
+  model.groups = model.failure === null ? groupContainers(parseContainers(result.stdout)) : [];
+  if (!ids().includes(model.cursor)) model.cursor = ids()[0] ?? null;
+}
+
+function toggle(id) {
+  const container = find(id);
+  if (!container || model.busy.has(id)) return;
+  model.busy.add(id);
+  nikol.exec(container.active ? "stop" : "start", { id });
+}
+
+function rowView(container) {
+  const cell = (width, text) => ui.text(text, { width, maxLines: 1, style: "dim" });
+  return ui.button(
+    `row:${container.id}`,
+    [
+      ui.row(
+        [
+          ui.spacer(12),
+          ui.dot(container.active ? "status.inProgress" : "status.pending", { size: 7 }),
+          ui.text(container.name, { maxLines: 1, color: container.active ? "fg" : "dim" }),
+          cell(170, container.image),
+          cell(170, model.busy.has(container.id) ? "…" : container.status),
+          cell(110, container.ports),
+        ],
+        { height: 30, gap: 8, padding: 2 },
+      ),
+    ],
+    {
+      selected: container.id === model.cursor,
+      onClick() {
+        model.cursor = container.id;
+        tree = view();
+      },
+    },
+  );
+}
+
+function view() {
+  const running = model.groups.flatMap((group) => group.containers).filter((container) => container.active).length;
+  const total = ids().length;
+  const header = ui.row(
+    [
+      ui.text("Containers", { style: "heading", maxLines: 1 }),
+      model.loading ? ui.spinner({ size: 14, color: "dim" }) : ui.text(`${running} running · ${total - running} stopped`, { style: "dim", grow: false }),
+    ],
+    { height: 36, gap: 8, padding: 6 },
+  );
+  const rows = model.groups.flatMap((group) => [
+    ui.row([ui.text(group.title, { style: "dim", maxLines: 1 })], { height: 28, padding: 2 }),
+    ...group.containers.map(rowView),
+  ]);
+  const body = model.failure !== null ? ui.text(model.failure, { color: "status.blocked" }) : ui.scroll(rows, { gap: 1, reveal: model.cursor === null ? undefined : `row:${model.cursor}` });
+  const hints = ui.row(["↑↓  select", "⏎  start / stop", "r  reload", "esc  close"].map((hint) => ui.text(hint, { style: "dim", grow: false })), { height: 28, gap: 16, padding: 6 });
+  return ui.column([header, ui.divider(), ui.column([body], { padding: 6 }), ui.divider(), hints], { padding: 4 });
+}
+
+nikol.register({
+  start() {
+    list();
+    tree = view();
+  },
+  event(name, payload) {
+    if (name === "key" && !["down", "up", "enter", "r"].includes(payload.key)) return;
+    if (name === "exec" && payload.command === "ps") listed(payload);
+    if (name === "exec" && (payload.command === "start" || payload.command === "stop")) {
+      model.busy.delete(payload.params.id);
+      const failure = failureOf(payload);
+      if (failure !== null) model.failure = failure;
+      list();
+    }
+    if (name === "key") {
+      if (payload.key === "down") model.cursor = stepCursor(ids(), model.cursor, 1);
+      if (payload.key === "up") model.cursor = stepCursor(ids(), model.cursor, -1);
+      if (payload.key === "enter") toggle(model.cursor);
+      if (payload.key === "r") list();
+    }
+    tree = view();
+  },
+  render() {
+    return tree;
+  },
+});

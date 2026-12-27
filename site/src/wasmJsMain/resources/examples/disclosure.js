@@ -3,9 +3,6 @@ import { ui, register } from "nikol";
 let open = true;
 
 register({
-  event(name, payload) {
-    if (name === "click" && payload.id === "tasks") open = !open;
-  },
   render() {
     return ui.column([
       ui.disclosure("tasks", open, [
@@ -16,7 +13,7 @@ register({
           { color: "dim", share: 2 },
         ]),
         ui.text("3 done, 1 running, 2 to do", { style: "note" }),
-      ], { padding: 4 }),
+      ], { padding: 4, onClick: () => { open = !open; } }),
       ...(open
         ? [
             ui.item("Parse the config", { dot: "status.done" }),

@@ -35,11 +35,11 @@ class LensGuideTest {
   }
 
   // Steps after the first leave out the import line they share with it.
-  private fun run(step: Int, message: String): LensTree {
+  private fun run(step: Int, vararg messages: String): LensTree {
     val source = steps[step].let { if ("from \"nikol\"" in it) it else "import { register, ui } from \"nikol\";\n$it" }
     val engine = QuickJsEngine(host).also { engines += it }
     assertIs<LensResult.Reply>(engine.load(source), "step ${step + 1}")
-    return lensTree(assertIs<LensResult.Reply>(engine.dispatch(message), "step ${step + 1}").json)
+    return messages.map { lensTree(assertIs<LensResult.Reply>(engine.dispatch(it), "step ${step + 1}").json) }.last()
   }
 
   private val state = """{"workspaces":[{"id":1,"name":"nikol","active":true,"tabs":[{"id":1,"name":"fish","directory":"/src","active":true,"agents":[],"session":null}]}],"focused":true}"""
@@ -58,7 +58,8 @@ class LensGuideTest {
 
   @Test
   fun step3CountsAClick() {
-    val tree = run(2, """{"event":{"name":"click","payload":{"id":"count"}},"state":$state}""")
+    // The button's function is found in the tree drawn last, so the lens draws before the click.
+    val tree = run(2, """{"start":true,"state":$state}""", """{"event":{"name":"click","payload":{"id":"count"}}}""")
     assertEquals(LensTree.Shown(LensNode.Button("count", listOf(LensNode.Text("Clicked 1 times")))), tree)
   }
 

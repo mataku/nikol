@@ -46,10 +46,12 @@ class LensSkillTest {
     val list = Regex("""`examples/lenses/` holds the example lenses the guide names \(([^)]*)\)""").find(text)?.groupValues?.get(1)
       ?: error("SKILL.md no longer lists the example lenses")
     val named = Regex("`([^`]+)`").findAll(list).map { it.groupValues[1] }.sorted().toList()
-    val examples = trackedExamples().map { it.split('/')[2] }.distinct().sorted()
+    // The files right in examples/lenses/, such as the API's types, are not lenses.
+    val (files, folders) = trackedExamples().map { it.split('/') }.partition { it.size == 3 }
+    val examples = folders.map { it[2] }.distinct().sorted()
     assertEquals(examples, named, "SKILL.md's list of example lenses differs from examples/lenses/")
     val paths = Regex("examples/lenses/([a-z0-9-]+)").findAll(text).map { it.groupValues[1] }.toSet()
-    assertEquals(emptySet(), paths - examples.toSet(), "SKILL.md points to examples that are not in examples/lenses/")
+    assertEquals(emptySet(), paths - examples.toSet() - files.map { it[2].substringBefore('.') }.toSet(), "SKILL.md points to examples that are not in examples/lenses/")
   }
 
   // SKILL.md tells the agent to pick a slot, so one it does not name would never be picked.

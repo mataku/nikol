@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleDetection": "force",
+    "types": []
+  },
+  "include": ["../../examples/lenses/nikol.d.ts", "../../examples/lenses/*/main.js"]
+}

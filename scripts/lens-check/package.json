@@ -1,0 +1,16 @@
+{
+  "name": "nikol-lens-check",
+  "private": true,
+  "type": "module",
+  "description": "Type-checks the example lenses against examples/lenses/nikol.d.ts and runs their node tests.",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --test \"../../examples/lenses/*/*.test.js\""
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22.15"
+  }
+}

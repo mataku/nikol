@@ -13,14 +13,11 @@ const files = [
 let order = "name";
 
 register({
-  event(name, payload) {
-    if (name === "menu" && payload.id === "order") order = payload.item;
-  },
   render() {
     const sorted = [...files].sort((a, b) =>
       order === "name" ? a.name.localeCompare(b.name) : order === "date" ? b.date - a.date : b.size - a.size,
     );
-    const items = orders.map((item) => ({ ...item, checked: item.id === order }));
+    const items = orders.map((item) => ({ ...item, checked: item.id === order, onClick: () => { order = item.id; } }));
     return ui.column([
       ui.row([ui.text("Files", { style: "label" }), ui.fill(), ui.menuButton("order", [ui.icon("sort", { size: 24 })], { items, tooltip: "Sort by" })], { align: "center" }),
       ...sorted.map((f) => ui.item(f.name, { note: `${f.size} KB` })),

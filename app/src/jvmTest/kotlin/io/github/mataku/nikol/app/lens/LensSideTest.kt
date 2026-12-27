@@ -171,8 +171,7 @@ class LensSideTest {
         let count = 2;
         nikol.register({
           start() { nikol.button.badge(count > 0); },
-          event(name) { if (name === "click") { count = 0; nikol.button.badge(false); } },
-          render() { return nikol.ui.button("read", [nikol.ui.text(String(count))]); },
+          render() { return nikol.ui.button("read", [nikol.ui.text(String(count))], { onClick: () => { count = 0; nikol.button.badge(false); } }); },
         });
       """,
     )
@@ -187,8 +186,7 @@ class LensSideTest {
     val source = """
       nikol.register({
         start() { nikol.dock.badge(3); },
-        event(name) { if (name === "click") nikol.dock.badge(0); },
-        render() { return nikol.ui.text("mail"); },
+        render() { return nikol.ui.button("read", [nikol.ui.text("mail")], { onClick: () => nikol.dock.badge(0) }); },
       });
     """
     lens("inbox", """{ "slot": "side", "side": { "background": true } }""", source)
@@ -201,7 +199,7 @@ class LensSideTest {
 
   @Test
   fun aLensDockCountGoesWhenItIsLoadedAgainOrTakenAway() {
-    val source = """nikol.register({ start() { nikol.dock.badge(3); }, event(name) { if (name === "click") nikol.dock.badge(5); }, render() { return nikol.ui.text("mail"); } });"""
+    val source = """nikol.register({ start() { nikol.dock.badge(3); }, render() { return nikol.ui.button("x", [nikol.ui.text("mail")], { onClick: () => nikol.dock.badge(5) }); } });"""
     lens("inbox", """{ "slot": "side", "side": { "background": true } }""", source)
     val side = sideLenses()
     awaitValue(side.dockBadges) { it == listOf(3) }
@@ -232,7 +230,7 @@ class LensSideTest {
 
   @Test
   fun aLensStoppedForRunningTooLongHasNoDockCount() {
-    val source = """nikol.register({ start() { nikol.dock.badge(3); }, event(name) { if (name === "click") while (true) {} }, render() { return nikol.ui.text("mail"); } });"""
+    val source = """nikol.register({ start() { nikol.dock.badge(3); }, render() { return nikol.ui.button("x", [nikol.ui.text("mail")], { onClick: () => { while (true) {} } }); } });"""
     lens("inbox", """{ "slot": "side", "side": { "background": true } }""", source)
     limits = LensLimits(callMillis = 300)
     val side = sideLenses()
@@ -247,17 +245,17 @@ class LensSideTest {
       let count = 0;
       nikol.register({
         start() { count = Number(nikol.data.read("count.txt") ?? "0"); },
-        event(name) { if (name === "click") nikol.data.write("count.txt", String(count + 1)); count++; },
-        render() { return nikol.ui.text(String(count)); },
+        render() { return nikol.ui.button("x", [nikol.ui.text(String(count))], { onClick: () => { nikol.data.write("count.txt", String(count + 1)); count++; } }); },
       });
     """
     lens("counter", """{ "slot": "side", "side": { "background": true } }""", source)
+    val counted = { views: List<SideLensView> -> ((views.singleOrNull()?.panel?.tree as? LensNode.Button)?.children?.singleOrNull() as? LensNode.Text)?.text }
     val side = sideLenses()
-    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? LensNode.Text)?.text == "0" }
+    awaitValue(side.views) { counted(it) == "0" }
     side.click("counter", "x")
-    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? LensNode.Text)?.text == "1" }
+    awaitValue(side.views) { counted(it) == "1" }
     write(lenses.resolve("counter/main.js"), source + "\n")
-    awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? LensNode.Text)?.text == "1" && it.single().panel?.error == null }
+    awaitValue(side.views) { counted(it) == "1" && it.single().panel?.error == null }
     assertEquals("1", Files.readString(root.resolve("lens-data/counter/count.txt")))
   }
 
@@ -292,11 +290,11 @@ class LensSideTest {
         let tty = null;
         let open = true;
         nikol.register({
-          event(name, payload) {
-            if (name === "terminal") tty = payload.tty;
-            if (name === "click") open = false;
+          event(name, payload) { if (name === "terminal") tty = payload.tty; },
+          render() {
+            const close = nikol.ui.button("x", [], { onClick: () => { open = false; } });
+            return open ? nikol.ui.column([nikol.ui.text(tty ?? "waiting"), close, nikol.ui.terminal("screen")]) : nikol.ui.text("list");
           },
-          render() { return open ? nikol.ui.column([nikol.ui.text(tty ?? "waiting"), nikol.ui.terminal("screen")]) : nikol.ui.text("list"); },
         });
       """,
     )
@@ -389,7 +387,7 @@ class LensSideTest {
     lens(
       "inbox",
       """{ "slot": "side", "side": { "background": true, "closeButton": false }, "button": { "label": "Inbox" } }""",
-      """nikol.register({ event(name, payload) { if (name === "click" && payload.id === "close") nikol.side.hide(); }, render() { return nikol.ui.closeButton("close"); } });""",
+      """nikol.register({ render() { return nikol.ui.closeButton("close", { onClick: () => nikol.side.hide() }); } });""",
     )
     val side = sideLenses()
     awaitValue(side.views) { views -> views.singleOrNull()?.panel?.tree == LensNode.CloseButton("close") }
@@ -412,10 +410,10 @@ class LensSideTest {
 
   @Test
   fun aPopupLensHasNoSideToHide() {
-    lens("plain", """{ "slot": "popup" }""", """nikol.register({ event() { nikol.side.hide(); }, render() { return nikol.ui.text("x"); } });""")
+    lens("plain", """{ "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.button("any", [], { onClick: () => nikol.side.hide() }); } });""")
     val popup = runtime(LensSlot.POPUP).apply { start() }
     selected.value = "plain"
-    awaitValue(popup.panel) { (it?.tree as? LensNode.Text)?.text == "x" }
+    awaitValue(popup.panel) { it?.tree is LensNode.Button }
     popup.click("any")
     awaitLogged("only a side lens has a side to hide")
     assertEquals(emptyList(), hiddenSides.toList())
@@ -423,10 +421,10 @@ class LensSideTest {
 
   @Test
   fun aPopupLensHasNoSideToShow() {
-    lens("plain", """{ "slot": "popup" }""", """nikol.register({ event() { nikol.side.show({}); }, render() { return nikol.ui.text("x"); } });""")
+    lens("plain", """{ "slot": "popup" }""", """nikol.register({ render() { return nikol.ui.button("any", [], { onClick: () => nikol.side.show({}) }); } });""")
     val popup = runtime(LensSlot.POPUP).apply { start() }
     selected.value = "plain"
-    awaitValue(popup.panel) { (it?.tree as? LensNode.Text)?.text == "x" }
+    awaitValue(popup.panel) { it?.tree is LensNode.Button }
     popup.click("any")
     assertTrue(loggedBell.await(10) { synchronized(logged) { logged.any { "only a side lens has a side to show" in it } } })
     assertEquals(emptyList(), synchronized(shownSides) { shownSides.toList() })

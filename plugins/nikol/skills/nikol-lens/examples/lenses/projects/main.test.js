@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createProjects, partsOf, shownAround, step } from "./main.js";
+
+import { find, load } from "../nikol-node.js";
+
+const MAIN = new URL("./main.js", import.meta.url);
+const { partsOf, shownAround, step } = (await load(MAIN)).module;
 
 const project = (id, title, extra = {}) => ({ id, title, description: "", done: false, workspace: null, ...extra });
 const state = { projects: [project("a", "Auth"), project("b", "Bump gems", { done: true }), project("c", "Ruby 4.1", { workspace: 7, description: "Upgrade" })] };
 
-function lens() {
-  const ran = [];
-  const part = (type) => (...args) => ({ type, args });
-  const ui = new Proxy({}, { get: (_, type) => part(type) });
-  return { ran, ...createProjects({ ui, run: (name, args) => ran.push([name, args]), popup: { close: () => ran.push(["close"]) } }) };
-}
-
 const key = (name, extra = {}) => ["key", { key: name, shift: false, cmd: false, alt: false, ctrl: false, ...extra }];
+const CLOSE = ["run", "lens.popup.close", {}];
 
 test("projects in progress come first, and a part with none is left out", () => {
   assert.deepEqual(partsOf(state.projects).map((part) => [part.title, part.projects.map((one) => one.title)]), [["In Progress", ["Auth", "Ruby 4.1"]], ["Done", ["Bump gems"]]]);
@@ -26,48 +24,67 @@ test("the arrows go round the ends", () => {
   assert.equal(step([], null, 1), null);
 });
 
-test("Enter opens the first project before an arrow is pressed, and the popup closes", () => {
-  const { ran, event } = lens();
-  event(...key("enter"), state);
-  assert.deepEqual(ran, [["project.open", { id: "a" }], ["close"]]);
+test("Enter opens the first project before an arrow is pressed, and the popup closes", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  render(state);
+  event(...key("enter"));
+  assert.deepEqual(calls, [["run", "project.open", { id: "a" }], CLOSE]);
 });
 
-test("the arrows follow the order shown", () => {
-  const { ran, event } = lens();
-  event(...key("down"), state);
-  event(...key("down"), state);
-  event(...key("e"), state);
-  assert.deepEqual(ran, [["project.form.open", { id: "b" }], ["close"]]);
+test("the arrows follow the order shown", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  render(state);
+  event(...key("down"));
+  const moved = event(...key("down"));
+  assert.equal(find(moved, "open:b").selected, true);
+  event(...key("e"));
+  assert.deepEqual(calls, [["run", "project.form.open", { id: "b" }], CLOSE]);
 });
 
-test("marking a project done keeps the popup open and the cursor on it", () => {
-  const { ran, event } = lens();
-  event(...key("d"), state);
+test("marking a project done keeps the popup open and the cursor on it", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  render(state);
+  event(...key("d"));
   const after = { projects: state.projects.map((one) => (one.id === "a" ? { ...one, done: true } : one)) };
-  event(...key("d"), after);
-  assert.deepEqual(ran, [["project.done.set", { id: "a", done: true }], ["project.done.set", { id: "a", done: false }]]);
+  assert.equal(find(render(after), "open:a").selected, true);
+  event(...key("d"));
+  assert.deepEqual(calls, [["run", "project.done.set", { id: "a", done: true }], ["run", "project.done.set", { id: "a", done: false }]]);
 });
 
-test("a click acts on the project it names", () => {
-  const { ran, event } = lens();
-  event("click", { id: "open:c" }, state);
-  event("click", { id: "done:b" }, state);
-  event("click", { id: "new" }, state);
-  assert.deepEqual(ran, [["project.open", { id: "c" }], ["close"], ["project.done.set", { id: "b", done: false }], ["project.form.open", {}], ["close"]]);
+test("a click acts on the project it names", async () => {
+  const { calls, logs, render, event } = await load(MAIN, { place: "popup" });
+  render(state);
+  event("click", { id: "open:c" });
+  const marked = event("click", { id: "done:b" });
+  assert.equal(find(marked, "open:b").selected, true);
+  event("click", { id: "edit:a" });
+  event("click", { id: "new" });
+  assert.deepEqual(calls, [
+    ["run", "project.open", { id: "c" }],
+    CLOSE,
+    ["run", "project.done.set", { id: "b", done: false }],
+    ["run", "project.form.open", { id: "a" }],
+    CLOSE,
+    ["run", "project.form.open", {}],
+    CLOSE,
+  ]);
+  assert.deepEqual(logs, []);
 });
 
-test("without projects the list says so, and only New does something", () => {
-  const { ran, event, render } = lens();
-  event(...key("enter"), { projects: [] });
-  event(...key("n"), { projects: [] });
-  assert.deepEqual(ran, [["project.form.open", {}], ["close"]]);
-  assert.ok(JSON.stringify(render({ projects: [] })).includes("No projects yet"));
+test("without projects the list says so, and only New does something", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  const empty = render({ projects: [] });
+  event(...key("enter"));
+  event(...key("n"));
+  assert.deepEqual(calls, [["run", "project.form.open", {}], CLOSE]);
+  assert.ok(JSON.stringify(empty).includes("No projects yet"));
 });
 
-test("a key with a modifier is left alone", () => {
-  const { ran, event } = lens();
-  event(...key("d", { cmd: true }), state);
-  assert.deepEqual(ran, []);
+test("a key with a modifier is left alone", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  render(state);
+  event(...key("d", { cmd: true }));
+  assert.deepEqual(calls, []);
 });
 
 test("a long list draws the rows around the selected one", () => {

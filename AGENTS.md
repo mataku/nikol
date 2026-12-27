@@ -28,6 +28,7 @@ Run `scripts/build-native.sh` once after cloning: it builds the files in `native
 - `./gradlew lintMain` runs detekt on the main code of every module, with Nikol's own rules in `lint/code`, the rules about how declarations are laid out in `lint/architecture`, which Konsist runs as tests, and `checkModules`, which holds each module to the modules it may depend on. None of them builds a module of the app. Before adding or changing a lint rule, read `docs/development/tooling.md`, "Lint". `./gradlew lintTest` runs a few of the rules on the tests' code. `./gradlew check` runs both.
 - `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code. It also runs the tests of the `nikol` command in `cli/`, which `./gradlew :cli:linuxX64Test` runs on Linux, where the command is built for its lints.
 - `./gradlew :lens:runtime:goldenTest` runs the golden tests, which draw each lens component and compare it with its recorded picture; `jvmTest` leaves them out and `./gradlew check` runs them. Recording them again and reading a failure are in `docs/development/tooling.md`.
+- `npm --prefix scripts/lens-check run typecheck` type-checks the example lenses against the lens API's types (`examples/lenses/nikol.d.ts`), and `npm --prefix scripts/lens-check test` runs their own tests in node; run `npm --prefix scripts/lens-check ci` once first. They need node 22.15 or later and no build of Nikol, and CI runs them in a job of their own.
 
 Files made from others, such as the copies in the `nikol-lens` skill, a lens component's pictures and the icons, are checked by tests; the pictures in `docs/images/` and what `SKILL.md` says in its own words are not, see `docs/development/tooling.md`.
 
@@ -67,7 +68,7 @@ Nikol is meant to be shaped by the person who uses it, so prefer letting the use
 
 - **What Nikol draws with lenses, a user's lens can draw too.** Nikol's own lenses use only the components and options documented for every lens, so that copying one into the lenses folder and changing it is always enough to change that part of Nikol.
 - **Customization does not widen what Nikol reaches.** An option never lets a lens or a setting do what "Using the user's agents and files" and "Untrusted input" rule out, and a choice that changes how the user's agents run is offered in the settings, not made a default.
-- **A value Nikol picks for its own look becomes an option when a lens could want another.** Before adding, renaming or changing a part, an option or an event of the lens API, read `docs/development/lens-api.md`: how an option gets its default and range, and which words name it.
+- **A value Nikol picks for its own look becomes an option when a lens could want another.** Before adding, renaming or changing a part, an option or an event of the lens API, read `docs/development/lens-api.md`: how to choose between ways an author could write the same thing, how an option gets its default and range, and which words name it.
 - **Some things stay fixed on purpose**, such as Cmd+Q and Cmd+1 to Cmd+9, which the settings cannot rebind. When a change leaves something fixed, write why where it is decided, so that the next change does not open it up by accident.
 
 ## Using the user's agents and files

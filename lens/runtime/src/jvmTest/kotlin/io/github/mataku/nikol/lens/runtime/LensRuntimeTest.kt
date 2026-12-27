@@ -64,11 +64,8 @@ class LensRuntimeTest {
     const reload = () => { text = nikol.readTextFile("~/notes/today.txt"); };
     nikol.register({
       start() { nikol.watchFolder("~/notes"); reload(); },
-      event(name, payload) {
-        if (name === "folder") reload();
-        if (name === "click") nikol.run("tab.select", { id: Number(payload.id) });
-      },
-      render() { return text === null ? null : nikol.ui.button("7", [nikol.ui.text(text)]); },
+      event(name) { if (name === "folder") reload(); },
+      render() { return text === null ? null : nikol.ui.button("7", [nikol.ui.text(text)], { onClick: (payload) => nikol.run("tab.select", { id: Number(payload.id) }) }); },
     });
   """
 
@@ -97,12 +94,13 @@ class LensRuntimeTest {
         """
           nikol.register({
             start() { nikol.notice.show("on start"); },
-            event(name, payload) {
-              if (name !== "click") return;
-              nikol.notice.show(payload.id === "b" ? "Copied\u202e" : "x".repeat(10000));
-              nikol.notice.show("again");
+            render() {
+              const onClick = (payload) => {
+                nikol.notice.show(payload.id === "b" ? "Copied\u202e" : "x".repeat(10000));
+                nikol.notice.show("again");
+              };
+              return nikol.ui.column([nikol.ui.button("b", [nikol.ui.text("ready")], { onClick }), nikol.ui.button("long", [], { onClick })]);
             },
-            render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
           });
         """,
       )
@@ -306,8 +304,7 @@ class LensRuntimeTest {
       """
         let on = false;
         nikol.register({
-          event(name, payload) { if (name === "click" && payload.id === "sound") on = !on; },
-          render() { return nikol.ui.switch("sound", on); },
+          render() { return nikol.ui.switch("sound", on, { onClick: () => { on = !on; } }); },
         });
       """,
     )
@@ -324,8 +321,7 @@ class LensRuntimeTest {
       """
         let open = false;
         nikol.register({
-          event(name, payload) { if (name === "click" && payload.id === "plan") open = !open; },
-          render() { return nikol.ui.disclosure("plan", open, [nikol.ui.text("Refactor")]); },
+          render() { return nikol.ui.disclosure("plan", open, [nikol.ui.text("Refactor")], { onClick: () => { open = !open; } }); },
         });
       """,
     )
@@ -350,8 +346,7 @@ class LensRuntimeTest {
       """
         let shown = "all";
         nikol.register({
-          event(name, payload) { if (name === "select" && payload.id === "filter") shown = payload.item; },
-          render() { return nikol.ui.tabs("filter", shown, [{ id: "all", label: "All" }, { id: "unread", label: "Unread" }]); },
+          render() { return nikol.ui.tabs("filter", shown, [{ id: "all", label: "All" }, { id: "unread", label: "Unread" }], { onSelect: (payload) => { shown = payload.item; } }); },
         });
       """,
     )
@@ -369,8 +364,7 @@ class LensRuntimeTest {
       """
         let value = 0;
         nikol.register({
-          event(name, payload) { if (name === "change" && payload.id === "size") value = payload.value; },
-          render() { return nikol.ui.slider("size", value, { min: 0, max: 50, step: 5 }); },
+          render() { return nikol.ui.slider("size", value, { min: 0, max: 50, step: 5, onChange: (payload) => { value = payload.value; } }); },
         });
       """,
     )
@@ -388,8 +382,10 @@ class LensRuntimeTest {
       """
         const values = { a: 0, b: 0 };
         nikol.register({
-          event(name, payload) { if (name === "change") values[payload.id] = payload.value; },
-          render() { return nikol.ui.column([nikol.ui.slider("a", values.a), nikol.ui.slider("b", values.b)]); },
+          render() {
+            const onChange = (payload) => { values[payload.id] = payload.value; };
+            return nikol.ui.column([nikol.ui.slider("a", values.a, { onChange }), nikol.ui.slider("b", values.b, { onChange })]);
+          },
         });
       """,
     )
@@ -495,11 +491,10 @@ class LensRuntimeTest {
         """
           nikol.register({
             start() { nikol.run("on.start"); },
-            event(name, payload) {
-              if (name === "click") nikol.run("on.click");
-              if (name === "menu") nikol.run("on.menu." + payload.id + "." + payload.item);
+            render() {
+              const menu = [{ id: "close", label: "Close", onClick: (payload) => nikol.run("on.menu." + payload.id + "." + payload.item) }];
+              return nikol.ui.button("b", [nikol.ui.text("ready")], { menu, onClick: () => nikol.run("on.click") });
             },
-            render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
           });
         """,
       )
@@ -558,13 +553,14 @@ class LensRuntimeTest {
           """
             nikol.register({
               start() { nikol.run("tab.create", { directory: "/tmp" }); nikol.run("tab.create", {}); },
-              event(name) {
-                if (name !== "click") return;
-                nikol.run("tab.create", { directory: "/tmp" });
-                nikol.run("workspace.create", { directory: "/tmp" });
-                nikol.run("workspace.create", {});
+              render() {
+                const onClick = () => {
+                  nikol.run("tab.create", { directory: "/tmp" });
+                  nikol.run("workspace.create", { directory: "/tmp" });
+                  nikol.run("workspace.create", {});
+                };
+                return nikol.ui.button("b", [nikol.ui.text("ready")], { onClick });
               },
-              render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
             });
           """,
           permissions,
@@ -606,8 +602,10 @@ class LensRuntimeTest {
       lens(
         """
           nikol.register({
-            event(name) { if (name === "click") { for (const name of ["project.open", "agent.resume", "project.done.set"]) for (const n of [1, 2]) nikol.run(name, { n }); } },
-            render() { return nikol.ui.button("b", [nikol.ui.text("ready")]); },
+            render() {
+              const onClick = () => { for (const name of ["project.open", "agent.resume", "project.done.set"]) for (const n of [1, 2]) nikol.run(name, { n }); };
+              return nikol.ui.button("b", [nikol.ui.text("ready")], { onClick });
+            },
           });
         """,
       )

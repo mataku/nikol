@@ -48,24 +48,25 @@ register({
 
 ## 3. Respond to a click
 
-Wrap components in `ui.button` to make them clickable. A click calls `event` with the button's id, and then `render` again. Keep what changes in a variable of the lens:
+Wrap components in `ui.button` to make them clickable, and write what a click does as the button's `onClick`. A click runs that function, and then `render` again. Keep what changes in a variable of the lens:
 
 ```js
 let clicks = 0;
 
 register({
-  event(name, payload) {
-    if (name === "click" && payload.id === "count") clicks++;
-  },
   render() {
-    return ui.button("count", [ui.text(`Clicked ${clicks} times`)]);
+    return ui.button("count", [ui.text(`Clicked ${clicks} times`)], {
+      onClick: () => { clicks++; },
+    });
   },
 });
 ```
 
+The first argument, `"count"`, is the button's id, which is how Nikol finds the function a click belongs to, so give each button of a tree its own.
+
 ## 4. Read a file and follow its changes
 
-`start` runs once, after the lens is loaded. Read files there and in `event`, and ask Nikol to watch the folder; `render` only builds the view from what you read:
+`start` runs once, after the lens is loaded, and `event` when something happens that comes from no part of the tree, such as a change in a folder Nikol watches. Read files in both, and ask Nikol to watch the folder; `render` only builds the view from what you read:
 
 ```js
 import { register, ui, readTextFile, watchFolder } from "nikol";

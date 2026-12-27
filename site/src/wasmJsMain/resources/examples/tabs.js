@@ -13,13 +13,10 @@ const agents = [
 let selected = "all";
 
 register({
-  event(name, payload) {
-    if (name === "select" && payload.id === "filter") selected = payload.item;
-  },
   render() {
     const shown = agents.filter((a) => selected === "all" || a.state === selected);
     return ui.column([
-      ui.tabs("filter", selected, items),
+      ui.tabs("filter", selected, items, { onSelect: (payload) => { selected = payload.item; } }),
       ...shown.map((a) => ui.item(a.name, { dot: a.state === "running" ? "status.inProgress" : "status.blocked", note: a.state })),
     ], { gap: 8 });
   },
