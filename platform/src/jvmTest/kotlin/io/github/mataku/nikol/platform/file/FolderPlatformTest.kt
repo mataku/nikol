@@ -2,6 +2,8 @@ package io.github.mataku.nikol.platform.file
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.deleteRecursively
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -21,6 +23,7 @@ class FolderPlatformTest {
     }
   }
 
+  @OptIn(ExperimentalPathApi::class)
   @Test
   fun aLinkThatLeadsToAnAutomountedRootIsFoundWithoutFollowingIt() {
     val folder = Files.createTempDirectory("nikol-automount").toRealPath()
@@ -32,7 +35,8 @@ class FolderPlatformTest {
       for (path in listOf("$folder/far/HEAD", "$folder/near", "$folder/inner/../far", "/net/server/x", "/.nofollow/net/server")) assertTrue(reachesAutomounted(path), path)
       for (path in listOf("$folder/inner/HEAD", "$folder/none/HEAD", "$folder/loop/HEAD", "/")) assertFalse(reachesAutomounted(path), path)
     } finally {
-      folder.toFile().deleteRecursively()
+      // Not File.deleteRecursively, which goes through links and deletes what they lead to.
+      folder.deleteRecursively()
     }
   }
 }

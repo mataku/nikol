@@ -12,6 +12,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,10 +34,12 @@ class LensProcessesTest {
       it.afterEnd = ended::add
     }
 
+  // Path.deleteRecursively, since File's goes through links and deletes what they lead to.
+  @OptIn(ExperimentalPathApi::class)
   @AfterTest
   fun cleanUp() {
     processes.close()
-    home.toFile().deleteRecursively()
+    home.deleteRecursively()
   }
 
   private fun next(): JsonObject = results.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no result arrived")
@@ -397,17 +402,22 @@ class LensProcessesTest {
 
   private fun passed(vararg texts: String, ttys: Set<String> = emptySet()) = PassedValues(texts.toList(), ttys) { refusals += it }
 
+  // A link to the device itself, never to a folder outside home such as /: a cleanup that follows it would delete what is there.
+  private fun linkToZero() {
+    Files.createSymbolicLink(home.resolve("disk").createDirectories().resolve("zero"), Path.of("/dev/zero"))
+  }
+
   @Test
   fun aValueThatLeadsToADeviceThroughALinkIsRefused() {
-    Files.createSymbolicLink(home.resolve("disk"), Path.of("/"))
-    val direct = passed("$home/disk/dev/zero")
+    linkToZero()
+    val direct = passed("$home/disk/zero")
     processes.start("direct", "cat", direct.texts, null, passed = direct) { results += it }
     assertEquals("invalid-params", next().text("error"))
     // Read from the folder another value names, as with git's -C.
-    val split = passed("$home/disk", "dev/zero")
+    val split = passed("$home/disk", "zero")
     processes.start("split", "cat", split.texts, null, passed = split) { results += it }
     assertEquals("invalid-params", next().text("error"))
-    val folder = passed("$home/disk/dev")
+    val folder = passed("/dev")
     processes.start("folder", "ls", folder.texts, null, passed = folder) { results += it }
     assertEquals("invalid-params", next().text("error"))
     assertEquals(3, refusals.size)
@@ -425,8 +435,8 @@ class LensProcessesTest {
 
   @Test
   fun aFolderNamedByARelativeValueIsReadFromToo() {
-    Files.createSymbolicLink(home.resolve("disk"), Path.of("/"))
-    assertTrue(reachesOtherDevice(listOf("disk", "dev/zero"), home, emptySet()))
+    linkToZero()
+    assertTrue(reachesOtherDevice(listOf("disk", "zero"), home, emptySet()))
   }
 
   // A repository may hold such a link, as for a masked systemd unit.
