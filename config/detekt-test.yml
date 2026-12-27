@@ -1,6 +1,8 @@
 # Laid over detekt.yml for the tests' code (lintTest): only the rules about how tests wait run there.
 # The others are about the app's code: a test may start a process or use the toolkit directly.
 nikol:
+  AgentSetup:
+    active: false
   ClickTwiceConfirmation:
     active: false
   ContinuousAnimation:

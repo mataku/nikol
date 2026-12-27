@@ -14,7 +14,8 @@ import org.jetbrains.kotlin.psi.KtTypeAlias
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 
 /**
- * Reports a sleep of the JVM: `Thread.sleep`, a `TimeUnit`'s `sleep` and `LockSupport.parkNanos`, called or passed as a reference.
+ * Reports a sleep: `Thread.sleep`, a `TimeUnit`'s `sleep` and `LockSupport.parkNanos` on the JVM, and `usleep`, `nanosleep` and `sleep` of
+ * platform.posix on Kotlin/Native, called or passed as a reference.
  * A sleep that waits for something is polling, which wakes for nothing and adds its interval to every answer; wait for the event instead.
  * A poll that must stay, because nothing reports the event, takes `@Suppress("SleepCall")` with the missing event and the interval's reason beside it.
  *
@@ -23,7 +24,6 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
  * In a file that names `TimeUnit`, by an import or in its code, every `sleep` is taken for a `TimeUnit`'s, since the unit may be held in a
  * variable or be a lambda's receiver; this errs towards reporting. A unit that reaches a file that never names `TimeUnit` is not seen.
  * kotlinx.coroutines.delay is left out: stepping something on a timer, such as the working mark, is how the UI moves.
- * The sleeps of the Kotlin/Native code (platform.posix.usleep) are left to review.
  */
 class SleepCall(config: Config) : Rule(config, "Wait for the event rather than sleeping and checking again.") {
   // The names that are a sleep when written alone in this file, and the names its imports give the classes.
@@ -84,7 +84,18 @@ class SleepCall(config: Config) : Rule(config, "Wait for the event rather than s
     val TIME_UNITS = setOf("TimeUnit", "NANOSECONDS", "MICROSECONDS", "MILLISECONDS", "SECONDS", "MINUTES", "HOURS", "DAYS")
 
     // What each function is written after.
-    val OWNERS = mapOf(SLEEP to TIME_UNITS + "Thread", "parkNanos" to setOf("LockSupport"))
-    val FUNCTIONS = setOf("java.lang.Thread.sleep", "java.util.concurrent.locks.LockSupport.parkNanos")
+    val OWNERS = mapOf(
+      SLEEP to TIME_UNITS + "Thread" + "posix",
+      "parkNanos" to setOf("LockSupport"),
+      "usleep" to setOf("posix"),
+      "nanosleep" to setOf("posix"),
+    )
+    val FUNCTIONS = setOf(
+      "java.lang.Thread.sleep",
+      "java.util.concurrent.locks.LockSupport.parkNanos",
+      "platform.posix.sleep",
+      "platform.posix.usleep",
+      "platform.posix.nanosleep",
+    )
   }
 }

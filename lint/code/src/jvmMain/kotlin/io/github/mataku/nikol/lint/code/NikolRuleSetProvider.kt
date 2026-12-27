@@ -11,6 +11,7 @@ class NikolRuleSetProvider : RuleSetProvider {
   override fun instance() = RuleSet(
     ruleSetId,
     mapOf(
+      RuleName("AgentSetup") to ::AgentSetup,
       RuleName("ClickTwiceConfirmation") to ::ClickTwiceConfirmation,
       RuleName("ContinuousAnimation") to ::ContinuousAnimation,
       RuleName("ForbiddenApi") to ::ForbiddenApi,
@@ -19,6 +20,7 @@ class NikolRuleSetProvider : RuleSetProvider {
       RuleName("PlatformPath") to ::PlatformPath,
       RuleName("SleepCall") to ::SleepCall,
       RuleName("SpacingLiteral") to ::SpacingLiteral,
+      RuleName("UiWaitTimeout") to ::UiWaitTimeout,
     ),
   )
 }

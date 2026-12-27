@@ -68,6 +68,13 @@ class SleepCallTest {
   }
 
   @Test
+  fun `reports the sleeps of Kotlin Native`() {
+    assertEquals(listOf(2), lines("import platform.posix.usleep\nfun f() = usleep(5u)"))
+    assertEquals(listOf(2), lines("import platform.posix.*\nfun f() = nanosleep(a, b)"))
+    assertEquals(listOf(1, 2), lines("fun f() = platform.posix.usleep(5u)\nfun g() = platform.posix.sleep(1u)"))
+  }
+
+  @Test
   fun `passes waiting with a deadline`() {
     val code = """
       import java.util.concurrent.CountDownLatch

@@ -23,8 +23,16 @@ tasks.withType<Test>().configureEach {
     .withPropertyName("checkedSources")
     .withPathSensitivity(PathSensitivity.RELATIVE)
   // InstructionsTest reads these, and which files the repository has: a file renamed anywhere can leave a path behind in them.
-  inputs.files(rootProject.fileTree(rootDir) { include("AGENTS.md", "docs/development/*.md", "config/detekt*.yml") })
+  val instructions = listOf(
+    "AGENTS.md", "docs/development/*.md", "config/detekt*.yml", "build-logic/src/main/kotlin/*.gradle.kts",
+    "gradle/libs.versions.toml", "scripts/build-native.sh", "app/src/jvmMain/resources/acknowledgements/native.json",
+  )
+  inputs.files(rootProject.fileTree(rootDir) { include(instructions) })
     .withPropertyName("checkedInstructions")
+    .withPathSensitivity(PathSensitivity.RELATIVE)
+  // Named one by one: a pattern through the modules' folders would take in what other tasks build there.
+  inputs.files(rootProject.allprojects.map { it.buildFile }, rootProject.file("settings.gradle.kts"), rootProject.file("build-logic/build.gradle.kts"))
+    .withPropertyName("checkedBuildFiles")
     .withPathSensitivity(PathSensitivity.RELATIVE)
   // Sorted and without deleted files, which git lists until the deletion is staged. Outside a git checkout only InstructionsTest fails.
   val root = rootDir

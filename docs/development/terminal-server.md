@@ -33,7 +33,7 @@ The default Codex sandbox cannot connect to any Unix socket, but Nikol's Codex w
 
 ## Connecting again
 
-The first message on a connection is `Hello` with the app's protocol and libghostty-vt versions, answered by `Welcome` with the server's versions, the terminals it runs and those that ended while no app was connected. `Hello`, the first two fields of `Welcome`, `Keep` and `Shutdown` keep their shape in every version, so that an app can always learn a server's versions, and leave one of another version without ending its programs. An app that finds a server of another version tells it to keep its terminals, leaves it, and runs its terminals inside the app.
+The first message on a connection is `Hello` with the app's protocol and libghostty-vt versions, answered by `Welcome` with the server's versions, the terminals it runs and those that ended while no app was connected. `Hello`, the first two fields of `Welcome`, `Keep` and `Shutdown` keep their shape in every version, so that an app can always learn a server's versions, and leave one of another version without ending its programs. `ProtocolShapeTest` fails when one of these changes, or when any other message or event does and `PROTOCOL_VERSION` was not raised. An app that finds a server of another version tells it to keep its terminals, leaves it, and runs its terminals inside the app.
 
 Each saved tab holds its terminal's id (`SavedTab.live`, 128 random bits in hex). At launch `keptTabs` decides:
 

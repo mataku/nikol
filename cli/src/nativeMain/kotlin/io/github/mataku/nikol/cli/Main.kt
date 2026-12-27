@@ -94,7 +94,8 @@ object PosixPlatform : CliPlatform {
   }
 
   override fun sleep(millis: Long) {
-    usleep((millis * 1000).convert())
+    // For the retry while Nikol is closed: nothing tells a command that it opened again, and the caller says how long is short enough to wait.
+    @Suppress("SleepCall") usleep((millis * 1000).convert())
   }
 
   internal fun readAll(fd: Int, maxBytes: Long): ByteArray? {

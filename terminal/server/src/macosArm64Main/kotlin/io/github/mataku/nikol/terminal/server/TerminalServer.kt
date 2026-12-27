@@ -109,7 +109,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   // Only where kqueue cannot be had: every terminal is then looked at once a second.
   private fun watchForegrounds() {
     while (true) {
-      usleep(FOREGROUND_POLL_MICROS)
+      @Suppress("SleepCall") usleep(FOREGROUND_POLL_MICROS)
       // Caught for each round: the thread ends with an exception, and every kept tab would stop following its foreground program.
       try {
         monitor.locked { terminals.values.toList() }.forEach { it.watchForeground() }
@@ -375,7 +375,8 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   private fun waitForTerminals() {
     var waited = 0u
     while (monitor.locked { terminals.isNotEmpty() } && waited < SHUTDOWN_WAIT_MICROS) {
-      usleep(SHUTDOWN_POLL_MICROS)
+      // Polled, only while the server ends and for three seconds at most: the monitor has no wait with a deadline.
+      @Suppress("SleepCall") usleep(SHUTDOWN_POLL_MICROS)
       waited += SHUTDOWN_POLL_MICROS
     }
   }

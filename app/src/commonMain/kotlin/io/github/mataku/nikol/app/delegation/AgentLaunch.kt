@@ -69,6 +69,8 @@ fun workerPermission(name: String, configured: Map<String, AgentDefinition>?, ch
   return choices.firstOrNull { it.id == id } ?: WorkerPermission.narrowest(name) ?: choices.first()
 }
 
+// The one variable of an agent's that Nikol sets, only while Save workers' history or Save scheduled runs' history is off.
+@Suppress("AgentSetup")
 const val SKIP_HISTORY_VARIABLE = "CLAUDE_CODE_SKIP_PROMPT_HISTORY"
 
 // Claude Code's --no-session-persistence works only with -p, and Codex's --ephemeral only in codex exec, so the TUI that workers run in needs these.

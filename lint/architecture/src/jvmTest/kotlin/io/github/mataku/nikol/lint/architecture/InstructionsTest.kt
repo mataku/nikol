@@ -10,6 +10,10 @@ private const val PAGES = "docs/development"
 private val SPAN = Regex("`([^`\n]+)`")
 private val PATH = Regex("""[\w.-]+(/[\w.-]+)+/?""")
 private val PAGE = Regex("""[\w-]+\.md""")
+private val NAME = Regex("""[\w.]+(\(\))?""")
+private val WORD = Regex("""[A-Za-z_]\w*""")
+private val SEVERAL_WORDS = Regex("""[A-Z][A-Z0-9]*(_[A-Z0-9]+)+|([A-Z][a-z0-9]+){2,}|[a-z]+([A-Z][a-z0-9]+)+""")
+private const val ACKNOWLEDGEMENTS = "app/src/jvmMain/resources/acknowledgements/native.json"
 private val SECTION = Regex("""`([\w/-]+\.md)`, "([^"]+)"""")
 
 // An agent follows what these files name without a person noticing that it leads nowhere, so a rename has to fail here.
@@ -55,6 +59,34 @@ class InstructionsTest {
     assertEquals(emptyList(), missing, "Name the section as its heading does.")
   }
 
+  // This file is left out of what the code holds, since it names the names it looks for.
+  // A name made of several words, such as `LensServers`, `readFifo` or `MAX_LENSES`: one word alone may be anything.
+  @Test
+  fun `a class, a function or a constant the instructions name exists`() {
+    val written = files.filter { it.endsWith(".gradle.kts") || "/src/" in it && it.endsWith(".kt") && !it.endsWith("/InstructionsTest.kt") }.flatMapTo(HashSet()) { file -> WORD.findAll(root.resolve(file).readText()).map { it.value } }
+    // A name may also be a file's, a folder's or a source set's.
+    val names = written + files.flatMap { file -> WORD.findAll(file).map { it.value } }
+    val missing = documents.flatMap { (document, text) ->
+      SPAN.findAll(text).map { it.groupValues[1] }.filter(NAME::matches)
+        .filter { name -> WORD.findAll(name).map { it.value }.any { SEVERAL_WORDS.matches(it) && it !in names && it !in ELSEWHERE } }
+        .map { "$document names `$it`" }
+    }
+    assertEquals(emptyList(), missing, "Name it as the code does now, or list it in ELSEWHERE when it is not Nikol's.")
+  }
+
+  @Test
+  fun `the licenses are listed for the versions Nikol ships`() {
+    val catalog = root.resolve("gradle/libs.versions.toml").readText()
+    fun version(name: String) = checkNotNull(Regex("""(?m)^$name = "([^"]+)"""").find(catalog)) { "no $name in gradle/libs.versions.toml" }.groupValues[1]
+    val licenses = documents.getValue("$PAGES/licenses.md")
+    val behind = listOf("Compose Multiplatform ${version("composeMultiplatform")}", "quickjs-kt ${version("quickjsKt")}").filter { !Regex("As of .*" + Regex.escape(it) + """(?![\w.]*\d)""").containsMatchIn(licenses) }
+    assertEquals(emptyList(), behind, "An upgrade can bring other native libraries: do what $PAGES/licenses.md says for it, then name the new version there.")
+
+    val ghostty = checkNotNull(Regex("""(?m)^VERSION=(.+)$""").find(root.resolve("scripts/build-native.sh").readText())).groupValues[1]
+    val listed = Regex(""""name": "libghostty-vt",\s*"version": "([^"]+)"""").find(root.resolve(ACKNOWLEDGEMENTS).readText())?.groupValues?.get(1)
+    assertEquals(ghostty, listed, "scripts/build-native.sh pins another libghostty-vt than $ACKNOWLEDGEMENTS lists: update it and what it links in, as $PAGES/licenses.md says.")
+  }
+
   @Test
   fun `AGENTS_md names every page for development`() {
     assertTrue(pages.isNotEmpty())
@@ -95,6 +127,12 @@ class InstructionsTest {
   private companion object {
     // What scripts/build-native.sh writes, a folder of the published site, the report a worker writes, the user's own instructions, and a project's role and notes.
     val GENERATED = setOf("native/stamp", "lens/fonts", "result.md", "CLAUDE.md", "project.md", "state/now.md", "state/log.md")
+
+    // Other toolkits' components and tools' own words.
+    val ELSEWHERE = setOf(
+      "CircularProgressIndicator", "HorizontalPager", "LazyRow", "ProgressRing",
+      "coreDependencies", "ignoreDisabledTargets", "licenseeJvm", "RequiresAnalysisApi",
+    )
 
     // Where a path of something else starts: the packaged app, the user's roles folder, and the repositories licenses.md reads.
     val OUTSIDE = setOf("Contents", "roles", "deps", "quickjs", "skiko")

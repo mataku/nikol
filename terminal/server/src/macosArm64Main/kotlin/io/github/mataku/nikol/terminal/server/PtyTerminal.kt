@@ -257,7 +257,8 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   private fun endProgram() {
     monitor.locked { signal(SIGHUP) }
     val timed = startThread {
-      usleep(KILL_AFTER_MICROS)
+      // Not a poll: the program gets a fixed time to end on SIGHUP before SIGKILL.
+      @Suppress("SleepCall") usleep(KILL_AFTER_MICROS)
       monitor.locked { signal(SIGKILL) }
     }
     // Without the timer, a program that ignores SIGHUP would keep the server running for ever.
@@ -361,7 +362,8 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     engine?.close()
     var waited = 0u
     while (!monitor.locked { writerEnded } && waited < WRITER_WAIT_MICROS) {
-      usleep(WRITER_POLL_MICROS)
+      // Polled, for a second at most: the monitor has no wait with a deadline, and a writer stuck in a write never reports its end.
+      @Suppress("SleepCall") usleep(WRITER_POLL_MICROS)
       waited += WRITER_POLL_MICROS
     }
     // Closing under a blocked writer would block too, and could hit a descriptor number that was already reused, so a stuck writer keeps it.
