@@ -92,6 +92,8 @@ import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.app.delegation.MonotonicClock
 import java.io.IOException
 import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
 import javax.swing.SwingUtilities
 
@@ -279,8 +281,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   val server = UnixSocketServer(socket, admits = service::admits, handle = service::handleFrom)
   thread(name = "nikol-control-start", isDaemon = true) {
     // Opened once the tabs are back: a call that came before would find no tab for its caller and fail, while one that cannot connect waits and is sent again.
-    // Polls AppState, which reports its changes through a StateFlow: existing work to replace with a wait on that flow.
-    while (store.state.value.workspaces.isEmpty() && !store.state.value.quitting) @Suppress("SleepCall") Thread.sleep(CONTROL_START_POLL_MILLIS)
+    runBlocking { store.state.first { it.workspaces.isNotEmpty() || it.quitting } }
     try {
       if (server.start()) {
         answers.set(true)
@@ -301,7 +302,6 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
   return server
 }
 
-private const val CONTROL_START_POLL_MILLIS = 50L
 
 private fun newShell(command: String?, directory: String?): TerminalProcess {
   val shell = loginShell()

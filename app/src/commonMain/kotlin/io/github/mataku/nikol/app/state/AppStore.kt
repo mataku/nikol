@@ -630,23 +630,35 @@ class AppStore(
       unreachable = unreachable,
     )
     mutableState.update { it.copy(terminals = it.terminals + (id to info)) }
+    val waiting = TerminalEventQueue()
     host.create(id, size, directory, input, live) { event ->
-      post {
-        run(
-          when (event) {
-            is TerminalEvent.Exited -> Command.TerminalExited(id, event.code)
-            is TerminalEvent.StatusReported -> Command.TerminalStatus(id, event.status, event.shellInFront)
-            is TerminalEvent.TitleChanged -> Command.TerminalTitle(id, event.title)
-            is TerminalEvent.DirectoryChanged -> Command.TerminalDirectory(id, event.reported)
-            is TerminalEvent.PromptStarted -> Command.TerminalPrompt(id)
-            is TerminalEvent.ForegroundChanged -> Command.TerminalForeground(id, event.process, event.isShell)
-            is TerminalEvent.FindCounted -> Command.TerminalFound(id, event.count)
-            is TerminalEvent.Replayed -> Command.TerminalReplay(id, event.events)
-          },
-        )
-      }
+      if (waiting.add(event)) post { runAll(waiting.take().map { commandOf(id, it) }) }
     }
     return id
+  }
+
+  // A command that throws must not take the ones after it along, the terminal's exit among them, which would leave a tab that never closes; the first failure is still thrown, as when each had a call of its own.
+  private fun runAll(commands: List<Command>) {
+    var failure: RuntimeException? = null
+    for (command in commands) {
+      try {
+        run(command)
+      } catch (e: RuntimeException) {
+        if (failure == null) failure = e
+      }
+    }
+    failure?.let { throw it }
+  }
+
+  private fun commandOf(id: TerminalId, event: TerminalEvent): Command = when (event) {
+    is TerminalEvent.Exited -> Command.TerminalExited(id, event.code)
+    is TerminalEvent.StatusReported -> Command.TerminalStatus(id, event.status, event.shellInFront)
+    is TerminalEvent.TitleChanged -> Command.TerminalTitle(id, event.title)
+    is TerminalEvent.DirectoryChanged -> Command.TerminalDirectory(id, event.reported)
+    is TerminalEvent.PromptStarted -> Command.TerminalPrompt(id)
+    is TerminalEvent.ForegroundChanged -> Command.TerminalForeground(id, event.process, event.isShell)
+    is TerminalEvent.FindCounted -> Command.TerminalFound(id, event.count)
+    is TerminalEvent.Replayed -> Command.TerminalReplay(id, event.events)
   }
 
   // shellInFront comes from the system rather than the state, which learns of a new foreground up to a second late.

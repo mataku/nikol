@@ -121,9 +121,12 @@ class LensRuntime(
   private val listAgain = AtomicBoolean(true)
   private val watcher = FolderWatcher { requestCheck() }
 
+  // The watched folders a change was reported in since they were last compared.
+  private val changedFolders = ConcurrentHashMap.newKeySet<Path>()
+
   // The folders the loaded lens asked for, apart from the lenses' own, so that a change in them only compares their signatures:
   // a lens watching a busy folder would otherwise list and walk every lens up to ten times a second.
-  private val lensWatcher = FolderWatcher("nikol-lens-folders") { changes.trySend(Unit) }
+  private val lensWatcher = FolderWatcher("nikol-lens-folders", onChangeIn = { changedFolders.add(it) }) { changes.trySend(Unit) }
   private val mutablePanel = MutableStateFlow<LensPanel?>(null)
   val panel: StateFlow<LensPanel?> = mutablePanel.asStateFlow()
   private val mutablePopupLenses = MutableStateFlow<List<ListedLens>>(emptyList())
@@ -318,8 +321,11 @@ class LensRuntime(
 
   private fun checkWatched() {
     // Watched before the signatures are compared, for the same reason as in checkGuarded.
-    lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
-    loaded?.let(::compareWatched)
+    val added = lensWatcher.watch(loaded?.watched?.keys?.toSet().orEmpty())
+    // Only the folders that changed: a lens may watch eight busy ones, such as the repositories agents work in, and a write in one would otherwise list and stat the entries of all.
+    // And those watched only now, whose signature was taken when the lens asked: a write since then came before the watch and was reported by nothing.
+    val changed = changedFolders.toSet().also(changedFolders::removeAll) + added
+    loaded?.let { compareWatched(it, changed.ifEmpty { null }) }
     afterCheck()
   }
 
@@ -484,8 +490,10 @@ class LensRuntime(
     compareWatched(current)
   }
 
-  private fun compareWatched(current: Loaded) {
+  /** Compares every watched folder, or with [only] those of them. */
+  private fun compareWatched(current: Loaded, only: Set<Path>? = null) {
     for ((folder, signature) in current.watched.toList()) {
+      if (only != null && folder !in only) continue
       val now = files.signature(folder)
       if (now != signature) {
         current.watched[folder] = now
@@ -607,19 +615,14 @@ class LensRuntime(
       }
     }
     loadAttempts++
-    val source = script(folder, folder.resolve(manifest.main)) ?: run {
-      failed = folder to stamp
-      mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, "could not read ${manifest.main}: it must be a file in the lens's folder of at most ${MAX_SCRIPT_BYTES / 1024 / 1024} MiB")
-      return
-    }
+    val source = script(folder, folder.resolve(manifest.main))
+      ?: return startFailed(found, "could not read ${manifest.main}: it must be a file in the lens's folder of at most ${MAX_SCRIPT_BYTES / 1024 / 1024} MiB")
     val previous = loaded
     lateinit var next: Loaded
     val engine = try {
       engines.create(Host { next }, limits, bundled = isShipped(folder, manifest.main, source), ownServer = ownServer(found.id, manifest)) { scope.launch { serverEnded(next) } }
     } catch (e: Exception) {
-      failed = folder to stamp
-      mutablePanel.value = panel(manifest.name, mutablePanel.value?.tree, "could not start the engine: $e")
-      return
+      return startFailed(found, "could not start the engine: $e")
     }
     next = Loaded(found.id, folder, manifest, stamp, engine)
     val base = folder.resolve(manifest.main).parent.normalize()
@@ -628,6 +631,15 @@ class LensRuntime(
       is LensResult.Failed -> if (result.serverEnded) serverEnded(next) else loadFailed(previous, next, result.message)
       is LensResult.Reply -> loaded(previous, next)
     }
+  }
+
+  // Another lens that held the slot ends here, as it does when this one fails in its own code (loadFailed): left loaded, the popup opened before
+  // would keep its timers and draw its next render under this one's name. This lens's last version stays, and in the sidebar and the header
+  // whatever was loaded does, the user's other lens or Nikol's own: without one the window would lose its workspaces or its buttons.
+  private fun startFailed(found: Found, message: String) {
+    if (slot != LensSlot.SIDEBAR && slot != LensSlot.HEADER) loaded?.takeIf { it.folder != found.folder }?.let(::unload)
+    failed = found.folder to found.stamp
+    mutablePanel.value = panel(found.manifest.name, mutablePanel.value?.tree, message)
   }
 
   // Keyed by the permissions too: after an edit that takes one away, the version that had it must not share a server with the one that does not.
@@ -842,6 +854,15 @@ class LensRuntime(
         watched[folder] = files.signature(folder)
         changes.trySend(Unit)
       }
+    }
+
+    // A folder removed since it was watched no longer resolves, and is the first a lens lets go, a worktree that is gone for one:
+    // then every watched folder that is gone goes, so that none of them keeps one of the lens's eight.
+    override fun unwatchFolder(path: String) {
+      val watched = target().watched
+      val folder = files.resolve(path)
+      val removed = if (folder != null) watched.remove(folder) != null else watched.keys.removeAll { !it.isDirectory() }
+      if (removed) changes.trySend(Unit)
     }
 
     override fun timerAfter(millis: Long, id: String) {

@@ -94,7 +94,7 @@ test("a tab that moves to another repository shows its branch and watches its gi
   const moved = render(stateIn("/home/src/nikol/.claude/worktrees/x/docs"));
   assert.notEqual(moved, drawn);
   assert.deepEqual(texts(moved).slice(0, 1), ["fix"]);
-  assert.deepEqual(calls.at(-1), ["watchFolder", "/home/src/nikol/.git/worktrees/x"]);
+  assert.deepEqual(calls, [["watchFolder", "/home/src/nikol/.git"], ["unwatchFolder", "/home/src/nikol/.git"], ["watchFolder", "/home/src/nikol/.git/worktrees/x"]]);
 });
 
 test("a key set anew is drawn", async () => {

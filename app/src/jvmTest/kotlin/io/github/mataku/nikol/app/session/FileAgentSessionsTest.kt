@@ -98,4 +98,20 @@ class FileAgentSessionsTest {
   fun aProcessThatIsGoneHasNoSession() {
     assertNull(FileAgentSessions(home, Processes(1, null)).find(AgentApp.CODEX, 42))
   }
+
+  // A session is asked for with every status report, so a thread without a rollout must not have the sessions folder walked each time; the rollout may still come.
+  @Test
+  fun aCodexRolloutNotFoundIsLookedForAgainOnlyAfterAWhile() {
+    var now = 0L
+    val sessions = FileAgentSessions(home, Processes(1_000_000, "/Users/me/dotfiles"), nanoTime = { now })
+    val reference = home.resolve(".codex/tui-thread-reference-capabilities").createDirectories().resolve(codexId)
+    reference.writeText("")
+    Files.setLastModifiedTime(reference, FileTime.fromMillis(1_000_100))
+    assertEquals(AgentSession("/Users/me/dotfiles", null), sessions.find(AgentApp.CODEX, 42))
+    codexThread(codexId, "/Users/me/dotfiles", touched = 1_000_100)
+    now += 1_900_000_000L
+    assertEquals(AgentSession("/Users/me/dotfiles", null), sessions.find(AgentApp.CODEX, 42))
+    now += 100_000_000L
+    assertEquals(AgentSession("/Users/me/dotfiles", codexId), sessions.find(AgentApp.CODEX, 42))
+  }
 }

@@ -442,6 +442,7 @@ declare namespace Nikol {
     readTextFile(path: string): string | null;
     listFolder(path: string): FolderEntry[] | null;
     watchFolder(path: string): void;
+    unwatchFolder(path: string): void;
     timer: { after(millis: number, id: string): void };
     run(name: Command, args?: Record<string, unknown>): void;
     exec: Exec;
@@ -480,6 +481,7 @@ declare module "nikol" {
   export const readTextFile: Nikol.Api["readTextFile"];
   export const listFolder: Nikol.Api["listFolder"];
   export const watchFolder: Nikol.Api["watchFolder"];
+  export const unwatchFolder: Nikol.Api["unwatchFolder"];
   export const timer: Nikol.Api["timer"];
   export const run: Nikol.Api["run"];
   export const popup: Nikol.Api["popup"];

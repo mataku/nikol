@@ -30,7 +30,8 @@ import io.github.mataku.nikol.app.terminal.SynchronizedOutput
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
@@ -55,6 +56,7 @@ class TerminalSession(
   // Touched only by the reader thread, which calls onOutput.
   private val synchronizedOutput = SynchronizedOutput()
   private var heldUntil: Long? = null
+  private var heldOutputShown: ScheduledFuture<*>? = null
   var size = initialSize
     private set
   private var exited = false
@@ -155,6 +157,9 @@ class TerminalSession(
         feed(buffer, length)
         if (synchronizedOutput.output(engine.isSynchronizedOutput, System.nanoTime())) {
           heldUntil = null
+          // An update that ended in time needs no frame at its deadline: left to run, each update of an agent's screen would draw one more a second later, with nothing changed.
+          heldOutputShown?.cancel(false)
+          heldOutputShown = null
           changes.trySend(Unit)
         } else {
           showHeldOutputAtDeadline()
@@ -287,7 +292,8 @@ class TerminalSession(
     val deadline = synchronizedOutput.deadline ?: return
     if (heldUntil == deadline) return
     heldUntil = deadline
-    HELD_OUTPUT.schedule({ changes.trySend(Unit) }, deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
+    heldOutputShown?.cancel(false)
+    heldOutputShown = HELD_OUTPUT.schedule({ changes.trySend(Unit) }, deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
   }
 
   // Asked for again while it runs, it goes round once more, so that work a frame's feed found just as it stopped is not left undone.
@@ -324,12 +330,7 @@ class TerminalSession(
   }
 
   private fun typed() {
-    var moved = engine.clearSelection()
-    if (!engine.isAtBottom) {
-      engine.scrollToBottom()
-      moved = true
-    }
-    if (moved) changes.trySend(Unit)
+    if (engine.typed()) changes.trySend(Unit)
   }
 
   private fun changed(action: () -> Unit) {
@@ -344,6 +345,6 @@ private val FIND: ExecutorService = Executors.newSingleThreadExecutor { task ->
   Thread(task, "nikol-find").apply { isDaemon = true }
 }
 
-private val HELD_OUTPUT: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->
+private val HELD_OUTPUT = ScheduledThreadPoolExecutor(1) { task ->
   Thread(task, "nikol-held-output").apply { isDaemon = true }
-}
+}.apply { removeOnCancelPolicy = true }
