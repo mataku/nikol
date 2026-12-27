@@ -147,7 +147,8 @@ class LensRuntimeTest {
     )
     runtime.start()
     changes.await { folders.last() in runtime.watchedFolders }
-    assertEquals(folders.toSet() - folders[1], runtime.watchedFolders intersect folders.toSet())
+    // filter rather than minus: a Path is an Iterable of its parts, which minus would take away one by one.
+    assertEquals(folders.filter { it != folders[1] }.toSet(), runtime.watchedFolders intersect folders.toSet())
   }
 
   // A worktree removed while the footer showed it: its folder no longer resolves, and left watched it would keep one of the eight for good.
