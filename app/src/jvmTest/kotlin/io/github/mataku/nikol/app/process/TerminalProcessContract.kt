@@ -307,13 +307,20 @@ class PtyProcessTest : TerminalProcessContract() {
   @Test
   fun aReplyIsDroppedWhileMuchInputWaits() {
     val waiting = 1_100_000
-    val (process, recorder) = run("stty raw -echo; echo ready; sleep 1; head -c ${waiting + 1} | tr -d x; echo end")
-    recorder.awaitText("ready")
-    process.write(ByteArray(waiting) { 'x'.code.toByte() })
-    process.reply("R".toByteArray())
-    process.write("Z".toByteArray())
-    recorder.awaitText("Zend")
-    assertFalse("R" in recorder.text.substringAfter("ready"))
+    val gate = Files.createTempDirectory("nikol-pty").resolve("gate").also(::makeFifo)
+    try {
+      // The gate holds reading until the reply was given: reading earlier could let the waiting input fall under the limit first.
+      val (process, recorder) = run("stty raw -echo; echo ready; : < '$gate'; head -c ${waiting + 1} | tr -d x; echo end")
+      recorder.awaitText("ready")
+      process.write(ByteArray(waiting) { 'x'.code.toByte() })
+      process.reply("R".toByteArray())
+      process.write("Z".toByteArray())
+      releaseFifo(gate)
+      recorder.awaitText("Zend")
+      assertFalse("R" in recorder.text.substringAfter("ready"))
+    } finally {
+      gate.parent.toFile().deleteRecursively()
+    }
   }
 }
 

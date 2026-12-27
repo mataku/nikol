@@ -441,14 +441,16 @@ class LensSideTest {
   }
 
   // The collector of the listing starts on another thread and may first read the empty listing after the open, which must not drop the props.
-  // The sleep lets it read that listing, which the collector reports to no one; without it the test passes either way, so it never fails for the wrong reason.
+  // Held there until the open, and let go on before the lens is listed, so that it is what happens every time.
   @Test
   fun propsWaitThroughTheListingFromBeforeTheOpen() {
-    val lister = MutableStateFlow<List<io.github.mataku.nikol.lens.runtime.ListedLens>>(emptyList())
+    val lister = PausingListing(emptyList(), pauseFirst = true)
     lens("markdown", markdownManifest, """var f = "none"; nikol.register({ event(n, p) { if (n === "open") f = p.props.file; }, render() { return nikol.ui.text(f); } });""")
     val side = SideLenses(lister) { id -> runtime(LensSlot.SIDE, only = id) }.also { closing += it; sides = it }
+    assertTrue(lister.paused.await(10, java.util.concurrent.TimeUnit.SECONDS))
     side.open("markdown", """{"file":"/a.md"}""")
-    @Suppress("SleepCall") Thread.sleep(200)
+    lister.resume.countDown()
+    assertTrue(lister.firstHandled.await(10, java.util.concurrent.TimeUnit.SECONDS))
     shown.value = "markdown"
     lister.value = listOf(io.github.mataku.nikol.lens.runtime.ListedLens("markdown", "Markdown"))
     awaitValue(side.views) { (it.singleOrNull()?.panel?.tree as? LensNode.Text)?.text == "/a.md" }
@@ -489,7 +491,7 @@ class LensSideTest {
   }
 
   @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
-  private class PausingListing(initial: List<io.github.mataku.nikol.lens.runtime.ListedLens>) : kotlinx.coroutines.flow.StateFlow<List<io.github.mataku.nikol.lens.runtime.ListedLens>> {
+  private class PausingListing(initial: List<io.github.mataku.nikol.lens.runtime.ListedLens>, private val pauseFirst: Boolean = false) : kotlinx.coroutines.flow.StateFlow<List<io.github.mataku.nikol.lens.runtime.ListedLens>> {
     private val flow = MutableStateFlow(initial)
     @Volatile var pauseOn: String? = null
     val paused = java.util.concurrent.CountDownLatch(1)
@@ -504,7 +506,7 @@ class LensSideTest {
     override val replayCache: List<List<io.github.mataku.nikol.lens.runtime.ListedLens>> get() = flow.replayCache
 
     override suspend fun collect(collector: kotlinx.coroutines.flow.FlowCollector<List<io.github.mataku.nikol.lens.runtime.ListedLens>>): Nothing = flow.collect { listing ->
-      val pausing = listing.any { it.id == pauseOn }
+      val pausing = listing.any { it.id == pauseOn } || (pauseFirst && firstHandled.count > 0)
       if (pausing) {
         paused.countDown()
         resume.await()

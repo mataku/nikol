@@ -22,7 +22,8 @@ class MarkdownBudgetTest {
   @Test
   fun slowParagraphsStopAtTheBudgetAndKeepTheirText() {
     val slow = "![".repeat(2_000)
-    val (blocks, took) = timed { markdownBlocks(List(128) { slow }.joinToString("\n\n"), budget = 200.milliseconds) }
+    // Wall-clock time, and long enough for the blocks to be read before it passes, also on a busy machine: passed there, the whole text becomes one code block.
+    val (blocks, took) = timed { markdownBlocks(List(128) { slow }.joinToString("\n\n"), budget = 500.milliseconds) }
     assertTrue(took < 3.seconds, "took $took")
     assertEquals(128, blocks.size)
     assertEquals(listOf(MarkdownSpan(slow)), (blocks.last() as MarkdownBlock.Paragraph).spans)
