@@ -245,4 +245,11 @@ class LensCommandsTest {
     val refused = commandRun(wide, Json.parseToJsonElement("""{"command":"wide","params":{"a":[$many],"b":[$many],"c":[$many]}}""").jsonObject, ttys = emptySet())
     assertEquals(INVALID_PARAMS, assertIs<CommandRun.Refused>(refused).error)
   }
+
+  @Test
+  fun theTextsALensPassedAreItsOwnParametersOnly() {
+    fun texts(name: String, params: String) = passedTexts(permissions, name, Json.parseToJsonElement(params))
+    assertEquals(listOf("/a", "/b", "x"), texts("roots", """{"folders":["/a","/b"],"last":"x","other":"y"}"""))
+    assertEquals(emptyList(), texts("git", """["/dev/ttys001"]"""))
+  }
 }

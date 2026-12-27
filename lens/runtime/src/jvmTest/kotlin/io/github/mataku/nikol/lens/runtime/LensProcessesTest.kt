@@ -15,12 +15,14 @@ import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LensProcessesTest {
   private val home = Files.createTempDirectory("nikol-lens-exec").toRealPath()
   private val results = LinkedBlockingQueue<JsonObject>()
+  private val refusals = LinkedBlockingQueue<String>()
   private val launched = LinkedBlockingQueue<String>()
   private val ended = LinkedBlockingQueue<String>()
   private val processes = LensProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 15_000, outputGraceMillis = 500)
@@ -391,5 +393,46 @@ class LensProcessesTest {
   fun aProgramStartedWithoutInputReadsNothing() {
     run("a", "cat")
     assertEquals("", next().text("stdout"))
+  }
+
+  private fun passed(vararg texts: String, ttys: Set<String> = emptySet()) = PassedValues(texts.toList(), ttys) { refusals += it }
+
+  @Test
+  fun aValueThatLeadsToADeviceThroughALinkIsRefused() {
+    Files.createSymbolicLink(home.resolve("disk"), Path.of("/"))
+    val direct = passed("$home/disk/dev/zero")
+    processes.start("direct", "cat", direct.texts, null, passed = direct) { results += it }
+    assertEquals("invalid-params", next().text("error"))
+    // Read from the folder another value names, as with git's -C.
+    val split = passed("$home/disk", "dev/zero")
+    processes.start("split", "cat", split.texts, null, passed = split) { results += it }
+    assertEquals("invalid-params", next().text("error"))
+    val folder = passed("$home/disk/dev")
+    processes.start("folder", "ls", folder.texts, null, passed = folder) { results += it }
+    assertEquals("invalid-params", next().text("error"))
+    assertEquals(3, refusals.size)
+    assertTrue(processes.isIdle)
+  }
+
+  @Test
+  fun aLensPassesFilesTextAndItsOwnTerminal() {
+    Files.writeString(home.resolve("note"), "text")
+    val own = passed("$home/note", "note", "feature/x", "/dev/zero", "/no/such", ttys = setOf("/dev/zero"))
+    processes.start("own", "echo", own.texts, null, passed = own) { results += it }
+    assertEquals("${own.texts.joinToString(" ")}\n", next().text("stdout"))
+    assertEquals(emptyList(), refusals.toList())
+  }
+
+  @Test
+  fun aFolderNamedByARelativeValueIsReadFromToo() {
+    Files.createSymbolicLink(home.resolve("disk"), Path.of("/"))
+    assertTrue(reachesOtherDevice(listOf("disk", "dev/zero"), home, emptySet()))
+  }
+
+  // A repository may hold such a link, as for a masked systemd unit.
+  @Test
+  fun aLinkToNullIsLetThrough() {
+    Files.createSymbolicLink(home.resolve("masked"), Path.of("/dev/null"))
+    assertFalse(reachesOtherDevice(listOf("masked"), home, emptySet()))
   }
 }

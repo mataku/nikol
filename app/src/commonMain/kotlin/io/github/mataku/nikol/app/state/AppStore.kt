@@ -380,10 +380,12 @@ class AppStore(
   }
 
   // A line break in a folder that OSC 7 reported would add a repository to the form out of the user's sight, so only a folder the form would take as one is used.
-  private fun projectForm(id: ProjectId?): OpenProjectForm {
-    val shown = state.value.active.takeIf { id == null }
-    val folder = shown?.let { terminal -> state.value.terminals[terminal]?.let { tabDirectoryFrom(it, host.directory(terminal), hostName) } }
-    return OpenProjectForm(id, folder = folder?.takeIf(::isRepositoryPath))
+  private fun projectForm(id: ProjectId?): OpenProjectForm = OpenProjectForm(id, folder = if (id == null) shownFolder() else null)
+
+  /** The folder of the terminal on screen for a form to start with, or null when it is not known to be one on this Mac that a form would take. */
+  fun shownFolder(): String? {
+    val shown = state.value.active ?: return null
+    return state.value.terminals[shown]?.let { tabDirectoryFrom(it, host.directory(shown), hostName) }?.takeIf(::isRepositoryPath)
   }
 
   private fun changeProjectForm(change: (OpenProjectForm?) -> OpenProjectForm?) = mutableState.update { it.withOverlays { it.copy(projectForm = change(it.projectForm)) } }

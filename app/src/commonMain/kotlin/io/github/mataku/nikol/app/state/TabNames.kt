@@ -3,7 +3,8 @@ package io.github.mataku.nikol.app.state
 import io.github.mataku.nikol.app.terminal.directoryName
 import io.github.mataku.nikol.app.terminal.singleLine
 import io.github.mataku.nikol.app.terminal.titleTopic
-import io.github.mataku.nikol.lens.core.visibleText
+
+private const val PROCESS_NAME_LIMIT = 100
 
 sealed interface TabLabel {
   val name: String
@@ -36,7 +37,7 @@ fun AppState.automaticWorkspaceName(workspace: Workspace, index: Int): String {
 // Claude Code's native build runs as a file named after its version, so its process name reads "2.1.332" and changes with every update.
 fun AppState.tabName(workspace: Workspace, tab: Tab): String {
   val info = terminals[tab.terminal]
-  return info?.runningAgent?.label ?: info?.process?.let(::visibleText)?.ifBlank { null } ?: "Tab ${(barNumbers[tab.id] ?: workspace.tabs.indexOf(tab)) + 1}"
+  return info?.runningAgent?.label ?: info?.process?.let { singleLine(it, PROCESS_NAME_LIMIT) } ?: "Tab ${(barNumbers[tab.id] ?: workspace.tabs.indexOf(tab)) + 1}"
 }
 
 // The app's name rather than the first row's when a tab reports several agents: rows reorder by urgency, so the label would jump between them.

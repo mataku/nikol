@@ -42,7 +42,7 @@ Frames are written by one writer thread from an unbounded queue, so that a lens 
 
 The reader runs ahead of a lens, whose thread handles each host function in turn, so the frames waiting for one lens are bounded by their bytes (`Inbox`, two of the largest frames): a lens posting large arguments in a loop, or a server taken over, would otherwise fill the app's memory, which an engine in the app never could, since there a host function runs inside the lens's own call. Past the bound the app ends the server. The server also sends at most 1,000 posts in one call, beyond `console.log`'s own limit, and fails the call when it left some out. When a lens stops, what still waits for it is dropped, so that nothing it posted runs after it stopped, such as an `exec` that no one would then stop.
 
-The app must read the server's stderr or pass it on (`ProcessBuilder.Redirect.INHERIT` or a file): the server points its stdout there too, and a pipe nobody reads fills at 64 KB and stops every worker that prints.
+The app reads the server's stderr to its end into `lenses.log`, a line at a time and with a limit on what it logs (`logLines`): the server points its stdout there too, and a pipe nobody reads fills at 64 KB and stops every worker that prints. It is not passed on to the app's own stderr, since a server a lens took over could send escape sequences to the terminal the app was started from.
 
 ## Actions
 
@@ -80,7 +80,7 @@ An action (`docs/actions.md`) is a JavaScript file in the user's actions folder 
 
 - `--parent` and the app's process id, which the server watches;
 - an empty environment: the server needs no variable, and the user's shell may hold secrets, such as API keys, that the process running lenses has no business holding;
-- its stderr passed on, since a pipe nobody reads would fill and stop every worker that prints.
+- its stderr read to its end, since a pipe nobody reads would fill and stop every worker that prints.
 
 When the server ends, every lens in it fails with `serverEnded` or hears of it through the engine's `onServerEnded`, and `LensRuntime` loads it again at once, through the same check as a change of its files. It is not recorded as a lens that failed, which would wait for its files to change, and a user's sidebar does not give way to Nikol's own, since the server may have ended for another lens's sake. The lens starts over: its variables are gone, and its programs and terminals end as on any load; a program it starts in `start` or from a timer starts again, while one a click started does not.
 

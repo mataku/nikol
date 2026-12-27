@@ -62,6 +62,7 @@ and starts the container the user picks with `exec("start", { id })`. A value is
 - holds a control character, such as a newline, or is longer than 1024 characters.
 - is a device under `/dev`, other than the tty of one of the lens's own `ui.terminal`s, which another tab's terminal would give the program the keys typed there.
 - is a relative path that starts at `dev` or goes up with `..`, such as `dev/ttys001`, which another parameter could make a device, as `git -C {root}` does with `/`.
+- leads to such a device through a link. Nikol looks at this right before the program starts; a path that does not answer within 3 seconds, such as one on a network disk that is gone, ends the call with the error `"timeout"` instead.
 
 An argument that is only a name in braces followed by `...`, such as `"{folders...}"`, takes a list: the lens passes an array, and each of its values becomes one argument there, in order, with none for an empty array. A command that takes as many folders as the lens has names them that way, rather than taking any arguments:
 

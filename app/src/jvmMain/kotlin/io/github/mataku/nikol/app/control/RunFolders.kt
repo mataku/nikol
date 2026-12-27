@@ -34,7 +34,7 @@ class RunFolders(
   }
 
   /**
-   * Deletes the folders of earlier sessions' runs, and returns how many went; links inside are removed, never followed. Every run of this session
+   * Deletes the folders of earlier sessions' runs with their prompts, and returns how many folders went; links inside are removed, never followed. Every run of this session
    * keeps its folder, also after its tab closes, since the agent that started it may still wait for its report.
    */
   @OptIn(ExperimentalPathApi::class)
@@ -42,6 +42,7 @@ class RunFolders(
     if (!owns()) return 0
     val kept = state().runs.values.mapTo(HashSet()) { Path.of(it.folder).toAbsolutePath().normalize() }
     val recent = wallClock() - STARTING_MILLIS
+    startScriptFolder(folder).removePrompts(state().runs.keys.mapTo(HashSet()) { it.value }, recent)
     return runFolders()
       .filter { it.toAbsolutePath().normalize() !in kept }
       .count { folder ->

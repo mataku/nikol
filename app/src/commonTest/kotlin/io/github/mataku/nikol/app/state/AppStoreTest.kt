@@ -1427,4 +1427,12 @@ class AppStoreTest {
     store.run(Command.SelectionFinished)
     assertEquals("before", clipboard.text)
   }
+
+  @Test
+  fun aProcessNameIsShownOnOneLine() {
+    val id = create()
+    send(id, TerminalEvent.ForegroundChanged("vim\nAll saved.", isShell = false))
+    val workspace = state.workspaces.single()
+    assertEquals("vim All saved.", state.tabName(workspace, workspace.tabs.single()))
+  }
 }

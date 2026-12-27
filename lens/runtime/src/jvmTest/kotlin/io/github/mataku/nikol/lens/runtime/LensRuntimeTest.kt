@@ -337,6 +337,11 @@ class LensRuntimeTest {
     // The page the version before showed goes with the permission.
     lens(page)
     awaitPanel { it?.tree == null && "permissions.webview" in it?.error.orEmpty() }
+    // Also when the version without it draws nothing that could take the page's place.
+    lens(page, """{ "webview": true }""")
+    awaitPanel { it?.tree is LensNode.WebView && it.error == null }
+    lens("""nikol.register({ render() { throw new Error("broken"); } });""")
+    awaitPanel { it?.tree == null && "broken" in it?.error.orEmpty() }
   }
 
   @Test

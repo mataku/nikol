@@ -391,7 +391,7 @@ class LensActions(
       }
       val words = argv?.filterNotNull()?.takeIf { it.size == argv.size && isCommandLine(it) }
       if (words == null || !isFolder(directory)) return run.processes.refuse(id, "invalid-params", onDone)
-      run.processes.start(id, words[0], words.drop(1), null, false, directory, onDone)
+      run.processes.start(id, words[0], words.drop(1), null, false, directory, onDone = onDone)
     }
 
     private fun isCommandLine(words: List<String>): Boolean =

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.lens.runtime
 
+import io.github.mataku.nikol.lens.core.INVALID_PARAMS
 import io.github.mataku.nikol.lens.core.NO_DIRECTORY
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -13,6 +14,7 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -37,6 +39,7 @@ class LensProcesses(
 
   val isIdle: Boolean get() = synchronized(running) { running.isEmpty() && starting == 0 }
   private var starting = 0
+  private val looking = AtomicInteger()
   private var generation = 0
   // Kept from stopUnlimited until allowUnlimited and checked again at launch: stopping only what runs would miss an unlimited program asked for before the stop but launched after it, once the environment is read, and one the lens asks for while it is hidden.
   private var unlimitedStopped = false
@@ -47,8 +50,8 @@ class LensProcesses(
   /** Answers a program the lens may not run as one that could not start, with [error] as the reason. */
   fun refuse(id: String, error: String, onDone: (JsonObject) -> Unit) = onDone(failure(id.take(MAX_ID_CHARS), error))
 
-  /** [directory] is the folder the program runs in, absolute or from the home folder as `~/`; null for the home folder. */
-  fun start(id: String, program: String, args: List<String>, timeout: Long?, input: Boolean = false, directory: String? = null, onDone: (JsonObject) -> Unit) {
+  /** [directory] is the folder the program runs in, absolute or from the home folder as `~/`; null for the home folder. [passed] is what the lens chose of [args]. */
+  fun start(id: String, program: String, args: List<String>, timeout: Long?, input: Boolean = false, directory: String? = null, passed: PassedValues = PassedValues.NONE, onDone: (JsonObject) -> Unit) {
     val name = id.take(MAX_ID_CHARS)
     val waiting = if (input) Input() else null
     val owner = synchronized(running) {
@@ -62,7 +65,7 @@ class LensProcesses(
     val limit = if (timeout == 0L) null else (timeout ?: timeoutMillis).coerceIn(MIN_TIMEOUT_MILLIS, MAX_TIMEOUT_MILLIS)
     // The caller is the lens's own call, which has a time limit; the environment may come from a login shell that takes seconds.
     thread(name = "nikol-lens-exec", isDaemon = true) {
-      val process = launch(name, program, args, directory, waiting, limit == null, owner, onDone) ?: return@thread
+      val process = launch(name, program, args, directory, passed, waiting, limit == null, owner, onDone) ?: return@thread
       afterLaunch(name)
       val stdout = Capture(process.inputStream)
       val stderr = Capture(process.errorStream)
@@ -101,7 +104,7 @@ class LensProcesses(
             ),
           )
         } else {
-          failure(name, "timeout")
+          failure(name, TIMEOUT)
         },
       )
       afterEnd(name)
@@ -115,16 +118,29 @@ class LensProcesses(
   private class Found(val ready: Ready?, val error: String)
 
   // A program name that is no path, such as one with a NUL in it, throws here; the caller fails the call rather than the thread, which would keep its place among the four.
-  private fun find(program: String, directory: String?): Found {
+  private fun find(program: String, directory: String?, passed: PassedValues): Found {
     val variables = environment()
     val executable = resolve(program, variables["PATH"].orEmpty())
     val folder = if (directory == null) home else folderThere(directory)
-    return if (executable == null) Found(null, "not-found") else if (folder == null) Found(null, NO_DIRECTORY) else Found(Ready(variables, executable, folder), "")
+    if (executable == null) return Found(null, "not-found")
+    if (folder == null) return Found(null, NO_DIRECTORY)
+    // On a thread of its own as the folder's look is, since a value can name a path on such a mount too. Not answered in time, what it leads to is not known, and nothing runs.
+    return when (if (passed.texts.isEmpty()) false else looked { reachesOtherDevice(passed.texts, folder, passed.ttys) }) {
+      false -> Found(Ready(variables, executable, folder), "")
+      true -> {
+        passed.onRefused("was given a value that leads to a device other than a terminal of this lens")
+        Found(null, INVALID_PARAMS)
+      }
+      null -> {
+        passed.onRefused("was given a path that did not answer in time")
+        Found(null, TIMEOUT)
+      }
+    }
   }
 
-  private fun launch(name: String, program: String, args: List<String>, directory: String?, input: Input?, isUnlimited: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
+  private fun launch(name: String, program: String, args: List<String>, directory: String?, passed: PassedValues, input: Input?, isUnlimited: Boolean, owner: Int, onDone: (JsonObject) -> Unit): Process? {
     val found = try {
-      find(program, directory)
+      find(program, directory, passed)
     } catch (e: RuntimeException) {
       synchronized(running) { leaveStarting(input) }
       return giveUp(input) { onDone(failure(name, e.message ?: "could not start $program")) }
@@ -185,16 +201,28 @@ class LensProcesses(
   // so that the program's place among the four comes back and the lens hears of it, where the look alone could wait for minutes. The thread stays until the mount answers.
   private fun folderThere(directory: String): Path? {
     val folder = folderOf(directory)
-    val there = CompletableFuture<Boolean>()
+    return folder.takeIf { looked { isDirectory(folder) } == true }
+  }
+
+  /** What [look] says, or null when it fails or does not answer in time, or when too many before it still have not. */
+  private fun looked(look: () -> Boolean): Boolean? {
+    // A lens that asks again on a timer while a mount does not answer would otherwise leave one more thread each time.
+    if (looking.incrementAndGet() > MAX_LOOKING) {
+      looking.decrementAndGet()
+      return null
+    }
+    val answer = CompletableFuture<Boolean?>()
     thread(name = "nikol-lens-folder", isDaemon = true) {
       try {
-        there.complete(isDirectory(folder))
+        answer.complete(look())
       } catch (e: RuntimeException) {
-        there.complete(false)
+        answer.complete(null)
+      } finally {
+        looking.decrementAndGet()
       }
     }
     return try {
-      folder.takeIf { there.get(folderCheckMillis, TimeUnit.MILLISECONDS) }
+      answer.get(folderCheckMillis, TimeUnit.MILLISECONDS)
     } catch (e: TimeoutException) {
       null
     }
@@ -356,6 +384,8 @@ class LensProcesses(
 
   companion object {
     const val MAX_RUNNING = 4
+    private const val MAX_LOOKING = 16
+    private const val TIMEOUT = "timeout"
     const val MAX_PENDING_WRITES = 256
     const val MAX_PENDING_BYTES = 1024 * 1024L
     const val MAX_OUTPUT_BYTES = 1024 * 1024

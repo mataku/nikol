@@ -81,4 +81,15 @@ class ResumeScriptFolderTest {
     assertFalse(old.exists())
     assertTrue(recent.exists())
   }
+
+  @Test
+  fun aPromptLiesBesideItsScriptUntilItsRunIsCleaned() {
+    for (run in listOf(1, 2, 3)) {
+      scripts.write(run, "#!/bin/sh\n", "Do $run.")
+      if (run != 3) Files.setLastModifiedTime(Path.of(scripts.promptPath(run)), FileTime.fromMillis(1_000))
+    }
+    scripts.removePrompts(kept = setOf(1), since = 2_000)
+    assertEquals(listOf(true, false, true), listOf(1, 2, 3).map { Files.exists(Path.of(scripts.promptPath(it))) })
+    assertTrue(Files.exists(root.resolve("resume/2.sh")))
+  }
 }

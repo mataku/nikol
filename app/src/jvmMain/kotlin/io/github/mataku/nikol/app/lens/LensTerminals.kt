@@ -4,6 +4,7 @@ import io.github.mataku.nikol.lens.runtime.TerminalHost
 import io.github.mataku.nikol.app.process.PtyProcess
 import io.github.mataku.nikol.app.session.TerminalSession
 import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.settings.core.terminal.Theme
 
 /** The terminals that lenses put in their trees, by the lens's folder name and the terminal's id. */
@@ -23,7 +24,7 @@ class LensTerminals(private val theme: () -> Theme = { Theme.DEFAULT }) : Termin
         val key = Key(lens, id)
         if (key in sessions) continue
         // Nothing reads the terminal's input, so a program given its tty is the only reader; one that ran inside it would share the input with whatever it started.
-        val process = PtyProcess(listOf(IDLE, IDLE_SECONDS), mapOf("TERM" to "xterm-256color"))
+        val process = PtyProcess(ProcessPlatform.current.idleCommandLine, mapOf("TERM" to "xterm-256color"))
         val session = TerminalSession(process, GridSize(80, 24), theme()) {}
         session.start()
         sessions[key] = session
@@ -42,10 +43,5 @@ class LensTerminals(private val theme: () -> Theme = { Theme.DEFAULT }) : Termin
       sessions.values.toList().also { sessions.clear() }
     }
     ended.forEach { it.release() }
-  }
-
-  private companion object {
-    const val IDLE = "/bin/sleep"
-    const val IDLE_SECONDS = "2147483647"
   }
 }

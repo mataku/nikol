@@ -28,7 +28,6 @@ import io.github.mataku.nikol.agent.protocol.WaitResult
 import io.github.mataku.nikol.app.delegation.AgentRun
 import io.github.mataku.nikol.app.delegation.Attentions
 import io.github.mataku.nikol.app.delegation.ORCHESTRATOR_ROLE
-import io.github.mataku.nikol.app.delegation.PROMPT_FILE
 import io.github.mataku.nikol.app.delegation.RESULT_FILE
 import io.github.mataku.nikol.app.delegation.ReturnedOutcomes
 import io.github.mataku.nikol.app.delegation.WaitEntry
@@ -36,7 +35,6 @@ import io.github.mataku.nikol.app.delegation.RunId
 import io.github.mataku.nikol.app.delegation.RunOutcome
 import io.github.mataku.nikol.app.delegation.RunPhase
 import io.github.mataku.nikol.app.delegation.Role
-import io.github.mataku.nikol.app.delegation.ResumeScripts
 import io.github.mataku.nikol.app.delegation.isChoiceValue
 import io.github.mataku.nikol.app.delegation.isWorkerRoleName
 import io.github.mataku.nikol.app.delegation.launchFor
@@ -82,7 +80,6 @@ import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.isDirectory
-import kotlin.io.path.writeText
 
 private const val POLL_MILLIS = 200L
 private const val APPLY_MILLIS = 5_000L
@@ -113,7 +110,7 @@ class AgentRunService(
   private val clock: () -> Long,
   private val wallClock: () -> Long = System::currentTimeMillis,
   maxWaiting: Int = MAX_WAITING,
-  private val startScripts: ResumeScripts = startScriptFolder(runsDir),
+  private val startScripts: ResumeScriptFolder = startScriptFolder(runsDir),
   private val secondMillis: Long = 1000L,
   private val pollMillis: Long = POLL_MILLIS,
 ) {
@@ -239,14 +236,13 @@ class AgentRunService(
     val folderPath = folder.toString()
     // Built before the folder is made, so that a refusal leaves no empty run folder behind.
     val script = try {
-      startScript(agent, folderPath, directory.toString(), launch.choice)
+      startScript(agent, folderPath, directory.toString(), launch.choice, startScripts.promptPath(id.value))
     } catch (e: IllegalArgumentException) {
       return Codec.failure(ErrorCodes.FAILED, "Nikol cannot start the run: ${e.message}")
     }
     Files.createDirectories(runsDir)
     Files.createDirectory(folder)
-    folder.resolve(PROMPT_FILE).writeText(promptWithResult(prompt, "$folderPath/$RESULT_FILE"))
-    val scriptPath = startScripts.write(id.value, script) ?: return Codec.failure(ErrorCodes.FAILED, "Nikol could not write the run's start script")
+    val scriptPath = startScripts.write(id.value, script, promptWithResult(prompt, "$folderPath/$RESULT_FILE")) ?: return Codec.failure(ErrorCodes.FAILED, "Nikol could not write the run's start script")
     run(Command.StartRun(id, caller, name, agent.reportsStatus, folderPath, directory.toString(), scriptPath, launch.choice.model, launch.choice.effort, agent.savesSession, role?.name, taskSummary(params.prompt)))
     if (!awaitState { id in it.runs }) return Codec.failure(ErrorCodes.FAILED, "Nikol could not open a tab for the run")
     return Codec.success(StartResult.serializer(), StartResult(id.value, state().runs.getValue(id).tab.value))

@@ -44,7 +44,7 @@ internal class Inbox(private val maxBytes: Long) {
 
   /** False when the frame would put the lens over its bound, which only a misbehaving server reaches. */
   fun put(frame: Frame): Boolean {
-    if (bytes.addAndGet(frame.body.size.toLong()) > maxBytes) return false
+    if (bytes.addAndGet(cost(frame)) > maxBytes) return false
     queue.put(Incoming.Received(frame))
     return true
   }
@@ -64,7 +64,14 @@ internal class Inbox(private val maxBytes: Long) {
   }
 
   private fun taken(incoming: Incoming) {
-    if (incoming is Incoming.Received) bytes.addAndGet(-incoming.frame.body.size.toLong())
+    if (incoming is Incoming.Received) bytes.addAndGet(-cost(incoming.frame))
+  }
+
+  // A frame costs memory of its own beside its body: counted by bodies alone, frames without one would pile up without end.
+  private fun cost(frame: Frame): Long = FRAME_COST + frame.body.size
+
+  companion object {
+    const val FRAME_COST = 128L
   }
 }
 
@@ -227,6 +234,6 @@ class LensServerClient(
     const val MAX_SANDBOX_FAILURE_CHARS = 500
 
     // Two frames of the largest size, so that one large reply behind one large post still fits.
-    const val MAX_QUEUED_BYTES = 2L * MAX_FRAME_BODY_BYTES
+    const val MAX_QUEUED_BYTES = 2L * (MAX_FRAME_BODY_BYTES + Inbox.FRAME_COST)
   }
 }

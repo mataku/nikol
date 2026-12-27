@@ -228,6 +228,7 @@ fun launchApp(launch: AppLaunch) {
           // Also when looking threw, or the window would stay empty for good.
           serverLooked.whenComplete { _, _ -> SwingUtilities.invokeLater { run(first) } }
         },
+        shownFolder = store::shownFolder,
         probe = probe,
         alwaysOnTop = launch.throwaway,
         webViewOverlay = webViewOverlay,
@@ -305,7 +306,7 @@ private fun agentRunControl(store: AppStore, host: SessionHost, roleFiles: RoleF
 
 private fun newShell(command: String?, directory: String?): TerminalProcess {
   val shell = loginShell()
-  val argv = if (command != null) listOf("/bin/zsh", "-f", "-c", command) else listOf(shell, "-l")
+  val argv = if (command != null) ProcessPlatform.current.commandLine(command) else listOf(shell, "-l")
   val home = System.getProperty("user.home")
   val environment = shellEnvironment(System.getenv(), shell)
   return DeferredProcess {
