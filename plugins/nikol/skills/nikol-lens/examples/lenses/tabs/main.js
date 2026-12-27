@@ -1,3 +1,5 @@
+/// <reference path="../nikol.d.ts" />
+// @ts-check
 // Every open tab in a popup, across workspaces: type to filter by the tab's or the workspace's name, Enter goes to the selected tab.
 // It is a short use of nikol.chooser; copy it to choose from a list of your own.
 
@@ -13,23 +15,23 @@ export function itemsOf(state) {
   );
 }
 
-export function createTabs(nikol) {
-  const list = nikol.chooser({ placeholder: "Go to tab…", empty: "No tabs" });
-  let listed = null;
-  return {
-    event(name, payload) {
-      const tab = list.event(name, payload);
-      if (tab === null) return;
-      nikol.run("tab.select", { id: tab.id });
-      nikol.popup.close();
-    },
-    render(state) {
-      // Only for a new state: render also runs after each letter typed, with the state it had, and setting the items ranks them all again.
-      if (state !== listed) list.items = itemsOf(state);
-      listed = state;
-      return nikol.ui.column([list.view()], { padding: 8 });
-    },
-  };
-}
+const list = nikol.chooser({
+  placeholder: "Go to tab…",
+  empty: "No tabs",
+  onChoose(tab) {
+    nikol.run("tab.select", { id: tab.id });
+    nikol.popup.close();
+  },
+});
+let listed = null;
 
-if (globalThis.nikol?.chooser) globalThis.nikol.register(createTabs(globalThis.nikol));
+nikol.register({
+  // The arrows and Return, which no part takes.
+  event: (name, payload) => list.event(name, payload),
+  render(state) {
+    // Only for a new state: render also runs after each letter typed, with the state it had, and setting the items ranks them all again.
+    if (state !== listed) list.items = itemsOf(state);
+    listed = state;
+    return nikol.ui.column([list.view()], { padding: 8 });
+  },
+});

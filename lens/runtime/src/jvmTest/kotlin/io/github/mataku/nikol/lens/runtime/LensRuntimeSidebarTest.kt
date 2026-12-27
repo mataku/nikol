@@ -75,7 +75,11 @@ class LensRuntimeSidebarTest {
     throw AssertionError("panel stayed ${sidebar.panel.value}; logged ${synchronized(logged) { logged.toList() }}", e)
   }
 
-  private fun LensPanel?.text(): String? = (this?.tree as? LensNode.Text)?.text
+  private fun LensPanel?.text(): String? = when (val tree = this?.tree) {
+    is LensNode.Text -> tree.text
+    is LensNode.Button -> (tree.children.singleOrNull() as? LensNode.Text)?.text
+    else -> null
+  }
 
   // The folders are watched only once a check ends, which is after the lens draws: a file written before that would go unseen.
   private fun awaitChecked() = changes.await { sidebar.checks != 0 }
@@ -123,7 +127,7 @@ class LensRuntimeSidebarTest {
     sidebarLens(bundled.resolve("sidebar"), drawing("bundled"), """{ "slot": "sidebar" }""")
     sidebarLens(
       lenses.resolve("sidebar"),
-      """nikol.register({ event(name) { if (name === "click") while (true) {} }, render() { return nikol.ui.text("mine"); } });""",
+      """nikol.register({ render() { return nikol.ui.button("x", [nikol.ui.text("mine")], { onClick: () => { while (true) {} } }); } });""",
     )
     sidebar.start()
     awaitPanel { it.text() == "mine" }
@@ -145,7 +149,7 @@ class LensRuntimeSidebarTest {
     sidebarLens(bundled.resolve("sidebar"), drawing("bundled"), """{ "slot": "sidebar" }""")
     sidebarLens(
       lenses.resolve("sidebar"),
-      """nikol.register({ event(name) { if (name === "click") while (true) {} }, render() { return nikol.ui.text("mine"); } });""",
+      """nikol.register({ render() { return nikol.ui.button("x", [nikol.ui.text("mine")], { onClick: () => { while (true) {} } }); } });""",
       """{ "slot": "sidebar", "sidebar": { "layout": "nested" } }""",
     )
     sidebar.start()
@@ -160,11 +164,10 @@ class LensRuntimeSidebarTest {
   private val renaming = """
     let editing = false;
     nikol.register({
-      event(name, payload) {
-        if (name === "click") editing = true;
-        if (name === "submit") nikol.run("workspace.rename", { id: 1, name: payload.text });
+      render() {
+        if (!editing) return nikol.ui.button("workspace:1", [nikol.ui.text("work")], { onClick: () => { editing = true; } });
+        return nikol.ui.textField("rename:1", "work", { onSubmit: (payload) => nikol.run("workspace.rename", { id: 1, name: payload.text }) });
       },
-      render() { return editing ? nikol.ui.textField("rename:1", "work") : nikol.ui.text("work"); },
     });
   """
 
@@ -223,8 +226,12 @@ class LensRuntimeSidebarTest {
     sidebar.start()
     awaitPanel { it.text() == "work" }
     sidebar.submit("rename:1", "dev", byUser = true)
-    changes.await { synchronized(commands) { commands.isNotEmpty() } }
+    // Events reach the lens in order, so once the click after it has shown the field, the submit has been handled: no part had the field's id, and nothing ran for it.
+    sidebar.click("workspace:1")
+    awaitPanel { it?.tree is LensNode.TextField }
     assertEquals(emptyList(), synchronized(userCommands) { userCommands.toList() })
+    assertEquals(emptyList(), synchronized(commands) { commands.toList() })
+    assertEquals(emptyList(), synchronized(logged) { logged.toList() })
   }
 
   @Test

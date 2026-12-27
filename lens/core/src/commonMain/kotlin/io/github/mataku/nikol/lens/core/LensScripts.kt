@@ -93,12 +93,12 @@ const val LENS_BOOTSTRAP = """
           { type: "panel", header: (options && options.header) || [], body: options && options.body !== undefined ? options.body : null },
           options ? Object.fromEntries(["paddingX", "paddingLeft", "paddingRight", "showTitle"].filter((key) => options[key] !== undefined).map((key) => [key, options[key]])) : null,
         ),
-      switch: (id, on) => ({ type: "switch", id: String(id), on: Boolean(on) }),
+      switch: (id, on, options) => withOptions({ type: "switch", id: String(id), on: Boolean(on) }, options),
       disclosure: (id, open, children, options) => withOptions({ type: "disclosure", id: String(id), open: Boolean(open), children: children || [] }, options),
       textField: (id, value, options) => ({ ...options, type: "textField", id: String(id), value: String(value ?? "") }),
-      tabs: (id, selected, items) => ({ type: "tabs", id: String(id), selected: selected == null ? null : String(selected), items: items || [] }),
-      select: (id, selected, items) => ({ type: "select", id: String(id), selected: selected == null ? null : String(selected), items: items || [] }),
-      checkbox: (id, checked, label) => ({ type: "checkbox", id: String(id), checked: Boolean(checked), label: label == null ? "" : String(label) }),
+      tabs: (id, selected, items, options) => withOptions({ type: "tabs", id: String(id), selected: selected == null ? null : String(selected), items: items || [] }, options),
+      select: (id, selected, items, options) => withOptions({ type: "select", id: String(id), selected: selected == null ? null : String(selected), items: items || [] }, options),
+      checkbox: (id, checked, label, options) => withOptions({ type: "checkbox", id: String(id), checked: Boolean(checked), label: label == null ? "" : String(label) }, options),
       badge: (text, options) => withOptions({ type: "badge", text: String(text) }, options),
       card: (children, options) => withOptions({ type: "card", children: children || [] }, options),
       circularProgress: (value, options) => withOptions({ type: "circularProgress", value: Number(value) || 0 }, options),
@@ -123,6 +123,99 @@ const val LENS_BOOTSTRAP = """
           ? { type: "markdown", id: String(id), text: whole.slice(0, $MAX_MARKDOWN_CHARS), cut: true }
           : { type: "markdown", id: String(id), text: whole };
       },
+    };
+
+    // What the user does to a part goes to the function written on that part, found by the event's name and the part's id, and never to the lens's event.
+    const PART_FUNCTIONS = new Map([
+      ["button", ["click"]],
+      ["closeButton", ["click"]],
+      ["disclosure", ["click"]],
+      ["switch", ["click"]],
+      ["checkbox", ["click"]],
+      ["tabs", ["select"]],
+      ["select", ["select"]],
+      ["slider", ["change"]],
+      ["textField", ["change", "submit", "cancel"]],
+      ["column", ["reorder"]],
+    ]);
+    const OPTION_OF = { click: "onClick", select: "onSelect", change: "onChange", submit: "onSubmit", cancel: "onCancel", reorder: "onReorder" };
+    const MENU_OF = new Map([["button", "menu"], ["menuButton", "items"]]);
+    const MAX_KEPT_ID = 100;
+    const MAX_WALK_DEPTH = 32;
+    // More than Nikol takes in a tree, so that only a tree it would refuse anyway is refused here.
+    const MAX_WALK_NODES = 4000;
+    const MAX_MISSING_LINES = 20;
+    const SHARED = Symbol("shared");
+    const missing = new Set();
+    const emptyKept = () => ({ whole: new Map(), cut: new Map() });
+    // Nikol cuts the id of some parts and of every menu item at a hundred characters and sends back the one it kept, so a longer id is also kept under its first hundred.
+    // Apart from the whole ids, so that it never answers for a part whose id is those hundred, and for no part when two long ids share them.
+    const keep = (kept, id, value) => {
+      kept.whole.set(id, value);
+      if (id.length <= MAX_KEPT_ID) return;
+      const start = id.slice(0, MAX_KEPT_ID);
+      kept.cut.set(start, kept.cut.has(start) && kept.cut.get(start).id !== id ? SHARED : { id, value });
+    };
+    // A part drawn without the function, so that an event for it can be told from one for a part that has left the tree.
+    const BARE = Symbol("bare");
+    const keepBare = (kept, id) => {
+      if (!kept.whole.has(id)) kept.whole.set(id, BARE);
+    };
+    const keptFor = (kept, id) => {
+      if (kept.whole.has(id)) return kept.whole.get(id);
+      const found = kept.cut.get(id);
+      return found === undefined || found === SHARED ? undefined : found.value;
+    };
+    const keepFunctions = (made, node, depth) => {
+      if (node === null || typeof node !== "object" || depth > MAX_WALK_DEPTH) return;
+      if (++made.nodes > MAX_WALK_NODES) throw new Error("the tree has more than " + MAX_WALK_NODES + " nodes");
+      const names = PART_FUNCTIONS.get(node.type);
+      if (names !== undefined && typeof node.id === "string") {
+        for (const name of names) {
+          const written = node[OPTION_OF[name]];
+          if (typeof written === "function") keep(made.kept.get(name), node.id, written);
+          else keepBare(made.kept.get(name), node.id);
+        }
+      }
+      const menu = node[MENU_OF.get(node.type)];
+      if (Array.isArray(menu) && typeof node.id === "string") {
+        const items = emptyKept();
+        for (const item of menu) {
+          // An id that is not a text is one Nikol leaves out of the menu.
+          if (item === null || typeof item !== "object" || typeof item.id !== "string") continue;
+          if (typeof item.onClick === "function") keep(items, item.id, item.onClick);
+          else keepBare(items, item.id);
+        }
+        keep(made.kept.get("menu"), node.id, items);
+      }
+      const children = node.children;
+      if (Array.isArray(children)) for (const child of children) keepFunctions(made, child, depth + 1);
+      if (node.type === "panel") {
+        if (Array.isArray(node.header)) for (const child of node.header) keepFunctions(made, child, depth + 1);
+        keepFunctions(made, node.body, depth + 1);
+      }
+    };
+    const functionsOf = (tree) => {
+      const made = { kept: new Map([["menu", emptyKept()]]), nodes: 0 };
+      for (const name in OPTION_OF) made.kept.set(name, emptyKept());
+      keepFunctions(made, tree, 1);
+      return made.kept;
+    };
+    const PART_EVENTS = new Set(["menu", ...Object.keys(OPTION_OF)]);
+    // Read from the tree only when the user does something to a part, not at each render: a sidebar renders at every change of the state, several times a second, and is clicked far less often.
+    let functions = null;
+    const functionFor = (name, payload) => {
+      if (functions === null) functions = functionsOf(lastTree === undefined ? null : lastTree);
+      const kept = keptFor(functions.get(name), String(payload.id));
+      return name === "menu" && kept !== undefined && kept !== BARE ? keptFor(kept, String(payload.item)) : kept;
+    };
+    // Said once for each part, and only so often: a lens whose parts all lack a function would fill its log.
+    // Not for a part the tree no longer holds: a click sent just before the tree changed, or the text of a field that has gone, is no mistake of the lens's.
+    const sayMissing = (name, payload) => {
+      const what = name === "menu" ? "the menu item " + JSON.stringify(payload.item) + " of " + JSON.stringify(payload.id) : "the " + name + " on " + JSON.stringify(payload.id);
+      if (missing.size >= MAX_MISSING_LINES || missing.has(what)) return;
+      missing.add(what);
+      print(what + " reached no " + (name === "menu" ? "onClick of the item" : OPTION_OF[name]) + ": a part takes it with a function of its own, and the lens's event does not get it");
     };
 
     const WORD_BREAKS = "/-_. :";
@@ -255,6 +348,19 @@ const val LENS_BOOTSTRAP = """
       const toggle = (id) => {
         if (!checks.delete(id)) checks.add(id);
       };
+      const choose = (value) => {
+        if (value !== null && typeof given.onChoose === "function") given.onChoose(value);
+      };
+      const typed = (payload) => {
+        query = String(payload.text === undefined || payload.text === null ? "" : payload.text);
+        refresh(null);
+        if (typeof given.onChange === "function") given.onChange(query);
+      };
+      const clicked = (entry) => () => {
+        cursor = entry.id;
+        if (multiple) toggle(entry.id);
+        else choose(entry.item);
+      };
       const chosen = () => {
         if (!multiple) return selected();
         if (checks.size > 0) {
@@ -303,36 +409,25 @@ const val LENS_BOOTSTRAP = """
           return checked();
         },
         event(name, payload) {
-          if (name === "change" && payload.id === field) {
-            query = String(payload.text === undefined || payload.text === null ? "" : payload.text);
-            refresh(null);
-          } else if (name === "key") {
-            if (payload.key === "down") move(1, true);
-            else if (payload.key === "up") move(-1, true);
-            else if (payload.key === "pagedown") move(page, false);
-            else if (payload.key === "pageup") move(-page, false);
-            else if (payload.key === "enter") return chosen();
-            else if (multiple && payload.key === "tab" && !payload.ctrl && !payload.alt && !payload.cmd && cursor !== null) {
-              toggle(cursor);
-              move(payload.shift === true ? -1 : 1, false);
-            }
-          } else if (name === "click" && typeof payload.id === "string" && payload.id.startsWith(rowPrefix)) {
-            const entry = shown().find((one) => one.row === payload.id);
-            if (!entry) return null;
-            cursor = entry.id;
-            if (!multiple) return entry.item;
-            toggle(entry.id);
+          if (name !== "key") return;
+          if (payload.key === "down") move(1, true);
+          else if (payload.key === "up") move(-1, true);
+          else if (payload.key === "pagedown") move(page, false);
+          else if (payload.key === "pageup") move(-page, false);
+          else if (payload.key === "enter") choose(chosen());
+          else if (multiple && payload.key === "tab" && !payload.ctrl && !payload.alt && !payload.cmd && cursor !== null) {
+            toggle(cursor);
+            move(payload.shift === true ? -1 : 1, false);
           }
-          return null;
         },
         view() {
           const rows = shown();
-          const parts = [ui.textField(field, "", given.placeholder === undefined || given.placeholder === null ? undefined : { placeholder: String(given.placeholder) }), ui.divider()];
+          const parts = [ui.textField(field, "", withOptions({ onChange: typed }, given.placeholder === undefined || given.placeholder === null ? null : { placeholder: String(given.placeholder) })), ui.divider()];
           if (rows.length === 0) {
             parts.push(ui.text(empty, { style: "dim" }));
           } else {
             const at = rows.find((entry) => entry.id === cursor);
-            parts.push(ui.scroll(rows.map((entry) => ui.button(entry.row, [rowView(entry, entry.id === cursor)], { selected: entry.id === cursor })), { reveal: at ? at.row : undefined }));
+            parts.push(ui.scroll(rows.map((entry) => ui.button(entry.row, [rowView(entry, entry.id === cursor)], { selected: entry.id === cursor, onClick: clicked(entry) })), { reveal: at ? at.row : undefined }));
           }
           if (matched.length > rows.length) parts.push(ui.text(matched.length - rows.length + " more", { style: "dim" }));
           if (checks.size > 0) parts.push(ui.text(checks.size + " checked", { style: "dim" }));
@@ -405,24 +500,30 @@ const val LENS_BOOTSTRAP = """
       const field = "action:input:" + ++questions;
       let text = given.value === undefined || given.value === null ? "" : String(given.value);
       const placeholder = given.placeholder === undefined || given.placeholder === null ? undefined : { placeholder: String(given.placeholder) };
+      const typed = (payload) => {
+        text = String(payload.text === undefined || payload.text === null ? "" : payload.text);
+      };
       return ask({
-        view: () => ui.textField(field, text, placeholder),
+        view: () => ui.textField(field, text, withOptions({ onChange: typed }, placeholder)),
         event(name, payload) {
-          if (name === "change" && payload.id === field) text = String(payload.text === undefined || payload.text === null ? "" : payload.text);
-          else if (name === "key" && payload.key === "enter") question.answer(text);
+          if (name === "key" && payload.key === "enter") question.answer(text);
         },
       });
     };
     const choose = (items, options) => {
       const given = options || {};
-      const list = chooser({ items, placeholder: given.placeholder, empty: given.empty, limit: given.limit, multiple: given.multiple === true, id: "action:choose:" + ++questions });
-      return ask({
-        view: () => list.view(),
-        event(name, payload) {
-          const chosen = list.event(name, payload);
-          if (chosen !== null) question.answer(chosen);
+      const list = chooser({
+        items,
+        placeholder: given.placeholder,
+        empty: given.empty,
+        limit: given.limit,
+        multiple: given.multiple === true,
+        id: "action:choose:" + ++questions,
+        onChoose: (chosen) => {
+          if (question !== null) question.answer(chosen);
         },
       });
+      return ask({ view: () => list.view(), event: (name, payload) => list.event(name, payload) });
     };
     const runProgram = (argv, options) =>
       new Promise((resolve, reject) => {
@@ -537,13 +638,26 @@ const val LENS_BOOTSTRAP = """
           const message = JSON.parse(raw);
           if ("state" in message) lastState = message.state;
           if (message.start && lens.start) lens.start(lastState);
-          if (message.event && lens.event) lens.event(message.event.name, message.event.payload || {}, lastState);
+          if (message.event) {
+            const name = message.event.name;
+            const payload = message.event.payload || {};
+            if (PART_EVENTS.has(name)) {
+              const made = functionFor(name, payload);
+              if (made === BARE) sayMissing(name, payload);
+              else if (made !== undefined) made(payload, lastState);
+            } else if (lens.event) {
+              lens.event(name, payload, lastState);
+            }
+          }
           const rendered = lens.render ? lens.render(lastState) : null;
           const tree = rendered === undefined ? null : rendered;
           // A lens that returns the tree it returned last time skips the copy to nikol and nikol's reading of it.
           if (tree === lastTree) return '{"same":true}';
+          // Kept only once the tree can be sent: after a tree that failed, Nikol still shows the one before, whose functions must stay, and the same tree returned again must fail again.
+          const reply = JSON.stringify({ tree });
           lastTree = tree;
-          return JSON.stringify({ tree });
+          functions = null;
+          return reply;
         } catch (e) {
           // QuickJS throws null when the lens is out of memory and has no room left for the error that would say so; the text is written out, since building one could fail again.
           if (e === null) return '{"error":"the lens threw null, as QuickJS does for a lens that is out of memory"}';

@@ -120,7 +120,7 @@ abstract class EngineContractTest {
       """
       var clicks = 0;
       nikol.register({
-        event(name, payload) { if (name === "click" && payload.id === "plus") clicks++; },
+        event(name, payload) { if (name === "timer" && payload.id === "plus") clicks++; },
         render() { return nikol.ui.text("clicks " + clicks); },
       });
       """,
@@ -129,8 +129,317 @@ abstract class EngineContractTest {
     engine.dispatch("""{"state":{}}""").reply()
     assertEquals(
       """{"tree":{"type":"text","text":"clicks 1"}}""",
-      engine.dispatch("""{"event":{"name":"click","payload":{"id":"plus"}}}""").reply(),
+      engine.dispatch("""{"event":{"name":"timer","payload":{"id":"plus"}}}""").reply(),
     )
+  }
+
+  @Test
+  fun aClickRunsTheFunctionOfTheButtonWithItsIdAndIsNotCopiedToTheTree() {
+    val engine = engine()
+    engine.load(
+      """
+      let said = "";
+      nikol.register({
+        render() {
+          return nikol.ui.column([
+            nikol.ui.button("plus", [], { onClick: (payload, state) => { said = payload.id + " in " + state.name; } }),
+            nikol.ui.button("minus", [], { onClick: () => { said = "minus"; } }),
+            nikol.ui.text(said),
+          ]);
+        },
+      });
+      """,
+    ).reply()
+
+    assertEquals(
+      """{"tree":{"type":"column","children":[{"type":"button","id":"plus","children":[]},{"type":"button","id":"minus","children":[]},{"type":"text","text":""}]}}""",
+      engine.dispatch("""{"state":{"name":"nikol"}}""").reply(),
+    )
+    assertTrue("\"text\":\"plus in nikol\"" in engine.sent("click", """{"id":"plus"}"""))
+  }
+
+  @Test
+  fun whatTheUserDoesToAPartNeverReachesTheLensEvent() {
+    val engine = engine()
+    engine.load(
+      """
+      const seen = [];
+      nikol.register({
+        event(name) { seen.push(name); },
+        render() { return nikol.ui.column([nikol.ui.button("a", [], { onClick: () => seen.push("onClick") }), nikol.ui.text(seen.join(" "))]); },
+      });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    for (name in listOf("click", "menu", "select", "change", "submit", "cancel", "reorder")) engine.sent(name, """{"id":"none"}""")
+    assertEquals(emptyList(), host.logged)
+    engine.sent("click", """{"id":"a"}""")
+    assertTrue("\"text\":\"onClick key\"" in engine.sent("key", """{"key":"a"}"""))
+  }
+
+  @Test
+  fun eachEventOfAPartRunsItsOwnFunctionAlsoWhenTwoPartsShareAnId() {
+    val engine = engine()
+    engine.load(
+      """
+      const seen = [];
+      const say = (what) => (payload) => seen.push(what + ":" + JSON.stringify(payload));
+      const { ui } = nikol;
+      nikol.register({
+        render() {
+          return ui.panel({
+            header: [ui.closeButton("x", { onClick: say("close") })],
+            body: ui.column([
+              ui.column([ui.button("w", [], { onClick: say("click") })], { id: "w", reorder: "rows", onReorder: say("reorder") }),
+              ui.tabs("t", "a", [{ id: "a", label: "A" }], { onSelect: say("tabs") }),
+              ui.select("s", "a", [{ id: "a", label: "A" }], { onSelect: say("select") }),
+              ui.slider("v", 1, { onChange: say("slider") }),
+              ui.switch("sw", true, { onClick: say("switch") }),
+              ui.checkbox("c", true, "C", { onClick: say("checkbox") }),
+              ui.disclosure("d", true, [], { onClick: say("disclosure") }),
+              ui.textField("f", "", { onChange: say("typed"), onSubmit: say("submit"), onCancel: say("cancel") }),
+              ui.text(seen.join(" ")),
+            ]),
+          });
+        },
+      });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    val sent = listOf(
+      "click" to "x", "click" to "w", "reorder" to "w", "select" to "t", "select" to "s", "change" to "v", "click" to "sw", "click" to "c", "click" to "d",
+      "change" to "f", "submit" to "f", "cancel" to "f",
+    )
+    val reply = sent.map { (name, id) -> engine.sent(name, """{"id":"$id"}""") }.last()
+
+    val expected = listOf("close" to "x", "click" to "w", "reorder" to "w", "tabs" to "t", "select" to "s", "slider" to "v", "switch" to "sw", "checkbox" to "c", "disclosure" to "d", "typed" to "f", "submit" to "f", "cancel" to "f")
+      .joinToString(" ") { (what, id) -> """$what:{\"id\":\"$id\"}""" }
+    assertTrue(expected in reply, reply)
+  }
+
+  @Test
+  fun aMenuItemRunsItsOwnFunction() {
+    val engine = engine()
+    engine.load(
+      """
+      const seen = [];
+      const item = (id) => ({ id, label: id, onClick: (payload) => seen.push(payload.id + ">" + payload.item) });
+      nikol.register({
+        render() {
+          return nikol.ui.column([
+            nikol.ui.button("row", [], { menu: [item("close"), item("rename")], onClick: () => seen.push("click") }),
+            nikol.ui.menuButton("more", [], { items: [item("close")] }),
+            nikol.ui.text(seen.join(" ")),
+          ]);
+        },
+      });
+      """,
+    ).reply()
+
+    assertFalse("onClick" in engine.dispatch("""{"state":{}}""").reply())
+    engine.sent("menu", """{"id":"row","item":"rename"}""")
+    engine.sent("menu", """{"id":"more","item":"close"}""")
+    assertTrue("\"text\":\"row>rename more>close\"" in engine.sent("menu", """{"id":"more","item":"rename"}"""))
+  }
+
+  @Test
+  fun aTreeReturnedAgainKeepsItsFunctionsAndANewOneReplacesThem() {
+    val engine = engine()
+    engine.load(
+      """
+      let clicks = 0;
+      let tree = null;
+      nikol.register({
+        event(name) { if (name === "timer") tree = nikol.ui.button("b", [nikol.ui.text("new")], { onClick: () => { clicks += 10; } }); },
+        render() {
+          if (tree === null) tree = nikol.ui.button("a", [], { onClick: () => { clicks++; nikol.run("clicked", { clicks }); } });
+          return tree;
+        },
+      });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals("""{"same":true}""", engine.sent("click", """{"id":"a"}"""))
+    assertEquals("""{"same":true}""", engine.sent("click", """{"id":"a"}"""))
+    engine.sent("timer")
+    engine.sent("click", """{"id":"a"}""")
+
+    assertEquals(listOf("clicked" to """{"clicks":1}""", "clicked" to """{"clicks":2}"""), host.commands)
+  }
+
+  @Test
+  fun anEventThatReachesNoFunctionIsLoggedOnceForItsPart() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.button("a", [], { menu: [{ id: "close", label: "Close" }] }); } });""").reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    repeat(2) { engine.sent("click", """{"id":"a"}""") }
+    engine.sent("menu", """{"id":"a","item":"close"}""")
+
+    assertEquals(
+      listOf(
+        """the click on "a" reached no onClick: a part takes it with a function of its own, and the lens's event does not get it""",
+        """the menu item "close" of "a" reached no onClick of the item: a part takes it with a function of its own, and the lens's event does not get it""",
+      ),
+      host.logged,
+    )
+  }
+
+  @Test
+  fun aLensWithoutFunctionsDoesNotFillItsLog() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.column(Array.from({ length: 50 }, (_, row) => nikol.ui.button("row:" + row, []))); } });""").reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    repeat(50) { engine.sent("click", """{"id":"row:$it"}""") }
+
+    assertEquals(20, host.logged.size)
+  }
+
+  // A click sent just before the tree changed, or the text of a field that has gone, is no mistake of the lens's.
+  @Test
+  fun anEventForAPartTheTreeNoLongerHoldsIsNotLogged() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.button("a", [], { menu: [{ id: "close", label: "Close" }], onClick: () => {} }); } });""").reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    engine.sent("click", """{"id":"gone"}""")
+    engine.sent("submit", """{"id":"rename:1","text":"dev"}""")
+    engine.sent("menu", """{"id":"gone","item":"close"}""")
+    engine.sent("menu", """{"id":"a","item":"gone"}""")
+
+    assertEquals(emptyList(), host.logged)
+  }
+
+  // A sidebar renders at every change of the state, several times a second, so the tree is read for its functions only when the user does something to a part.
+  @Test
+  fun theTreeIsReadForItsFunctionsOnlyWhenThePartsAreUsed() {
+    val engine = engine()
+    engine.load(
+      """
+      let reads = 0;
+      let clicks = 0;
+      nikol.register({
+        render() {
+          const button = { type: "button", id: "a", children: [nikol.ui.text(reads + " reads, " + clicks + " clicks")] };
+          Object.defineProperty(button, "onClick", { get() { reads++; return () => { clicks++; }; } });
+          return button;
+        },
+      });
+      """,
+    ).reply()
+
+    repeat(5) { engine.dispatch("""{"state":{"n":$it}}""").reply() }
+    assertTrue("0 reads, 0 clicks" in engine.dispatch("""{"state":{}}""").reply())
+    assertTrue("1 reads, 1 clicks" in engine.sent("click", """{"id":"a"}"""))
+  }
+
+  // Nikol cuts some ids at a hundred characters, so a longer id is also found by its first hundred; that must not take the click of a part whose id is those hundred.
+  @Test
+  fun aLongIdDoesNotTakeTheClickOfThePartWhoseIdIsItsFirstHundredCharacters() {
+    val short = "a".repeat(100)
+    for (order in listOf("[short, long]", "[long, short]")) {
+      val engine = engine()
+      engine.load(
+        """
+        const short = "$short";
+        const long = short + "x";
+        nikol.register({ render() { return nikol.ui.column($order.map((id) => nikol.ui.closeButton(id, { onClick: () => nikol.run(id === short ? "short" : "long") }))); } });
+        """,
+      ).reply()
+      engine.dispatch("""{"state":{}}""").reply()
+      host.commands.clear()
+      engine.sent("click", """{"id":"$short"}""")
+      assertEquals(listOf("short"), host.commands.map { it.first }, order)
+    }
+  }
+
+  @Test
+  fun twoLongIdsWithTheSameFirstHundredCharactersAreNotFoundByThem() {
+    val start = "a".repeat(100)
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.column(["x", "y"].map((end) => nikol.ui.closeButton("$start" + end, { onClick: () => nikol.run(end) }))); } });""").reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    engine.sent("click", """{"id":"$start"}""")
+    engine.sent("click", """{"id":"${start}y"}""")
+
+    assertEquals(listOf("y"), host.commands.map { it.first })
+  }
+
+  // Nikol leaves out a menu item whose id is not a text, so its function must not answer for the item shown under the same text.
+  @Test
+  fun aMenuItemWhoseIdIsNotATextHasNoFunction() {
+    val engine = engine()
+    engine.load(
+      """
+      const menu = [{ id: "5", label: "Shown", onClick: () => nikol.run("shown") }, { id: 5, label: "Dropped", onClick: () => nikol.run("dropped") }];
+      nikol.register({ render() { return nikol.ui.button("b", [], { menu }); } });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    engine.sent("menu", """{"id":"b","item":"5"}""")
+
+    assertEquals(listOf("shown"), host.commands.map { it.first })
+  }
+
+  @Test
+  fun aTreeThatCannotBeSentLeavesTheFunctionsOfTheTreeShown() {
+    val engine = engine()
+    engine.load(
+      """
+      let broken = false;
+      nikol.register({
+        event(name) { if (name === "timer") broken = !broken; },
+        render() {
+          if (broken) return nikol.ui.column([nikol.ui.button("a", [], { onClick: () => nikol.run("new") }), nikol.ui.text("x", { width: 10n })]);
+          return nikol.ui.button("a", [], { onClick: () => nikol.run("shown") });
+        },
+      });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertIs<LensResult.Failed>(engine.dispatch("""{"event":{"name":"timer","payload":{}}}"""))
+    assertIs<LensResult.Failed>(engine.dispatch("""{"state":{}}"""), "the same broken tree fails again rather than passing for the one shown")
+    host.commands.clear()
+    assertIs<LensResult.Failed>(engine.dispatch("""{"event":{"name":"click","payload":{"id":"a"}}}"""))
+
+    assertEquals(listOf("shown"), host.commands.map { it.first })
+  }
+
+  @Test
+  fun aTreeThatHoldsItselfFailsAtOnce() {
+    val engine = engine()
+    engine.load(
+      """
+      nikol.register({
+        render() {
+          const column = nikol.ui.column([]);
+          column.children.push(column, column);
+          return column;
+        },
+      });
+      """,
+    ).reply()
+
+    val started = System.nanoTime()
+    val failed = assertIs<LensResult.Failed>(engine.dispatch("""{"state":{}}"""))
+
+    assertFalse(failed.stopped, failed.message)
+    assertTrue((System.nanoTime() - started) / 1_000_000 < 1_000, failed.message)
+  }
+
+  @Test
+  fun aPartNamedAfterSomethingEveryObjectHasIsLeftToNikol() {
+    val engine = engine()
+    engine.load("""nikol.register({ render() { return nikol.ui.column([{ type: "constructor", id: "x" }, { type: "__proto__", id: "y" }, { type: "toString", id: "z", children: [] }]); } });""").reply()
+
+    assertTrue("\"type\":\"constructor\"" in engine.dispatch("""{"state":{}}""").reply())
   }
 
   // A call past the limit stops the lens and the reply is then a failure, so this holds the slowest input the list's own limits allow inside one call:
@@ -143,21 +452,14 @@ abstract class EngineContractTest {
       const list = nikol.chooser({ limit: 2 });
       list.items = Array.from({ length: 10000 }, (_, at) => ({ id: at, title: "a".repeat(380) + "/File" + at + ".kz" }));
       nikol.register({
-        event(name, payload) { list.event(name, payload); },
-        render() { return nikol.ui.text(list.selected.id + " of " + list.view().children.length); },
+        render() { return nikol.ui.column([nikol.ui.text(list.selected.id + " of " + list.view().children.length), list.view()]); },
       });
       """,
     ).reply()
 
     engine.dispatch("""{"state":{}}""").reply()
-    assertEquals(
-      """{"tree":{"type":"text","text":"0 of 4"}}""",
-      engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"kz kz kz kz kz kz kz kz"}}}""").reply(),
-    )
-    assertEquals(
-      """{"tree":{"type":"text","text":"4242 of 3"}}""",
-      engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"e4242 kz"}}}""").reply(),
-    )
+    assertTrue("\"text\":\"0 of 4\"" in engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"kz kz kz kz kz kz kz kz"}}}""").reply())
+    assertTrue("\"text\":\"4242 of 3\"" in engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"e4242 kz"}}}""").reply())
   }
 
   @Test

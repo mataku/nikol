@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-globalThis.nikol = { register: () => {}, ui: { headerButton: (id) => ({ type: "headerButton", id }) } };
-const { buttonsOf } = await import("./main.js");
+import { load } from "../nikol-node.js";
+
+const MAIN = new URL("./main.js", import.meta.url);
+const { buttonsOf } = (await load(MAIN, { place: "header" })).module;
 
 test("every item gets a header button, in the order Nikol lists them", () => {
   const items = [
@@ -18,4 +20,10 @@ test("every item gets a header button, in the order Nikol lists them", () => {
 
 test("a state without items gives no buttons", () => {
   assert.deepEqual(buttonsOf(undefined), []);
+});
+
+test("the header is a row of the buttons Nikol lists", async () => {
+  const { start } = await load(MAIN, { place: "header" });
+  const tree = start({ header: { items: [{ id: "inbox", name: "Inbox", kind: "side", tooltip: null }] } });
+  assert.deepEqual(tree, { type: "row", children: [{ type: "headerButton", id: "inbox", fontSize: 12 }], gap: 4 });
 });

@@ -1,3 +1,5 @@
+/// <reference path="../nikol.d.ts" />
+// @ts-check
 // A Markdown file beside the terminal. Opened as a popup, it lists the Markdown files of the repository the shown tab is in;
 // type to filter, and Enter shows the chosen file in the lens's side, which follows the file as it is saved.
 // The popup's key is set in Settings > Keyboard, and the × in the side's title row hides the side.
@@ -43,7 +45,7 @@ export function typedOf(key) {
   return key.key.length === 1 ? key.key : null;
 }
 
-function createPicker(nikol) {
+function picker() {
   const { ui } = nikol;
   const model = { root: null, where: null, files: [], typed: "", at: 0, note: "Looking for Markdown files…" };
   let tree = null;
@@ -60,7 +62,7 @@ function createPicker(nikol) {
     const rows = matches();
     const list = rows.length === 0
       ? [ui.text(model.note ?? "No file matches", { style: "dim" })]
-      : rows.map((file, index) => ui.button(`file:${index}`, [ui.row([ui.text(file, { maxLines: 1 })], { height: 26, padding: 4 })], { selected: index === model.at }));
+      : rows.map((file, index) => ui.button(`file:${index}`, [ui.row([ui.text(file, { maxLines: 1 })], { height: 26, padding: 4 })], { selected: index === model.at, onClick: () => choose(file) }));
     return ui.column(
       [
         ui.row([ui.text(`› ${model.typed}`, { maxLines: 1 }), ui.text(model.root ? labelOf(model.root, nikol.home) : "", { style: "dim", grow: false, maxLines: 1 })], { height: 30, gap: 8, padding: 4 }),
@@ -107,8 +109,7 @@ function createPicker(nikol) {
         else return;
         if (payload.key === "backspace" || typed !== null) model.at = 0;
       }
-      if (name === "click" && payload.id.startsWith("file:")) return choose(matches()[Number(payload.id.slice(5))]);
-      tree = view();
+        tree = view();
     },
     render() {
       return tree;
@@ -116,7 +117,7 @@ function createPicker(nikol) {
   };
 }
 
-function createViewer(nikol) {
+function viewer() {
   const { ui } = nikol;
   const model = { file: null, text: null, error: null };
   let tree = null;
@@ -168,8 +169,4 @@ function createViewer(nikol) {
   };
 }
 
-export function createMarkdown(nikol) {
-  return nikol.place === "popup" ? createPicker(nikol) : createViewer(nikol);
-}
-
-if (globalThis.nikol?.exec) globalThis.nikol.register(createMarkdown(globalThis.nikol));
+nikol.register(nikol.place === "popup" ? picker() : viewer());

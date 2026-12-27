@@ -1,3 +1,5 @@
+/// <reference path="../nikol.d.ts" />
+// @ts-check
 // nikol's header: the buttons at the right end of the tab bar, one for each lens whose manifest has a "button", in the order of their folder names, then the Scheduler's.
 // To change it, such as its font sizes, click Export beside it in Settings, under Appearance, or copy this folder into ~/.config/nikol/lenses/header yourself, and edit it there; nikol then runs your copy.
 // To hide every button, put only a manifest.json with "enabled": false in that folder.

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-globalThis.nikol = { register: () => {}, ui: {} };
-const { agentLines, nestedLines, menuOf, workspaceLook, workspaceMove, reorderGroup, orderItems, sectionsOf, workspaceMenu, moveOf } = await import("./main.js");
+import { load, find } from "../nikol-node.js";
+
+const MAIN = new URL("./main.js", import.meta.url);
+const { agentLines, nestedLines, menuOf, workspaceLook, workspaceMove, reorderGroup, orderItems, sectionsOf, workspaceMenu, moveOf } = (await load(MAIN)).module;
 
 const agent = (name, status, children = []) => ({ app: "claude-code", name, status, unread: false, message: "", since: 1000, children });
 const tab = (id, name, agents = [], extra = {}) => ({ id, name, directory: `/src/${name}`, active: false, agents, session: null, shown: false, startedBy: null, idleWorkers: 0, app: null, ...extra });
@@ -146,4 +148,112 @@ test("a section and a workspace each move with their own command", () => {
 
 test("a workspace is dragged only among those of its section", () => {
   assert.equal(reorderGroup({ workspaceOrder: "manual" }, "projects"), "projects");
+});
+
+const shown = (layout, from = withProject) => ({ ...from, workspaceOrder: "manual", sidebar: { layout, sections: ["projects", "workspaces"] } });
+const sidebar = () => load(MAIN, { place: "sidebar" });
+
+function partsOf(tree, into = []) {
+  if (tree === null || typeof tree !== "object") return into;
+  if (Array.isArray(tree)) {
+    for (const one of tree) partsOf(one, into);
+    return into;
+  }
+  into.push(tree);
+  return partsOf(tree.children, into);
+}
+// The agents' buttons end in the number of their line, which shifts with the list.
+const agentButton = (tree, tab) => partsOf(tree).find((part) => part.type === "button" && part.id.startsWith(`tab:${tab}:`));
+
+test("the heading's buttons open the list of projects, a new project's form and a new workspace", async () => {
+  const { calls, start, event } = await sidebar();
+  start(shown("split"));
+  event("click", { id: "projects.list" });
+  event("click", { id: "project.create" });
+  event("click", { id: "workspace.create" });
+  assert.deepEqual(calls, [["run", "lens.popup.toggle", { id: "projects" }], ["run", "project.form.open", {}], ["run", "workspace.create", {}]]);
+});
+
+test("a click on a workspace, or on its name above its agents, goes to it, and one on an agent goes to its tab", async () => {
+  const { calls, start, event } = await sidebar();
+  const tree = start(shown("split"));
+  event("click", { id: "workspace:2" });
+  event("click", { id: "group:3" });
+  event("click", { id: agentButton(tree, 3).id });
+  assert.deepEqual(calls, [["run", "workspace.select", { id: 2 }], ["run", "workspace.select", { id: 3 }], ["run", "tab.select", { id: 3 }]]);
+});
+
+test("a subagent's line goes to the tab of the agent that runs it", async () => {
+  const { calls, start, event } = await sidebar();
+  const explore = partsOf(start(shown("nested"))).filter((part) => part.type === "button" && part.id.startsWith("tab:1:"))[1];
+  event("click", { id: explore.id });
+  assert.deepEqual(calls, [["run", "tab.select", { id: 1 }]]);
+});
+
+test("the heading's menu sets the order chosen", async () => {
+  const { calls, start, event } = await sidebar();
+  start(shown("split"));
+  event("menu", { id: "workspace.order", item: "recent" });
+  assert.deepEqual(calls, [["run", "settings.workspaceOrder.set", { order: "recent" }]]);
+});
+
+test("Rename puts a field in the workspace's row, and Return renames it", async () => {
+  const { calls, start, event } = await sidebar();
+  start(shown("split"));
+  const field = find(event("menu", { id: "workspace:2", item: "rename" }), "rename:2", "textField");
+  assert.equal(field.value, "dotfiles");
+  assert.equal(find(event("submit", { id: "rename:2", text: "config" }), "rename:2", "textField"), null);
+  assert.deepEqual(calls, [["run", "workspace.rename", { id: 2, name: "config" }]]);
+});
+
+test("Escape gives a rename up", async () => {
+  const { calls, start, event } = await sidebar();
+  start(shown("split"));
+  event("menu", { id: "workspace:2", item: "rename" });
+  assert.equal(find(event("cancel", { id: "rename:2" }), "rename:2", "textField"), null);
+  assert.deepEqual(calls, []);
+});
+
+test("a workspace's menu closes it, and a project's opens its form", async () => {
+  const { calls, start, event } = await sidebar();
+  start(shown("split"));
+  event("menu", { id: "workspace:9", item: `edit:${ruby}` });
+  event("menu", { id: "workspace:9", item: "close" });
+  event("menu", { id: "workspace:2", item: "close" });
+  assert.deepEqual(calls, [["run", "project.form.open", { id: ruby }], ["run", "workspace.close", { id: 9 }], ["run", "workspace.close", { id: 2 }]]);
+});
+
+test("a worker's menu closes its tab, and its agent's closes the workers that are done", async () => {
+  const { calls, start, event } = await sidebar();
+  const tree = start(shown("split"));
+  event("menu", { id: agentButton(tree, 3).id, item: "close" });
+  event("menu", { id: agentButton(tree, 1).id, item: "closeIdle" });
+  assert.deepEqual(calls, [["run", "tab.close", { id: 3 }], ["run", "agent.run.closeIdle", { id: 1 }]]);
+});
+
+test("dragging a workspace or a section moves it", async () => {
+  const { calls, start, event } = await sidebar();
+  start(shown("nested"));
+  event("reorder", { id: "workspace:3", before: "workspace:1" });
+  event("reorder", { id: "workspace:2", before: null });
+  event("reorder", { id: "section:workspaces", before: "section:projects" });
+  assert.deepEqual(calls, [
+    ["run", "workspace.move", { id: 3, before: 1 }],
+    ["run", "workspace.move", { id: 2, before: null }],
+    ["run", "sidebar.section.move", { id: "workspaces", before: "projects" }],
+  ]);
+});
+
+test("every part the user can click, choose from or drag has a function, in both layouts", async () => {
+  for (const layout of ["split", "nested"]) {
+    const { logs, start, event } = await sidebar();
+    const parts = partsOf(start(shown(layout)));
+    for (const part of parts) {
+      if (part.type === "button") event("click", { id: part.id });
+      if (part.type === "column" && part.id !== undefined) event("reorder", { id: part.id, before: null });
+      for (const item of part.menu ?? part.items ?? []) if (item.id !== "rename") event("menu", { id: part.id, item: item.id });
+    }
+    assert.ok(parts.some((part) => part.type === "menuButton"));
+    assert.deepEqual(logs, []);
+  }
 });

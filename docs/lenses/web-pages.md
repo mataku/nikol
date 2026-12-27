@@ -5,7 +5,7 @@ A panel or side lens with `"permissions": { "webview": true }` in its manifest c
 ```js
 render() {
   return ui.panel({
-    header: [ui.fill(), ui.switch("dark", dark)],
+    header: [ui.fill(), ui.switch("dark", dark, { onClick: () => { dark = !dark; } })],
     body: ui.webview("preview", { url: "http://localhost:5173", colorScheme: dark ? "dark" : "light" }),
   });
 }

@@ -13,15 +13,12 @@ const files = [
 let sort = "name";
 
 register({
-  event(name, payload) {
-    if (name === "select" && payload.id === "sort") sort = payload.item;
-  },
   render() {
     const sorted = [...files].sort((a, b) =>
       sort === "name" ? a.name.localeCompare(b.name) : sort === "date" ? b.date - a.date : b.size - a.size,
     );
     return ui.column([
-      ui.row([ui.text("Sort by"), ui.fill(), ui.select("sort", sort, items)], { align: "center" }),
+      ui.row([ui.text("Sort by"), ui.fill(), ui.select("sort", sort, items, { onSelect: (payload) => { sort = payload.item; } })], { align: "center" }),
       ...sorted.map((f) => ui.item(f.name, { note: `${f.size} KB` })),
     ], { gap: 8 });
   },

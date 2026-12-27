@@ -114,8 +114,10 @@ class LensPopupTest {
       """
       let typed = "";
       nikol.register({
-        event(name, payload) { if (name === "change") typed = payload.id + ":" + payload.text; },
-        render() { return nikol.ui.column([nikol.ui.textField("q", "", { placeholder: "Search" }), nikol.ui.text(typed)]); },
+        render() {
+          const onChange = (payload) => { typed = payload.id + ":" + payload.text; };
+          return nikol.ui.column([nikol.ui.textField("q", "", { placeholder: "Search", onChange }), nikol.ui.text(typed)]);
+        },
       });
       """,
     )

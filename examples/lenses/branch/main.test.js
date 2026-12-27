@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { createBranch, shownTab } = await import("./main.js");
+import { load } from "../nikol-node.js";
+
+const MAIN = new URL("./main.js", import.meta.url);
+const { shownTab } = (await load(MAIN)).module;
 
 const STATE = {
   workspaces: [
@@ -17,14 +20,8 @@ const STATE = {
   ],
 };
 
-function fakeNikol() {
-  const calls = [];
-  const element = (type) => (first, options) => ({ type, first, ...options });
-  const ui = { column: element("column"), text: element("text"), divider: element("divider"), textField: (id, value, options) => ({ type: "textField", id, ...options }) };
-  return { calls, ui, exec: (command, params) => calls.push(["exec", command, params]), popup: { close: () => calls.push(["close"]) } };
-}
-
-const statusOf = (lens) => lens.render(STATE).first[2];
+const statusOf = (tree) => tree.children[2];
+const create = (params) => ["exec", { id: "create", command: "create", timeout: null, params }];
 
 test("the tab that takes input is the active pane of the workspace on screen", () => {
   assert.equal(shownTab(STATE).id, 9);
@@ -32,43 +29,45 @@ test("the tab that takes input is the active pane of the workspace on screen", (
   assert.equal(shownTab({ workspaces: [{ active: true, tabs: [] }] }), null);
 });
 
-test("Enter creates the branch typed in the folder of the tab on screen, and the popup closes when git is done", () => {
-  const nikol = fakeNikol();
-  const lens = createBranch(nikol);
-  assert.equal(statusOf(lens).first, "In nikol · develop");
-  lens.event("key", { key: "enter" }, STATE);
-  assert.deepEqual(nikol.calls, [], "nothing runs without a name");
-  lens.event("change", { id: "name", text: " feature/x " }, STATE);
-  lens.event("key", { key: "enter" }, STATE);
-  lens.event("key", { key: "enter" }, STATE);
-  assert.deepEqual(nikol.calls, [["exec", "create", { name: "feature/x", dir: "/Users/me/src/nikol" }]], "a second Enter waits for the first");
-  assert.equal(statusOf(lens).first, "Creating…");
-  lens.event("exec", { command: "create", code: 0, stdout: "", stderr: "Switched to a new branch 'feature/x'\n", error: null }, STATE);
-  assert.deepEqual(nikol.calls.at(-1), ["close"]);
+test("Enter creates the branch typed in the folder of the tab on screen, and the popup closes when git is done", async () => {
+  const { calls, logs, render, event } = await load(MAIN, { place: "popup" });
+  assert.deepEqual(statusOf(render(STATE)), { type: "text", text: "In nikol · develop", style: "dim" });
+  event("key", { key: "enter" });
+  assert.deepEqual(calls, [], "nothing runs without a name");
+  event("change", { id: "name", text: " feature/x " });
+  event("key", { key: "enter" });
+  const waiting = event("key", { key: "enter" });
+  assert.deepEqual(calls, [create({ name: "feature/x", dir: "/Users/me/src/nikol" })], "a second Enter waits for the first");
+  assert.equal(statusOf(waiting).text, "Creating…");
+  event("exec", { command: "create", code: 0, stdout: "", stderr: "Switched to a new branch 'feature/x'\n", error: null });
+  assert.deepEqual(calls.at(-1), ["run", "lens.popup.close", {}]);
+  assert.deepEqual(logs, []);
 });
 
-test("what git says when it fails stays in the popup", () => {
-  const nikol = fakeNikol();
-  const lens = createBranch(nikol);
-  lens.event("change", { id: "name", text: "main" }, STATE);
-  lens.event("key", { key: "enter" }, STATE);
-  lens.event("exec", { command: "create", code: 128, stdout: "", stderr: "fatal: a branch named 'main' already exists\n", error: null }, STATE);
-  assert.equal(statusOf(lens).first, "fatal: a branch named 'main' already exists");
-  assert.equal(nikol.calls.length, 1);
-  lens.event("key", { key: "enter" }, STATE);
-  lens.event("exec", { command: "create", error: "invalid-params" }, STATE);
-  assert.equal(statusOf(lens).first, "Nikol refused that name or the tab's folder; the lens's log says which");
-  lens.event("change", { id: "name", text: "other" }, STATE);
-  assert.equal(statusOf(lens).first, "In nikol · develop", "typing again takes the failure away");
-  lens.event("key", { key: "enter" }, STATE);
-  lens.event("exec", { command: "create", error: "no-directory" }, STATE);
-  assert.equal(statusOf(lens).first, "The tab's folder is not on this Mac");
+test("what git says when it fails stays in the popup", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  render(STATE);
+  event("change", { id: "name", text: "main" });
+  event("key", { key: "enter" });
+  const failed = event("exec", { command: "create", code: 128, stdout: "", stderr: "fatal: a branch named 'main' already exists\n", error: null });
+  assert.deepEqual(statusOf(failed), { type: "text", text: "fatal: a branch named 'main' already exists", color: "status.blocked" });
+  assert.equal(calls.length, 1);
+  event("key", { key: "enter" });
+  const refused = event("exec", { command: "create", error: "invalid-params" });
+  assert.equal(statusOf(refused).text, "Nikol refused that name or the tab's folder; the lens's log says which");
+  const typed = event("change", { id: "name", text: "other" });
+  assert.equal(statusOf(typed).text, "In nikol · develop", "typing again takes the failure away");
+  event("key", { key: "enter" });
+  const gone = event("exec", { command: "create", error: "no-directory" });
+  assert.equal(statusOf(gone).text, "The tab's folder is not on this Mac");
 });
 
-test("a tab that has not reported its folder runs nothing", () => {
-  const nikol = fakeNikol();
-  const lens = createBranch(nikol);
-  lens.event("change", { id: "name", text: "x" }, STATE);
-  lens.event("key", { key: "enter" }, { workspaces: [{ active: true, tabs: [{ active: true, directory: "" }] }] });
-  assert.deepEqual(nikol.calls, []);
+test("a tab that has not reported its folder runs nothing", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  render(STATE);
+  event("change", { id: "name", text: "x" });
+  render({ workspaces: [{ active: true, tabs: [{ active: true, directory: "" }] }] });
+  const said = event("key", { key: "enter" });
+  assert.deepEqual(calls, []);
+  assert.equal(statusOf(said).text, "The tab on screen has not said which folder it is in");
 });

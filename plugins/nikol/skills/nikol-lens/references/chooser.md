@@ -5,21 +5,24 @@
 ```js
 import { register, chooser, popup } from "nikol";
 
-const fruits = chooser({ placeholder: "Fruit…", items: ["apple", "banana", "cherry"] });
+const fruits = chooser({
+  placeholder: "Fruit…",
+  items: ["apple", "banana", "cherry"],
+  onChoose(fruit) {
+    console.log("chose", fruit);
+    popup.close();
+  },
+});
 
 register({
-  event(name, payload) {
-    const fruit = fruits.event(name, payload);
-    if (fruit !== null) {
-      console.log("chose", fruit);
-      popup.close();
-    }
-  },
+  event: (name, payload) => fruits.event(name, payload),
   render() {
     return fruits.view();
   },
 });
 ```
+
+The text typed and a click on a row reach the list by themselves, through the functions of the parts it draws. The arrows and Return are keys, which come to your lens's `event`, so pass every event on to the list.
 
 It is for a popup lens, since it shows a `ui.textField`, and a lens shows one list at a time, since a tree holds one text field. `examples/lenses/tabs` is a whole lens built on it: every open tab, across workspaces, and Return goes to the one selected.
 
@@ -31,7 +34,7 @@ It is for a popup lens, since it shows a `ui.textField`, and a lens shows one li
 
 | Name | What it is |
 |---|---|
-| `event(name, payload)` | Call it from your `event` with every event. It takes the `"change"` of its own field, the keys ↑, ↓, Page Up, Page Down and Return, and a click on one of its rows, and leaves every other event alone. It returns the item chosen, by Return or by a click, as you gave it, and `null` otherwise; with `multiple`, an array of items, as [Choosing several](#choosing-several) says |
+| `event(name, payload)` | Call it from your `event` with every event. It takes the keys ↑, ↓, Page Up, Page Down and Return, and with `multiple` Tab, and leaves every other event alone. It returns nothing: what Return chooses comes to `onChoose` |
 | `view()` | The tree: the field, a line, and the rows in a `ui.scroll` that keeps the selected row in view. Return it from `render`, alone or inside your own column or row |
 | `items` | The items, which you may set at any time, such as when a program has printed them. The selection stays on its item while that item is still shown |
 | `query` | The text typed so far |
@@ -51,6 +54,8 @@ An item is a text, or an object with an `id` (a text or a number) and any of `ti
 | `multiple` | `true` lets the user check several items and choose them together, as [Choosing several](#choosing-several) says | one item is chosen |
 | `row` | `(item, selected, checked) => tree`: what a row holds, in place of the title, note and detail, and with `multiple` in place of the check too. The list wraps it in the `ui.button` that takes the click and shows the selection | the title over the note, the detail at the end |
 | `match` | `(query, item) => number or null`: your own ranking, called for each item while the field holds text. Items with the highest number come first, and `null` leaves an item out | the matching below |
+| `onChoose` | `(item) => …`: called with the item chosen, by Return or by a click, as you gave it, and not at all when nothing matches; with `multiple`, `(items) => …` with an array, as [Choosing several](#choosing-several) says. It runs while the lens handles that key or click, so it may run what only the user's action may, such as `side.show` | choosing does nothing |
+| `onChange` | `(query) => …`: called after each change of the text typed, with the rows already ranked for it, such as to [search with a program](#beside-the-list) | nothing is called |
 | `id` | The start of the ids of its field and rows, up to 64 characters, so that they differ from those of your own buttons | `chooser` |
 
 ## How it matches
@@ -61,16 +66,19 @@ With the field empty, every item shows in the order you gave.
 
 ## Choosing several
 
-With `multiple: true`, Tab checks the selected row, or takes its check off, and moves down a row, and ⇧Tab does the same and moves up; both stop at the list's ends. Tab with ⌃, ⌥ or ⌘ is left to your lens. A click checks a row too, and chooses nothing, so that a slip of the mouse while checking does not run what the popup is for. Return then gives every checked item in an array, in the order you gave the items, or the selected item alone in an array when none is checked, so that one item still takes one key, and takes the checks off, so that a popup that stays open does not give the same items twice:
+With `multiple: true`, Tab checks the selected row, or takes its check off, and moves down a row, and ⇧Tab does the same and moves up; both stop at the list's ends. Tab with ⌃, ⌥ or ⌘ is left to your lens. A click checks a row too, and chooses nothing, so that a slip of the mouse while checking does not run what the popup is for. Return then calls `onChoose` with every checked item in an array, in the order you gave the items, or with the selected item alone in an array when none is checked, so that one item still takes one key, and takes the checks off, so that a popup that stays open does not give the same items twice:
 
 ```js
-const containers = chooser({ placeholder: "Containers…", multiple: true });
+const containers = chooser({
+  placeholder: "Containers…",
+  multiple: true,
+  onChoose: (chosen) => exec("remove", { names: chosen }),
+});
 
 register({
   event(name, payload) {
     if (name === "exec" && payload.id === "list") containers.items = payload.stdout.trim().split("\n");
-    const chosen = containers.event(name, payload);
-    if (chosen !== null) exec("remove", { names: chosen });
+    containers.event(name, payload);
   },
   render() {
     return containers.view();
@@ -88,18 +96,21 @@ Give the items to one program together rather than starting one for each: a lens
 
 Likewise, of the commands that start an agent, such as `agent.resume`, one click or key runs one, so a lens cannot start an agent for each checked item.
 
-To choose with a button of your own instead of Return, read `checked` when it is clicked. Without `multiple`, the list leaves Tab alone, so your lens may take it.
+To choose with a button of your own instead of Return, read `checked` in that button's `onClick`. Without `multiple`, the list leaves Tab alone, so your lens may take it.
 
 ## Beside the list
 
-The events still pass through your lens, so it can take keys the list does not: here ⌃R reads the items again. Letters alone go to the field, so give your own keys ⌃ or ⌘, as [a popup's keys](popup.md) says.
+The keys still pass through your lens's `event`, so it can take those the list does not: here ⌃R reads the items again. Letters alone go to the field, so give your own keys ⌃ or ⌘, as [a popup's keys](popup.md) says.
+
+```js
+const repos = chooser({ onChoose: () => popup.close() });
+```
 
 ```js
 event(name, payload) {
   if (name === "key" && payload.key === "r" && payload.ctrl) return exec("list");
   if (name === "exec") repos.items = payload.stdout.trim().split("\n");
-  const repo = repos.event(name, payload);
-  if (repo !== null) popup.close();
+  repos.event(name, payload);
 }
 ```
 
@@ -111,7 +122,7 @@ render() {
 }
 ```
 
-To search with a program instead of filtering a list you hold, read `query` after a `"change"`, run the program when typing stops, as [Search as you type](popup.md#search-as-you-type) shows, set `items` from what it prints, and pass a `match` that keeps every item, `() => 0`, so that the program's order stands.
+To search with a program instead of filtering a list you hold, give the list an `onChange`, which gets the text after each change, run the program when typing stops, as [Search as you type](popup.md#search-as-you-type) shows, set `items` from what it prints, and pass a `match` that keeps every item, `() => 0`, so that the program's order stands.
 
 ## How many items
 

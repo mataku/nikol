@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-globalThis.nikol = { register: () => {}, ui: {} };
-const { rowsOf, tabNote } = await import("./main.js");
+import { load, find } from "../nikol-node.js";
+
+const MAIN = new URL("./main.js", import.meta.url);
+const { rowsOf, tabNote } = (await load(MAIN)).module;
 
 const tab = (id, name, agents = [], active = false) => ({ id, name, directory: `/src/${name}`, active, agents, session: null });
 const state = {
@@ -32,4 +34,20 @@ test("workspaces and tabs become a tree whose lines meet", () => {
 
 test("a tab's dot takes its agent's color, and a tab without an agent is pending", () => {
   assert.deepEqual(rowsOf(state).map((r) => r.color), ["fg", "status.inProgress", "status.pending", "dim", "status.pending"]);
+});
+
+test("a click on a tab goes to it, and a workspace's row is not a button", async () => {
+  const { calls, logs, start, event } = await load(MAIN);
+  const tree = start(state);
+  assert.deepEqual(tree.children.map((row) => row.type), ["item", "button", "button", "item", "button"]);
+  assert.equal(find(tree, "tab:3", "button").children[0].title, "fish");
+  event("click", { id: "tab:3" });
+  event("click", { id: "tab:1" });
+  assert.deepEqual(calls, [["run", "tab.select", { id: 3 }], ["run", "tab.select", { id: 1 }]]);
+  assert.deepEqual(logs, []);
+});
+
+test("without a workspace nothing is drawn", async () => {
+  const { start } = await load(MAIN);
+  assert.equal(start({ workspaces: [] }), null);
 });

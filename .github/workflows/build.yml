@@ -103,6 +103,22 @@ jobs:
         with:
           cache-key: ${{ steps.gradle.outputs.cache-key }}
 
+  # The example lenses checked as a lens's author would: against the types in examples/lenses/nikol.d.ts, and by their own tests in node, where examples/lenses/nikol-node.js runs them with Nikol's bootstrap. Neither needs a build of Nikol.
+  lens-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: scripts/lens-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: scripts/lens-check/.node-version
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
   # Keeps the newest develop entry of each kind and deletes every other cache, whatever its key or ref, so that a cache no prefix here names cannot pile up within the repository's 10 GB.
   prune-caches:
     needs: [test, lint]

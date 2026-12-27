@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { createTabs, itemsOf } = await import("./main.js");
+import { load } from "../nikol-node.js";
+
+const MAIN = new URL("./main.js", import.meta.url);
+const { itemsOf } = (await load(MAIN)).module;
 
 const STATE = {
   workspaces: [
@@ -19,20 +22,19 @@ test("each tab becomes an item named after it, found by its workspace and its pl
   assert.deepEqual(itemsOf({}), []);
 });
 
-test("the tab the list gives is selected and the popup closes", () => {
-  const calls = [];
-  const list = { items: [], event: (name) => (name === "key" ? { id: 9 } : null), view: () => "list" };
-  const nikol = { chooser: () => list, run: (name, args) => calls.push([name, args]), popup: { close: () => calls.push(["close"]) }, ui: { column: (children) => children } };
-  const lens = createTabs(nikol);
-  assert.deepEqual(lens.render(STATE), ["list"]);
-  assert.equal(list.items.length, 3);
-  list.items = [];
-  lens.render(STATE);
-  assert.equal(list.items.length, 0, "the same state does not set the items again");
-  lens.render({ ...STATE });
-  assert.equal(list.items.length, 3);
-  lens.event("change", {});
+test("typing filters the tabs, and Return goes to the selected one and closes the popup", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  const rows = (tree) => tree.children[0].children.find((part) => part.type === "scroll").children;
+  assert.equal(rows(render(STATE)).length, 3);
+  assert.equal(rows(event("change", { id: "chooser:query", text: "nvim" })).length, 1);
   assert.deepEqual(calls, []);
-  lens.event("key", { key: "enter" });
-  assert.deepEqual(calls, [["tab.select", { id: 9 }], ["close"]]);
+  event("key", { key: "enter" });
+  assert.deepEqual(calls, [["run", "tab.select", { id: 9 }], ["run", "lens.popup.close", {}]]);
+});
+
+test("a click on a row goes to its tab", async () => {
+  const { calls, render, event } = await load(MAIN, { place: "popup" });
+  const row = render(STATE).children[0].children.find((part) => part.type === "scroll").children[1];
+  event("click", { id: row.id });
+  assert.deepEqual(calls, [["run", "tab.select", { id: 4 }], ["run", "lens.popup.close", {}]]);
 });

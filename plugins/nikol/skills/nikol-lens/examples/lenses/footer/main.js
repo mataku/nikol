@@ -1,3 +1,5 @@
+/// <reference path="../nikol.d.ts" />
+// @ts-check
 // nikol's footer: the branch of the shown tab on the left, and shortcuts you use often on the right.
 // To change it, such as its font sizes, click Export beside it in Settings, under Appearance, or copy this folder into ~/.config/nikol/lenses/footer yourself, and edit it there; nikol then runs your copy.
 // To hide the footer, put only a manifest.json with "enabled": false in that folder.
@@ -72,7 +74,10 @@ function view(shortcuts) {
   const ui = nikol.ui;
   const left = branch === null ? [] : [ui.row([ui.icon("branch", { size: 12, color: "dim" }), ui.text(branch, { style: "dim", fontSize: 12, grow: false, maxLines: 1 })], { gap: 4, height: 16 })];
   const right = shortcuts.map((s) =>
-    ui.button(s.command, [ui.row([ui.text(s.key, { style: "dim", fontSize: 12, grow: false }), ui.text(s.label, { style: "dim", fontSize: 12, grow: false })], { gap: 4, height: 16 })], { tooltip: s.label }),
+    ui.button(s.command, [ui.row([ui.text(s.key, { style: "dim", fontSize: 12, grow: false }), ui.text(s.label, { style: "dim", fontSize: 12, grow: false })], { gap: 4, height: 16 })], {
+      tooltip: s.label,
+      onClick: () => nikol.run(s.command, {}),
+    }),
   );
   return ui.row([...left, ui.fill(), ...right], { gap: 12, height: 16 });
 }
@@ -83,7 +88,6 @@ nikol.register({
   },
   event(name, payload, state) {
     if (name === "folder") readBranch();
-    if (name === "click") nikol.run(payload.id, {});
     follow(state);
   },
   render(state) {

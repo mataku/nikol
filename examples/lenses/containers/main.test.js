@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { createContainers, parseContainers, groupContainers, stepCursor, failureOf, formatPorts } = await import("./main.js");
+import { find, load } from "../nikol-node.js";
+
+const MAIN = new URL("./main.js", import.meta.url);
+const { parseContainers, groupContainers, stepCursor, failureOf, formatPorts } = (await load(MAIN)).module;
 
 const line = (fields) => JSON.stringify(fields);
 const PS = [
@@ -10,13 +13,9 @@ const PS = [
   line({ ID: "c3", Names: "redis", Image: "redis:7", State: "running", Status: "Up 5 minutes", Ports: "6379/tcp", Labels: "" }),
 ].join("\n");
 
-const element = (type) => (first, options) => ({ type, first, ...options });
-function fakeNikol() {
-  const runs = [];
-  const ui = Object.fromEntries(["column", "row", "text", "dot", "scroll", "spinner", "divider", "spacer"].map((type) => [type, element(type)]));
-  ui.button = (id, children, options) => ({ type: "button", id, children, ...options });
-  return { runs, ui, exec: (command, params) => runs.push({ command, params }) };
-}
+const ps = (stdout) => ({ id: "ps", command: "ps", params: null, code: 0, stdout, stderr: "" });
+const ran = (command, params) => ["exec", params === undefined ? { id: command, command, timeout: null } : { id: command, command, timeout: null, params }];
+const selected = (tree) => find(tree, "row:a1").selected;
 
 test("each line of docker ps becomes a container with its project", () => {
   const containers = parseContainers(PS + "\nnot json");
@@ -62,55 +61,62 @@ test("published ports show as host to container", () => {
   assert.equal(formatPorts("127.0.0.1:8080->80/tcp"), "8080→80");
 });
 
-test("enter stops a running container and lists them again when it is done", () => {
-  const nikol = fakeNikol();
-  const lens = createContainers(nikol);
-  lens.start();
-  lens.event("exec", { id: "ps", command: "ps", params: null, code: 0, stdout: PS, stderr: "" });
-  assert.equal(lens.model.cursor, "a1");
-  lens.event("key", { key: "enter" });
-  assert.deepEqual(nikol.runs.at(-1), { command: "stop", params: { id: "a1" } });
-  lens.event("exec", { id: "stop", command: "stop", params: { id: "a1" }, code: 0, stdout: "", stderr: "" });
-  assert.equal(nikol.runs.at(-1).command, "ps");
+test("enter stops a running container and lists them again when it is done", async () => {
+  const { calls, start, event } = await load(MAIN, { place: "popup" });
+  start();
+  assert.equal(selected(event("exec", ps(PS))), true);
+  event("key", { key: "enter" });
+  assert.deepEqual(calls.at(-1), ran("stop", { id: "a1" }));
+  event("exec", { id: "stop", command: "stop", params: { id: "a1" }, code: 0, stdout: "", stderr: "" });
+  assert.deepEqual(calls.at(-1), ran("ps"));
 });
 
-test("r while docker ps runs lists once more when it ends, not at once", () => {
-  const nikol = fakeNikol();
-  const lens = createContainers(nikol);
-  lens.start();
-  lens.event("key", { key: "r" });
-  lens.event("key", { key: "r" });
-  assert.equal(nikol.runs.length, 1);
-  lens.event("exec", { id: "ps", command: "ps", params: null, code: 0, stdout: PS, stderr: "" });
-  assert.equal(nikol.runs.length, 2);
-  lens.event("exec", { id: "ps", command: "ps", params: null, code: 0, stdout: PS, stderr: "" });
-  assert.equal(nikol.runs.length, 2);
-  assert.equal(lens.model.groups.length, 2);
+test("a click on a container selects it, for enter to start", async () => {
+  const { calls, logs, start, event } = await load(MAIN, { place: "popup" });
+  start();
+  event("exec", ps(PS));
+  const clicked = event("click", { id: "row:b2" });
+  assert.equal(selected(clicked), false);
+  assert.equal(find(clicked, "row:b2").selected, true);
+  assert.equal(clicked.children[2].children[0].reveal, "row:b2");
+  event("key", { key: "enter" });
+  assert.deepEqual(calls.at(-1), ran("start", { id: "b2" }));
+  assert.deepEqual(logs, []);
 });
 
-test("a start or stop that fails says why", () => {
-  const nikol = fakeNikol();
-  const lens = createContainers(nikol);
-  lens.start();
-  lens.event("exec", { id: "ps", command: "ps", params: null, code: 0, stdout: PS, stderr: "" });
-  lens.event("key", { key: "enter" });
-  lens.event("exec", { id: "stop", command: "stop", params: { id: "a1" }, code: 1, stdout: "", stderr: "Error response from daemon: permission denied" });
-  assert.equal(lens.model.failure, "Error response from daemon: permission denied");
+test("r while docker ps runs lists once more when it ends, not at once", async () => {
+  const { calls, start, event } = await load(MAIN, { place: "popup" });
+  start();
+  event("key", { key: "r" });
+  event("key", { key: "r" });
+  assert.equal(calls.length, 1);
+  event("exec", ps(PS));
+  assert.equal(calls.length, 2);
+  const listed = event("exec", ps(PS));
+  assert.equal(calls.length, 2);
+  const titles = listed.children[2].children[0].children.filter((part) => part.type === "row").map((row) => row.children[0].text);
+  assert.deepEqual(titles, ["shop", "standalone"]);
 });
 
-test("a key the popup does not use keeps the same view", () => {
-  const lens = createContainers(fakeNikol());
-  lens.start();
-  const before = lens.render();
-  lens.event("key", { key: "a" });
-  assert.equal(lens.render(), before);
+test("a start or stop that fails says why", async () => {
+  const { start, event } = await load(MAIN, { place: "popup" });
+  start();
+  event("exec", ps(PS));
+  event("key", { key: "enter" });
+  const failed = event("exec", { id: "stop", command: "stop", params: { id: "a1" }, code: 1, stdout: "", stderr: "Error response from daemon: permission denied" });
+  assert.deepEqual(failed.children[2].children[0], { type: "text", text: "Error response from daemon: permission denied", color: "status.blocked" });
 });
 
-test("an id that starts with a dash goes to Nikol as a parameter, which Nikol refuses rather than pass as an option", () => {
-  const nikol = fakeNikol();
-  const lens = createContainers(nikol);
-  lens.start();
-  lens.event("exec", { id: "ps", command: "ps", params: null, code: 0, stdout: line({ ID: "--help", Names: "odd", State: "exited" }), stderr: "" });
-  lens.event("key", { key: "enter" });
-  assert.deepEqual(nikol.runs.at(-1), { command: "start", params: { id: "--help" } });
+test("a key the popup does not use keeps the same view", async () => {
+  const { start, event } = await load(MAIN, { place: "popup" });
+  const before = start();
+  assert.equal(event("key", { key: "a" }), before);
+});
+
+test("an id that starts with a dash goes to Nikol as a parameter, which Nikol refuses rather than pass as an option", async () => {
+  const { calls, start, event } = await load(MAIN, { place: "popup" });
+  start();
+  event("exec", ps(line({ ID: "--help", Names: "odd", State: "exited" })));
+  event("key", { key: "enter" });
+  assert.deepEqual(calls.at(-1), ran("start", { id: "--help" }));
 });

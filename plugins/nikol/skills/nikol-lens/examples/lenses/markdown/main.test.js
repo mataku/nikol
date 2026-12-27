@@ -1,30 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { createMarkdown, shownDirectory, parseFiles, filterFiles, stepCursor, typedOf, labelOf, rootNote } = await import("./main.js");
+import { find, load } from "../nikol-node.js";
 
-const element = (type) => (first, options) => ({ type, first, ...options });
-function fakeNikol(place, files = {}) {
-  const calls = [];
-  const ui = Object.fromEntries(["column", "row", "text", "scroll", "divider", "fill"].map((type) => [type, element(type)]));
-  ui.button = (id, children, options) => ({ type: "button", id, children, ...options });
-  ui.panel = (options) => ({ type: "panel", ...options });
-  ui.markdown = (id, text) => ({ type: "markdown", id, text });
-  const data = {};
-  return {
-    calls,
-    ui,
-    place,
-    home: "/Users/me",
-    exec: (command, params) => calls.push(["exec", command, params]),
-    side: { show: (props) => calls.push(["side.show", props]) },
-    popup: { close: () => calls.push(["popup.close"]) },
-    run: (name, args) => calls.push(["run", name, args]),
-    readTextFile: (path) => files[path] ?? null,
-    watchFolder: (path) => calls.push(["watch", path]),
-    data: { read: (path) => data[path] ?? null, write: (path, text) => { data[path] = text; return true; } },
-  };
-}
+const MAIN = new URL("./main.js", import.meta.url);
+const { shownDirectory, parseFiles, filterFiles, stepCursor, typedOf, labelOf, rootNote } = (await load(MAIN)).module;
+
+const ran = (command, params) => ["exec", { id: command, command, timeout: null, params }];
 
 const state = {
   workspaces: [
@@ -43,10 +25,10 @@ test("a pane on screen stands in while the active one has no directory yet", () 
   assert.equal(shownDirectory(waiting), "/Users/me/other");
 });
 
-test("the popup looks in home when no tab knows its directory", () => {
-  const nikol = fakeNikol("popup");
-  createMarkdown(nikol).start({ workspaces: [] });
-  assert.deepEqual(nikol.calls[0][2], { where: "/Users/me" });
+test("the popup looks in home when no tab knows its directory", async () => {
+  const { calls, start } = await load(MAIN, { place: "popup" });
+  start({ workspaces: [] });
+  assert.deepEqual(calls[0], ran("root", { where: "/Users/me" }));
 });
 
 test("git's list keeps Markdown files, shallow ones first", () => {
@@ -76,53 +58,60 @@ test("a path under home is shown from ~", () => {
   assert.equal(labelOf("/tmp/a.md", "/Users/me"), "/tmp/a.md");
 });
 
-test("the popup lists the repository's files and shows the chosen one in the side", () => {
-  const nikol = fakeNikol("popup");
-  const lens = createMarkdown(nikol);
+const SHOWN = [["run", "lens.side.show", { props: { file: "/Users/me/src/nikol/docs/lenses/README.md" } }], ["run", "lens.popup.close", {}]];
+
+async function listing() {
+  const lens = await load(MAIN, { place: "popup" });
   lens.start(state);
-  assert.deepEqual(nikol.calls[0], ["exec", "root", { where: "/Users/me/src/nikol/docs" }]);
   lens.event("exec", { id: "root", command: "root", code: 0, stdout: "/Users/me/src/nikol\n" });
   lens.event("exec", { id: "list", command: "list", code: 0, stdout: "README.md\0docs/lenses/README.md\0" });
-  for (const key of ["m", "o", "d"]) lens.event("key", { key });
-  lens.event("key", { key: "enter" });
-  assert.deepEqual(nikol.calls.slice(-2), [["side.show", { file: "/Users/me/src/nikol/docs/lenses/README.md" }], ["popup.close"]]);
+  return lens;
+}
+
+test("the popup lists the repository's files and shows the chosen one in the side", async () => {
+  const { calls, event } = await listing();
+  assert.deepEqual(calls, [ran("root", { where: "/Users/me/src/nikol/docs" }), ran("list", { root: "/Users/me/src/nikol" })]);
+  for (const key of ["l", "e", "n"]) event("key", { key });
+  event("key", { key: "enter" });
+  assert.deepEqual(calls.slice(-2), SHOWN);
 });
 
-test("the side shows the file it is opened with and keeps it for next time", () => {
-  const nikol = fakeNikol("side", { "/Users/me/a.md": "# A" });
-  const lens = createMarkdown(nikol);
-  lens.start(state);
-  lens.event("open", { props: { file: "/Users/me/a.md" } });
-  const tree = lens.render();
-  assert.deepEqual(tree.body, { type: "markdown", id: "/Users/me/a.md", text: "# A" });
-  assert.deepEqual(nikol.calls.at(-1), ["watch", "/Users/me"]);
-  const again = createMarkdown(nikol);
-  again.start(state);
-  assert.equal(again.render().body.id, "/Users/me/a.md");
+test("a click on a file shows it in the side", async () => {
+  const { calls, logs, render, event } = await listing();
+  assert.deepEqual(find(render(), "file:1").children[0].children[0], { type: "text", text: "docs/lenses/README.md", maxLines: 1 });
+  event("click", { id: "file:1" });
+  assert.deepEqual(calls.slice(-2), SHOWN);
+  assert.deepEqual(logs, []);
 });
 
-test("the side ignores props that are not an absolute path", () => {
-  const nikol = fakeNikol("side");
-  const lens = createMarkdown(nikol);
-  lens.start(state);
-  lens.event("open", { props: { file: "../etc/passwd" } });
-  assert.equal(lens.render().type, "text");
-});
-
-test("a file that goes away keeps its last text and says so in the header", () => {
+test("the side shows the file it is opened with and keeps it for next time", async () => {
   const files = { "/Users/me/a.md": "# A" };
-  const nikol = fakeNikol("side", files);
-  const lens = createMarkdown(nikol);
-  lens.start(state);
-  lens.event("open", { props: { file: "/Users/me/a.md" } });
+  const { calls, data, start, event } = await load(MAIN, { place: "side", files });
+  start(state);
+  const tree = event("open", { props: { file: "/Users/me/a.md" } });
+  assert.deepEqual(tree.body, { type: "markdown", id: "/Users/me/a.md", text: "# A" });
+  assert.deepEqual(calls.at(-1), ["watchFolder", "/Users/me"]);
+  const again = await load(MAIN, { place: "side", files, data });
+  assert.equal(again.start(state).body.id, "/Users/me/a.md");
+});
+
+test("the side ignores props that are not an absolute path", async () => {
+  const { start, event } = await load(MAIN, { place: "side" });
+  start(state);
+  assert.equal(event("open", { props: { file: "../etc/passwd" } }).type, "text");
+});
+
+test("a file that goes away keeps its last text and says so in the header", async () => {
+  const files = { "/Users/me/a.md": "# A" };
+  const { start, event } = await load(MAIN, { place: "side", files });
+  start(state);
+  event("open", { props: { file: "/Users/me/a.md" } });
   delete files["/Users/me/a.md"];
-  lens.event("folder", { path: "/Users/me" });
-  const tree = lens.render();
+  const tree = event("folder", { path: "/Users/me" });
   assert.equal(tree.body.text, "# A");
-  assert.equal(tree.header.at(-1).first, "The file is not there.");
+  assert.equal(tree.header.at(-1).text, "The file is not there.");
   files["/Users/me/a.md"] = "# B";
-  lens.event("folder", { path: "/Users/me" });
-  assert.equal(lens.render().header.length, 1);
+  assert.equal(event("folder", { path: "/Users/me" }).header.length, 1);
 });
 
 test("rootNote gives git's reason with the folder it looked in", () => {

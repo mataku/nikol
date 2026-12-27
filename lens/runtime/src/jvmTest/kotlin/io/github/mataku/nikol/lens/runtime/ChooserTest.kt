@@ -53,14 +53,13 @@ class ChooserTest {
   private fun list(options: String, items: List<String>? = null): Shown {
     val given = items?.joinToString(",", "[", "]") { JsonPrimitive(it).toString() }
     val source = """
-      const list = nikol.chooser($options);
-      ${if (given == null) "" else "list.items = $given;"}
       let picked = "";
+      const list = nikol.chooser(Object.assign({ onChoose: (item) => { picked = JSON.stringify(item); } }, $options));
+      ${if (given == null) "" else "list.items = $given;"}
       nikol.register({
         event(name, payload) {
           if (name === "items") list.items = payload.items;
-          const item = list.event(name, payload);
-          if (item !== null) picked = JSON.stringify(item);
+          list.event(name, payload);
           if (name === "read") picked = JSON.stringify({ query: list.query, selected: list.selected });
           if (name === "checked") picked = JSON.stringify(list.checked);
         },
@@ -238,16 +237,28 @@ class ChooserTest {
   @Test
   fun eventWorksWhenTakenOffTheList() {
     val source = """
-      const { event, view } = nikol.chooser({ items: ["apple"] });
       let picked = "";
+      const { event, view } = nikol.chooser({ items: ["apple"], onChoose: (item) => { picked = String(item); } });
       nikol.register({
-        event(name, payload) { picked = String(event(name, payload)); },
+        event(name, payload) { event(name, payload); },
         render() { return nikol.ui.column([view(), nikol.ui.text(picked)]); },
       });
     """
     assertIs<LensResult.Reply>(engine.load(source))
     engine.dispatch("""{"state":{}}""")
     assertEquals("apple", key("enter").picked)
+  }
+
+  @Test
+  fun tellsTheLensWhatWasTyped() {
+    val source = """
+      let typed = "";
+      const list = nikol.chooser({ items: ["apple"], onChange: (query) => { typed = query + " of " + list.query; } });
+      nikol.register({ render() { return nikol.ui.column([list.view(), nikol.ui.text(typed)]); } });
+    """
+    assertIs<LensResult.Reply>(engine.load(source))
+    engine.dispatch("""{"state":{}}""")
+    assertEquals("ap of ap", type("ap").picked)
   }
 
   @Test

@@ -1,3 +1,5 @@
+/// <reference path="../nikol.d.ts" />
+// @ts-check
 // Workspaces and their tabs as a tree, with the state of the coding agent in each tab.
 // It needs nothing but nikol's state, and clicking a tab selects it.
 
@@ -20,6 +22,7 @@ export function rowsOf(state) {
       const agent = tab.agents[0];
       return {
         id: `tab:${tab.id}`,
+        onClick: () => nikol.run("tab.select", { id: tab.id }),
         title: tab.name,
         note: tabNote(tab),
         color: agent ? COLORS[agent.status] || "status.pending" : "status.pending",
@@ -46,13 +49,10 @@ function rowView(row) {
     down: row.down,
     titleColor: row.rails.length === 0 ? "fg" : "dim",
   });
-  return row.id === null ? item : nikol.ui.button(row.id, [item]);
+  return row.id === null ? item : nikol.ui.button(row.id, [item], { onClick: row.onClick });
 }
 
 nikol.register({
-  event(name, payload) {
-    if (name === "click" && payload.id.startsWith("tab:")) nikol.run("tab.select", { id: Number(payload.id.slice(4)) });
-  },
   render(state) {
     const rows = rowsOf(state);
     return rows.length === 0 ? null : nikol.ui.scroll(rows.map(rowView));

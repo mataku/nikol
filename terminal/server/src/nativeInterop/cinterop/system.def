@@ -7,7 +7,9 @@ headers = errno.h util.h sys/ioctl.h sys/socket.h sys/un.h sys/stat.h sys/wait.h
 
 static inline int nikol_openpty(int *master, int *slave, char *name, unsigned short cols, unsigned short rows) {
   struct winsize size = { rows, cols, 0, 0 };
-  return openpty(master, slave, name, NULL, &size);
+  if (openpty(master, slave, name, NULL, &size) == 0) return 0;
+  // The error is the result, read here: read from Kotlin, the runtime's own calls could have set errno in between, and a failure that read as 0 would pass for an open, with descriptors nothing wrote.
+  return errno != 0 ? errno : EIO;
 }
 
 static inline int nikol_set_window_size(int fd, unsigned short cols, unsigned short rows) {
