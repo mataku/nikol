@@ -21,6 +21,8 @@ npx -p typescript tsc --allowJs --checkJs --noEmit --target es2023 --module node
 
 The file is written by hand, so where it and this guide differ, the guide is right.
 
+Nikol's own lenses start with the same two lines, also in the copy that Export in Settings writes into your lenses folder. Export writes the lens only, so until `nikol.d.ts` is in the lenses folder an editor says it cannot find the file; the lens runs the same either way.
+
 ## Testing a lens with node
 
 `examples/lenses/nikol-node.js` runs a lens in node with the `nikol` that Nikol itself makes, so a test sends the lens what Nikol would send and reads the tree and the calls that come back. Copy it into your lenses folder too, beside the lenses; it needs node 22.15 or later. A lens that uses `import ... from "nikol"` and one that uses the global `nikol` both load as they are.
