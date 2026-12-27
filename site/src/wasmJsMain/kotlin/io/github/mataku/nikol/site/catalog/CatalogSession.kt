@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import io.github.mataku.nikol.lens.runtime.LensPanel
 import io.github.mataku.nikol.lens.core.LensSlot
 import io.github.mataku.nikol.lens.runtime.LensTree
+import io.github.mataku.nikol.lens.runtime.lensAgain
 import io.github.mataku.nikol.lens.runtime.lensEvent
 import io.github.mataku.nikol.lens.runtime.lensTree
 import kotlinx.serialization.json.Json
@@ -48,14 +49,20 @@ class CatalogSession(private val dispatch: (String) -> String) {
 
   fun timer(id: String) = send(lensEvent("timer", "id" to JsonPrimitive(id)))
 
+  // Whether the tree the lens gave last was not taken, so that the next message asks for it whole, as the app does.
+  private var again = false
+
   private fun send(message: String) {
-    val reply = dispatch(message)
+    val reply = dispatch(if (again) lensAgain(message) else message)
     val error = (runCatching { Json.parseToJsonElement(reply) }.getOrNull() as? JsonObject)?.get("error")
+    again = error != null
     if (error != null) {
       panel = panel.copy(error = (error as? JsonPrimitive)?.contentOrNull ?: error.toString())
       return
     }
-    panel = when (val tree = lensTree(reply, slot)) {
+    val tree = lensTree(reply, slot)
+    again = tree is LensTree.Invalid
+    panel = when (tree) {
       LensTree.Unchanged -> panel.copy(error = null)
       LensTree.Hidden -> panel.copy(tree = null, error = null)
       is LensTree.Shown -> panel.copy(tree = tree.node, error = null)

@@ -427,6 +427,24 @@ class LensRuntimeTest {
     assertEquals(LensNode.Diff("a.go", "@@ -1 +1 @@\n-a\n+b\n"), awaitPanel { it?.tree is LensNode.Diff }?.tree)
   }
 
+  // A lens says "the same tree" when its key did not change; one Nikol refused is asked for again, so that its error stays.
+  @Test
+  fun aTreeNikolRefusedStaysRefusedWhileTheLensSaysItIsTheSame() {
+    lens("""nikol.register({ key: (state) => { console.log("state " + state.focused); return null; }, render() { return nikol.ui.webview("page", { url: "https://example.com" }); } });""")
+    runtime.start()
+    awaitPanel { "permissions.webview" in it?.error.orEmpty() }
+
+    // States reach the lens in order, so once the second is logged the first has been answered and its answer shown.
+    stateFlow.value = LensState(emptyList(), focused = false)
+    changes.await { synchronized(logged) { logged.any { "state false" in it } } }
+    stateFlow.value = LensState(emptyList(), focused = true)
+    changes.await { synchronized(logged) { logged.count { "state true" in it } >= 2 } }
+
+    val panel = runtime.panel.value
+    assertNull(panel?.tree)
+    assertTrue("permissions.webview" in panel?.error.orEmpty(), "$panel")
+  }
+
   @Test
   fun aBrokenSaveKeepsTheLastTreeAndShowsTheError() {
     write(notes.resolve("today.txt"), "kept")

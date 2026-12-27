@@ -110,7 +110,7 @@ test("a start or stop that fails says why", async () => {
 test("a key the popup does not use keeps the same view", async () => {
   const { start, event } = await load(MAIN, { place: "popup" });
   const before = start();
-  assert.equal(event("key", { key: "a" }), before);
+  assert.deepEqual(event("key", { key: "a" }), before);
 });
 
 test("an id that starts with a dash goes to Nikol as a parameter, which Nikol refuses rather than pass as an option", async () => {
@@ -119,4 +119,11 @@ test("an id that starts with a dash goes to Nikol as a parameter, which Nikol re
   event("exec", ps(line({ ID: "--help", Names: "odd", State: "exited" })));
   event("key", { key: "enter" });
   assert.deepEqual(calls.at(-1), ran("start", { id: "--help" }));
+});
+
+test("a new state alone is not drawn again, since the popup shows nothing of it", async () => {
+  const { start, render, event } = await load(MAIN, { place: "popup" });
+  start({ workspaces: [] });
+  const listed = event("exec", ps(PS));
+  assert.equal(render({ workspaces: [{ id: 1, name: "nikol", active: true, tabs: [] }] }), listed);
 });

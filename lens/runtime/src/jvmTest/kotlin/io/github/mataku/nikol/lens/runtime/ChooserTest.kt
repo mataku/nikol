@@ -44,10 +44,14 @@ class ChooserTest {
     val picked = (tree.children[1] as LensNode.Text).text
   }
 
+  private var last: Shown? = null
+
+  // A lens answers that its tree reads the same as the one before rather than sending it again.
   private fun shown(result: LensResult): Shown {
     val reply = assertIs<LensResult.Reply>(result, "$result").json
-    val tree = assertIs<LensTree.Shown>(lensTree(reply, LensSlot.POPUP), reply)
-    return Shown(tree.node as LensNode.Column)
+    val tree = lensTree(reply, LensSlot.POPUP)
+    if (tree is LensTree.Unchanged) return last ?: error("the lens says its first tree is the same as one before")
+    return Shown(assertIs<LensTree.Shown>(tree, reply).node as LensNode.Column).also { last = it }
   }
 
   private fun list(options: String, items: List<String>? = null): Shown {

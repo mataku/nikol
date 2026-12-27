@@ -173,6 +173,26 @@ test("a state that changes nothing the lens shows returns the same tree", async 
   assert.equal(render(stateIn("/r")), first);
 });
 
+test("a state that changes only what the lens does not read, such as a tab's name, neither draws again nor runs git", async () => {
+  const { calls, render } = await opened();
+  const first = render(stateIn("/r/sub"));
+  const before = calls.length;
+  const renamed = { workspaces: [{ active: true, name: "other", tabs: [{ id: 1, name: "vim", active: true, shown: true, directory: "/r/sub", agents: [{ status: "done" }] }] }] };
+  assert.equal(render(renamed), first);
+  assert.equal(calls.length, before);
+});
+
+test("an answer from git that changes nothing shown does not draw again", async () => {
+  const { render, event } = await opened();
+  const read = { ...exec("file", { root: "/r", path: "/r/b.txt" }, { stdout: "@@ -1 +1 @@\n-a\n+b\n" }), id: "diff" };
+  event("click", { id: "file:0" });
+  const shown = event("exec", read);
+  event("click", { id: "reload" });
+  assert.equal(event("exec", exec("status", { root: "/r" }, { stdout: STATUS })), shown);
+  assert.equal(event("exec", exec("counts", { root: "/r" }, { stdout: "1\t1\tb.txt\0" })), shown);
+  assert.equal(event("exec", read), shown);
+});
+
 test("the same status again keeps the tree", async () => {
   const { render, event } = await opened();
   const first = render(stateIn("/r/sub"));

@@ -77,7 +77,6 @@ export function failureOf(result) {
 
 const { ui } = nikol;
 const model = { groups: [], cursor: null, failure: null, loading: false, listAgain: false, busy: new Set() };
-let tree = null;
 
 const ids = () => model.groups.flatMap((group) => group.containers.map((container) => container.id));
 const find = (id) => model.groups.flatMap((group) => group.containers).find((container) => container.id === id);
@@ -131,7 +130,6 @@ function rowView(container) {
       selected: container.id === model.cursor,
       onClick() {
         model.cursor = container.id;
-        tree = view();
       },
     },
   );
@@ -157,12 +155,9 @@ function view() {
 }
 
 nikol.register({
-  start() {
-    list();
-    tree = view();
-  },
+  key: () => null,
+  start: list,
   event(name, payload) {
-    if (name === "key" && !["down", "up", "enter", "r"].includes(payload.key)) return;
     if (name === "exec" && payload.command === "ps") listed(payload);
     if (name === "exec" && (payload.command === "start" || payload.command === "stop")) {
       model.busy.delete(payload.params.id);
@@ -176,9 +171,6 @@ nikol.register({
       if (payload.key === "enter") toggle(model.cursor);
       if (payload.key === "r") list();
     }
-    tree = view();
   },
-  render() {
-    return tree;
-  },
+  render: view,
 });
