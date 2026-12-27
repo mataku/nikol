@@ -2,6 +2,9 @@ package io.github.mataku.nikol.app.control
 
 import io.github.mataku.nikol.app.process.readFifo
 import io.github.mataku.nikol.app.process.makeFifo
+import io.github.mataku.nikol.app.process.releaseFifo
+import io.github.mataku.nikol.agent.protocol.Methods
+import kotlin.concurrent.thread
 import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.app.process.PtyProcess
 import io.github.mataku.nikol.settings.core.delegation.AgentDefinition
@@ -34,13 +37,15 @@ class AgentRunEndToEndTest {
   private val support = home.resolve("Library/Application Support/nikol")
   private val work = Files.createDirectories(home.resolve("work"))
   private val cli = System.getProperty("nikol.cli")
+  // The agent reports only once `agent wait` asks, so that the run is still at work when the command comes, however long that takes.
+  private val waited = home.resolve("waited").also(::makeFifo)
   private val fakeAgent = home.resolve("fake-agent.sh").apply {
     writeText(
       """
       |#!/bin/sh
       |result=${'$'}(printf '%s' "${'$'}2" | sed -n 's/.*final report to `\([^`]*\)`.*/\1/p')
       |printf '\033]7501;state=working:app=fake\007'
-      |sleep 1
+      |: < '$waited'
       |printf 'fake report for: %s\n' "${'$'}(printf '%s' "${'$'}2" | head -n 1)" > "${'$'}result"
       |printf '\033]7501;state=done:app=fake\007'
       |exec sleep 60
@@ -65,7 +70,10 @@ class AgentRunEndToEndTest {
     parentOf = ProcessPlatform.current::parent,
     clock = MonotonicClock::millis,
   )
-  private val server = UnixSocketServer(support.resolve("nikol.sock"), admits = service::admits, handle = service::handleFrom)
+  private val server = UnixSocketServer(support.resolve("nikol.sock"), admits = service::admits, handle = { caller, line, peerGone ->
+    if (Methods.WAIT in line) thread(isDaemon = true) { releaseFifo(waited) }
+    service.handleFrom(caller, line, peerGone)
+  })
 
   @AfterTest
   fun cleanUp() {

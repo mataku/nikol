@@ -82,7 +82,8 @@ class TerminalSessionTest {
 
   @Test
   fun readsAllOutputWithoutAViewAndShowsTheWholeScreenLater() {
-    val session = shell("head -c 10485760 /dev/zero | tr '\\0' 'x'; printf '\\r\\nthe end'")
+    // Past the scrollback's limit (EngineSettings.SCROLLBACK_BYTES, 10 MB), since a cell takes several bytes, and far past what a PTY holds unread.
+    val session = shell("head -c 2097152 /dev/zero | tr '\\0' 'x'; printf '\\r\\nthe end'")
     await("exit") { exited }
     val rows = screen(session)
     assertEquals(24, rows.size)

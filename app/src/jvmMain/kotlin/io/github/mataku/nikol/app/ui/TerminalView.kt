@@ -101,12 +101,14 @@ fun TerminalView(
   onFocusPane: () -> Unit = {},
   onDropFiles: ((paths: List<String>) -> Unit)? = null,
   onTyped: () -> Unit = {},
+  pressNanos: () -> Long = System::nanoTime,
 ) {
   val currentKeyMap by rememberUpdatedState(keyMap)
   val currentProbe by rememberUpdatedState(probe)
   val focusPane by rememberUpdatedState(onFocusPane)
   val dropFiles by rememberUpdatedState(onDropFiles)
   val typed by rememberUpdatedState(onTyped)
+  val currentPressNanos by rememberUpdatedState(pressNanos)
   val dropTarget = remember { FileDropTarget { dropFiles?.invoke(it) } }
   val density = LocalDensity.current.density
   val alerts = LocalAlerts.current
@@ -182,7 +184,7 @@ fun TerminalView(
 
                 PointerEventType.Press -> {
                   focusRequester.requestFocus()
-                  state.press(event.button.toMouseButton(), x, y, mods, System.nanoTime())
+                  state.press(event.button.toMouseButton(), x, y, mods, currentPressNanos())
                 }
 
                 PointerEventType.Move -> state.move(x, y, mods)

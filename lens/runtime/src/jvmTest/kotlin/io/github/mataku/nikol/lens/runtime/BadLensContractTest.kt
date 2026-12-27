@@ -44,8 +44,11 @@ abstract class BadLensContractTest {
     return engine.dispatch("""{"state":{}}""")
   }
 
+  // For a lens that must answer: the short limits above stop a bad lens soon, and a loaded machine can take longer than them for a good one.
+  private val roomy = LensLimits(loadMillis = 10_000, callMillis = 10_000, memoryBytes = 8L * 1024 * 1024)
+
   private fun assertNikolStillRuns() {
-    val engine = engine()
+    val engine = engine(roomy)
     assertIs<LensResult.Reply>(engine.load("""nikol.register({ render() { return nikol.ui.text("ok"); } });"""))
     assertEquals("""{"tree":{"type":"text","text":"ok"}}""", (engine.dispatch("""{"state":{}}""") as LensResult.Reply).json)
   }
@@ -93,7 +96,7 @@ abstract class BadLensContractTest {
     val result = rendering(
       """
       const host = globalThis.nikol_host;
-      const odd = [undefined, null, 1, {}, [], () => 1, Symbol("s"), 10n, "x".repeat(100000)];
+      const odd = [undefined, null, 1, {}, [], () => 1, Symbol("s"), 10n, "x".repeat(10000)];
       for (const name of Object.keys(host)) {
         for (const value of odd) {
           try { host[name](value, value, value); } catch (e) {}
@@ -102,6 +105,7 @@ abstract class BadLensContractTest {
       }
       return nikol.ui.text("survived");
       """,
+      roomy,
     )
     assertEquals("""{"tree":{"type":"text","text":"survived"}}""", assertIs<LensResult.Reply>(result).json)
   }

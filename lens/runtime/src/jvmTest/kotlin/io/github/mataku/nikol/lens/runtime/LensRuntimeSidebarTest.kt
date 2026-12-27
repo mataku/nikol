@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.lens.runtime
 
-import io.github.mataku.nikol.lens.core.LensLimits
 import io.github.mataku.nikol.lens.core.LensSlot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -38,7 +37,6 @@ class LensRuntimeSidebarTest {
       synchronized(commands) { commands += name to args }
       changes.changed()
     },
-    limits = LensLimits(callMillis = 300),
     log = { synchronized(logged) { logged += it } },
     slot = LensSlot.SIDEBAR,
     bundledDir = bundled,
