@@ -78,7 +78,7 @@ test("a click on a tab's row selects that tab", async () => {
 | `module` | What `main.js` exports, for testing a function by itself; Nikol ignores the exports |
 | `data` | The lens's own files as `data.write` left them, by path |
 
-`given` answers what the lens reads: `home` and `place` (`/Users/me` and `"right"` unless given), `files`, an object of paths and their text for `readTextFile`, `folders`, an object of paths and their entries for `listFolder`, and `data`, an object of paths and their text for `data.read`. A path not given reads as `null`.
+`given` answers what the lens reads: `home` and `place` (`/Users/me` and `"right"` unless given), `files`, an object of paths and their text for `readTextFile`, `folders`, an object of paths and their entries for `listFolder`, and `data`, an object of paths and their text for `data.read`, which the lens gets a copy of, so that tests can share one. A path not given reads as `null`.
 
 `find(tree, id, type)` gives the part of a tree with that `id`, or `null`, and with `type` the one of that type, such as `"button"`; of several, the last, whose function is the one that runs.
 

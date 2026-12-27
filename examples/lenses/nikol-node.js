@@ -650,14 +650,14 @@ registerHooks({
  *
  * `main` is the lens's main file, as `new URL("./main.js", import.meta.url)`. `given` answers what the lens reads:
  * `home` and `place`, `files` (a path to its text, for `readTextFile`), `folders` (a path to its entries, for `listFolder`)
- * and `data` (a path to its text, for `data.read`; `data.write` writes there).
+ * and `data` (a path to its text, for `data.read`; the lens gets a copy, and what `data.write` leaves is the `data` returned).
  *
  * One lens runs at a time: load the next one only when the test of the one before is over.
  */
 export async function load(main, given = {}) {
   const files = given.files ?? {};
   const folders = given.folders ?? {};
-  const data = given.data ?? {};
+  const data = { ...given.data };
   const calls = [];
   const logs = [];
   const told = (name) => (json) => void calls.push([name, JSON.parse(json)]);
