@@ -11,7 +11,7 @@ import java.lang.foreign.ValueLayout.JAVA_SHORT
 object Libc {
   private val libc = linker.defaultLookup()
 
-  @JvmField val openpty = libc.function("openpty", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
+  @JvmField val openpty = libc.function("openpty", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, capturesErrno = true)
   @JvmField val ioctl = libc.function("ioctl", JAVA_INT, JAVA_INT, JAVA_LONG, ADDRESS, variadicFrom = 2)
   @JvmField val read = libc.function("read", JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG)
 

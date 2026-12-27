@@ -1,9 +1,13 @@
 package io.github.mataku.nikol.app.process
 
 import io.github.mataku.nikol.platform.ffi.checkOk
+import io.github.mataku.nikol.platform.ffi.errno
+import io.github.mataku.nikol.platform.ffi.errnoState
 import io.github.mataku.nikol.app.ffi.nativeFile
 import io.github.mataku.nikol.platform.process.Libc
 import io.github.mataku.nikol.platform.process.ProcessPlatform
+import io.github.mataku.nikol.platform.process.openFailure
+import io.github.mataku.nikol.platform.process.openingTwice
 import io.github.mataku.nikol.app.terminal.Foreground
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.TerminalProcess
@@ -122,7 +126,10 @@ class PtyProcess(
     val helper = nativeFile("ctty").absolutePath
     val fds = arena.allocate(8, 4)
     val slaveName = arena.allocate(128)
-    checkOk(Libc.openpty.invoke(fds, fds.asSlice(4), slaveName, MemorySegment.NULL, winsize(arena, size)) as Int, "openpty")
+    val state = arena.errnoState()
+    val window = winsize(arena, size)
+    val error = openingTwice { if (Libc.openpty.invoke(state, fds, fds.asSlice(4), slaveName, MemorySegment.NULL, window) as Int == 0) 0 else openFailure(state.errno()) }
+    check(error == 0) { "openpty failed: error $error" }
     val masterFd = fds.get(JAVA_INT, 0)
     val slaveFd = fds.get(JAVA_INT, 4)
     val actions = arena.allocate(8, 8)

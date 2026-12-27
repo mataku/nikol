@@ -274,8 +274,9 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
     val masterOut = alloc<IntVar>()
     val slaveOut = alloc<IntVar>()
     val name = allocArray<ByteVar>(TTY_NAME_BUFFER)
-    if (nikol_openpty(masterOut.ptr, slaveOut.ptr, name, size.cols.convert(), size.rows.convert()) != 0) {
-      ServerLog.write("cannot open a terminal: ${errorText(errno)}")
+    val error = openingTwice { nikol_openpty(masterOut.ptr, slaveOut.ptr, name, size.cols.convert(), size.rows.convert()) }
+    if (error != 0) {
+      ServerLog.write("cannot open a terminal: ${errorText(error)}")
       return null
     }
     slave = slaveOut.value
