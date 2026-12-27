@@ -73,3 +73,13 @@ fun readFifo(path: Path, seconds: Long = 10): String {
   }
   return read.get(seconds, TimeUnit.SECONDS)
 }
+
+/** Lets a program that reads the FIFO [path], such as `: < path`, go on, once it has come to it within [seconds]. */
+// Opened on a thread of its own for the reason [readFifo] reads on one.
+fun releaseFifo(path: Path, seconds: Long = 10) {
+  val opened = CompletableFuture<Unit>()
+  thread(name = "fifo-release", isDaemon = true) {
+    val _ = runCatching { Files.newOutputStream(path).close() }.fold(opened::complete, opened::completeExceptionally)
+  }
+  opened.get(seconds, TimeUnit.SECONDS)
+}

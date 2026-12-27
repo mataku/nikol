@@ -10,7 +10,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.foreign.Arena
 import java.nio.file.Files
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -200,7 +199,7 @@ class TerminalServerTest {
     // The gate holds reading until the server has parsed the query: reading earlier would let the waiting input fall under its limit first.
     // "parsed" comes after the program held at another FIFO, so in a later read of the output, which the server forwards only after it parsed the earlier ones.
     val script = "stty raw -echo; echo ready; : < ${sent.path}; printf '\\033[c'; : < ${hold.path}; echo parsed; : < ${gate.path}; head -c ${waiting + 1} | tr -d x; " +
-      "s=''; while IFS= read -r -s -t 1 -k 1 c; do s+=\$c; done; print -n 'REST:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
+      "s=''; while IFS= read -r -s -k 1 c && [[ \$c != Q ]]; do s+=\$c; done; print -n 'REST:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
     val process = RemoteProcess(server, listOf("/bin/zsh", "-f", "-c", script), shellEnvironment(System.getenv(), "/bin/zsh"))
     val allSent = CountDownLatch(1)
     val bytes = AtomicLong()
@@ -211,19 +210,20 @@ class TerminalServerTest {
     process.write(ByteArray(waiting) { 'x'.code.toByte() })
     process.write("Z".toByteArray())
     assertTrue(allSent.await(10, TimeUnit.SECONDS), "the app never sent the input")
-    open(sent)
-    open(hold)
+    releaseFifo(sent.toPath())
+    releaseFifo(hold.toPath())
     recorder.awaitText("parsed")
-    open(gate)
+    releaseFifo(gate.toPath())
+    // Sent once head has ended, which could otherwise read it; an answer that was queued would come before it.
+    recorder.awaitText("Z")
+    process.write("Q".toByteArray())
     recorder.awaitText(":END")
     assertContains(recorder.text, "ZREST::END")
   }
 
-  private fun open(fifo: File) = CompletableFuture.runAsync { fifo.outputStream().close() }.get(5, TimeUnit.SECONDS)
-
   @Test
   fun anAnswerReachesTheProgramWhenLittleInputWaits() {
-    val script = "stty raw -echo; printf '\\033[c'; s=''; while IFS= read -r -s -t 1 -k 1 c; do s+=\$c; done; print -n 'REST:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
+    val script = "stty raw -echo; printf '\\033[c'; s=''; while IFS= read -r -s -k 1 c; do s+=\$c; [[ \$c == c ]] && break; done; print -n 'REST:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
     val process = RemoteProcess(server, listOf("/bin/zsh", "-f", "-c", script), shellEnvironment(System.getenv(), "/bin/zsh"))
     val recorder = Recorder()
     process.start(GridSize(80, 24), recorder)
@@ -258,9 +258,10 @@ class TerminalServerTest {
     }
   }
 
+  // More than SessionHost.ATTACH_THREADS and than a CI machine has cores, so that terminals start and print at the same moment; each is a shell and a sleep, whose load every other test beside this one would feel.
   @Test
   fun manyTerminalsRunSideBySide() {
-    val runs = (1..20).map { n -> run("echo start-$n; sleep 0.2; echo end-$n") }
+    val runs = (1..8).map { n -> run("echo start-$n; sleep 0.2; echo end-$n") }
     runs.forEachIndexed { i, (_, recorder) ->
       assertTrue(recorder.awaitExit())
       assertContains(recorder.text, "end-${i + 1}", message = "$recorder; the server's log: <${serverLog(folder)}>")

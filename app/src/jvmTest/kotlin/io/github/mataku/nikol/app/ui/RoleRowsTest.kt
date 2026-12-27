@@ -106,13 +106,16 @@ class RoleRowsTest {
     }
   }
 
+  // The roles are read and written on another thread, which waitUntil's own second may not reach on a loaded machine.
+  private fun ComposeUiTest.awaitUntil(condition: () -> Boolean) = waitUntil(timeoutMillis = 10_000, condition = condition)
+
   private val editor = FakeEditor(
     linkedMapOf("orchestrator" to null, "review" to Role("review", "codex", "gpt-5", null, "Reviews the change", "Review.")),
   )
 
   private fun ComposeUiTest.showScreen() {
     setContent(screen())
-    waitUntil { onAllNodesWithTag("role-edit-review").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithTag("role-edit-review").fetchSemanticsNodes().isNotEmpty() }
   }
 
   private val asked = ArrayList<AlertQuestion>()
@@ -130,7 +133,7 @@ class RoleRowsTest {
   fun aMissingOrchestratorCanBeCreatedFromItsRow() = runComposeUiTest {
     showScreen()
     onNodeWithTag("role-create-orchestrator").performScrollTo().performClick()
-    waitUntil { onAllNodesWithTag("role-create-orchestrator").fetchSemanticsNodes().isEmpty() }
+    awaitUntil { onAllNodesWithTag("role-create-orchestrator").fetchSemanticsNodes().isEmpty() }
     assertEquals(listOf("orchestrator"), editor.created)
   }
 
@@ -141,7 +144,7 @@ class RoleRowsTest {
     onNodeWithTag("sheet-model").performTextReplacement("gpt-5-mini")
     assertEquals(emptyList(), editor.saved)
     onNodeWithTag("sheet-save").performClick()
-    waitUntil { onAllNodesWithTag("role-sheet").fetchSemanticsNodes().isEmpty() }
+    awaitUntil { onAllNodesWithTag("role-sheet").fetchSemanticsNodes().isEmpty() }
     assertEquals(listOf("review" to RoleFields("codex", "gpt-5-mini", null, "Reviews the change")), editor.saved)
   }
 
@@ -151,7 +154,7 @@ class RoleRowsTest {
     onNodeWithTag("role-edit-review").performScrollTo().performClick()
     onNodeWithTag("sheet-model").performTextReplacement("gpt\n-5")
     onNodeWithTag("sheet-save").performClick()
-    waitUntil { editor.saved.isNotEmpty() }
+    awaitUntil { editor.saved.isNotEmpty() }
     assertEquals("gpt-5", editor.saved.single().second.model)
   }
 
@@ -172,7 +175,7 @@ class RoleRowsTest {
     onNodeWithTag("sheet-agent").assertTextEquals("codex").performClick()
     onNodeWithTag("sheet-agent-item-The caller's agent").performClick()
     onNodeWithTag("sheet-save").performClick()
-    waitUntil { editor.saved.isNotEmpty() }
+    awaitUntil { editor.saved.isNotEmpty() }
     assertEquals(null, editor.saved.single().second.agent)
   }
 
@@ -186,7 +189,7 @@ class RoleRowsTest {
     assertEquals(emptyList(), editor.deleted)
     answer = true
     onNodeWithTag("role-remove-review").performClick()
-    waitUntil { editor.deleted.isNotEmpty() }
+    awaitUntil { editor.deleted.isNotEmpty() }
     assertEquals(listOf("review"), editor.deleted)
   }
 
@@ -197,7 +200,7 @@ class RoleRowsTest {
     onNodeWithTag("sheet-name").performTextInput("implement")
     onNodeWithTag("sheet-description").performTextInput("Writes the code")
     onNodeWithTag("sheet-save").performClick()
-    waitUntil { onAllNodesWithTag("role-edit-implement").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithTag("role-edit-implement").fetchSemanticsNodes().isNotEmpty() }
     assertEquals(listOf("implement"), editor.created)
     assertEquals("Writes the code", editor.saved.single().second.description)
     onNodeWithTag("role-add").performClick()
@@ -215,9 +218,9 @@ class RoleRowsTest {
     onNodeWithTag("sheet-name").performTextInput("implement")
     onNodeWithTag("sheet-description").performTextInput("Writes the code")
     onNodeWithTag("sheet-save").performClick()
-    waitUntil { onAllNodesWithTag("sheet-problem").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithTag("sheet-problem").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("sheet-save").performClick()
-    waitUntil { onAllNodesWithTag("role-sheet").fetchSemanticsNodes().isEmpty() }
+    awaitUntil { onAllNodesWithTag("role-sheet").fetchSemanticsNodes().isEmpty() }
     assertEquals(listOf("implement"), editor.created)
     assertEquals("Writes the code", editor.saved.single().second.description)
   }
@@ -226,7 +229,7 @@ class RoleRowsTest {
   fun theTemplatesOpenFromTheRolesSection() = runComposeUiTest {
     showScreen()
     onNodeWithTag("role-templates").performScrollTo().performClick()
-    waitUntil { editor.templatesShown == 1 }
+    awaitUntil { editor.templatesShown == 1 }
   }
 
   @Test
@@ -243,7 +246,7 @@ class RoleRowsTest {
     showScreen()
     onNodeWithTag("role-edit-review").performScrollTo().performClick()
     onNodeWithTag("sheet-reveal").assertTextEquals("Show in Finder").performClick()
-    waitUntil { editor.revealed.isNotEmpty() }
+    awaitUntil { editor.revealed.isNotEmpty() }
     assertEquals(listOf("review"), editor.revealed)
   }
 
@@ -252,7 +255,7 @@ class RoleRowsTest {
     editor.roles = editor.roles + ("broken" to null)
     showScreen()
     onNodeWithTag("role-reveal-broken").performScrollTo().assertTextEquals("Show in Finder").performClick()
-    waitUntil { editor.revealed.isNotEmpty() }
+    awaitUntil { editor.revealed.isNotEmpty() }
     assertEquals(listOf("broken"), editor.revealed)
   }
 
@@ -262,7 +265,7 @@ class RoleRowsTest {
     editor.roles = editor.roles + ("broken" to null)
     showScreen()
     onNodeWithTag("role-reveal-broken").performScrollTo().performClick()
-    waitUntil { onAllNodesWithTag("role-problem").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithTag("role-problem").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("role-problem").assertTextEquals("the Finder could not show broken.md")
   }
 
@@ -271,7 +274,7 @@ class RoleRowsTest {
     editor.presence = mapOf("review" to Presence.PRESENT, "orchestrator" to Presence.EMPTY)
     showScreen()
     onNodeWithTag("role-add-set").performScrollTo().performClick()
-    waitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("template-set").assertTextEquals("any-agent")
     onNodeWithText(RoleTemplates.summary("any-agent")).assertExists()
     onNodeWithTag("template-file-implement").assertTextEquals("implement.md: any-agent implement")
@@ -284,10 +287,10 @@ class RoleRowsTest {
     fun noteIn(presence: Map<String, Presence>): Boolean {
       editor.presence = presence
       onNodeWithTag("role-add-set").performScrollTo().performClick()
-      waitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isNotEmpty() }
+      awaitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isNotEmpty() }
       val shown = onAllNodesWithTag("template-project-note").fetchSemanticsNodes().isNotEmpty()
       onNodeWithTag("template-cancel").performClick()
-      waitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isEmpty() }
+      awaitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isEmpty() }
       return shown
     }
     showScreen()
@@ -300,10 +303,10 @@ class RoleRowsTest {
   fun choosingTheOtherSetListsItsFiles() = runComposeUiTest {
     showScreen()
     onNodeWithTag("role-add-set").performScrollTo().performClick()
-    waitUntil { onAllNodesWithTag("template-set").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithTag("template-set").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("template-set").performClick()
     onNodeWithTag("template-set-item-claude-and-codex").performClick()
-    waitUntil { onAllNodesWithText("review.md: claude-and-codex review").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithText("review.md: claude-and-codex review").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithText(RoleTemplates.summary("claude-and-codex")).assertExists()
   }
 
@@ -312,11 +315,11 @@ class RoleRowsTest {
     editor.presence = mapOf("review" to Presence.PRESENT, "implement" to Presence.PRESENT)
     showScreen()
     onNodeWithTag("role-add-set").performScrollTo().performClick()
-    waitUntil { onAllNodesWithTag("template-add").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithTag("template-add").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("template-add").performClick()
-    waitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isEmpty() }
+    awaitUntil { onAllNodesWithTag("template-sheet").fetchSemanticsNodes().isEmpty() }
     assertEquals(listOf("any-agent"), editor.copied)
-    waitUntil { onAllNodesWithTag("role-edit-bugfix").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithTag("role-edit-bugfix").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("role-problem").assertTextEquals("Kept implement.md and review.md, which were already there")
   }
 
@@ -325,7 +328,7 @@ class RoleRowsTest {
     editor.presence = RoleTemplates.NAMES.associateWith { Presence.PRESENT }
     showScreen()
     onNodeWithTag("role-add-set").performScrollTo().performClick()
-    waitUntil { onAllNodesWithText("Every file of this set is already in the roles folder.").fetchSemanticsNodes().isNotEmpty() }
+    awaitUntil { onAllNodesWithText("Every file of this set is already in the roles folder.").fetchSemanticsNodes().isNotEmpty() }
     onAllNodesWithTag("template-add").assertCountEquals(0)
     onNodeWithTag("template-cancel").performClick()
     onAllNodesWithTag("template-sheet").assertCountEquals(0)

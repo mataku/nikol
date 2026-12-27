@@ -2,6 +2,9 @@ package io.github.mataku.nikol.app.session
 
 import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.app.process.PtyProcess
+import io.github.mataku.nikol.app.process.makeFifo
+import io.github.mataku.nikol.app.process.releaseFifo
+import java.nio.file.Files
 import io.github.mataku.nikol.app.terminal.shellEnvironment
 import io.github.mataku.nikol.app.state.TerminalEvent
 import io.github.mataku.nikol.app.state.TerminalId
@@ -10,6 +13,7 @@ import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.TerminalProcess
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.terminal.protocol.FOREGROUND_MIN_GAP_MILLIS
+import io.github.mataku.nikol.terminal.protocol.FOREGROUND_SETTLE_MILLIS
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
@@ -31,8 +35,14 @@ class ForegroundWatchTest {
     }
   }
 
+  // Read by a program that must end without a key typed, which would make Nikol look by itself; a sleep could end before a loaded machine saw it start.
+  private val end = Files.createTempDirectory("nikol-foreground").resolve("end").also(::makeFifo)
+
   @AfterTest
-  fun close() = host.release(id)
+  fun close() {
+    host.release(id)
+    end.parent.toFile().deleteRecursively()
+  }
 
   private fun type(text: String) = host.session(id)!!.input(text.toByteArray())
 
@@ -47,6 +57,13 @@ class ForegroundWatchTest {
     }
   }
 
+  // The Return that started the program also set looks for a moment later, and one of them would see the end without its event.
+  // Nothing reports that the last of them is over, so this waits out the time they are set for; the program stays until it is released, however slow the machine.
+  private fun endWithoutAKey() {
+    @Suppress("SleepCall") Thread.sleep(FOREGROUND_SETTLE_MILLIS.last() + FOREGROUND_MIN_GAP_MILLIS)
+    releaseFifo(end)
+  }
+
   private fun start() {
     host.create(id, GridSize.DEFAULT, null, null) { if (it is TerminalEvent.ForegroundChanged) changes += it }
     await("bash", isShell = true)
@@ -55,8 +72,9 @@ class ForegroundWatchTest {
   @Test
   fun aProgramStartedFromTheShellAndItsEndAreSeen() {
     start()
-    type("sleep 1\r")
-    await("sleep", isShell = false)
+    type("cat '$end'\r")
+    await("cat", isShell = false)
+    endWithoutAKey()
     await("bash", isShell = true)
   }
 
@@ -86,7 +104,7 @@ class ForegroundWatchTest {
     start()
     val before = looks.get()
     val began = System.nanoTime()
-    type("for i in \$(seq 300); do /usr/bin/true; done; sleep 1\r")
+    type("for i in \$(seq 300); do /usr/bin/true; done; sleep 30\r")
     await("sleep", isShell = false)
     val seconds = (System.nanoTime() - began) / 1e9
     val looked = looks.get() - before
@@ -99,8 +117,9 @@ class ForegroundWatchTest {
     start()
     type("bash --norc --noprofile -i\r")
     await("bash", isShell = false)
-    type("sleep 1\r")
-    await("sleep", isShell = false)
+    type("cat '$end'\r")
+    await("cat", isShell = false)
+    endWithoutAKey()
     await("bash", isShell = false)
     type("exit\r")
     await("bash", isShell = true)

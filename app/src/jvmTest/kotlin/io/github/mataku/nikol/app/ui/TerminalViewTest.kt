@@ -29,7 +29,12 @@ import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.app.terminal.shellEnvironment
 import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -48,6 +53,7 @@ class TerminalViewTest {
   private var settings by mutableStateOf(Settings())
   private lateinit var scene: ImageComposeScene
   private var time = 0L
+  private var pressedAt = 1_000_000_000L
 
   private fun start(script: String): TerminalSession =
     TerminalSession(PtyProcess(listOf("/bin/sh", "-c", script), shellEnvironment(System.getenv(), "/bin/sh")), GridSize(40, 10), theme) { events += it }
@@ -59,7 +65,7 @@ class TerminalViewTest {
   private fun show(session: TerminalSession) {
     scene = ImageComposeScene(800, 400, Density(1f)) {
       CompositionLocalProvider(LocalDensity provides density) {
-        if (shown) TerminalView(session, rememberGlyphs(settings), theme, null, {}, Modifier.fillMaxSize())
+        if (shown) TerminalView(session, rememberGlyphs(settings), theme, null, {}, Modifier.fillMaxSize(), pressNanos = { pressedAt })
       }
     }
   }
@@ -70,9 +76,12 @@ class TerminalViewTest {
   }
 
   private fun textRowHeight(image: Image, color: Int = theme.ansi[1]): Int {
-    val bitmap = Bitmap.makeFromImage(image)
-    val rows = (0 until bitmap.height).filter { y ->
-      (0 until bitmap.width / 2).any { x -> bitmap.getColor(x, y) and 0xFFFFFF == color }
+    // Read in one call: one call into Skia for each pixel, for every frame looked at while waiting, kept a core busy.
+    val info = ImageInfo(image.width, image.height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
+    val pixels = Bitmap.makeFromImage(image).use { checkNotNull(it.readPixels(info)) }
+    val colors = ByteBuffer.wrap(pixels).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
+    val rows = (0 until image.height).filter { y ->
+      (0 until image.width / 2).any { x -> colors.get(y * image.width + x) and 0xFFFFFF == color }
     }
     return if (rows.isEmpty()) 0 else rows.last() - rows.first() + 1
   }
@@ -206,9 +215,8 @@ class TerminalViewTest {
     scene.sendPointerEvent(PointerEventType.Move, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = pressed)
     scene.sendPointerEvent(PointerEventType.Release, Offset(8f + glyphs.cellWidth * 4.9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertEquals("hello", session.selectedText())
-    // Waits out the double-click interval: a press right after the last one would select the word under it, and the view times a press by the clock.
-    // Not the event's own time, which the test could set: on Compose Desktop it is MouseEvent.getWhen(), the wall clock, and libghostty-vt's click counting expects a monotonic time.
-    @Suppress("SleepCall") Thread.sleep(800)
+    // Past the double-click interval: a press right after the last one would select the word under it.
+    pressedAt += 800_000_000
     scene.sendPointerEvent(PointerEventType.Press, Offset(9f, y), buttons = pressed, button = PointerButton.Primary)
     scene.sendPointerEvent(PointerEventType.Release, Offset(9f, y), buttons = PointerButtons(), button = PointerButton.Primary)
     assertNull(session.selectedText())

@@ -23,7 +23,7 @@ class LensProcessesTest {
   private val results = LinkedBlockingQueue<JsonObject>()
   private val launched = LinkedBlockingQueue<String>()
   private val ended = LinkedBlockingQueue<String>()
-  private val processes = LensProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 1_000, outputGraceMillis = 500)
+  private val processes = LensProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 15_000, outputGraceMillis = 500)
     .also {
       it.afterLaunch = launched::add
       it.afterEnd = ended::add
@@ -262,7 +262,7 @@ class LensProcessesTest {
     assertTrue(ProcessHandle.of(child).map { !it.isAlive }.orElse(true), "the child outlived the timeout")
   }
 
-  // Without the class's one-second timeout, which a loaded CI machine ran out of before the output was written; next() bounds the wait.
+  // Without a timeout, which a loaded CI machine could run out of before the output was written; next() bounds the wait.
   @Test
   fun outputPastTheLimitIsLeftOut() {
     run("a", "sh", "-c", "head -c 3000000 /dev/zero | tr '\\0' x", timeout = 0)

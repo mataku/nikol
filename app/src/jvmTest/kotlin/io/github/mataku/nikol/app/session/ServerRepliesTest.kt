@@ -1,6 +1,10 @@
 package io.github.mataku.nikol.app.session
 
 import io.github.mataku.nikol.app.process.AwaitedOutput
+import io.github.mataku.nikol.app.process.makeFifo
+import io.github.mataku.nikol.app.process.releaseFifo
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CompletableFuture
 import io.github.mataku.nikol.app.ffi.nativeFile
@@ -21,11 +25,14 @@ import kotlin.test.fail
 class ServerRepliesTest {
   private val server = io.github.mataku.nikol.app.process.startServer()
   private val sessions = ArrayList<TerminalSession>()
+  private val folder = Files.createTempDirectory("nikol-replies")
+  private val holds = AtomicInteger()
 
   @AfterTest
   fun stop() {
     sessions.forEach(TerminalSession::release)
     server.hangUp()
+    folder.toFile().deleteRecursively()
   }
 
   private class Tee(private val delegate: TerminalProcess) : TerminalProcess by delegate {
@@ -39,8 +46,9 @@ class ServerRepliesTest {
       size,
       object : TerminalProcess.Listener {
         override fun onOutput(buffer: ByteArray, length: Int) {
-          output.write(buffer, length)
+          // After the app's engine took it, so that a text awaited here has every answer of the app's to what came before it queued.
           listener.onOutput(buffer, length)
+          output.write(buffer, length)
         }
 
         override fun onExit(code: Int) = listener.onExit(code)
@@ -48,22 +56,29 @@ class ServerRepliesTest {
     )
   }
 
-  private fun script(queries: String) =
-    "stty raw -echo; printf '$queries'; s=''; while IFS= read -r -s -t 1 -k 1 c; do s+=\$c; done; " +
+  private fun script(ask: String, read: String) =
+    "stty raw -echo; $ask; s=''; while IFS= read -r -s $read; do s+=\$c; done; " +
       "print -n 'REPLY:'; print -rn -- \$s | od -An -tx1 | tr -d ' \\n'; print ':END'"
 
   private fun answers(process: (List<String>) -> TerminalProcess, queries: String, theme: Theme = Theme.DEFAULT, paste: String? = null): String {
-    val tee = Tee(process(listOf("/bin/zsh", "-f", "-c", script(queries))))
+    val hold = folder.resolve("hold-${holds.incrementAndGet()}").also(::makeFifo)
+    val ask = "printf '${queries}asking'; : < '$hold'; printf asked"
+    val tee = Tee(process(listOf("/bin/zsh", "-f", "-c", script(ask, "-k 1 c && [[ \$c != $LAST ]]"))))
     // Made with the cell size rather than resized after the start: the program asks at once, before a later resize could reach the server.
     val session = TerminalSession(tee, GridSize(80, 24), theme, cellWidth = 9, cellHeight = 18) {}.also { synchronized(sessions) { sessions += it } }
     session.start()
     if (paste != null) assertEquals(PasteResult.PASTED, session.paste(paste, allowUnsafe = true))
+    // The server forwards what it read before it answers the queries in it, but reads on only after. So "asked", printed once "asking" was read, shows here after every answer was queued, a second one too, and what is typed then comes last.
+    if (!tee.await("asking")) fail("no queries in ${tee.text}")
+    releaseFifo(hold)
+    if (!tee.await("asked")) fail("the program did not go on in ${tee.text}")
+    session.input(LAST.toByteArray())
     if (!tee.await(":END")) fail("no reply in ${tee.text}")
     val reply = tee.text.substringAfter("REPLY:", "").substringBefore(":END", "")
     return reply
   }
 
-  // Not one after the other: each ends only after a second of silence, the wait that catches a second answer to a query, and the two waits would add up.
+  // Not one after the other: each starts a shell.
   private fun bothAnswers(queries: String, theme: Theme = Theme.DEFAULT, paste: String? = null): Pair<String, String> {
     val local = CompletableFuture.supplyAsync { answers(local, queries, theme, paste) }
     val remote = answers(remote, queries, theme, paste)
@@ -138,8 +153,9 @@ class ServerRepliesTest {
     assertEquals(LIGHT_REPORT, local.get(20, TimeUnit.SECONDS))
   }
 
+  // Ends after a second of silence once a first byte came, however long that takes, which catches a second report: the theme reaches the server over another socket than input, so nothing typed after the change is sure to come after the report.
   private fun reportAfterThemeChange(process: (List<String>) -> TerminalProcess): String {
-    val tee = Tee(process(listOf("/bin/zsh", "-f", "-c", script("\\033[?2031hready"))))
+    val tee = Tee(process(listOf("/bin/zsh", "-f", "-c", script("printf '\\033[?2031hready'", "\${s:+-t} \${s:+1} -k 1 c"))))
     val session = TerminalSession(tee, GridSize(80, 24), Theme.DARK) {}.also { synchronized(sessions) { sessions += it } }
     session.start()
     if (!tee.await("ready")) fail("no ready in ${tee.text}")
@@ -149,6 +165,8 @@ class ServerRepliesTest {
   }
 
   private companion object {
+    /** Typed last; in no answer. */
+    const val LAST = "@"
     const val DARK_REPORT = "1b5b3f3939373b316e"
     const val LIGHT_REPORT = "1b5b3f3939373b326e"
   }

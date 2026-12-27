@@ -42,7 +42,8 @@ class LensServersTest {
     servers.create(host, LensLimits(), bundled, ownServer, onServerEnded).also { engines += it }
 
   private fun assertDraws(engine: LensEngine) {
-    assertIs<LensResult.Reply>(engine.load(text), (engine.load(text) as? LensResult.Failed)?.message)
+    val loaded = engine.load(text)
+    assertIs<LensResult.Reply>(loaded, (loaded as? LensResult.Failed)?.message)
     assertEquals("""{"tree":{"type":"text","text":"ok"}}""", assertIs<LensResult.Reply>(engine.dispatch("""{"state":{}}""")).json)
   }
 
@@ -105,7 +106,8 @@ class LensServersTest {
   // A server killed because one lens's call did not come back stopped that lens; it does not say the server is broken, so it is not counted.
   @Test
   fun serversEndedForALensDoNotCountTowardGivingUp() {
-    repeat(4) { round ->
+    // As many as give up a server that ended by itself; the third is counted, if it is, when the engine after the loop asks for a server.
+    repeat(3) { round ->
       val slow = engine()
       assertIs<LensServerEngine>(slow)
       assertIs<LensResult.Reply>(slow.load(text))

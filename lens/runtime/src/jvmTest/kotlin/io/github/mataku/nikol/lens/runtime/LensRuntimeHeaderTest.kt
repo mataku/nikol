@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.lens.runtime
 
-import io.github.mataku.nikol.lens.core.LensLimits
 import io.github.mataku.nikol.lens.core.LensSlot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -27,7 +26,6 @@ class LensRuntimeHeaderTest {
     LensFiles(home),
     MutableStateFlow(LensState(emptyList(), focused = true)).map(::SharedLensState),
     { _, _ -> },
-    limits = LensLimits(callMillis = 300),
     log = { synchronized(logged) { logged += it } },
     slot = LensSlot.HEADER,
     bundledDir = bundled,
