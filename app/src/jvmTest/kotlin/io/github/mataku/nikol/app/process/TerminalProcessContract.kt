@@ -11,6 +11,7 @@ import java.util.Collections
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -225,7 +226,7 @@ abstract class TerminalProcessContract {
       awaitForeground(process, "zsh")
       assertEquals(true, process.foreground()?.isShell)
     } finally {
-      folder.deleteRecursively()
+      folder.toPath().deleteRecursively()
     }
   }
 
@@ -255,7 +256,7 @@ abstract class TerminalProcessContract {
       process.write("cd inner\n".toByteArray())
       awaitDirectory(process, inner.path)
     } finally {
-      home.deleteRecursively()
+      home.toPath().deleteRecursively()
     }
   }
 
@@ -271,7 +272,7 @@ abstract class TerminalProcessContract {
       assertTrue(recorder.awaitExit())
       assertEquals(0, recorder.code)
     } finally {
-      fallback.deleteRecursively()
+      fallback.toPath().deleteRecursively()
     }
   }
 
@@ -319,7 +320,7 @@ class PtyProcessTest : TerminalProcessContract() {
       recorder.awaitText("Zend")
       assertFalse("R" in recorder.text.substringAfter("ready"))
     } finally {
-      gate.parent.toFile().deleteRecursively()
+      gate.parent.deleteRecursively()
     }
   }
 }

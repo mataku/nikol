@@ -7,6 +7,7 @@ import io.github.mataku.nikol.app.delegation.parseRole
 import io.github.mataku.nikol.app.delegation.roleFieldsProblem
 import java.io.File
 import java.nio.file.Files
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.readText
@@ -25,7 +26,7 @@ class RoleTemplatesTest {
 
   @AfterTest
   fun cleanUp() {
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun role(set: String, name: String) = parseRole(name, RoleTemplates.bundled(set, name))

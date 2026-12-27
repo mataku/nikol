@@ -16,6 +16,7 @@ import io.github.mataku.nikol.app.terminal.PasteResult
 import io.github.mataku.nikol.app.terminal.TerminalProcess
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.app.terminal.shellEnvironment
+import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,7 +33,7 @@ class ServerRepliesTest {
   fun stop() {
     sessions.forEach(TerminalSession::release)
     server.hangUp()
-    folder.toFile().deleteRecursively()
+    folder.deleteRecursively()
   }
 
   private class Tee(private val delegate: TerminalProcess) : TerminalProcess by delegate {

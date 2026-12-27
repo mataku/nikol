@@ -6,6 +6,7 @@ import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.PasteResult
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.settings.core.terminal.Theme
+import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -666,7 +667,7 @@ class TerminalEngineTest {
       // A temporary file that was read is deleted, which would also tell the sender it was there.
       assertTrue(java.nio.file.Files.exists(file))
     } finally {
-      folder.toFile().deleteRecursively()
+      folder.deleteRecursively()
     }
   }
 

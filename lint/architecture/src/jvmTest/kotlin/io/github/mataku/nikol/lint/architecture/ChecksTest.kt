@@ -6,6 +6,7 @@ import com.lemonappdev.konsist.api.verify.assertFalse
 import com.lemonappdev.konsist.core.exception.KoAssertionFailedException
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -27,7 +28,7 @@ class ChecksTest {
   private val folders = mutableListOf<Path>()
 
   @AfterTest
-  fun deleteFolders() = folders.forEach { it.toFile().deleteRecursively() }
+  fun deleteFolders() = folders.forEach { it.deleteRecursively() }
 
   // Konsist reads files, so the code of a test is written to a folder of its own.
   private fun scope(vararg files: Pair<String, String>): KoScope {

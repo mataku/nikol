@@ -120,6 +120,9 @@ nikol:
     active: true
     excludes: ['**/io/github/mataku/nikol/app/ui/mac/**', '**/io/github/mataku/nikol/ui/core/mac/**']
     labels: ['OK', 'Save', 'Cancel', 'Delete', 'Remove', 'Add', 'Apply', 'Done']
+  # File.deleteRecursively goes through links: a test that linked its temporary folder to / deleted what it could on the CI machine. The rule is in lint/code.
+  LinkFollowingDelete:
+    active: true
   # Polling wakes for nothing and adds its interval to every answer (docs/development/waiting.md). The rule is in lint/code.
   # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
   SleepCall:

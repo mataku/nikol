@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.lens.runtime
 
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -55,7 +56,7 @@ class LensActionsTest {
   @AfterTest
   fun cleanUp() {
     made?.close()
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun write(path: String, text: String) {

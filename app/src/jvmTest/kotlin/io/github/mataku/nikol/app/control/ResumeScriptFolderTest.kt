@@ -3,6 +3,7 @@ package io.github.mataku.nikol.app.control
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -19,7 +20,7 @@ class ResumeScriptFolderTest {
 
   @AfterTest
   fun cleanUp() {
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   @Test

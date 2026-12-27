@@ -3,6 +3,7 @@ package io.github.mataku.nikol.platform.file
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -16,7 +17,7 @@ class UntrustedFilesTest {
 
   @AfterTest
   fun clean() {
-    folder.toFile().deleteRecursively()
+    folder.deleteRecursively()
   }
 
   @Test

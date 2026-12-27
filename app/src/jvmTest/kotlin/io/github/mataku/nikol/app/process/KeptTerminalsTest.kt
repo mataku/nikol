@@ -29,6 +29,7 @@ import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
+import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -59,8 +60,9 @@ class KeptTerminalsTest {
       it.hangUp()
     }
     waitUntil { !File(folder, SOCKET_FILE).exists() }
-    folder.deleteRecursively()
-    marks.deleteRecursively()
+    // First, since it ends a loop a failed test left, and deleting the folder throws while a server still writes there.
+    marks.toPath().deleteRecursively()
+    folder.toPath().deleteRecursively()
   }
 
   // A shell waits for a file the test puts down, rather than sleeping for a guessed time, so that a program acts while the app is away at once.

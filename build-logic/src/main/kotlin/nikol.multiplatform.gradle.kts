@@ -14,6 +14,10 @@ kotlin {
     commonTest.dependencies {
       implementation(libs.findLibrary("kotlin-test").get())
     }
+    // For Path.deleteRecursively, which the tests clean up with: LinkFollowingDelete (lint/code) forbids the one on File.
+    matching { it.name == "jvmTest" }.configureEach {
+      languageSettings.optIn("kotlin.io.path.ExperimentalPathApi")
+    }
   }
 }
 

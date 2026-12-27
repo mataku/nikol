@@ -2,6 +2,7 @@ package io.github.mataku.nikol.lens.runtime
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
 import kotlin.test.AfterTest
@@ -15,7 +16,7 @@ class LensLogTest {
 
   @AfterTest
   fun clean() {
-    directory.toFile().deleteRecursively()
+    directory.deleteRecursively()
   }
 
   @Test

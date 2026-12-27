@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensSlot
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -36,7 +37,7 @@ class LensRuntimeServerTest {
   fun cleanUp() {
     runtimes.forEach { it.close() }
     servers.forEach { it.close() }
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun servers(start: () -> Process = { TestLensServers.process().also(started::add) }): LensServers =

@@ -3,6 +3,7 @@ package io.github.mataku.nikol.app.lens
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.Floating
 import io.github.mataku.nikol.lens.runtime.LensNode
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
@@ -25,7 +26,7 @@ class AppLensesTest {
 
   @AfterTest
   fun cleanUp() {
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun stateThreads(): List<Thread> = Thread.getAllStackTraces().keys.filter { it.name.startsWith("nikol-lens-state") }

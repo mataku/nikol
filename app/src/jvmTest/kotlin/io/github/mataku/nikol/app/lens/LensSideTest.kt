@@ -12,6 +12,7 @@ import io.github.mataku.nikol.lens.runtime.SharedLensState
 import io.github.mataku.nikol.lens.runtime.SideLensView
 import io.github.mataku.nikol.lens.runtime.SideLenses
 import io.github.mataku.nikol.app.process.Bell
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -91,7 +92,7 @@ class LensSideTest {
   @AfterTest
   fun cleanUp() {
     closing.reversed().forEach { it.close() }
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun write(file: Path, text: String) {

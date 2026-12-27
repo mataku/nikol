@@ -25,6 +25,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -56,7 +57,9 @@ class AgentRunEndToEndTest {
   }
   private val storeThread = Executors.newSingleThreadExecutor()
   private val host = SessionHost(Theme.DEFAULT, KeptServer.None, ForegroundWatch(ProcessPlatform.current.processEvents())) { directory ->
-    PtyProcess(listOf("/bin/sh"), shellEnvironment(System.getenv(), "/bin/sh") + ("HOME" to home.toString()), directory ?: home.toString())
+    // Without a history file: a shell writes it as it ends, which Quit does not wait for, and so into the folder while the test deletes it.
+    val variables = mapOf("HOME" to home.toString(), "HISTFILE" to "")
+    PtyProcess(listOf("/bin/sh"), shellEnvironment(System.getenv(), "/bin/sh") + variables, directory ?: home.toString())
   }
   private val settings = Settings(agents = mapOf("fake" to AgentDefinition(fakeAgent.toString())))
   private val store = AppStore(host, FakeClipboard(), LoadedSettings(settings, SettingsLoad.OK)) { storeThread.execute(it) }
@@ -80,7 +83,7 @@ class AgentRunEndToEndTest {
     storeThread.submit { store.run(Command.Quit) }.get(5, TimeUnit.SECONDS)
     server.close()
     storeThread.shutdown()
-    home.toFile().deleteRecursively()
+    home.deleteRecursively()
   }
 
 

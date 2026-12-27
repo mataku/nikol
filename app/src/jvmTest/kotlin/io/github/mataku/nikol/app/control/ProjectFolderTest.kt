@@ -5,6 +5,7 @@ import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.app.state.ProjectRole
 import java.nio.file.Files
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.isDirectory
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -25,7 +26,7 @@ class ProjectFolderTest {
 
   @AfterTest
   fun cleanUp() {
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   @Test
@@ -75,7 +76,7 @@ class ProjectFolderTest {
     folder.save(project)
     assertTrue(folder.writeLaunch(project.id, mapOf("start.sh" to "#!/bin/sh")))
     assertEquals("#!/bin/sh", own.resolve("launch/start.sh").readText())
-    own.resolve("launch").toFile().deleteRecursively()
+    own.resolve("launch").deleteRecursively()
     val outside = root.resolve("outside").createDirectories()
     Files.createSymbolicLink(own.resolve("launch"), outside)
     assertFalse(folder.writeLaunch(project.id, mapOf("start.sh" to "#!/bin/sh")))

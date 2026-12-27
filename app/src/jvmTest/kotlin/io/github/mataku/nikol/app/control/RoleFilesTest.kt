@@ -2,6 +2,7 @@ package io.github.mataku.nikol.app.control
 
 import io.github.mataku.nikol.app.delegation.RoleFields
 import java.nio.file.Files
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.readText
@@ -21,7 +22,7 @@ class RoleFilesTest {
 
   @AfterTest
   fun cleanUp() {
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   @Test

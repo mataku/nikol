@@ -2,6 +2,7 @@ package io.github.mataku.nikol.platform.file
 
 import java.io.IOException
 import java.nio.file.Files
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -15,7 +16,7 @@ class BoundedFilesTest {
 
   @AfterTest
   fun cleanUp() {
-    folder.toFile().deleteRecursively()
+    folder.deleteRecursively()
   }
 
   @Test

@@ -17,6 +17,7 @@ import io.github.mataku.nikol.terminal.protocol.FOREGROUND_SETTLE_MILLIS
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -41,7 +42,7 @@ class ForegroundWatchTest {
   @AfterTest
   fun close() {
     host.release(id)
-    end.parent.toFile().deleteRecursively()
+    end.parent.deleteRecursively()
   }
 
   private fun type(text: String) = host.session(id)!!.input(text.toByteArray())
