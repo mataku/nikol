@@ -34,7 +34,7 @@ It reports:
 - a key Nikol does not know, at any level, such as `"fontsize"` or `"notices.done.enabld"`, and one it no longer has, `"interfaceFontSize"`, with what replaces it
 - a value Nikol cannot read and leaves out, such as `"copyOnSelect": "yes"`
 - a font size or letter spacing Nikol brings into range
-- a shortcut Nikol cannot follow: an unknown command, a key it cannot read or without ⌘, ⌥ or ⌃, a shortcut that cannot be changed, a key another shortcut already has, and a popup shortcut whose `args.id` is not an enabled popup lens in `lenses/`
+- a shortcut Nikol cannot follow: an unknown command, a key it cannot read or without ⌘, ⌥ or ⌃, a shortcut that cannot be changed, a key another shortcut already has, and a popup shortcut whose `args.id` is not an enabled popup lens in `lenses/`; an action's shortcut (`action.run`, see [Actions](actions.md)) is read without looking for the action
 - a worker permission Nikol does not know, a `workers.idleLimit` below 1, and an added agent without a `program`
 - a `theme` that is neither a built-in theme nor the name of a file in `themes/`, and a theme file that is missing or has lines Nikol cannot read
 - a notice sound that is not a built-in one or is missing from `sounds/`

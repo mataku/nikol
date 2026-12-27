@@ -27,7 +27,7 @@ const val LENS_MAIN_NAME = "main.js"
 /** The source of the `nikol` module, which hands out the global the bootstrap made. */
 const val NIKOL_EXPORTS = """
   const nikol = globalThis.nikol;
-  export const { ui, chooser, register, home, place, readTextFile, listFolder, watchFolder, timer, run, popup, side, button, dock, exec, data, clipboard, notice } = nikol;
+  export const { ui, chooser, action, input, choose, tab, register, home, place, readTextFile, listFolder, watchFolder, timer, run, popup, side, button, dock, exec, data, clipboard, notice } = nikol;
   export default nikol;
 """
 
@@ -341,10 +341,133 @@ const val LENS_BOOTSTRAP = """
       };
     };
 
+
+    // An action: one run, written top to bottom, that asks through input and choose and waits for programs. It is a lens underneath, whose tree is the question it asks, if any.
+    const DEFAULT_ACTION_SECONDS = 10;
+    const MAX_ACTION_SECONDS = 300;
+    let acting = false;
+    let question = null;
+    let questions = 0;
+    let programs = 0;
+    const running = new Map();
+    const tell = (name, args) => host("run", JSON.stringify({ name: "action." + name, args: args || {} }));
+    const ask = (made) =>
+      new Promise((resolve, reject) => {
+        // In a lens nothing would ever answer, and the lens would wait without a word.
+        if (!acting) {
+          reject(new Error("input and choose are for an action"));
+          return;
+        }
+        // One question at a time: an action that asks again without waiting gives up the question before.
+        if (question !== null) question.answer(null);
+        const asked = {
+          view: made.view,
+          event: made.event,
+          answer(value) {
+            if (question === asked) question = null;
+            resolve(value);
+          },
+        };
+        question = asked;
+      });
+    const action = (definition) => {
+      const given = definition || {};
+      if (typeof given.run !== "function") throw new Error("action needs a run function");
+      const seconds = Number.isFinite(given.timeout) ? Math.min(MAX_ACTION_SECONDS, Math.max(1, Math.floor(given.timeout))) : DEFAULT_ACTION_SECONDS;
+      acting = true;
+      lens = {
+        start() {
+          tell("started", { timeout: seconds });
+          (async () => given.run())().then(
+            () => tell("done"),
+            (error) => tell("failed", { message: String(error !== null && error !== undefined && error.message !== undefined ? error.message : error) }),
+          );
+        },
+        event(name, payload) {
+          if (name === "exec" && running.has(payload.id)) {
+            const settle = running.get(payload.id);
+            running.delete(payload.id);
+            settle(payload);
+          } else if (name === "action.cancel") {
+            if (question !== null) question.answer(null);
+          } else if (question !== null) {
+            question.event(name, payload);
+          }
+        },
+        render() {
+          return question === null ? null : ui.column([question.view()], { padding: 8 });
+        },
+      };
+    };
+    const input = (options) => {
+      const given = options || {};
+      // The field keeps its own text by id, so each question gets an id of its own.
+      const field = "action:input:" + ++questions;
+      let text = given.value === undefined || given.value === null ? "" : String(given.value);
+      const placeholder = given.placeholder === undefined || given.placeholder === null ? undefined : { placeholder: String(given.placeholder) };
+      return ask({
+        view: () => ui.textField(field, text, placeholder),
+        event(name, payload) {
+          if (name === "change" && payload.id === field) text = String(payload.text === undefined || payload.text === null ? "" : payload.text);
+          else if (name === "key" && payload.key === "enter") question.answer(text);
+        },
+      });
+    };
+    const choose = (items, options) => {
+      const given = options || {};
+      const list = chooser({ items, placeholder: given.placeholder, empty: given.empty, limit: given.limit, multiple: given.multiple === true, id: "action:choose:" + ++questions });
+      return ask({
+        view: () => list.view(),
+        event(name, payload) {
+          const chosen = list.event(name, payload);
+          if (chosen !== null) question.answer(chosen);
+        },
+      });
+    };
+    const runProgram = (argv, options) =>
+      new Promise((resolve, reject) => {
+        const given = options || {};
+        const words = Array.isArray(argv) ? argv.map(String) : [];
+        if (words.length === 0) {
+          reject(new Error("exec needs the program and its arguments as a list"));
+          return;
+        }
+        const id = "action:exec:" + ++programs;
+        running.set(id, (result) => {
+          if (result.error !== undefined && result.error !== null) reject(new Error(words[0] + ": " + result.error));
+          else resolve({ code: result.code, stdout: result.stdout, stderr: result.stderr });
+        });
+        host(
+          "exec",
+          JSON.stringify({
+            id,
+            argv: words,
+            directory: given.directory === undefined || given.directory === null ? null : String(given.directory),
+          }),
+        );
+      });
+    // The tab that takes input, read anew at each use: an action runs across several states.
+    const tab = new Proxy(
+      {},
+      {
+        get(_, key) {
+          const workspace = (lastState.workspaces || []).find((one) => one.active);
+          const shown = workspace ? (workspace.tabs || []).find((one) => one.active) : undefined;
+          return shown ? shown[key] : undefined;
+        },
+      },
+    );
+
     return {
       ui,
       chooser,
+      action,
+      input,
+      choose,
+      tab,
       register(definition) {
+        // An action shows only what it asks through input and choose.
+        if (acting) throw new Error("an action cannot register a lens");
         lens = definition;
       },
       home: host("home"),
@@ -359,7 +482,7 @@ const val LENS_BOOTSTRAP = """
       run: (name, args) => host("run", JSON.stringify({ name: String(name), args: args || {} })),
       exec: Object.assign(
         (command, given, options) =>
-          host(
+          acting && Array.isArray(command) ? runProgram(command, given) : host(
             "exec",
             JSON.stringify(
               withOptions(

@@ -249,7 +249,10 @@ class AppStore(
         popupPressedAway = state.value.overlays.popupLens?.let { it to clock() }
         handle(Command.ClosePopup)
       }
-      is Command.ClosePopup -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.Popup }) } }
+      is Command.ClosePopup -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open is Floating.Popup || open is Floating.ActionQuestion }) } }
+      is Command.RunAction -> Unit
+      is Command.ShowActionQuestion -> mutableState.update { it.withOverlays { it.copy(floating = Floating.ActionQuestion(command.run)) } }
+      is Command.HideActionQuestion -> mutableState.update { it.withOverlays { it.copy(floating = closeFloating(it.floating) { open -> open == Floating.ActionQuestion(command.run) }) } }
       is Command.TogglePanel -> mutableState.update { it.copy(panelHidden = !it.panelHidden) }
       is Command.WriteClipboard -> clipboard.write(command.text)
       is Command.ToggleSide -> mutableState.update { it.copy(sideLens = togglePopup(it.sideLens, command.id)) }
@@ -299,7 +302,7 @@ class AppStore(
       }
       is Command.DismissNotice -> mutableState.update { state -> state.copy(notices = state.notices.filterNot { it.id == command.id }) }
       is Command.ShowLensNotice -> {
-        val notice = LensNotice(NoticeId(nextLensNotice++), command.lens, command.text)
+        val notice = LensNotice(NoticeId(nextLensNotice++), command.lens, command.text, command.label)
         mutableState.update { it.copy(lensNotices = (it.lensNotices + notice).takeLast(MAX_NOTICES)) }
       }
       is Command.DismissLensNotice -> mutableState.update { state -> state.copy(lensNotices = state.lensNotices.filterNot { it.id == command.id }) }

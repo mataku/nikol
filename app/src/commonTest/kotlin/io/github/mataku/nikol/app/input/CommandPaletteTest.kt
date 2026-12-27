@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.input
 
+import io.github.mataku.nikol.settings.core.input.UserAction
 import io.github.mataku.nikol.settings.core.KeyBinding
 import io.github.mataku.nikol.settings.core.input.KeyChord
 import io.github.mataku.nikol.settings.core.input.PopupLens
@@ -38,6 +39,18 @@ class CommandPaletteTest {
   fun aPopupLensWithoutAKeyIsListed() {
     val entries = paletteEntries(keyMap(emptyList(), listOf(PopupLens("containers", "Containers"))))
     assertEquals(PaletteEntry("Open Containers", "", Command.TogglePopup("containers")), entries.single { it.command is Command.TogglePopup })
+  }
+
+  @Test
+  fun anActionIsListedWithOrWithoutAKeyUnlessItIsGone() {
+    val keys = keyMap(
+      listOf(KeyBinding("cmd+shift+b", "action.run", popup("new-branch")), KeyBinding("cmd+shift+g", "action.run", popup("gone"))),
+      actions = listOf(UserAction("new-branch", "New branch"), UserAction("status", "status")),
+    )
+    assertEquals(
+      listOf(PaletteEntry("Run New branch", "⇧⌘B", Command.RunAction("new-branch")), PaletteEntry("Run status", "", Command.RunAction("status"))),
+      paletteEntries(keys).filter { it.command is Command.RunAction },
+    )
   }
 
   @Test

@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.window.application
 import io.github.mataku.nikol.app.git.PanePlaceWatch
 import io.github.mataku.nikol.settings.core.input.PopupLens
+import io.github.mataku.nikol.settings.core.input.UserAction
+import io.github.mataku.nikol.app.input.ActionPresses
 import io.github.mataku.nikol.app.input.keyMap
 import io.github.mataku.nikol.lens.runtime.LensLog
 import io.github.mataku.nikol.app.lens.AppLenses
@@ -171,7 +173,11 @@ fun launchApp(launch: AppLaunch) {
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val projectFrontRequests = mutableIntStateOf(0)
+  // Set once the lenses exist, which themselves take this function.
+  var runAction: (String) -> Unit = {}
+  val actionPresses = ActionPresses(MonotonicClock::millis)
   val run: (Command) -> Unit = { command ->
+    if (command is Command.RunAction && actionPresses.isPress(command.id)) runAction(command.id)
     if (command is Command.OpenSettings && store.state.value.overlays.showingSettings) settingsFrontRequests.intValue++
     if (command == Command.OpenAbout && store.state.value.overlays.showingAbout) aboutFrontRequests.intValue++
     if (command is Command.OpenProjectForm && store.state.value.overlays.projectForm != null) projectFrontRequests.intValue++
@@ -188,13 +194,15 @@ fun launchApp(launch: AppLaunch) {
   keyMap(settings.settings.keys).problems.forEach { lensLog.write("settings.json keys: $it") }
   val appLenses = AppLenses(store.state, { host.probe(it)?.foreground }, agentSessions, home, lensLog, run, lensFolders, runs = defaultRunsFolder())
   val popups = appLenses.popups
+  runAction = appLenses.actions::run
   val control = if (!launch.throwaway) agentRunControl(store, host, roleFiles, answersAgents, run) else null
   launch.onStarted(store)
 
   application(exitProcessOnExit = launch.exitProcessOnExit) {
     val state by store.state.collectAsState()
     val popupLenses by popups.popupLenses.collectAsState()
-    val keys = remember(state.settings.keys, popupLenses) { keyMap(state.settings.keys, popupLenses.map { PopupLens(it.id, it.name) }) }
+    val userActions by appLenses.actions.listed.collectAsState()
+    val keys = remember(state.settings.keys, popupLenses, userActions) { keyMap(state.settings.keys, popupLenses.map { PopupLens(it.id, it.name) }, userActions.map { UserAction(it.id, it.name) }) }
     if (state.quitting) {
       LaunchedEffect(Unit) {
         appLenses.close()
@@ -236,7 +244,7 @@ fun launchApp(launch: AppLaunch) {
         val sidebarLayout by appLenses.sidebar.layout.collectAsState()
         SettingsWindow(
           state.settings, state.settingsLoad, settingsFile.path, settingsFrontRequests.intValue, state.theme, run, keys, sounds, soundFolder, themeFolder,
-          state.themeProblem, agentIconFolder.folder, agentFolders, page, sidebarOverride(sidebarLayout), lensFolders.lenses,
+          state.themeProblem, agentIconFolder.folder, agentFolders, page, sidebarOverride(sidebarLayout), lensFolders.lenses, lensFolders.actions,
         )
       }
     }

@@ -73,6 +73,7 @@ fun SettingsScreen(
   initialPane: SettingsPage = SettingsPage.GENERAL,
   openRequest: Int = 0,
   onOpenLink: (String) -> Unit = {},
+  actionsFolder: ShownFolder = ShownFolder(),
 ) {
   val colors = remember(theme) { MacColors.from(theme) }
   var pane by remember(initialPane, openRequest) { mutableStateOf(initialPane) }
@@ -101,7 +102,10 @@ fun SettingsScreen(
         SettingsPage.GENERAL -> GeneralPane(settings, families, usedFamily, settingsPath, onCommand, onReveal)
         SettingsPage.APPEARANCE -> AppearancePane(settings, appearance, onCommand)
         SettingsPage.NOTIFICATIONS -> NotificationsPane(settings, notifications, onCommand)
-        SettingsPage.KEYBOARD -> Section(null) { ShortcutRows(keys, onCommand) }
+        SettingsPage.KEYBOARD -> {
+          Section("Actions") { ActionRows(actionsFolder) }
+          Section(null) { ShortcutRows(keys, onCommand) }
+        }
         SettingsPage.ORCHESTRATION -> AgentPane(settings, orchestration, roles, onCommand)
       }
     }

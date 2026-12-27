@@ -45,6 +45,12 @@ abstract class EngineContractTest {
       logged += line
     }
 
+    val execs = mutableListOf<String>()
+
+    override fun exec(argsJson: String) {
+      execs += argsJson
+    }
+
     val data = mutableMapOf<String, String>()
     val stoppedExecs = mutableListOf<String>()
 
@@ -254,6 +260,140 @@ abstract class EngineContractTest {
     assertTrue(failed.stopped)
     assertTrue(waited < 2_000, "waited $waited ms")
     assertIs<LensResult.Failed>(engine.dispatch("""{"state":{"spin":false}}"""))
+  }
+
+  private fun LensEngine.sent(name: String, payload: String = "{}"): String = dispatch("""{"event":{"name":"$name","payload":$payload}}""").reply()
+
+  private fun told(): List<String> = host.commands.filter { it.first.startsWith("action.") }.map { "${it.first} ${it.second}" }
+
+  @Test
+  fun anActionAsksForATextAndGoesOnWithWhatWasTyped() {
+    val engine = engine()
+    engine.load(
+      """
+        nikol.action({
+          async run() {
+            const name = await nikol.input({ placeholder: "Branch name…", value: "feature/" });
+            nikol.run("tab.select", { id: name });
+          },
+        });
+      """,
+    ).reply()
+
+    val asked = engine.dispatch("""{"start":true,"state":{}}""").reply()
+    assertEquals("""{"tree":{"type":"column","children":[{"placeholder":"Branch name…","type":"textField","id":"action:input:1","value":"feature/"}],"padding":8}}""", asked)
+    assertEquals(listOf("""action.started {"timeout":10}"""), told())
+
+    engine.sent("change", """{"id":"action:input:1","text":"feature/x"}""")
+    assertEquals("""{"tree":null}""", engine.sent("key", """{"key":"enter"}"""))
+    assertEquals(listOf("tab.select" to """{"id":"feature/x"}""", "action.done" to "{}"), host.commands.drop(1))
+  }
+
+  @Test
+  fun aQuestionThatIsCancelledAnswersNullAndTheActionGoesOn() {
+    val engine = engine()
+    engine.load(
+      """
+        nikol.action({
+          timeout: 4000,
+          async run() {
+            const name = await nikol.input();
+            nikol.run("clipboard.write", { text: String(name) });
+            const again = await nikol.input();
+            nikol.run("clipboard.write", { text: String(again) });
+          },
+        });
+      """,
+    ).reply()
+    engine.dispatch("""{"start":true,"state":{}}""").reply()
+    assertEquals(listOf("""action.started {"timeout":300}"""), told())
+
+    engine.sent("action.cancel")
+    val second = engine.dispatch("""{"state":{}}""").reply()
+    assertTrue("action:input:2" in second, second)
+    engine.sent("key", """{"key":"enter"}""")
+    assertEquals(listOf("""{"text":"null"}""", """{"text":""}"""), host.commands.filter { it.first == "clipboard.write" }.map { it.second })
+    assertEquals("action.done {}", told().last())
+  }
+
+  @Test
+  fun anActionChoosesOneItemOrSeveral() {
+    val engine = engine()
+    engine.load(
+      """
+        nikol.action({
+          async run() {
+            const one = await nikol.choose(["apple", "banana", "cherry"], { placeholder: "Fruit…" });
+            const several = await nikol.choose(["apple", "banana", "cherry"], { multiple: true });
+            nikol.run("clipboard.write", { text: JSON.stringify([one, several]) });
+          },
+        });
+      """,
+    ).reply()
+    val asked = engine.dispatch("""{"start":true,"state":{}}""").reply()
+    assertTrue(""""id":"action:choose:1:query"""" in asked && "Fruit…" in asked, asked)
+    engine.sent("key", """{"key":"down"}""")
+    engine.sent("key", """{"key":"enter"}""")
+    engine.sent("key", """{"key":"tab","shift":false}""")
+    engine.sent("key", """{"key":"down"}""")
+    engine.sent("key", """{"key":"tab","shift":false}""")
+    engine.sent("key", """{"key":"enter"}""")
+    assertEquals(listOf("""{"text":"[\"banana\",[\"apple\",\"cherry\"]]"}"""), host.commands.filter { it.first == "clipboard.write" }.map { it.second })
+  }
+
+  @Test
+  fun anActionWaitsForAProgramAndReadsWhatItPrinted() {
+    val engine = engine()
+    engine.load(
+      """
+        nikol.action({
+          async run() {
+            const status = await nikol.exec(["git", "status", "--short"], { directory: nikol.tab.directory });
+            nikol.run("clipboard.write", { text: status.code + ":" + status.stdout });
+            try {
+              await nikol.exec(["nothing-here"]);
+            } catch (error) {
+              nikol.run("clipboard.write", { text: error.message });
+            }
+          },
+        });
+      """,
+    ).reply()
+    engine.dispatch("""{"start":true,"state":{"workspaces":[{"active":true,"tabs":[{"active":false,"directory":"/a"},{"active":true,"directory":"/Users/me/src"}]}]}}""").reply()
+    assertEquals(listOf("""{"id":"action:exec:1","argv":["git","status","--short"],"directory":"/Users/me/src"}"""), host.execs)
+
+    engine.sent("exec", """{"id":"action:exec:1","code":1,"stdout":" M a.txt\n","stderr":"","truncated":false,"error":null}""")
+    assertEquals("""{"id":"action:exec:2","argv":["nothing-here"],"directory":null}""", host.execs.last())
+    engine.sent("exec", """{"id":"action:exec:2","code":null,"stdout":"","stderr":"","truncated":false,"error":"not-found"}""")
+    assertEquals(listOf("""{"text":"1: M a.txt\n"}""", """{"text":"nothing-here: not-found"}"""), host.commands.filter { it.first == "clipboard.write" }.map { it.second })
+    assertEquals("action.done {}", told().last())
+  }
+
+  // The try around a lens's call does not see what an async function throws after it waited, so the action reports it itself.
+  @Test
+  fun anActionThatThrowsBeforeOrAfterWaitingSaysWhy() {
+    for ((body, message) in listOf(
+      """throw new Error("at once");""" to "at once",
+      """await nikol.input(); throw new Error("after the answer");""" to "after the answer",
+      """await nikol.input(); throw "a text";""" to "a text",
+    )) {
+      host.commands.clear()
+      val engine = engine()
+      engine.load("""nikol.action({ async run() { $body } });""").reply()
+      engine.dispatch("""{"start":true,"state":{}}""").reply()
+      engine.sent("key", """{"key":"enter"}""")
+      assertEquals("""action.failed {"message":"$message"}""", told().last())
+    }
+  }
+
+  // What the runner of actions sends after each event, to read the question asked since.
+  @Test
+  fun aCallWithoutAStateOrAnEventDrawsWithTheStateBefore() {
+    val engine = engine()
+    engine.load("""let calls = 0; nikol.register({ render(state) { return nikol.ui.text(state.name + " " + ++calls); } });""").reply()
+
+    assertEquals("""{"tree":{"type":"text","text":"first 1"}}""", engine.dispatch("""{"state":{"name":"first"}}""").reply())
+    assertEquals("""{"tree":{"type":"text","text":"first 2"}}""", engine.dispatch("{}").reply())
   }
 
   // Whether a lens out of memory still has room for the error that says so depends on what else it holds, so null must read as that too.

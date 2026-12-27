@@ -54,7 +54,7 @@ tasks.withType<Test>().configureEach {
     showStackTraces = false
   }
   jvmArgs("--enable-native-access=ALL-UNNAMED")
-  for (folder in listOf("docs/lenses", "examples/lenses", "plugins/nikol", "site/src/wasmJsMain/resources/examples")) {
+  for (folder in listOf("docs/lenses", "examples/lenses", "examples/actions", "plugins/nikol", "site/src/wasmJsMain/resources/examples")) {
     inputs.dir(rootDir.resolve(folder)).withPropertyName(folder).withPathSensitivity(PathSensitivity.RELATIVE)
   }
   inputs.file(rootDir.resolve("app/src/jvmMain/resources/icon/nikol.png")).withPropertyName("appIcon").withPathSensitivity(PathSensitivity.NONE)

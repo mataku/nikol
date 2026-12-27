@@ -40,6 +40,10 @@ Lenses add features in parts that look like the rest of Nikol: a panel beside th
 
 Try each component in the browser in the [lens component catalog](https://mataku.github.io/nikol/lens/).
 
+### Actions
+
+An action is a JavaScript file of yours that runs when you press its key or choose it in the shortcut list (⌘/): it asks for a line of text or a choice from a list, runs programs and reads what they print, and ends. It is where a shell function goes that should work in any shell and while a coding agent holds the tab, such as one that asks for a name and creates a git branch. An action runs any program with your rights, so keep only code you trust in the actions folder. See [Actions](docs/actions.md).
+
 #### Writing lenses with a coding agent
 
 A plugin for Claude Code and Codex, `nikol-lens`, teaches a coding agent to write lenses without this repository at hand. In Claude Code (for Codex, see the Lenses docs):

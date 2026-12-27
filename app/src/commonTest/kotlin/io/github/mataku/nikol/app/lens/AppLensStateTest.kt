@@ -233,6 +233,15 @@ class AppLensStateTest {
   }
 
   // The runtime lets the folder through only for a lens whose manifest allows it; here it must still be the user's key or click and a path Nikol can open.
+  // Only the user's key or the shortcut list starts an action: a lens that could would run any program through one.
+  @Test
+  fun aLensCannotStartAnActionNorShowItsQuestion() {
+    for (name in listOf("action.run", "action.question.show", "action.question.hide")) {
+      assertNull(lensCommand(name, """{"id":"new-branch","run":1}"""), name)
+      assertNull(lensCommand(name, """{"id":"new-branch","run":1}""", byUser = true, lens = "Lens"), name)
+    }
+  }
+
   @Test
   fun aLensAnsweringTheUserOpensATabOrAWorkspaceInAFolder() {
     assertEquals(Command.CreateTab(directory = "/Users/me/src/nikol"), lensCommand("tab.create", """{"directory":"/Users/me/src/nikol"}""", byUser = true))

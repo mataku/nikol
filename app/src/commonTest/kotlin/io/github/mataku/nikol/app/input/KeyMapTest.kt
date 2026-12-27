@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.input
 
+import io.github.mataku.nikol.settings.core.input.UserAction
 import io.github.mataku.nikol.settings.core.KeyBinding
 import io.github.mataku.nikol.settings.core.input.KEY_COMMANDS
 import io.github.mataku.nikol.settings.core.input.KeyAction
@@ -64,6 +65,18 @@ class KeyMapTest {
     val row = keys.rows.single { it.action == KeyAction.Popup("containers") }
     assertEquals("Open Containers", row.description)
     assertEquals(listOf(chord("cmd+shift+c")), row.keys)
+  }
+
+  @Test
+  fun anActionsKeyRunsItAndEveryActionHasARowNamedAfterIt() {
+    val keys = keyMap(
+      listOf(KeyBinding("cmd+shift+b", "action.run", popup("new-branch")), KeyBinding("cmd+shift+y", "action.run", popup("gone"))),
+      actions = listOf(UserAction("new-branch", "New branch"), UserAction("status", "status")),
+    )
+    assertEquals(Command.RunAction("new-branch"), keys.command(chord("cmd+shift+b")))
+    assertEquals(listOf("Run New branch" to "⇧⌘B", "Run status" to "", "Run gone" to "⇧⌘Y"), keys.rows.filter { it.action is KeyAction.Action }.map { it.description to it.label })
+    assertEquals(emptyList(), keys.problems)
+    assertEquals(listOf("action.run needs the name of the action's file or folder as args.id"), keyMap(listOf(KeyBinding("cmd+shift+b", "action.run"))).problems)
   }
 
   @Test

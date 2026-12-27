@@ -111,6 +111,7 @@ fun lensState(
 private fun lensKey(row: KeyRow): LensKey = when (val action = row.action) {
   is KeyAction.Builtin -> LensKey(action.command, row.description, row.label.ifEmpty { null })
   is KeyAction.Popup -> LensKey("lens.popup.toggle", visibleText(row.description), row.label.ifEmpty { null }, id = action.id)
+  is KeyAction.Action -> LensKey("action.run", visibleText(row.description), row.label.ifEmpty { null }, id = action.id)
 }
 
 private fun lensAgent(row: AgentRow): LensAgent = LensAgent(

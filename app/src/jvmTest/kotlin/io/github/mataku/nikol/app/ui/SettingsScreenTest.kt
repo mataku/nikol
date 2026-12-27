@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.ui
 
+import io.github.mataku.nikol.settings.core.input.UserAction
 import io.github.mataku.nikol.lens.runtime.LensCopy
 import io.github.mataku.nikol.app.control.RoleEditor
 import androidx.compose.runtime.Composable
@@ -372,6 +373,25 @@ class SettingsScreenTest {
     onNodeWithTag("shortcut-New tab").assertTextEquals("⌘T")
     onNodeWithTag("shortcut-Go to workspace 1 – 9").assertTextEquals("⌘1 – ⌘9")
     onNodeWithTag("shortcut-Open Containers").assertTextEquals("None")
+  }
+
+  @Test
+  fun theKeyboardPageNamesTheActionsFolderListsEachActionAndShowsTheFolder() = runComposeUiTest {
+    var shown = 0
+    val keys = keyMap(emptyList(), actions = listOf(UserAction("new-branch", "New branch")))
+    setContent {
+      SettingsScreen(
+        Settings(), SettingsLoad.OK, families, "Menlo", "settings.json", Theme.DEFAULT, { commands += it }, {}, keys = keys, initialPane = SettingsPage.KEYBOARD,
+        actionsFolder = ShownFolder("~/.config/nikol/actions") { shown++ },
+      )
+    }
+    onNodeWithTag("actions-note").assertTextContains("~/.config/nikol/actions", substring = true)
+    onNodeWithTag("actions-note").assertTextContains("may run any program", substring = true)
+    onNodeWithTag("reveal-actions").performClick()
+    assertEquals(1, shown)
+    onNodeWithTag("shortcut-Run New branch").performScrollTo().performClick()
+    onNodeWithTag("shortcut-Run New branch").performKeyInput { withKeyDown(Key.MetaLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.B) } } }
+    assertEquals(listOf<Command>(Command.SetKey(KeyAction.Action("new-branch"), KeyChord("b", cmd = true, shift = true))), commands)
   }
 
   @Test

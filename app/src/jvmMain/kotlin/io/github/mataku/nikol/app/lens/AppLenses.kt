@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.app.lens
 
 import io.github.mataku.nikol.settings.core.input.PopupLens
+import io.github.mataku.nikol.lens.runtime.LensActions
 import io.github.mataku.nikol.lens.runtime.LensData
 import io.github.mataku.nikol.lens.runtime.LensFiles
 import io.github.mataku.nikol.lens.runtime.LensHeader
@@ -21,6 +22,7 @@ import io.github.mataku.nikol.app.persist.AgentSessions
 import io.github.mataku.nikol.app.process.loginPath
 import io.github.mataku.nikol.platform.process.loginShell
 import io.github.mataku.nikol.app.settings.defaultConfigDirectory
+import io.github.mataku.nikol.app.state.ACTION_LABEL
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.TerminalId
@@ -44,8 +46,8 @@ import java.util.concurrent.Executors
 import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
 
-/** Where the app's lenses come from and keep their data. */
-data class LensFolders(val lenses: Path, val bundled: Path, val data: Path) {
+/** Where the app's lenses and the user's actions come from, and where lenses keep their data. */
+data class LensFolders(val lenses: Path, val bundled: Path, val data: Path, val actions: Path = lenses.resolveSibling("actions")) {
   companion object {
     fun default() = LensFolders(defaultConfigDirectory().resolve("lenses"), defaultBundledLensesPath(), defaultLensDataPath())
   }
@@ -133,6 +135,22 @@ class AppLenses(
     engines = lensServers,
   )
 
+  // Every command of an action counts as the user's: only a key or the shortcut list starts one, and it ends within its time limit.
+  val actions = LensActions(
+    actionsDir = folders.actions,
+    home = home,
+    state = { lensStates.replayCache.lastOrNull() },
+    runCommand = { name, args, action ->
+      lensCommand(name, args, byUser = true, lens = action)?.let { command ->
+        afterFolderLook(command, action, lensStates.replayCache.lastOrNull()?.state, { File(it).isDirectory }, System::nanoTime)?.let { checked -> SwingUtilities.invokeLater { run(checked) } }
+      }
+    },
+    showNotice = { name, text -> SwingUtilities.invokeLater { run(Command.ShowLensNotice(name, text, ACTION_LABEL)) } },
+    log = log::write,
+    execEnvironment = { execEnvironment },
+    engines = lensServers,
+  ).apply { start() }
+
   val right = runtime(LensSlot.RIGHT).apply { start() }
   val popups = runtime(LensSlot.POPUP, state.map { it.overlays.popupLens }).apply { start() }
   val footer = runtime(LensSlot.FOOTER).apply { start() }
@@ -149,16 +167,32 @@ class AppLenses(
   init {
     stateScope.launch { popups.popupLenses.collect { listed -> popupList.value = listed.map { PopupLens(it.id, it.name) } } }
     stateScope.launch { sidebar.layout.collect { sidebarLayout.value = it?.layout } }
+    // The number of the question last put on screen, set once the store has taken it, so that the look below never runs ahead of the showing.
+    val presented = MutableStateFlow<Int?>(null)
     stateScope.launch {
-      // The panel's tree changes on every render of its lens, while what the header needs of it, its folder, name and button, rarely does.
-      val panel = right.panel.map { panel -> panel?.takeIf { it.id.isNotEmpty() }?.let { ListedLens(it.id, it.name, it.button) } }.distinctUntilChanged()
-      combine(popups.popupLenses, panel, right.sideLenses) { popupLenses, panelLens, sideLenses -> headerTargets(popupLenses, panelLens, sideLenses).map(::lensHeaderItem) }
-        .distinctUntilChanged()
-        .collect { headerItems.value = LensHeader(it) }
+      var shown: Int? = null
+      actions.question.map { it?.number }.distinctUntilChanged().collect { asked ->
+        val before = shown
+        shown = asked
+        SwingUtilities.invokeLater {
+          if (asked != null) {
+            run(Command.ShowActionQuestion(asked))
+            presented.value = asked
+          } else if (before != null) {
+            run(Command.HideActionQuestion(before))
+          }
+        }
+      }
+    }
+    stateScope.launch {
+      // Whatever took the question off the screen, Esc, a click outside, another tab or a popup, answers it with nothing; one already answered is not asked any more, and this does nothing.
+      // Compared with what is on screen now rather than followed change by change: a question shown and closed between two looks would otherwise never be answered, and its action would wait for good.
+      combine(state.map { it.overlays.actionQuestion }.distinctUntilChanged(), presented) { onScreen, put -> put?.takeIf { it != onScreen } }.collect { gone -> gone?.let(actions::cancel) }
     }
   }
 
   override fun close() {
+    actions.close()
     right.close()
     popups.close()
     footer.close()
