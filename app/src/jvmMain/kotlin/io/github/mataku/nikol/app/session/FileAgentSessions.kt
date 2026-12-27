@@ -39,6 +39,7 @@ interface ProcessLookup {
   }
 }
 
+// Reads the agents' own records of their sessions and writes none of them. Each path takes a suppression of its own, so that a new one is a decision again.
 class FileAgentSessions(
   private val home: Path = Path(java.lang.System.getProperty("user.home")),
   private val processes: ProcessLookup = ProcessLookup.System,
@@ -62,7 +63,7 @@ class FileAgentSessions(
   private fun claude(pid: Int): AgentSession? {
     val started = processes.startMillis(pid) ?: return null
     // The agent writes the record, so it is read as untrusted: only a regular file, never through a link, and checked on the descriptor it is read from.
-    val read = readUntrusted(home.resolve(".claude/sessions/$pid.json"), CLAUDE_RECORD_LIMIT) ?: return null
+    @Suppress("AgentSetup") val read = readUntrusted(home.resolve(".claude/sessions/$pid.json"), CLAUDE_RECORD_LIMIT) ?: return null
     if (read.cut) return null
     return claudeSession(read.text, pid, started)
   }
@@ -70,7 +71,7 @@ class FileAgentSessions(
   private fun codex(group: Int): AgentSession? {
     val started = processes.startMillis(group) ?: return null
     val directory = processes.directory(group) ?: return null
-    val references = home.resolve(".codex/tui-thread-reference-capabilities")
+    @Suppress("AgentSetup") val references = home.resolve(".codex/tui-thread-reference-capabilities")
     if (!Files.isDirectory(references)) return AgentSession(directory, null)
     val threads = references.listDirectoryEntries()
       .filter { isSessionId(it.name) }
@@ -98,7 +99,7 @@ class FileAgentSessions(
   }
 
   private fun findCodexDirectory(id: String): String? {
-    val sessions = home.resolve(".codex/sessions")
+    @Suppress("AgentSetup") val sessions = home.resolve(".codex/sessions")
     if (!Files.isDirectory(sessions)) return null
     val rollout = Files.find(sessions, CODEX_SESSIONS_DEPTH, { path, attributes -> attributes.isRegularFile && path.name.endsWith("-$id.jsonl") })
       .use { it.asSequence().firstOrNull() } ?: return null

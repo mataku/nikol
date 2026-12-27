@@ -3,6 +3,9 @@
 # The rules about how declarations are laid out, such as ModulePackage and ComposableParameterType, are Konsist tests in lint/architecture.
 nikol:
   active: true
+  # Nikol never changes an agent's own setup or a shell's (AGENTS.md, Using the user's agents and files). The rule is in lint/code.
+  AgentSetup:
+    active: true
   # Each frame rebuilds the drawing of the whole window, so an animation that runs every frame costs CPU for as long as it shows (AGENTS.md, Performance). The rule is in lint/code.
   ContinuousAnimation:
     active: true
@@ -120,6 +123,9 @@ nikol:
   # Polling wakes for nothing and adds its interval to every answer (docs/development/waiting.md). The rule is in lint/code.
   # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
   SleepCall:
+    active: true
+  # A wait of a UI test gives up after a second by default, which a loaded CI machine passes (docs/development/waiting.md). The rule is in lint/code.
+  UiWaitTimeout:
     active: true
   # Paddings and gaps come from Spacing and corners from Corners (docs/development/ui.md, Spacing and corners). The rule is in lint/code.
   # Sizes of controls, lines and shapes drawn on a canvas keep their own values, so only the calls that lay out space or round corners are checked.
