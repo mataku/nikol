@@ -117,6 +117,22 @@ class LensServersTest {
     assertNull(servers.reason)
   }
 
+  // Each run of an action has a name of its own, so a server kept by name after its engine went would be one more for every run.
+  @Test
+  fun aServerForOneRunIsForgottenWithItsEngineAndALenssOwnIsKept() {
+    val run = engine(ownServer = ONE_RUN_SERVER + "new-branch\u00001")
+    val lens = engine(ownServer = "containers")
+    assertDraws(run)
+    assertDraws(lens)
+    assertEquals(2, servers.ownServers)
+
+    run.close()
+    lens.close()
+    assertEquals(1, servers.ownServers)
+    assertEquals(2, started.size)
+    assertTrue(started.all { it.waitFor(5, TimeUnit.SECONDS) })
+  }
+
   @Test
   fun closingDoesNotWaitForAServerThatIsStarting() {
     val starting = CountDownLatch(1)

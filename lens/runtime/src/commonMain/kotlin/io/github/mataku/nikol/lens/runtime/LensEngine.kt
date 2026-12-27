@@ -59,6 +59,9 @@ interface LensEngine : AutoCloseable {
  * Makes the engine a lens runs in. [bundled] marks a lens Nikol ships; [onServerEnded] runs if the process the engine runs in ends while the engine is open.
  * [ownServer] is null for a lens without permissions, which runs with every other such lens, and otherwise names the lens server it runs in alone.
  */
+/** Starts the name of a lens server made for one run of an action, which is forgotten once its engine is released: no later run has the same name. */
+const val ONE_RUN_SERVER = "run\u0000"
+
 fun interface LensEngines {
   fun create(host: LensHost, limits: LensLimits, bundled: Boolean, ownServer: String?, onServerEnded: () -> Unit): LensEngine
 }

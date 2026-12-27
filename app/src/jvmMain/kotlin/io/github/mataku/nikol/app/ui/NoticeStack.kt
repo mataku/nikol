@@ -68,7 +68,7 @@ fun NoticeStack(notices: List<Notice>, lensNotices: List<LensNotice>, theme: The
           notice.text,
           mark = null,
           theme,
-          label = "lens",
+          label = notice.label,
           onOpen = { onCommand(Command.DismissLensNotice(notice.id)) },
           onClose = { onCommand(Command.DismissLensNotice(notice.id)) },
         )

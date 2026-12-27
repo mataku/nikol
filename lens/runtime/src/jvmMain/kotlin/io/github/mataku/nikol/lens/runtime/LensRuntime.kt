@@ -65,6 +65,12 @@ data class LensLayout(val layout: String, val lensName: String)
 
 data class ListedLens(val id: String, val name: String, val button: LensButton? = null, val side: LensSide? = null)
 
+/** The commands of which one click or key of a lens, or one run of an action, runs only the first, with what that limit is in words. */
+internal val ONCE_PER_INPUT = mapOf("agent.resume" to "one agent starts", "project.open" to "one agent starts", "project.done.set" to "one project is marked")
+
+/** The state a lens or an action gets until Nikol's own arrives. */
+internal val EMPTY_STATE_JSON = lensStateJson(LensState(emptyList(), focused = true))
+
 /** Everything runs on one thread of its own, so the engine never sees two calls at once. */
 class LensRuntime(
   private val lensesDir: Path,
@@ -995,7 +1001,6 @@ class LensRuntime(
     const val SHOW_SIDE = "lens.side.show"
     const val HIDE_SIDE = "lens.side.hide"
     const val SHOW_NOTICE = "lens.notice.show"
-    val ONCE_PER_INPUT = mapOf("agent.resume" to "one agent starts", "project.open" to "one agent starts", "project.done.set" to "one project is marked")
 
     /** The commands that take the folder a shell starts in as "directory". */
     val OPENS_IN_FOLDER = setOf("tab.create", "workspace.create")
@@ -1004,7 +1009,6 @@ class LensRuntime(
     const val MAX_NOTICE_CHARS = 200
     const val MAX_SIDE_PROPS_CHARS = 16 * 1024
     const val MAX_MISSING_ICONS = 64
-    val EMPTY_STATE_JSON = lensStateJson(LensState(emptyList(), focused = true))
 
     fun dockBadgeCount(argsJson: String): Int =
       ((Json.parseToJsonElement(argsJson) as? JsonObject)?.get("count") as? JsonPrimitive)?.longOrNull?.coerceIn(0, MAX_DOCK_BADGE_COUNT.toLong())?.toInt() ?: 0

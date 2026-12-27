@@ -25,7 +25,10 @@ class LensServers(
   private val shared = Server(null)
 
   // Kept after a lens's server is closed, so that a lens that keeps ending its own server is still given up on; a key is one lens and its permissions, so the map grows only with the lenses the user has.
+  // A server for one run of an action is forgotten with its engine, since each run has a key of its own and the map would grow with every run.
   private val own = HashMap<String, Server>()
+
+  internal val ownServers: Int get() = synchronized(own) { own.size }
 
   // Read outside the locks: closing must not wait behind a server that is still starting, which may take up to its hello's limit, on the UI thread at Quit.
   @Volatile private var closed = false
@@ -124,6 +127,7 @@ class LensServers(
     private fun releasedOwn() {
       engines--
       if (engines > 0) return
+      if (key?.startsWith(ONE_RUN_SERVER) == true) synchronized(own) { own.remove(key) }
       val idle = client?.takeUnless { it.isEnded } ?: return
       client = null
       idle.close()

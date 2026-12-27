@@ -165,6 +165,15 @@ sealed class Command(val name: String) {
 
   data class TogglePopup(val id: String) : Command("lens.popup.toggle")
 
+  /** Runs the user's action [id], the name of its file or folder; the app's lenses run it, and the state does not change. */
+  data class RunAction(val id: String) : Command("action.run")
+
+  /** Shows the question the run [run] of an action asks, where a popup lens shows. */
+  data class ShowActionQuestion(val run: Int) : Command("action.question.show")
+
+  /** Takes the question of the run [run] away once it is answered; another that opened since stays. */
+  data class HideActionQuestion(val run: Int) : Command("action.question.hide")
+
   data object ClosePopup : Command("lens.popup.close")
 
   /** Closes the popup by a press outside it, whose click may be on the button that opens it. */
@@ -249,7 +258,8 @@ sealed class Command(val name: String) {
   data class OpenNotice(val id: NoticeId) : Command("notice.open")
 
   /** Not among the commands a lens may run by name: the lens runtime builds it, with the lens's own name, only while the lens handles a click or a key. */
-  data class ShowLensNotice(val lens: String, val text: String) : Command("lens.notice.show")
+  /** [label] says what kind of thing [lens] names, in Nikol's own words: a lens or an action. */
+  data class ShowLensNotice(val lens: String, val text: String, val label: String = LENS_LABEL) : Command("lens.notice.show")
 
   data class DismissLensNotice(val id: NoticeId) : Command("lens.notice.dismiss")
 

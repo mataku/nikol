@@ -21,6 +21,8 @@ fun paletteEntries(keys: KeyMap): List<PaletteEntry> = keys.rows.flatMap { row -
     }
     // A binding can name a popup lens that is gone; opening it would show an empty popup.
     is KeyAction.Popup -> if (action.id in keys.popupIds) listOf(PaletteEntry(row.description, row.label, Command.TogglePopup(action.id))) else emptyList()
+    // Likewise an action that is gone: running it would do nothing.
+    is KeyAction.Action -> if (action.id in keys.actionIds) listOf(PaletteEntry(row.description, row.label, Command.RunAction(action.id))) else emptyList()
   }
 }
 

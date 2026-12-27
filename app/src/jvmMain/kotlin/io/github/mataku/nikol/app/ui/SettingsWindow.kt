@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.ui
 
+import java.nio.file.Files
 import io.github.mataku.nikol.ui.core.SYSTEM_INTERFACE_FONT
 import io.github.mataku.nikol.ui.core.crossfadeOnChange
 import io.github.mataku.nikol.ui.core.installedFamilies
@@ -79,6 +80,7 @@ fun SettingsWindow(
   page: SettingsPage = SettingsPage.GENERAL,
   sidebarOverride: SidebarOverride? = null,
   lensesFolder: Path? = null,
+  actionsFolder: Path? = null,
 ) {
   Window(
     onCloseRequest = { onCommand(Command.CloseSettings) },
@@ -148,6 +150,8 @@ fun SettingsWindow(
         onReveal = { revealInFinder(settingsPath) },
         modifier = Modifier.fillMaxWidth().weight(1f),
         keys = keys,
+        // Made here, on the user's click, and never by Nikol on its own.
+        actionsFolder = ShownFolder(actionsFolder?.let(::displayPath).orEmpty()) { actionsFolder?.let { folder -> runCatching { Files.createDirectories(folder) }.onSuccess { openFolder(folder) } } },
         appearance = AppearanceInputs(
           interfaceFamilies,
           usedInterfaceFamily,

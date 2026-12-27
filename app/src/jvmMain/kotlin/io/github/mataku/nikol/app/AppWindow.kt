@@ -60,6 +60,9 @@ import io.github.mataku.nikol.app.chrome.TabBarModel
 import io.github.mataku.nikol.app.chrome.tabBarModel
 import io.github.mataku.nikol.app.chrome.windowTitle
 import io.github.mataku.nikol.app.input.KeyMap
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import io.github.mataku.nikol.lens.runtime.ActionQuestion
 import io.github.mataku.nikol.lens.runtime.ListedLens
 import io.github.mataku.nikol.lens.runtime.LensNode
 import io.github.mataku.nikol.lens.runtime.LensPanel
@@ -67,6 +70,7 @@ import io.github.mataku.nikol.lens.runtime.SideLensView
 import io.github.mataku.nikol.app.lens.AppLenses
 import io.github.mataku.nikol.app.persist.SavedWindow
 import io.github.mataku.nikol.app.session.TerminalSession
+import io.github.mataku.nikol.app.state.Overlays
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.MINIMUM_PANE
@@ -253,7 +257,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
   val paneDrag = rememberPaneDrag(paneWants(state, sidebarShown, shownSide?.second, shownPanel), sideId, shownPanel != null)
   val shownSideId by rememberUpdatedState(sideId)
   CompositionLocalProvider(LocalContextMenuRepresentation provides contextMenu) {
-    Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.popupLens != null, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopupByPress) }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { paneDrag.windowWidth.value = with(density) { it.width.toDp().value.toInt() } }.crossfadeOnChange(theme).closesPopupOnClickOutside(state.overlays.showingPopupFrame, { listOfNotNull(popupBounds) + popupButtons.values }) { run(Command.ClosePopupByPress) }) {
       Row(Modifier.fillMaxSize().background(Color(opaque(theme.background)))) {
         if (sidebarShown) AppSidebar(lenses, theme, run, paneDrag.sidebarWidth, titleBar)
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -290,7 +294,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
         onPanelWidth = { run(Command.SetPanelLensWidth(it)) },
       )
       if (sidebarShown) AppName(titleBar, chrome.trafficLightsWidth, theme)
-      PopupAndShortcuts(state.overlays.popupLens, state.overlays.showingShortcuts, theme, popupPanel, lenses, keys, run, titleBar) { popupBounds = it }
+      PopupAndShortcuts(state.overlays, theme, popupPanel, lenses, keys, run, titleBar) { popupBounds = it }
     }
   }
 }
@@ -444,8 +448,7 @@ private fun Pane(pane: PaneShown, host: AppWindowHost, glyphs: Glyphs, theme: Th
 /** The popup lens that is open and the shortcut list, over everything else in the window. */
 @Composable
 private fun PopupAndShortcuts(
-  popupLens: String?,
-  showingShortcuts: Boolean,
+  overlays: Overlays,
   theme: Theme,
   popupPanel: LensPanel?,
   lenses: AppLenses,
@@ -454,12 +457,36 @@ private fun PopupAndShortcuts(
   titleBar: Dp,
   onPopupBounds: (Rect?) -> Unit,
 ) {
-  popupLens?.let { id ->
+  overlays.popupLens?.let { id ->
     CompositionLocalProvider(LocalLensInput provides lenses.popups.inputWithoutReorder) {
       LensPopupView(id, popupPanel?.takeIf { it.id == id }, theme, keys, run, lenses.popups::click, lenses.popups::key, lenses.popups::change, onPopupBounds, titleBar)
     }
   }
-  if (showingShortcuts) ShortcutList(keys, theme, titleBar, run)
+  overlays.actionQuestion?.let { asked -> ActionQuestionView(asked, theme, lenses, keys, run, titleBar, onPopupBounds) }
+  if (overlays.showingShortcuts) ShortcutList(keys, theme, titleBar, run)
+}
+
+/** The question an action asks, in the frame of a popup lens: its keys, clicks and typing go to the action, and closing it answers with nothing. */
+@Composable
+private fun ActionQuestionView(asked: Int, theme: Theme, lenses: AppLenses, keys: KeyMap, run: (Command) -> Unit, titleBar: Dp, onBounds: (Rect?) -> Unit) {
+  // Read here rather than in the window's content: the question's tree changes with every letter typed, and only this view draws it.
+  val shown by lenses.actions.question.collectAsState()
+  val question: ActionQuestion = shown?.takeIf { it.number == asked } ?: return
+  val id = "action/${question.number}"
+  val number = question.number
+  // No LocalLensInput: a question holds a field and rows, which answer through the three calls below.
+  LensPopupView(
+    id,
+    LensPanel(question.name, question.tree, null, id),
+    theme,
+    keys,
+    run,
+    { button -> lenses.actions.input(number, "click", JsonObject(mapOf("id" to JsonPrimitive(button)))) },
+    { key -> lenses.actions.input(number, "key", key) },
+    { field, text -> lenses.actions.input(number, "change", JsonObject(mapOf("id" to JsonPrimitive(field), "text" to JsonPrimitive(text)))) },
+    onBounds,
+    titleBar,
+  )
 }
 
 /** A side lens beside the terminal, with the terminals and web pages it shows. */

@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.ui
 
+import io.github.mataku.nikol.ui.core.mac.MacPushButton
 import io.github.mataku.nikol.ui.core.Spacing
 import io.github.mataku.nikol.ui.core.mac.macClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,20 @@ import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.ui.core.mac.LocalMacColors
 import io.github.mataku.nikol.ui.core.mac.MacShortcutRecorder
 
+/** Names the folder Nikol reads the user's actions from, and says what an action may do, since nothing else on screen shows that Nikol runs these files. */
+@Composable
+internal fun ActionRows(folder: ShownFolder) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+    BasicText(
+      "Nikol reads each JavaScript file in ${folder.path}, and each folder there with a main.js, as an action, and runs it only when you press its key below or choose it in the shortcut list. " +
+        "An action may run any program on this Mac, as a script of yours does.",
+      style = TextStyle(color = LocalMacColors.current.mutedText, fontSize = 12.sp),
+      modifier = Modifier.weight(1f).testTag("actions-note"),
+    )
+    MacPushButton("Show in Finder", folder.onReveal, Modifier.testTag("reveal-actions"))
+  }
+}
+
 @Composable
 internal fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
   val colors = LocalMacColors.current
@@ -46,7 +61,7 @@ internal fun ShortcutRows(keys: KeyMap, onCommand: (Command) -> Unit) {
         // A key refused in settings.json leaves the shortcut on its default, and the link is the only way to take that entry out.
         if ((row.changed || row.problem != null) && !row.fixed && !isRecording) {
           BasicText(
-            if (action is KeyAction.Popup) "Remove" else "Default",
+            if (action is KeyAction.Popup || action is KeyAction.Action) "Remove" else "Default",
             style = TextStyle(color = colors.accent, fontSize = 12.sp),
             modifier = Modifier.macClickable { onCommand(Command.ResetKey(action)) }.testTag("shortcut-reset-${row.description}"),
           )

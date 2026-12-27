@@ -40,7 +40,11 @@ data class Notice(val id: NoticeId, val kind: NoticeKind, val tab: TabId, val ag
 data class BlockedReason(val kind: ProgramStatus.Kind, val message: String)
 
 /** A notice a lens showed with `notice.show`; it belongs to no tab, so it only goes away. Its ids are counted apart from [Notice]'s. */
-data class LensNotice(val id: NoticeId, val lens: String, val text: String)
+/** What Nikol calls the thing a notice is from, shown beside its name so that a lens or an action named after an agent does not pass for one. */
+const val LENS_LABEL = "lens"
+const val ACTION_LABEL = "action"
+
+data class LensNotice(val id: NoticeId, val lens: String, val text: String, val label: String = LENS_LABEL)
 
 data class TerminalInfo(
   // Read only through titleTopic: a new title with the same topic is not stored, so the leading glyph here can be an old one.
@@ -172,6 +176,9 @@ sealed interface Floating {
   data class NewTabMenu(val orchestratorSummary: String) : Floating
 
   data class Popup(val lens: String) : Floating
+
+  /** The question an action asks, by the number of its run; closing it answers the question with nothing, and the action goes on. */
+  data class ActionQuestion(val run: Int) : Floating
 }
 
 // Not everything in Floating: the settings and About windows stay open beside the main window, the find bar stays while a popup is
@@ -194,6 +201,10 @@ data class Overlays(
   val showingShortcuts: Boolean get() = floating == Floating.Shortcuts
   val showingNewTabMenu: Boolean get() = floating is Floating.NewTabMenu
   val popupLens: String? get() = (floating as? Floating.Popup)?.lens
+  val actionQuestion: Int? get() = (floating as? Floating.ActionQuestion)?.run
+
+  /** Whether the frame of a popup is on screen, for a popup lens or for an action's question; a press outside it closes either. */
+  val showingPopupFrame: Boolean get() = floating is Floating.Popup || floating is Floating.ActionQuestion
   val showingSettings: Boolean get() = settingsWindow != null
 }
 

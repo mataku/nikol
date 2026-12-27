@@ -5,6 +5,7 @@ import io.github.mataku.nikol.settings.core.input.KeyAction
 import io.github.mataku.nikol.settings.core.input.KeyChord
 import io.github.mataku.nikol.settings.core.input.KeyRow
 import io.github.mataku.nikol.settings.core.input.PopupLens
+import io.github.mataku.nikol.settings.core.input.UserAction
 import io.github.mataku.nikol.settings.core.input.keyLayout
 import io.github.mataku.nikol.app.state.Axis
 import io.github.mataku.nikol.app.state.Command
@@ -52,6 +53,7 @@ class KeyMap internal constructor(
   val problems: List<String>,
   private val bindings: Map<KeyChord, Command>,
   internal val popupIds: Set<String> = emptySet(),
+  internal val actionIds: Set<String> = emptySet(),
 ) {
   fun command(chord: KeyChord): Command? = bindings[chord]
 
@@ -62,9 +64,9 @@ class KeyMap internal constructor(
   }
 }
 
-fun keyMap(bindings: List<KeyBinding>, popups: List<PopupLens> = emptyList()): KeyMap {
-  val layout = keyLayout(bindings, popups)
-  return KeyMap(layout.rows, layout.problems, commandsOf(layout.chords), popups.mapTo(HashSet()) { it.id })
+fun keyMap(bindings: List<KeyBinding>, popups: List<PopupLens> = emptyList(), actions: List<UserAction> = emptyList()): KeyMap {
+  val layout = keyLayout(bindings, popups, actions)
+  return KeyMap(layout.rows, layout.problems, commandsOf(layout.chords), popups.mapTo(HashSet()) { it.id }, actions.mapTo(HashSet()) { it.id })
 }
 
 private fun commandsOf(assigned: Map<KeyAction, List<KeyChord>>): Map<KeyChord, Command> = buildMap {
@@ -75,6 +77,7 @@ private fun commandsOf(assigned: Map<KeyAction, List<KeyChord>>): Map<KeyChord, 
         when (action) {
           is KeyAction.Builtin -> commandOf(action.command, index)
           is KeyAction.Popup -> Command.TogglePopup(action.id)
+          is KeyAction.Action -> Command.RunAction(action.id)
         },
       )
     }

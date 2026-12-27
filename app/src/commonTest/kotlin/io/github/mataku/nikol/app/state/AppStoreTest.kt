@@ -444,6 +444,38 @@ class AppStoreTest {
   }
 
   @Test
+  fun anActionsQuestionTakesTheFloatingPlaceAndClosesAsAPopupDoes() {
+    create()
+    store.run(Command.TogglePopup("containers"))
+    store.run(Command.ShowActionQuestion(1))
+    assertEquals(1, state.overlays.actionQuestion)
+    assertNull(state.overlays.popupLens)
+
+    // Answered: only its own question goes, not one that opened since.
+    store.run(Command.ShowActionQuestion(2))
+    store.run(Command.HideActionQuestion(1))
+    assertEquals(2, state.overlays.actionQuestion)
+    store.run(Command.HideActionQuestion(2))
+    assertNull(state.overlays.floating)
+
+    store.run(Command.ShowActionQuestion(3))
+    store.run(Command.ClosePopup)
+    assertNull(state.overlays.floating)
+
+    store.run(Command.ShowActionQuestion(4))
+    createTab()
+    assertNull(state.overlays.floating)
+
+    store.run(Command.ShowActionQuestion(5))
+    store.run(Command.ToggleShortcuts)
+    assertNull(state.overlays.actionQuestion)
+
+    val before = state
+    store.run(Command.RunAction("new-branch"))
+    assertEquals(before, state)
+  }
+
+  @Test
   fun aPopupStaysWhileTheTabOnScreenStays() {
     val id = create()
     store.run(Command.TogglePopup("containers"))
