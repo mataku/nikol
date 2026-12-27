@@ -48,7 +48,6 @@ export function typedOf(key) {
 function picker() {
   const { ui } = nikol;
   const model = { root: null, where: null, files: [], typed: "", at: 0, note: "Looking for Markdown files…" };
-  let tree = null;
 
   const matches = () => filterFiles(model.files, model.typed).slice(0, MAX_ROWS);
 
@@ -90,11 +89,11 @@ function picker() {
   }
 
   return {
+    key: () => null,
     start(state) {
       model.where = shownDirectory(state) ?? nikol.home;
       // The commands in manifest.json set core.fsmonitor to false, since a repository's own config may name a program there that git would run.
       nikol.exec("root", { where: model.where });
-      tree = view();
     },
     event(name, payload) {
       if (name === "exec") listed(payload);
@@ -103,24 +102,20 @@ function picker() {
         const typed = typedOf(payload);
         if (payload.key === "down") model.at = stepCursor(model.at, 1, count);
         else if (payload.key === "up") model.at = stepCursor(model.at, -1, count);
-        else if (payload.key === "enter") return choose(matches()[Math.min(model.at, count - 1)]);
+        else if (payload.key === "enter") choose(matches()[Math.min(model.at, count - 1)]);
         else if (payload.key === "backspace") model.typed = model.typed.slice(0, -1);
         else if (typed !== null) model.typed += typed;
-        else return;
         if (payload.key === "backspace" || typed !== null) model.at = 0;
       }
-        tree = view();
     },
-    render() {
-      return tree;
-    },
+    render: view,
   };
 }
 
 function viewer() {
   const { ui } = nikol;
   const model = { file: null, text: null, error: null };
-  let tree = null;
+  let refused = false;
 
   function view() {
     if (model.file === null) return ui.text("No Markdown file to show. Choose one in the popup, with its key from Settings > Keyboard.", { style: "dim" });
@@ -139,7 +134,6 @@ function viewer() {
     } else {
       model.error = model.text === null ? "Nikol cannot read this file: it reads files under your home folder of at most 1 MB." : "The file is not there.";
     }
-    tree = view();
   }
 
   function show(file) {
@@ -153,19 +147,18 @@ function viewer() {
   }
 
   return {
+    key: () => null,
     start() {
       const last = nikol.data.read("last.txt");
       if (last) show(last);
-      else tree = view();
+      refused = Boolean(last) && model.file === null;
     },
     event(name, payload) {
       if (name === "open") show(payload.props?.file);
       // Any watched folder reloads: the path in the event is the folder after links are followed, which need not read as the file's.
       if (name === "folder" && model.file !== null) load();
     },
-    render() {
-      return tree;
-    },
+    render: () => (refused && model.file === null ? null : view()),
   };
 }
 

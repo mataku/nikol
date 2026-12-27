@@ -120,3 +120,23 @@ test("rootNote gives git's reason with the folder it looked in", () => {
   assert.equal(rootNote({ code: null, stderr: "", error: "not-found" }, "~/tmp"), "git was not found in PATH");
   assert.equal(rootNote({ code: null, stderr: "", error: "timeout" }, "~/tmp"), "git did not finish (timeout)");
 });
+
+test("a new state alone is not drawn again in the popup, which reads the folder only when it opens", async () => {
+  const { calls, render } = await listing();
+  const drawn = render();
+  assert.equal(render({ workspaces: [{ active: true, tabs: [{ active: true, shown: true, directory: "/elsewhere" }] }] }), drawn);
+  assert.equal(calls.length, 2);
+});
+
+test("a new state alone is not drawn again in the side", async () => {
+  const { start, render, event } = await load(MAIN, { place: "side", files: { "/Users/me/a.md": "# A" } });
+  start(state);
+  const drawn = event("open", { props: { file: "/Users/me/a.md" } });
+  assert.equal(render({ workspaces: [] }), drawn);
+});
+
+test("a key the popup does not use keeps the same view", async () => {
+  const { render, event } = await listing();
+  const drawn = render();
+  assert.deepEqual(event("key", { key: "a", cmd: true }), drawn);
+});

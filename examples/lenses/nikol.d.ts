@@ -355,6 +355,13 @@ declare namespace Nikol {
   type EventFunction = ((...args: EventOf3) => void) | ((...args: EventOf2) => void) | ((...args: EventOf1) => void) | (() => void);
 
   interface Lens {
+    /**
+     * What `render` reads of the state, as plain data such as `[state.focused, state.keys]`: what it reads there, not what it works out
+     * from it, which only `render` itself brings up to date. With it, a new state alone draws again only when this changed, compared
+     * by what it holds; `start`, `event` and a function of a part always draw again. `() => null` is a lens that draws nothing of the
+     * state. Without it, every new state draws again.
+     */
+    key?(state: State): unknown;
     start?(state: State): void;
     event?: EventFunction;
     render?(state: State): Part | null | undefined;

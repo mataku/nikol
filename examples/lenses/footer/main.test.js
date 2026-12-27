@@ -78,3 +78,29 @@ test("the branch of the shown tab's folder is shown and read again when its git 
   changing["/home/src/nikol/.git/HEAD"] = "ref: refs/heads/feature/footer\n";
   assert.deepEqual(texts(event("folder", { path: "/home/src/nikol/.git" })).slice(0, 1), ["feature/footer"]);
 });
+
+test("a state with the same folder and keys is not drawn again and reads no file", async () => {
+  const { calls, start, render } = await load(MAIN, { place: "footer", files });
+  const state = stateIn("/home/src/nikol/src/main");
+  const drawn = start(state);
+  const renamed = { ...state, workspaces: [{ ...state.workspaces[0], name: "other", tabs: [{ ...state.workspaces[0].tabs[0], name: "vim" }] }] };
+  assert.equal(render(renamed), drawn);
+  assert.equal(calls.length, 1);
+});
+
+test("a tab that moves to another repository shows its branch and watches its git folder", async () => {
+  const { calls, start, render } = await load(MAIN, { place: "footer", files: { ...files, "/home/src/nikol/.git/worktrees/x/HEAD": "ref: refs/heads/fix\n" } });
+  const drawn = start(stateIn("/home/src/nikol/src/main"));
+  const moved = render(stateIn("/home/src/nikol/.claude/worktrees/x/docs"));
+  assert.notEqual(moved, drawn);
+  assert.deepEqual(texts(moved).slice(0, 1), ["fix"]);
+  assert.deepEqual(calls.at(-1), ["watchFolder", "/home/src/nikol/.git/worktrees/x"]);
+});
+
+test("a key set anew is drawn", async () => {
+  const { start, render } = await load(MAIN, { place: "footer", files });
+  const state = stateIn("/home/notes");
+  start(state);
+  const rebound = render({ ...state, keys: [{ command: "tab.create", description: "New tab", key: "⌃T" }] });
+  assert.deepEqual(texts(rebound), ["⌃T", "New tab"]);
+});

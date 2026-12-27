@@ -14,6 +14,9 @@ function boot() {
     let lens = null;
     let lastState = {};
     let lastTree;
+    const NOT_DRAWN = Symbol("not drawn");
+    let drawnKey = NOT_DRAWN;
+    let lastReply = null;
     const paramText = (value) => (typeof value === "string" || typeof value === "number" ? String(value) : null);
 
     // Plain literals rather than Object.assign: the engine runs slowly enough that a few objects per node show up in render times.
@@ -602,14 +605,34 @@ function boot() {
               lens.event(name, payload, lastState);
             }
           }
+          // A lens with a key says what its render reads of the state: a new state alone draws again only when that changed, compared by what it holds, as text.
+          // Nikol did not take the tree before this one, such as one it refused: nothing is the same as what it shows, so the tree is drawn and sent whole.
+          const again = message.again === true;
+          let key = NOT_DRAWN;
+          if (lens.key) {
+            key = JSON.stringify(lens.key(lastState));
+            // A key that forgot its return would otherwise read as one that never changes, and the lens would stop following the state without a word.
+            if (key === undefined) throw new Error("the lens's key gave nothing: return what render reads of the state, or null when it reads none");
+            if (!again && !message.start && !message.event && key === drawnKey) return '{"same":true}';
+          }
+          // Until the tree is sent: a state whose tree failed must not pass for drawn, or the tree before would stay with no error under it.
+          drawnKey = NOT_DRAWN;
           const rendered = lens.render ? lens.render(lastState) : null;
           const tree = rendered === undefined ? null : rendered;
           // A lens that returns the tree it returned last time skips the copy to nikol and nikol's reading of it.
-          if (tree === lastTree) return '{"same":true}';
+          if (!again && tree === lastTree) {
+            drawnKey = key;
+            return '{"same":true}';
+          }
           // Kept only once the tree can be sent: after a tree that failed, Nikol still shows the one before, whose functions must stay, and the same tree returned again must fail again.
           const reply = JSON.stringify({ tree });
           lastTree = tree;
           functions = null;
+          drawnKey = key;
+          // A lens builds its tree again after every event and function of a part, most of which change nothing: the tree Nikol has is not copied to it and read again.
+          if (!again && reply === lastReply) return '{"same":true}';
+          // A reply Nikol will not read is not kept: it would stay in the lens's memory until another tree, and Nikol asks for the tree again anyway.
+          lastReply = reply.length > 1048576 ? null : reply;
           return reply;
         } catch (e) {
           // QuickJS throws null when the lens is out of memory and has no room left for the error that would say so; the text is written out, since building one could fail again.

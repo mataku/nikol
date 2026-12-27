@@ -160,6 +160,7 @@ let step = null;
 let afterFilters = "status";
 let refreshAgain = false;
 let shownAgain = false;
+// Kept until something shown changes, not built in every render: one reload brings several answers from git, most of which change nothing, and each new tree is copied to Nikol with the whole text of the diff.
 let tree = null;
 let lastStatus = null;
 let lastCounts = null;
@@ -237,8 +238,8 @@ function view() {
   });
 }
 
-function show() {
-  tree = view();
+function redraw() {
+  tree = null;
 }
 
 function refresh() {
@@ -274,7 +275,7 @@ function readShownNow() {
     return;
   }
   if (changedLines(file) > MAX_LINES) {
-    show();
+    redraw();
     return done();
   }
   step = "diff";
@@ -296,7 +297,7 @@ function done() {
 
 function failed(result, what) {
   model.error = result.error ? `git ${what} did not finish (${result.error})` : `git ${what} failed: ${result.stderr.trim().split("\n")[0]}`;
-  show();
+  redraw();
   done();
 }
 
@@ -313,7 +314,7 @@ function look(where) {
     model.note = "Looking for the repository…";
     nikol.exec("root", { where });
   }
-  show();
+  redraw();
 }
 
 function filtersRead(result) {
@@ -324,7 +325,7 @@ function filtersRead(result) {
     Object.assign(model, { files: [], counts: new Map(), untrackedCounts: new Map(), shown: null, text: null, diff: null });
     lastStatus = null;
     lastCounts = null;
-    show();
+    redraw();
     refreshAgain = false;
     shownAgain = false;
     step = null;
@@ -357,7 +358,7 @@ function statusRead(result) {
       model.diff = null;
     }
   }
-  if (changed) show();
+  if (changed) redraw();
   // The counts are read again even when the status is the same: a file already changed keeps its status line however its content changes.
   step = "counts";
   nikol.exec(model.unborn ? "countsUnborn" : "counts", { root: model.root });
@@ -368,7 +369,7 @@ function countsRead(result) {
   if (result.stdout !== lastCounts) {
     lastCounts = result.stdout;
     model.counts = parseCounts(result.stdout);
-    show();
+    redraw();
   }
   step = null;
   if (model.shown !== null) readShownNow();
@@ -381,7 +382,7 @@ function countRead(result) {
   if (result.code !== 0 && result.code !== 1) return failed(result, "diff --numstat");
   if (file && result.params?.path === `${model.root}/${file.path}`) {
     model.untrackedCounts.set(file.path, [...parseCounts(result.stdout).values()][0] ?? null);
-    show();
+    redraw();
   }
   step = null;
   readShownNow();
@@ -396,7 +397,7 @@ function diffRead(result) {
       model.text = text;
       // Built once per text: the bootstrap measures a long text's escaped length, which a rebuild for each other change would repeat.
       model.diff = ui.diff(file.path, text);
-      show();
+      redraw();
     }
   }
   done();
@@ -411,7 +412,7 @@ function finished(result) {
       model.root = result.stdout.trim();
       refresh();
     }
-    show();
+    redraw();
     return;
   }
   // A program for the repository looked at before: the reads for this one started without waiting for it.
@@ -429,7 +430,7 @@ function open(index) {
   model.shown = file.path;
   model.text = null;
   model.diff = null;
-  show();
+  redraw();
   readShown();
 }
 
@@ -437,12 +438,12 @@ function back() {
   model.shown = null;
   model.text = null;
   model.diff = null;
-  show();
+  redraw();
 }
 
 function trust() {
   model.trusted = true;
-  show();
+  redraw();
   refresh();
 }
 
@@ -465,7 +466,14 @@ function follow(state) {
   if (stopped) refresh();
 }
 
+function followed(state) {
+  const where = shownDirectory(state);
+  const here = where !== null && model.root !== null && inside(where, model.root);
+  return [here ? model.root : where, model.root === null ? [] : [...workingTabs(state, model.root)].sort()];
+}
+
 nikol.register({
+  key: followed,
   start(state) {
     look(shownDirectory(state));
   },
@@ -474,6 +482,7 @@ nikol.register({
   },
   render(state) {
     follow(state);
+    tree ??= view();
     return tree;
   },
 });

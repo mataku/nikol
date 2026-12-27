@@ -133,6 +133,142 @@ abstract class EngineContractTest {
     )
   }
 
+  private val keyed = """
+    let renders = 0;
+    nikol.register({
+      key: (state) => [state.branch, { tabs: state.tabs }],
+      event() {},
+      render(state) {
+        renders++;
+        return nikol.ui.button("b", [nikol.ui.text(renders + " renders of " + state.branch)], { onClick: () => {} });
+      },
+    });
+  """
+
+  @Test
+  fun aNewStateDrawsAgainOnlyWhenTheLensKeyOfItChanged() {
+    val engine = engine()
+    engine.load(keyed).reply()
+
+    assertTrue("1 renders of main" in engine.dispatch("""{"state":{"branch":"main","tabs":[1],"title":"a"}}""").reply())
+    assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"branch":"main","tabs":[1],"title":"b"}}""").reply())
+    assertTrue("2 renders of main" in engine.dispatch("""{"state":{"branch":"main","tabs":[1,2],"title":"b"}}""").reply())
+    assertTrue("3 renders of fix" in engine.dispatch("""{"state":{"branch":"fix","tabs":[1,2],"title":"b"}}""").reply())
+    assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"branch":"fix","tabs":[1,2],"title":"c"}}""").reply())
+  }
+
+  @Test
+  fun anEventAndAFunctionOfAPartDrawAgainWhateverTheKey() {
+    val engine = engine()
+    engine.load(keyed).reply()
+
+    engine.dispatch("""{"start":true,"state":{"branch":"main","tabs":[]}}""").reply()
+    assertTrue("2 renders" in engine.sent("timer"))
+    assertTrue("3 renders" in engine.sent("click", """{"id":"b"}"""))
+    assertTrue("4 renders" in engine.dispatch("""{"state":{"branch":"main","tabs":[]},"event":{"name":"timer","payload":{}}}""").reply())
+    assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"branch":"main","tabs":[]}}""").reply())
+  }
+
+  @Test
+  fun aLensWithoutAKeyDrawsAtEveryState() {
+    val engine = engine()
+    engine.load("""let renders = 0; nikol.register({ render() { return nikol.ui.text(String(++renders)); } });""").reply()
+
+    engine.dispatch("""{"state":{"n":1}}""").reply()
+    assertEquals("""{"tree":{"type":"text","text":"2"}}""", engine.dispatch("""{"state":{"n":1}}""").reply())
+  }
+
+  @Test
+  fun aLensThatReadsNothingOfTheStateDrawsOnlyForWhatItDoesItself() {
+    val engine = engine()
+    engine.load("""let renders = 0; nikol.register({ key: () => null, event() {}, render() { return nikol.ui.text(String(++renders)); } });""").reply()
+
+    engine.dispatch("""{"start":true,"state":{"n":1}}""").reply()
+    repeat(3) { assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"n":$it}}""").reply()) }
+    assertEquals("""{"tree":{"type":"text","text":"2"}}""", engine.sent("timer"))
+  }
+
+  // An event that changed nothing gives the tree Nikol already has: it is not sent again, and the functions are those of the tree built last.
+  @Test
+  fun aTreeThatReadsTheSameAsTheLastIsNotSentAgainAndItsNewFunctionsRun() {
+    val engine = engine()
+    engine.load(
+      """
+      let renders = 0;
+      let label = "a";
+      nikol.register({
+        event(name, payload) { if (payload.label) label = payload.label; },
+        render() {
+          const made = ++renders;
+          return nikol.ui.button("b", [nikol.ui.text(label)], { onClick: () => nikol.run("render." + made) });
+        },
+      });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{}}""").reply()
+    assertEquals("""{"same":true}""", engine.sent("timer"))
+    assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"other":1}}""").reply())
+    engine.sent("click", """{"id":"b"}""")
+    assertEquals(listOf("render.3"), host.commands.map { it.first })
+    assertTrue("\"text\":\"z\"" in engine.sent("timer", """{"label":"z"}"""))
+    assertTrue("\"text\":\"a\"" in engine.sent("timer", """{"label":"a"}"""))
+  }
+
+  // Nikol refused or could not read the tree before: the lens must give its tree whole, though to the lens nothing changed.
+  @Test
+  fun aLensToldItsLastTreeWasNotTakenSendsItWholeAgain() {
+    val engine = engine()
+    engine.load(keyed).reply()
+
+    engine.dispatch("""{"state":{"branch":"main","tabs":[]}}""").reply()
+    assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"branch":"main","tabs":[]}}""").reply())
+    assertTrue("2 renders of main" in engine.dispatch("""{"again":true,"state":{"branch":"main","tabs":[]}}""").reply())
+
+    val kept = engine()
+    kept.load("""const tree = nikol.ui.text("kept"); nikol.register({ render() { return tree; } });""").reply()
+    kept.dispatch("""{"state":{}}""").reply()
+    assertEquals("""{"same":true}""", kept.dispatch("""{"state":{}}""").reply())
+    assertEquals("""{"tree":{"type":"text","text":"kept"}}""", kept.dispatch("""{"again":true}""").reply())
+  }
+
+  @Test
+  fun aTreeTooLargeToReadFailsEachTimeItIsAskedForAgain() {
+    val engine = engine()
+    engine.load("""const text = "x".repeat(1100000); nikol.register({ key: () => null, render() { return nikol.ui.text(text); } });""").reply()
+
+    val failed = assertIs<LensResult.Failed>(engine.dispatch("""{"state":{}}"""))
+    assertTrue("larger" in failed.message, failed.message)
+    assertIs<LensResult.Failed>(engine.dispatch("""{"again":true,"state":{}}"""))
+    assertIs<LensResult.Failed>(engine.dispatch("""{"again":true,"event":{"name":"timer","payload":{}}}"""))
+  }
+
+  @Test
+  fun aKeyThatGivesNothingFailsRatherThanNeverChanging() {
+    val engine = engine()
+    engine.load("""nikol.register({ key: (state) => { state.branch; }, render() { return nikol.ui.text("x"); } });""").reply()
+
+    val failed = assertIs<LensResult.Failed>(engine.dispatch("""{"state":{"branch":"main"}}"""))
+    assertTrue("key gave nothing" in failed.message, failed.message)
+  }
+
+  // A tree that failed is not the one shown, so the state it failed for must not pass for drawn.
+  @Test
+  fun aStateWhoseTreeFailedIsDrawnAgainThoughItsKeyIsTheSame() {
+    val engine = engine()
+    engine.load(
+      """
+      let renders = 0;
+      nikol.register({ key: (state) => state.n, render(state) { renders++; return nikol.ui.text(String(renders), state.n === 2 ? { width: 10n } : {}); } });
+      """,
+    ).reply()
+
+    engine.dispatch("""{"state":{"n":1}}""").reply()
+    assertIs<LensResult.Failed>(engine.dispatch("""{"state":{"n":2}}"""))
+    assertIs<LensResult.Failed>(engine.dispatch("""{"state":{"n":2}}"""))
+    assertEquals("""{"tree":{"type":"text","text":"4"}}""", engine.dispatch("""{"state":{"n":1}}""").reply())
+  }
+
   @Test
   fun aClickRunsTheFunctionOfTheButtonWithItsIdAndIsNotCopiedToTheTree() {
     val engine = engine()
@@ -240,8 +376,8 @@ abstract class EngineContractTest {
 
     assertFalse("onClick" in engine.dispatch("""{"state":{}}""").reply())
     engine.sent("menu", """{"id":"row","item":"rename"}""")
-    engine.sent("menu", """{"id":"more","item":"close"}""")
-    assertTrue("\"text\":\"row>rename more>close\"" in engine.sent("menu", """{"id":"more","item":"rename"}"""))
+    assertTrue("\"text\":\"row>rename more>close\"" in engine.sent("menu", """{"id":"more","item":"close"}"""))
+    assertEquals("""{"same":true}""", engine.sent("menu", """{"id":"more","item":"rename"}"""))
   }
 
   @Test
@@ -332,8 +468,8 @@ abstract class EngineContractTest {
       """,
     ).reply()
 
-    repeat(5) { engine.dispatch("""{"state":{"n":$it}}""").reply() }
     assertTrue("0 reads, 0 clicks" in engine.dispatch("""{"state":{}}""").reply())
+    repeat(5) { assertEquals("""{"same":true}""", engine.dispatch("""{"state":{"n":$it}}""").reply()) }
     assertTrue("1 reads, 1 clicks" in engine.sent("click", """{"id":"a"}"""))
   }
 
@@ -458,7 +594,8 @@ abstract class EngineContractTest {
     ).reply()
 
     engine.dispatch("""{"state":{}}""").reply()
-    assertTrue("\"text\":\"0 of 4\"" in engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"kz kz kz kz kz kz kz kz"}}}""").reply())
+    // Every item matches these words in the order given, so the rows are the ones shown before and the lens answers that nothing changed: what counts here is that it answers.
+    assertEquals("""{"same":true}""", engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"kz kz kz kz kz kz kz kz"}}}""").reply())
     assertTrue("\"text\":\"4242 of 3\"" in engine.dispatch("""{"event":{"name":"change","payload":{"id":"chooser:query","text":"e4242 kz"}}}""").reply())
   }
 
@@ -468,7 +605,8 @@ abstract class EngineContractTest {
     engine.load("""nikol.register({ render(state) { return nikol.ui.text(state.name); } });""").reply()
 
     engine.dispatch("""{"state":{"name":"kept"}}""").reply()
-    assertEquals("""{"tree":{"type":"text","text":"kept"}}""", engine.dispatch("""{"event":{"name":"timer","payload":{}}}""").reply())
+    // Drawn from the state kept, the tree reads as the one before, which is what the lens answers then.
+    assertEquals("""{"same":true}""", engine.dispatch("""{"event":{"name":"timer","payload":{}}}""").reply())
   }
 
   @Test

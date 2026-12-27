@@ -200,6 +200,9 @@ class LensRuntime(
   private inner class Loaded(val id: String, val folder: Path, val manifest: LensManifest, var stamp: Long, val engine: LensEngine) {
     val watched = linkedMapOf<Path, Long>()
 
+    /** Whether Nikol did not take the tree this lens gave last, so that the next message asks for the tree whole ([lensAgain]). */
+    var again = false
+
     // A side lens's popup runs beside its side as another copy of the same code; under the same name, each tree it drew would end the other's terminals.
     // The `/` cannot be in a folder name, so no other lens's folder can take the popup's name.
     val terminalOwner = if (slot == LensSlot.POPUP && manifest.slot != LensSlot.POPUP) "$id/popup" else id
@@ -754,13 +757,16 @@ class LensRuntime(
   private fun send(target: Loaded, message: String, millis: Long? = null) {
     if (loaded !== target || target.engine.isStopped) return
     val name = target.manifest.name
-    when (val result = target.engine.dispatch(message, millis)) {
+    when (val result = target.engine.dispatch(if (target.again) lensAgain(message) else message, millis)) {
       is LensResult.Reply -> {
         val drawn = lensTree(result.json, slot = slot, svg = target::svg)
         val allowed = permitted(target.manifest.permissions, drawn)
-        mutablePanel.value = when (val tree = fieldsAllowed(allowed).also { keepTerminals(target, it) }) {
+        val tree = fieldsAllowed(allowed).also { keepTerminals(target, it) }
+        target.again = tree is LensTree.Invalid
+        mutablePanel.value = when (tree) {
           LensTree.Hidden -> panel(name, null, null)
-          LensTree.Unchanged -> mutablePanel.value?.copy(error = null)
+          // Through panel, which adds the notice that Nikol's own sidebar stands in for the user's: a copy without an error would drop it.
+          LensTree.Unchanged -> mutablePanel.value?.let { panel(name, it.tree, null) }
           is LensTree.Shown -> panel(name, tree.node, null)
           // The tree shown before may hold a page or a terminal of a version whose manifest allowed it, such as before an edit took the permission away.
           is LensTree.Invalid -> panel(name, mutablePanel.value?.tree?.takeIf { allowed === drawn }, tree.message)
@@ -768,6 +774,7 @@ class LensRuntime(
       }
       is LensResult.Failed -> {
         if (result.serverEnded) return serverEnded(target)
+        target.again = true
         mutablePanel.value = panel(name, mutablePanel.value?.tree, result.message)
         // A stopped engine stays loaded, so the lens is tried again only when its files change.
         if (result.stopped) {

@@ -9,17 +9,9 @@ export function buttonsOf(items) {
   return (items || []).map((item) => nikol.ui.headerButton(item.id, { fontSize: 12 }));
 }
 
-let lastKey = null;
-let tree = null;
+const itemsOf = (state) => (state.header && state.header.items) || [];
 
 nikol.register({
-  render(state) {
-    const items = (state.header && state.header.items) || [];
-    const key = JSON.stringify(items.map((item) => item.id));
-    if (key !== lastKey) {
-      lastKey = key;
-      tree = nikol.ui.row(buttonsOf(items), { gap: 4 });
-    }
-    return tree;
-  },
+  key: (state) => itemsOf(state).map((item) => item.id),
+  render: (state) => nikol.ui.row(buttonsOf(itemsOf(state)), { gap: 4 }),
 });

@@ -53,8 +53,6 @@ function shownDirectory(state) {
 let directory = null;
 let gitFolder = null;
 let branch = null;
-let lastKey = null;
-let tree = null;
 
 function readBranch() {
   gitFolder = directory ? gitFolderOf(directory, nikol.readTextFile) : null;
@@ -83,21 +81,13 @@ function view(shortcuts) {
 }
 
 nikol.register({
-  start(state) {
-    follow(state);
-  },
-  event(name, payload, state) {
+  // The folder rather than the branch: the branch is read in render, which a new folder must reach to read it.
+  key: (state) => [shownDirectory(state), shortcutsOf(state.keys)],
+  event(name) {
     if (name === "folder") readBranch();
-    follow(state);
   },
   render(state) {
     follow(state);
-    const shortcuts = shortcutsOf(state.keys);
-    const key = JSON.stringify([branch, shortcuts]);
-    if (key !== lastKey) {
-      lastKey = key;
-      tree = view(shortcuts);
-    }
-    return tree;
+    return view(shortcutsOf(state.keys));
   },
 });

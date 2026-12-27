@@ -2,7 +2,7 @@
 
 | Function | What it does |
 |---|---|
-| `register({ start, event, render })` | Registers the lens; each of the three is optional. `event` hears what comes from no part, such as a `"key"`, a `"timer"` or an `"exec"`; what the user does to a part runs the function written on that part, such as `onClick`. See [How a lens runs](basics.md#how-a-lens-runs) |
+| `register({ key, start, event, render })` | Registers the lens; each of the four is optional. `key(state)` says what `render` reads of the state, so that a new state alone draws again only when that changed. `event` hears what comes from no part, such as a `"key"`, a `"timer"` or an `"exec"`; what the user does to a part runs the function written on that part, such as `onClick`. See [How a lens runs](basics.md#how-a-lens-runs) |
 | `chooser(options)` | A list the user filters by typing and chooses from with the arrows, Return or a click, one item or, with `multiple`, several checked with Tab, built from `ui.textField`, `ui.scroll` and `ui.button` for a popup lens; it keeps the text and the selection in the lens, and calls `onChoose` with what was chosen. See [A list to choose from](chooser.md) |
 | `home` | Your home folder as an absolute path, such as `/Users/me`, for working with the absolute paths Nikol gives, such as showing a tab's `directory` `/Users/me/src/nikol` as `~/src/nikol`. Paths given to Nikol may start with `~/` without it |
 | `readTextFile(path)` | The file's text, or `null`. `path` is absolute or starts with `~/`. Files outside your home folder, after following links, and files over 1 MB read as `null`. In the folder of `nikol agent`'s runs, where workers write, only the files right in a run's folder are read, and nothing is read or listed through a link |

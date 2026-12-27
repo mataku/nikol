@@ -20,4 +20,16 @@ class LensMessagesTest {
       lensEvent("click", "id" to JsonPrimitive("a\"b")),
     )
   }
+
+  @Test
+  fun aMessageKeepsWhatItHeldWhenItAsksForTheTreeAgain() {
+    assertEquals("""{"again":true,"state":{"focused":true}}""", lensAgain("""{"state":{"focused":true}}"""))
+    assertEquals("""{"again":true,"event":{"name":"click","payload":{"id":"a"}}}""", lensAgain(lensEvent("click", "id" to JsonPrimitive("a"))))
+  }
+
+  @Test
+  fun anEmptyMessageAsksForTheTreeAgain() {
+    assertEquals("""{"again":true}""", lensAgain("{}"))
+    assertEquals("""{"again":true}""", lensAgain(" { } "))
+  }
 }
