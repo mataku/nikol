@@ -535,6 +535,7 @@ function boot() {
         return listed === null ? null : JSON.parse(listed);
       },
       watchFolder: (path) => host("watchFolder", String(path)),
+      unwatchFolder: (path) => host("unwatchFolder", String(path)),
       timer: { after: (millis, id) => host("timerAfter", JSON.stringify({ millis: Number(millis), id: String(id) })) },
       run: (name, args) => host("run", JSON.stringify({ name: String(name), args: args || {} })),
       exec: Object.assign(
@@ -691,6 +692,7 @@ export async function load(main, given = {}) {
     readTextFile: (path) => files[path] ?? null,
     listFolder: (path) => (path in folders ? JSON.stringify(folders[path]) : null),
     watchFolder: (path) => void calls.push(["watchFolder", path]),
+    unwatchFolder: (path) => void calls.push(["unwatchFolder", path]),
     timerAfter: told("timer.after"),
     run: (json) => {
       const { name, args } = JSON.parse(json);

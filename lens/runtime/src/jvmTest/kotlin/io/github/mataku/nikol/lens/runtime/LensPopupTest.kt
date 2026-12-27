@@ -106,6 +106,26 @@ class LensPopupTest {
   }
 
   // A popup has the keyboard from the moment it opens, so its field may show in the first tree.
+  // The popup opened before stayed loaded, so its next render showed under the name of the one that could not start.
+  @Test
+  fun aPopupThatCannotStartEndsTheOneOpenBeforeIt() {
+    lens("first", """{ "slot": "popup" }""", """nikol.register({ render(state) { console.log("first drew " + state.focused); return nikol.ui.text("first"); } });""")
+    write(lenses.resolve("second/manifest.json"), """{ "slot": "popup" }""")
+    val popup = runtime(LensSlot.POPUP).apply { start() }
+    selected.value = "first"
+    popup.await { it.text() == "first" }
+
+    selected.value = "second"
+    val failed = popup.await { it?.id == "second" && it.error != null }
+    assertTrue(failed?.error.orEmpty().startsWith("could not read main.js"), failed?.error)
+    assertNull(failed?.tree)
+
+    stateFlow.value = LensState(emptyList(), focused = false)
+    write(lenses.resolve("second/main.js"), textLens("second"))
+    assertEquals("second", popup.await { it.text() == "second" }?.id)
+    assertEquals(emptyList(), synchronized(logged) { logged.filter { "first drew false" in it } })
+  }
+
   @Test
   fun aPopupsTextFieldShowsFromTheStartAndSendsWhatIsTyped() {
     lens(

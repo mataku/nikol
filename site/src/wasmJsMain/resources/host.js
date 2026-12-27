@@ -22,6 +22,7 @@ globalThis.nikolCatalog = (() => {
     readTextFile: () => null,
     listFolder: () => null,
     watchFolder: (path) => would("watch the folder", path),
+    unwatchFolder: (path) => would("stop watching the folder", path),
     timerAfter: (raw) => {
       const { millis, id } = JSON.parse(raw);
       if (!timers.has(id) && timers.size >= MAX_TIMERS) return;

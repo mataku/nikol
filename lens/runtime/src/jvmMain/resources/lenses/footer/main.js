@@ -54,9 +54,13 @@ let directory = null;
 let gitFolder = null;
 let branch = null;
 
+// Only the repository on screen is watched: one left behind would wake the footer on every write an agent makes there, for a branch it does not show.
 function readBranch() {
+  const watched = gitFolder;
   gitFolder = directory ? gitFolderOf(directory, nikol.readTextFile) : null;
   branch = gitFolder === null ? null : branchOf(nikol.readTextFile(`${gitFolder}/HEAD`));
+  if (gitFolder === watched) return;
+  if (watched !== null) nikol.unwatchFolder(watched);
   if (gitFolder !== null) nikol.watchFolder(gitFolder);
 }
 
