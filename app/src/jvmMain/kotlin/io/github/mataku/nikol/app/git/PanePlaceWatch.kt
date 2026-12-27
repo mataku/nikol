@@ -2,6 +2,7 @@ package io.github.mataku.nikol.app.git
 
 import io.github.mataku.nikol.platform.file.FolderWatcher
 import io.github.mataku.nikol.platform.file.isAutomounted
+import io.github.mataku.nikol.platform.file.reachesAutomounted
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.TerminalId
 import kotlinx.coroutines.CoroutineScope
@@ -48,9 +49,10 @@ class PanePlaceWatch(
   }
 }
 
-// A worker can write the repository, so HEAD is read as an untrusted file.
+// A worker can write the repository, so HEAD is read as an untrusted file, and what a `.git` file, `commondir` or a link names
+// is kept off automounted roots here, where every read passes: the pane's own directory is checked before, but not where these lead.
 internal fun readGitFile(path: String): String? = try {
-  readUntrusted(Path.of(path), MAX_GIT_FILE_BYTES)?.takeUnless { it.cut }?.text
+  if (reachesAutomounted(path)) null else readUntrusted(Path.of(path), MAX_GIT_FILE_BYTES)?.takeUnless { it.cut }?.text
 } catch (e: InvalidPathException) {
   null
 }

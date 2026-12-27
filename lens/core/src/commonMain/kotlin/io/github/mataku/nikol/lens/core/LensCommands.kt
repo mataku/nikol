@@ -122,7 +122,7 @@ private fun mayReachDevices(value: String): Boolean {
   return ".." in parts || parts.firstOrNull()?.equals("dev", ignoreCase = true) == true
 }
 
-// Normalized as text rather than resolved on disk: the check runs on the lens's call, and a link that leads to a device is not one a lens can make.
+// Normalized as text rather than resolved on disk, since the check runs on the lens's call; where links lead is looked at off it, right before the program starts.
 private fun devicePath(value: String): String? {
   if (!value.startsWith('/')) return null
   val parts = ArrayList<String>()
@@ -134,6 +134,19 @@ private fun devicePath(value: String): String? {
     }
   }
   return if (parts.firstOrNull()?.equals("dev", ignoreCase = true) == true) parts.joinToString("/", prefix = "/") else null
+}
+
+/** The texts a lens passed for the parameters of the command [name], which [commandRun] let through; none for a command that takes any arguments. */
+fun passedTexts(permissions: LensPermissions, name: String, params: JsonElement?): List<String> {
+  val command = permissions.commands[name]?.takeIf { it.args != null } ?: return emptyList()
+  val given = params as? JsonObject ?: return emptyList()
+  return command.params.flatMap { param ->
+    when (val value = given[param]) {
+      is JsonArray -> value.mapNotNull(::text)
+      null -> emptyList()
+      else -> listOfNotNull(text(value))
+    }
+  }
 }
 
 /**

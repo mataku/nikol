@@ -136,6 +136,17 @@ class AppStoreProjectTest {
   }
 
   @Test
+  fun theShownFolderIsTheShellsOwnRatherThanOneOutputReported() {
+    store.run(Command.CreateWorkspace())
+    assertNull(store.shownFolder())
+    host.listeners.getValue(state.active!!)(TerminalEvent.DirectoryChanged("file:///tmp/reported"))
+    host.probes[state.active!!] = TerminalProbe("/src/app", null, null)
+    assertEquals("/src/app", store.shownFolder())
+    host.probes[state.active!!] = TerminalProbe("/src/a\nb", null, null)
+    assertNull(store.shownFolder())
+  }
+
+  @Test
   fun aNewProjectsFormStartsWithTheFolderOnScreen() {
     store.run(Command.CreateWorkspace())
     host.probes[state.active!!] = TerminalProbe("/src/app", null, null)

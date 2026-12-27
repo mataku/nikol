@@ -159,6 +159,8 @@ class AgentRunServiceTest {
 
   private fun startScript(run: Int): Path = root.resolve("start/$run.sh")
 
+  private fun prompt(run: Int): Path = root.resolve("start/$run.md")
+
   private fun folder(run: Int): Path = Path.of(store.state.value.runs.getValue(RunId(run)).folder)
 
   @Test
@@ -173,7 +175,8 @@ class AgentRunServiceTest {
     val folder = folder(run.run)
     assertTrue(folder.startsWith(runsDir))
     assertTrue(folder.fileName.toString().startsWith("${run.run}-"))
-    assertTrue(folder.resolve("prompt.md").readText().startsWith("Implement it.\n\nWhen you have finished, write your final report to `$folder/result.md`."))
+    assertFalse(folder.resolve("prompt.md").exists())
+    assertTrue(prompt(run.run).readText().startsWith("Implement it.\n\nWhen you have finished, write your final report to `$folder/result.md`."))
     assertTrue(startScript(run.run).readText().contains("exec 'codex' '--add-dir' '$folder'"))
     assertEquals(" sh '${startScript(run.run)}'\r", host.inputs[worker(run.run)])
     assertFalse(folder.resolve("start.sh").exists())
@@ -218,7 +221,7 @@ class AgentRunServiceTest {
     val run = Codec.result(start(agent = null, role = "implement"), StartResult.serializer()).run
     assertEquals("claude", store.state.value.runs.getValue(RunId(run)).agent)
     assertTrue(startScript(run).readText().contains("'--model' 'sonnet' '--effort' 'high' '--'"))
-    assertTrue(folder(run).resolve("prompt.md").readText().startsWith("Keep commits small.\n\nImplement it.\n\n"))
+    assertTrue(prompt(run).readText().startsWith("Keep commits small.\n\nImplement it.\n\n"))
   }
 
   @Test

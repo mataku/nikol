@@ -14,6 +14,7 @@ import io.github.mataku.nikol.lens.core.MAX_COMMAND_NAME
 import io.github.mataku.nikol.lens.core.MAX_MANIFEST_BYTES
 import io.github.mataku.nikol.lens.core.MAX_SCRIPT_BYTES
 import io.github.mataku.nikol.lens.core.commandRun
+import io.github.mataku.nikol.lens.core.passedTexts
 import io.github.mataku.nikol.lens.core.execCall
 import io.github.mataku.nikol.lens.core.lensManifest
 import io.github.mataku.nikol.lens.runtime.ui.LensInput
@@ -686,6 +687,9 @@ class LensRuntime(
     terminals?.retain(next.terminalOwner, emptySet())
     // Another lens taking the slot, such as the next popup, leaves the previous one's terminals with nothing to show them.
     if (previous != null && previous.terminalOwner != next.terminalOwner) terminals?.retain(previous.terminalOwner, emptySet())
+    // The tree still shown may be of a version or a lens whose manifest allowed a page or a terminal this one's does not, and a reply that
+    // draws nothing new, or fails, would keep it on screen.
+    mutablePanel.value?.tree?.let { if (permitted(next.manifest.permissions, LensTree.Shown(it)) is LensTree.Invalid) mutablePanel.value = panel(next.manifest.name, null, null) }
     loaded = next
     failed = null
     shownField = null
@@ -897,15 +901,22 @@ class LensRuntime(
         }
         Unit
       }
-      when (val run = commandRun(owner.manifest.permissions, fields, owner.ttys.values.toSet())) {
+      val refused = { reason: String ->
+        val line = "\"${visibleText(command).take(MAX_COMMAND_NAME)}\" $reason"
+        if (owner.refusedCommands.size < MAX_LOGGED_REFUSALS && owner.refusedCommands.add(line)) {
+          this@LensRuntime.log("${owner.manifest.name}: exec: $line, so Nikol did not run it")
+        }
+      }
+      val ttys = owner.ttys.values.toSet()
+      when (val run = commandRun(owner.manifest.permissions, fields, ttys)) {
         is CommandRun.Refused -> {
-          val line = "\"${visibleText(command).take(MAX_COMMAND_NAME)}\" ${run.reason}"
-          if (owner.refusedCommands.size < MAX_LOGGED_REFUSALS && owner.refusedCommands.add(line)) {
-            this@LensRuntime.log("${owner.manifest.name}: exec: $line, so Nikol did not run it")
-          }
+          refused(run.reason)
           owner.processes.refuse(id, run.error, onDone)
         }
-        is CommandRun.Run -> owner.processes.start(id, run.program, run.args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input, run.directory, onDone)
+        is CommandRun.Run -> {
+          val passed = PassedValues(passedTexts(owner.manifest.permissions, command, fields["params"]), ttys) { reason -> scope.launch { refused(reason) } }
+          owner.processes.start(id, run.program, run.args, (fields["timeout"] as? JsonPrimitive)?.longOrNull, input, run.directory, passed, onDone)
+        }
       }
     }
 

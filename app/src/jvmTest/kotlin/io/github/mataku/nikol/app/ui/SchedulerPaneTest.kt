@@ -46,7 +46,7 @@ class SchedulerPaneTest {
   private fun show(problem: String? = null, onClose: (() -> Unit)? = null, actions: ComposeUiTest.() -> Unit) = runComposeUiTest {
     setContent {
       CompositionLocalProvider(LocalAlerts provides alerts) {
-        SchedulerPane(model, Theme.DEFAULT, { commands += it }, { _, _ -> problem }, { "claude -- <prompt>" }, "~/work", Modifier.width(440.dp), onClose)
+        SchedulerPane(model, Theme.DEFAULT, { commands += it }, { _, _ -> problem }, { "claude -- <prompt>" }, { "~/work" }, Modifier.width(440.dp), onClose)
       }
     }
     actions()

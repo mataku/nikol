@@ -158,6 +158,7 @@ class AppWindowHost(
   val terminals: (TerminalId) -> TerminalSession?,
   val agentIconFiles: suspend () -> Map<String, String>,
   val onFirstSize: (GridSize) -> Unit,
+  val shownFolder: () -> String? = { null },
   val probe: LatencyProbe? = null,
   val alwaysOnTop: Boolean = false,
   val webViewOverlay: WebViewOverlay = WebViewOverlay.of(null),
@@ -273,7 +274,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
               PaneArea(paneArea, theme, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
               footerPanel?.let { panel -> CompositionLocalProvider(LocalLensInput provides lenses.footer.inputWithoutReorder) { FooterView(panel, theme, lenses.footer::click) } }
             }
-            if (state.sideLens == SCHEDULER_SIDE) Scheduler(state, theme, run, paneDrag.sideWidth, closable = SCHEDULER_HEADER_ID !in shownButtons)
+            if (state.sideLens == SCHEDULER_SIDE) Scheduler(state, theme, run, host.shownFolder, paneDrag.sideWidth, closable = SCHEDULER_HEADER_ID !in shownButtons)
             sideLenses.firstOrNull { it.id == state.sideLens }?.let { side -> SideLens(side, lenses, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth, closable = side.closeButton || side.id !in shownButtons) }
           }
         }
@@ -570,10 +571,10 @@ private const val SCHEDULER_WIDTH = 440
 // Takes the whole state, as AppContent does, since the model is built here.
 @Suppress("ComposableParameterType")
 @Composable
-private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, width: () -> Int, closable: Boolean) {
+private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, shownFolder: () -> String?, width: () -> Int, closable: Boolean) {
   val home = remember { System.getProperty("user.home") }
   val model = remember(state.scheduler, state.terminals, state.workspaces) { state.schedulerModel(shortPath(TASK_PATH, home), System.currentTimeMillis(), systemCalendar) }
-  val folder = state.active?.let { state.terminals[it]?.directory }?.takeIf { it.isNotEmpty() }?.let { shortPath(it, home) }.orEmpty()
+  val folder = remember(shownFolder) { { shownFolder()?.let { shortPath(it, home) }.orEmpty() } }
   val file = state.scheduler.file
   val settings = state.settings
   // Remembered: a bound reference made anew is a new value, which would redraw the pane on every change of the state.

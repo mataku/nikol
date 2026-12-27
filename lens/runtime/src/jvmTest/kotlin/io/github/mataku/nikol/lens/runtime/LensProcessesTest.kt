@@ -12,15 +12,20 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LensProcessesTest {
   private val home = Files.createTempDirectory("nikol-lens-exec").toRealPath()
   private val results = LinkedBlockingQueue<JsonObject>()
+  private val refusals = LinkedBlockingQueue<String>()
   private val launched = LinkedBlockingQueue<String>()
   private val ended = LinkedBlockingQueue<String>()
   private val processes = LensProcesses(home, environment = { mapOf("PATH" to "/usr/bin:/bin") }, timeoutMillis = 15_000, outputGraceMillis = 500)
@@ -29,10 +34,12 @@ class LensProcessesTest {
       it.afterEnd = ended::add
     }
 
+  // Path.deleteRecursively, since File's goes through links and deletes what they lead to.
+  @OptIn(ExperimentalPathApi::class)
   @AfterTest
   fun cleanUp() {
     processes.close()
-    home.toFile().deleteRecursively()
+    home.deleteRecursively()
   }
 
   private fun next(): JsonObject = results.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no result arrived")
@@ -391,5 +398,51 @@ class LensProcessesTest {
   fun aProgramStartedWithoutInputReadsNothing() {
     run("a", "cat")
     assertEquals("", next().text("stdout"))
+  }
+
+  private fun passed(vararg texts: String, ttys: Set<String> = emptySet()) = PassedValues(texts.toList(), ttys) { refusals += it }
+
+  // A link to the device itself, never to a folder outside home such as /: a cleanup that follows it would delete what is there.
+  private fun linkToZero() {
+    Files.createSymbolicLink(home.resolve("disk").createDirectories().resolve("zero"), Path.of("/dev/zero"))
+  }
+
+  @Test
+  fun aValueThatLeadsToADeviceThroughALinkIsRefused() {
+    linkToZero()
+    val direct = passed("$home/disk/zero")
+    processes.start("direct", "cat", direct.texts, null, passed = direct) { results += it }
+    assertEquals("invalid-params", next().text("error"))
+    // Read from the folder another value names, as with git's -C.
+    val split = passed("$home/disk", "zero")
+    processes.start("split", "cat", split.texts, null, passed = split) { results += it }
+    assertEquals("invalid-params", next().text("error"))
+    val folder = passed("/dev")
+    processes.start("folder", "ls", folder.texts, null, passed = folder) { results += it }
+    assertEquals("invalid-params", next().text("error"))
+    assertEquals(3, refusals.size)
+    assertTrue(processes.isIdle)
+  }
+
+  @Test
+  fun aLensPassesFilesTextAndItsOwnTerminal() {
+    Files.writeString(home.resolve("note"), "text")
+    val own = passed("$home/note", "note", "feature/x", "/dev/zero", "/no/such", ttys = setOf("/dev/zero"))
+    processes.start("own", "echo", own.texts, null, passed = own) { results += it }
+    assertEquals("${own.texts.joinToString(" ")}\n", next().text("stdout"))
+    assertEquals(emptyList(), refusals.toList())
+  }
+
+  @Test
+  fun aFolderNamedByARelativeValueIsReadFromToo() {
+    linkToZero()
+    assertTrue(reachesOtherDevice(listOf("disk", "zero"), home, emptySet()))
+  }
+
+  // A repository may hold such a link, as for a masked systemd unit.
+  @Test
+  fun aLinkToNullIsLetThrough() {
+    Files.createSymbolicLink(home.resolve("masked"), Path.of("/dev/null"))
+    assertFalse(reachesOtherDevice(listOf("masked"), home, emptySet()))
   }
 }

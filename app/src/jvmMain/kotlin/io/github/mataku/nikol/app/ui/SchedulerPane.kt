@@ -67,7 +67,7 @@ fun deleteTaskQuestion(name: String): AlertQuestion =
 
 /**
  * The scheduler's side pane: the tasks with their runs, and the form that adds or changes one. [problemOf] checks a form against the file,
- * [commandLine] gives what a run of an agent types, as the launch builds it, and [folder] is the folder a new task starts with.
+ * [commandLine] gives what a run of an agent types, as the launch builds it, and [folder] gives the folder a new task starts with, asked for as the form opens.
  */
 @Composable
 fun SchedulerPane(
@@ -76,7 +76,7 @@ fun SchedulerPane(
   run: (Command) -> Unit,
   problemOf: (String?, TaskForm) -> String?,
   commandLine: (String) -> String,
-  folder: String,
+  folder: () -> String,
   modifier: Modifier = Modifier,
   onClose: (() -> Unit)? = null,
 ) {
@@ -92,7 +92,7 @@ fun SchedulerPane(
           else -> current.base
         }
         BasicText(title, Modifier.weight(1f), style = TextStyle(color = colors.mutedText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (current == null && model.canEdit) MacPushButton("+", { editing = Editing(null, TaskForm(folder = folder)) }, Modifier.testTag("scheduler-add"))
+        if (current == null && model.canEdit) MacPushButton("+", { editing = Editing(null, TaskForm(folder = folder())) }, Modifier.testTag("scheduler-add"))
         onClose?.let { close -> CloseCross(colors.mutedText, close, Modifier.testTag("scheduler-close")) }
       }
       Column(

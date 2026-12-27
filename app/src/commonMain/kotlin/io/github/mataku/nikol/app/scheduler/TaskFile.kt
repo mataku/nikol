@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.scheduler
 
+import io.github.mataku.nikol.app.project.isRepositoryPath
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -136,6 +137,7 @@ private fun problemOf(entry: JsonElement, taken: Set<String>): String? {
     prompt == null || prompt.isBlank() -> "prompt must not be empty"
     prompt.startsWith("-") -> "prompt must not start with -"
     folder == null || !(folder == "~" || folder.startsWith("/") || folder.startsWith("~/")) -> "folder must start with / or ~/"
+    !isRepositoryPath(folder) -> "folder must be one line without hidden characters"
     entry["agent"] != null && entry.text("agent") !in AGENTS -> "agent must be claude or codex"
     else -> scheduleProblem(entry["schedule"])
   }

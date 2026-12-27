@@ -34,6 +34,10 @@ internal object MacProcessPlatform : ProcessPlatform {
   override val passwdShellOffset = 56L
   override val passwdSize = 72L
 
+  override fun commandLine(command: String) = listOf("/bin/zsh", "-f", "-c", command)
+
+  override val idleCommandLine = listOf("/bin/sleep", "2147483647")
+
   override fun name(pid: Int): String? = Arena.ofConfined().use { arena ->
     val name = arena.allocate(PROC_NAME_BUFFER.toLong())
     val length = procName.invoke(pid, name, PROC_NAME_BUFFER) as Int

@@ -18,6 +18,12 @@ interface ProcessPlatform {
   val passwdShellOffset: Long
   val passwdSize: Long
 
+  /** Runs [command] in a shell that reads none of the user's startup files. */
+  fun commandLine(command: String): List<String>
+
+  /** A program that does nothing for as long as it is left running. */
+  val idleCommandLine: List<String>
+
   /** The name of the process, as the system shows it, or null when it is gone. */
   fun name(pid: Int): String?
 

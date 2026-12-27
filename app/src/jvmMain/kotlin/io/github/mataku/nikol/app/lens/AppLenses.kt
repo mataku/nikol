@@ -104,7 +104,7 @@ class AppLenses(
   val terminals = LensTerminals { state.value.theme }
 
   // Started at once rather than with the first lens, so that the sidebar, the footer and the header's lenses do not wait for it to start.
-  private val lensServers = LensServers(start = LensServerProcess::start, log = log::write).also { it.startEarly() }
+  private val lensServers = LensServers(start = { LensServerProcess.start(log::write) }, log = log::write).also { it.startEarly() }
 
   private fun runtime(slot: LensSlot, selected: Flow<String?>? = null, only: String? = null, shown: Flow<Boolean>? = null): LensRuntime = LensRuntime(
     lensesDir = folders.lenses,

@@ -72,6 +72,7 @@ class UnixSocketServer<P : Any> internal constructor(
         throw IOException("bind failed for $path")
       }
     }
+    // Before listen, so that nobody can connect while the socket still has the mode bind gave it.
     Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
     if (SocketLibc.listen.invoke(socket, BACKLOG) as Int != 0) {
       SocketLibc.close.invoke(socket) as Int

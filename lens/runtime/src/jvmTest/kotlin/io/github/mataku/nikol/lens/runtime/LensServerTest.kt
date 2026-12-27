@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensLimits
+import io.github.mataku.nikol.lens.protocol.Frame
 import io.github.mataku.nikol.lens.protocol.FrameKind
 import io.github.mataku.nikol.lens.protocol.Hello
 import io.github.mataku.nikol.lens.protocol.HostCall
@@ -349,5 +350,18 @@ class LensServerTest {
       )
     }
     return """{"state":${lensStateJson(LensState(workspaces, focused = true))}}"""
+  }
+
+  @Test
+  fun framesWithoutABodyFillTheInboxToo() {
+    val inbox = Inbox(maxBytes = 1024)
+    val empty = Frame(FrameKind.POST, 1, ByteArray(0))
+    val room = generateSequence { inbox.put(empty) }.take(100).takeWhile { it }.count()
+    assertTrue(room in 1..99, "$room")
+    inbox.clear()
+    repeat(1000) {
+      assertTrue(inbox.put(empty))
+      inbox.take()
+    }
   }
 }
