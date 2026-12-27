@@ -20,6 +20,8 @@ interface LensHost {
 
   fun watchFolder(path: String)
 
+  fun unwatchFolder(path: String) {}
+
   fun timerAfter(millis: Long, id: String)
 
   fun run(name: String, argsJson: String)

@@ -5,7 +5,7 @@ const val LENS_HOST_GLOBAL = "nikol_host"
 
 /** The host functions [LENS_BOOTSTRAP] calls, each taking at most one string. */
 val LENS_HOST_FUNCTIONS: List<String> =
-  listOf("message", "log", "home", "place", "readTextFile", "listFolder", "watchFolder", "timerAfter", "exec", "writeExec", "stopExec", "readData", "writeData", "run")
+  listOf("message", "log", "home", "place", "readTextFile", "listFolder", "watchFolder", "unwatchFolder", "timerAfter", "exec", "writeExec", "stopExec", "readData", "writeData", "run")
 
 const val NIKOL_MODULE = "nikol"
 
@@ -27,7 +27,7 @@ const val LENS_MAIN_NAME = "main.js"
 /** The source of the `nikol` module, which hands out the global the bootstrap made. */
 const val NIKOL_EXPORTS = """
   const nikol = globalThis.nikol;
-  export const { ui, chooser, action, input, choose, tab, register, home, place, readTextFile, listFolder, watchFolder, timer, run, popup, side, button, dock, exec, data, clipboard, notice } = nikol;
+  export const { ui, chooser, action, input, choose, tab, register, home, place, readTextFile, listFolder, watchFolder, unwatchFolder, timer, run, popup, side, button, dock, exec, data, clipboard, notice } = nikol;
   export default nikol;
 """
 
@@ -582,6 +582,7 @@ const val LENS_BOOTSTRAP = """
         return listed === null ? null : JSON.parse(listed);
       },
       watchFolder: (path) => host("watchFolder", String(path)),
+      unwatchFolder: (path) => host("unwatchFolder", String(path)),
       timer: { after: (millis, id) => host("timerAfter", JSON.stringify({ millis: Number(millis), id: String(id) })) },
       run: (name, args) => host("run", JSON.stringify({ name: String(name), args: args || {} })),
       exec: Object.assign(

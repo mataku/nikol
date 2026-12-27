@@ -50,4 +50,15 @@ class LayoutInputsTest {
     val before = state(TerminalInfo())
     assertTrue(layoutChanged(before, before.copy(projectsBelow = true)))
   }
+
+  // Compared terminal by terminal: a report in one tab is the common change, and it must not cost a look at every other tab.
+  @Test
+  fun oneTerminalsChangeIsFoundAmongOthersThatStayed() {
+    val other = TerminalId(2)
+    val before = AppState(terminals = mapOf(id to TerminalInfo(directory = "/a"), other to TerminalInfo(directory = "/b", agent = reported(ProgramStatus.State.WORKING))))
+    fun with(change: (TerminalInfo) -> TerminalInfo) = before.copy(terminals = before.terminals + (other to change(before.terminals.getValue(other))))
+    assertFalse(layoutChanged(before, with { it.copy(agent = AgentRecords(it.agent.records.mapValues { (_, r) -> r.copy(message = "reading") })) }))
+    assertTrue(layoutChanged(before, with { it.copy(agent = reported(ProgramStatus.State.DONE)) }))
+    assertTrue(layoutChanged(before, before.copy(terminals = mapOf(id to before.terminals.getValue(id), TerminalId(3) to before.terminals.getValue(other)))))
+  }
 }

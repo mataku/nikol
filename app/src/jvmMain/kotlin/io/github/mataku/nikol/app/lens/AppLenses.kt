@@ -185,6 +185,13 @@ class AppLenses(
       }
     }
     stateScope.launch {
+      // The panel's tree changes on every render of its lens, while what the header needs of it, its folder, name and button, rarely does.
+      val panel = right.panel.map { panel -> panel?.takeIf { it.id.isNotEmpty() }?.let { ListedLens(it.id, it.name, it.button) } }.distinctUntilChanged()
+      combine(popups.popupLenses, panel, right.sideLenses) { popupLenses, panelLens, sideLenses -> headerTargets(popupLenses, panelLens, sideLenses).map(::lensHeaderItem) }
+        .distinctUntilChanged()
+        .collect { headerItems.value = LensHeader(it) }
+    }
+    stateScope.launch {
       // Whatever took the question off the screen, Esc, a click outside, another tab or a popup, answers it with nothing; one already answered is not asked any more, and this does nothing.
       // Compared with what is on screen now rather than followed change by change: a question shown and closed between two looks would otherwise never be answered, and its action would wait for good.
       combine(state.map { it.overlays.actionQuestion }.distinctUntilChanged(), presented) { onScreen, put -> put?.takeIf { it != onScreen } }.collect { gone -> gone?.let(actions::cancel) }

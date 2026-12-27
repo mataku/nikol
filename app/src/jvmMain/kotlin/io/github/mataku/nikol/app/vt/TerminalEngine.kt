@@ -471,6 +471,19 @@ class TerminalEngine(private var size: GridSize, theme: Theme, private val event
     cells to (at.row - top) * size.cols + at.col
   }
 
+  /**
+   * What typing does to the view: the selection goes and the newest output shows. True when either changed what is drawn.
+   * Under one hold of the lock rather than a call for each step: while a program floods the terminal, every wait for the lock stands behind a whole chunk of its output, which is when a Ctrl+C must not wait three times.
+   */
+  fun typed(): Boolean = lock.withLock {
+    if (closed) return false
+    Vt.gestureReset.invoke(gesture, terminal)
+    val cleared = hasSelection().also { if (it) setSelection(MemorySegment.NULL) }
+    val scrolled = !viewportAtBottom()
+    if (scrolled) scrollViewport(Vt.SCROLL_BOTTOM, 0)
+    cleared || scrolled
+  }
+
   fun clearSelection(): Boolean = lock.withLock {
     if (closed) return false
     Vt.gestureReset.invoke(gesture, terminal)

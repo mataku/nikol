@@ -77,22 +77,25 @@ fun layoutInputs(state: AppState) = LayoutInputs(
   state.activeWorkspace,
   state.sidebarWidth,
   state.projectsBelow,
-  state.terminals.mapValues { (_, info) ->
-    val running = info.agent.records.values.filterNot { it.ended }
-    listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
-  },
+  state.terminals.mapValues { (_, info) -> terminalInputs(info) },
 )
 
+private fun terminalInputs(info: TerminalInfo): List<String> {
+  val running = info.agent.records.values.filterNot { it.ended }
+  return listOf(info.directory, info.directoryHost, info.process) + running.map { it.app }.sorted() + running.map { "${it.id}:${it.state}:${it.stateSince}" }.sorted()
+}
+
 /** Whether a saved layout made from [after] could differ from one made from [before]. */
-// The parts a layout is made from are compared by reference first: an agent's title spinner changes the state several times a second, and building and sorting every terminal's inputs twice for each change would follow the whole state rather than what changed.
+// The parts a layout is made from are compared by reference first, and then only for the terminals that changed: an agent's title spinner and its status reports change the state several times a second, and building and sorting every terminal's inputs twice for each change would follow the whole state rather than what changed.
 fun layoutChanged(before: AppState, after: AppState): Boolean {
   if (before.workspaces !== after.workspaces || before.activeWorkspace != after.activeWorkspace || before.sidebarWidth != after.sidebarWidth || before.projectsBelow != after.projectsBelow) {
     return layoutInputs(before) != layoutInputs(after)
   }
   if (before.terminals === after.terminals) return false
-  val touched = before.terminals.size != after.terminals.size || after.terminals.any { (id, info) ->
-    val old = before.terminals[id]
-    old == null || old.agent !== info.agent || old.directory != info.directory || old.directoryHost != info.directoryHost || old.process != info.process
+  if (before.terminals.size != after.terminals.size) return true
+  return after.terminals.any { (id, info) ->
+    val old = before.terminals[id] ?: return true
+    val touched = old.agent !== info.agent || old.directory != info.directory || old.directoryHost != info.directoryHost || old.process != info.process
+    touched && terminalInputs(old) != terminalInputs(info)
   }
-  return touched && layoutInputs(before) != layoutInputs(after)
 }

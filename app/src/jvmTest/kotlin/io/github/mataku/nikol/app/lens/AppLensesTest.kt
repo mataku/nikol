@@ -99,4 +99,21 @@ class AppLensesTest {
       lenses.close()
     }
   }
+
+  // The header lens draws one button for each item of state.header.items, so without them the tab bar has no button, the Scheduler's included.
+  @Test
+  fun theHeaderLensIsToldWhatItsButtonsOpen() {
+    val folders = LensFolders(root.resolve("lenses").createDirectories(), root.resolve("bundled"), root.resolve("data"))
+    val lenses = AppLenses(MutableStateFlow(AppState()), { null }, AgentSessions.NONE, root, LensLog(root.resolve("lenses.log")), {}, folders, execPath = { "/usr/bin:/bin" })
+    try {
+      val buttons = runBlocking {
+        withTimeout(20_000) {
+          lenses.header.panel.first { panel -> (panel?.tree as? LensNode.Row)?.children?.isNotEmpty() == true }!!.tree as LensNode.Row
+        }
+      }
+      assertEquals(SCHEDULER_HEADER_ID, (buttons.children.last() as LensNode.HeaderButton).id)
+    } finally {
+      lenses.close()
+    }
+  }
 }

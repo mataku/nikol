@@ -132,6 +132,46 @@ class LensRuntimeTest {
     awaitPanel { it.text() == "second" }
   }
 
+  // The footer follows the repository of the tab shown: without a way to let one go, the ninth it came to was not watched, and its branch stopped following.
+  @Test
+  fun aFolderLetGoIsNoLongerWatchedAndMakesRoomForAnother() {
+    val folders = (1..9).map { home.resolve("w$it").createDirectories().toRealPath() }
+    lens(
+      """
+      nikol.register({
+        start() { for (let i = 1; i <= 9; i++) nikol.watchFolder("~/w" + i); nikol.timer.after(125, "go"); },
+        event(name) { if (name === "timer") { nikol.unwatchFolder("~/w2"); nikol.watchFolder("~/w9"); } },
+        render() { return null; },
+      });
+      """,
+    )
+    runtime.start()
+    changes.await { folders.last() in runtime.watchedFolders }
+    assertEquals(folders.toSet() - folders[1], runtime.watchedFolders intersect folders.toSet())
+  }
+
+  // A worktree removed while the footer showed it: its folder no longer resolves, and left watched it would keep one of the eight for good.
+  @Test
+  fun aFolderThatIsGoneIsLetGoToo() {
+    val gone = home.resolve("gone").createDirectories().toRealPath()
+    val kept = home.resolve("kept").createDirectories().toRealPath()
+    lens(
+      """
+      nikol.register({
+        start() { nikol.watchFolder("~/gone"); nikol.watchFolder("~/kept"); },
+        event(name) { if (name === "folder") nikol.unwatchFolder("~/gone"); },
+        render() { return null; },
+      });
+      """,
+    )
+    runtime.start()
+    changes.await { gone in runtime.watchedFolders && kept in runtime.watchedFolders }
+    gone.toFile().deleteRecursively()
+    write(kept.resolve("note.txt"), "changed")
+    changes.await { gone !in runtime.watchedFolders }
+    assertTrue(kept in runtime.watchedFolders)
+  }
+
   // A change only in a folder the lens watches compares that folder, and leaves the lenses unlisted and their folders unwalked.
   @Test
   fun aChangeInAWatchedFolderDoesNotListTheLensesAgain() {

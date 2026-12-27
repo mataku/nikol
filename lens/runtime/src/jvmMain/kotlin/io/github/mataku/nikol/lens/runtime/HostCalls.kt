@@ -39,6 +39,7 @@ internal class HostCalls(private val host: LensHost) {
     when (name) {
       "log" -> log(args.joinToString(" "))
       "watchFolder" -> guarded(Unit) { args.text()?.let(host::watchFolder) }
+      "unwatchFolder" -> guarded(Unit) { args.text()?.let(host::unwatchFolder) }
       "timerAfter" -> guarded(Unit) { args.fields()?.let(::timerAfter) }
       "exec" -> guarded(Unit) { args.text()?.let(host::exec) }
       "writeExec" -> guarded(Unit) { args.fields()?.let(::writeExec) }

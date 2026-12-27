@@ -138,11 +138,15 @@ function viewer() {
 
   function show(file) {
     if (typeof file !== "string" || !file.startsWith("/")) return;
+    const watched = model.file === null ? null : folderOf(model.file);
     model.file = file;
     model.text = null;
     nikol.data.write("last.txt", file);
-    // A lens watches at most 8 folders until it is loaded again, so after files in many folders a save may not show until then.
-    nikol.watchFolder(folderOf(file));
+    // Only the folder of the file shown is watched: a lens watches at most 8, and one left behind would wake it for a file it no longer shows.
+    if (watched !== folderOf(file)) {
+      if (watched !== null) nikol.unwatchFolder(watched);
+      nikol.watchFolder(folderOf(file));
+    }
     load();
   }
 
