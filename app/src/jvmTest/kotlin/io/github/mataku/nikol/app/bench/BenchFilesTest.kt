@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.app.bench
 
 import java.nio.file.Files
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.readBytes
 import kotlin.io.path.readLines
 import kotlin.test.Test
@@ -18,7 +19,7 @@ class BenchFilesTest {
     assertTrue(directory.resolve("ascii.txt").readLines().all { line -> line.isNotEmpty() && line.all { it.code < 128 } })
     assertTrue(directory.resolve("japanese.txt").readLines().all { line -> line.isNotEmpty() && line.all { it.code > 127 } })
     assertTrue(directory.resolve("sgr.txt").readLines().all { it.startsWith("\u001b[38;5;") && it.trimEnd().endsWith("\u001b[0m") })
-    directory.toFile().deleteRecursively()
+    directory.deleteRecursively()
   }
 
   @Test
@@ -28,7 +29,7 @@ class BenchFilesTest {
     writeBenchFiles(first, sizes)
     writeBenchFiles(second, sizes)
     for (name in sizes.keys) assertContentEquals(first.resolve("$name.txt").readBytes(), second.resolve("$name.txt").readBytes(), name)
-    first.toFile().deleteRecursively()
-    second.toFile().deleteRecursively()
+    first.deleteRecursively()
+    second.deleteRecursively()
   }
 }

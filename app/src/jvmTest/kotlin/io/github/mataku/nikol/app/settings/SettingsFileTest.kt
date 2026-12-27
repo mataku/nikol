@@ -10,6 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.listDirectoryEntries
@@ -30,7 +31,7 @@ class SettingsFileTest {
 
   @AfterTest
   fun clean() {
-    directory.toFile().deleteRecursively()
+    directory.deleteRecursively()
   }
 
   @Test

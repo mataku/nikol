@@ -12,7 +12,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
@@ -34,8 +33,6 @@ class LensProcessesTest {
       it.afterEnd = ended::add
     }
 
-  // Path.deleteRecursively, since File's goes through links and deletes what they lead to.
-  @OptIn(ExperimentalPathApi::class)
   @AfterTest
   fun cleanUp() {
     processes.close()
@@ -135,7 +132,7 @@ class LensProcessesTest {
         onPath.close()
       }
     } finally {
-      relative.toFile().deleteRecursively()
+      relative.deleteRecursively()
     }
   }
 

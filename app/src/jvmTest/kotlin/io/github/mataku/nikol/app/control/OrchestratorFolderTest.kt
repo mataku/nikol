@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.app.control
 
 import java.nio.file.Files
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -17,7 +18,7 @@ class OrchestratorFolderTest {
 
   @AfterTest
   fun cleanUp() {
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   @Test

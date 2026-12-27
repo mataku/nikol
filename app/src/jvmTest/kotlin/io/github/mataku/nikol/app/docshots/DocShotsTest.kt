@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.docshots
 
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -75,7 +76,7 @@ class DocShotsTest {
       assertTrue(listed.all { it.startsWith("{\"ID\":") })
       assertEquals("", run("stop", "a1"))
     } finally {
-      work.toFile().deleteRecursively()
+      work.deleteRecursively()
     }
   }
 
@@ -102,7 +103,7 @@ class DocShotsTest {
       assertTrue(notes.readText().startsWith("# Find bar"))
       assertEquals(notes.toString(), work.resolve("lens-data/markdown/last.txt").readText())
     } finally {
-      work.toFile().deleteRecursively()
+      work.deleteRecursively()
     }
   }
 

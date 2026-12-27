@@ -1,4 +1,4 @@
-# Laid over detekt.yml for the tests' code (lintTest): only the rules about how tests wait run there.
+# Laid over detekt.yml for the tests' code (lintTest): only the rules about how tests wait and how they delete folders run there.
 # The others are about the app's code: a test may start a process or use the toolkit directly.
 nikol:
   AgentSetup:

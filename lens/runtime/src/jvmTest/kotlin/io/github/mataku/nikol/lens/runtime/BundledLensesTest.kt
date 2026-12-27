@@ -5,6 +5,7 @@ import io.github.mataku.nikol.lens.core.SHIPPED_POPUPS
 import io.github.mataku.nikol.lens.core.lensManifest
 import java.io.File
 import java.nio.file.Files
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.readText
 import kotlin.io.path.setLastModifiedTime
 import kotlin.io.path.getLastModifiedTime
@@ -27,7 +28,7 @@ class BundledLensesTest {
 
   @AfterTest
   fun cleanUp() {
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   @Test

@@ -42,6 +42,7 @@ import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import io.github.mataku.nikol.app.state.AppState
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
@@ -91,7 +92,7 @@ class AgentRunServiceTest {
   @AfterTest
   fun cleanUp() {
     storeThread.shutdownNow()
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun onStore(block: () -> Unit) {

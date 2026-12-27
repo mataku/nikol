@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.ui
 
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.TimeoutCancellationException
@@ -118,9 +119,9 @@ class TerminalViewTest {
 
   @AfterTest
   fun close() {
-    folder.toFile().deleteRecursively()
     if (::scene.isInitialized) scene.close()
     sessions.forEach { it.release() }
+    folder.deleteRecursively()
   }
 
   @Test

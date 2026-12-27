@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.app.persist
 
 import java.nio.file.Files
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -15,7 +16,7 @@ class WindowFileTest {
 
   @AfterTest
   fun cleanUp() {
-    directory.toFile().deleteRecursively()
+    directory.deleteRecursively()
   }
 
   @Test

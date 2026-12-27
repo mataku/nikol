@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensSlot
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -50,7 +51,7 @@ class LensRuntimeSidebarTest {
   @AfterTest
   fun cleanUp() {
     sidebar.close()
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   // File times are set by hand: two writes in the same millisecond would look like no change.

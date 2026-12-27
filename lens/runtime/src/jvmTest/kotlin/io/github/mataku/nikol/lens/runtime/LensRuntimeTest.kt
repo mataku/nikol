@@ -3,6 +3,7 @@ package io.github.mataku.nikol.lens.runtime
 import io.github.mataku.nikol.lens.core.LensSlot
 import io.github.mataku.nikol.lens.core.MAX_DIFF_CHARS
 import io.github.mataku.nikol.lens.core.MAX_MARKDOWN_CHARS
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -44,7 +45,7 @@ class LensRuntimeTest {
   @AfterTest
   fun cleanUp() {
     runtime.close()
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   // File times are set by hand: two writes in the same millisecond would look like no change.
@@ -167,7 +168,7 @@ class LensRuntimeTest {
     )
     runtime.start()
     changes.await { gone in runtime.watchedFolders && kept in runtime.watchedFolders }
-    gone.toFile().deleteRecursively()
+    gone.deleteRecursively()
     write(kept.resolve("note.txt"), "changed")
     changes.await { gone !in runtime.watchedFolders }
     assertTrue(kept in runtime.watchedFolders)

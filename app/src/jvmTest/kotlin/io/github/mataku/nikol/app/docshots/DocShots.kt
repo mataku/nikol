@@ -19,6 +19,7 @@ import io.github.mataku.nikol.app.persist.AgentSessions
 import io.github.mataku.nikol.app.session.TerminalSession
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.app.terminal.GridSize
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +30,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Files
 import java.nio.file.Path
-import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.Path
 import kotlin.io.path.copyToRecursively
 import kotlin.io.path.createDirectories
@@ -71,7 +71,7 @@ fun main(args: Array<String>) {
   }
   val done = Path(args[1])
   val work = Files.createTempDirectory("nikol-doc-shots")
-  Runtime.getRuntime().addShutdownHook(Thread { work.toFile().deleteRecursively() })
+  Runtime.getRuntime().addShutdownHook(Thread { work.deleteRecursively() })
   val home = work.resolve("home").createDirectories().toRealPath()
   val bin = fakeDocker(work)
   val folders = LensFolders(exampleLenses(work.resolve("lenses"), scene.lenses - FOOTER), work.resolve("bundled-lenses"), work.resolve("lens-data"))
@@ -133,7 +133,6 @@ private val FIND_BAR_NOTES = """
 """.trimIndent() + "\n"
 
 /** Copies the example lenses named in [ids] into [target] and turns them on, since every example ships turned off. */
-@OptIn(ExperimentalPathApi::class)
 private fun exampleLenses(target: Path, ids: Set<String>): Path {
   target.createDirectories()
   for (id in ids) {

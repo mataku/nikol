@@ -2,6 +2,7 @@ package io.github.mataku.nikol.app.persist
 
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -18,7 +19,7 @@ class LayoutFileTest {
 
   @AfterTest
   fun cleanUp() {
-    directory.toFile().deleteRecursively()
+    directory.deleteRecursively()
   }
 
   @Test

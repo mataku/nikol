@@ -2,6 +2,7 @@ package io.github.mataku.nikol.app.git
 
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -13,7 +14,7 @@ class ReadGitFileTest {
 
   @AfterTest
   fun removeFolder() {
-    folder.toFile().deleteRecursively()
+    folder.deleteRecursively()
   }
 
   @Test

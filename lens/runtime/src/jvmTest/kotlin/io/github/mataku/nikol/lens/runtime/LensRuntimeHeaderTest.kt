@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensSlot
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -35,7 +36,7 @@ class LensRuntimeHeaderTest {
   @AfterTest
   fun cleanUp() {
     header.close()
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun write(file: Path, text: String) {

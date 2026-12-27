@@ -2,6 +2,7 @@ package io.github.mataku.nikol.platform.process
 
 import java.io.File
 import java.nio.file.Files
+import kotlin.io.path.deleteRecursively
 import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -16,7 +17,7 @@ class MacProcessPlatformTest {
   @AfterTest
   fun cleanUp() {
     child?.destroyForcibly()?.waitFor()
-    directory.deleteRecursively()
+    directory.toPath().deleteRecursively()
   }
 
   private fun startSleep(): Process = ProcessBuilder("/bin/sleep", "30").directory(directory).start().also { child = it }

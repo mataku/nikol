@@ -4,6 +4,7 @@ import io.github.mataku.nikol.lens.core.LensPopup
 import io.github.mataku.nikol.lens.core.LensSlot
 import io.github.mataku.nikol.lens.core.MAX_MANIFEST_BYTES
 import kotlin.concurrent.thread
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -63,7 +64,7 @@ class LensPopupTest {
   @AfterTest
   fun cleanUp() {
     runtimes.forEach { it.close() }
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun write(file: Path, text: String) {

@@ -10,6 +10,7 @@ import io.github.mataku.nikol.app.state.Workspace
 import io.github.mataku.nikol.app.state.WorkspaceId
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -28,7 +29,7 @@ class RunFoldersTest {
 
   @AfterTest
   fun cleanUp() {
-    root.toFile().deleteRecursively()
+    root.deleteRecursively()
   }
 
   private fun folder(name: String, bytes: Int = 10, age: Long = 3_600_000L) = Files.createDirectories(runs.resolve(name)).also {

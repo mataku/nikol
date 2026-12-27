@@ -10,6 +10,7 @@ import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +26,7 @@ class UnixSocketServerTest {
   @AfterTest
   fun cleanUp() {
     servers.forEach { it.close() }
-    folder.toFile().deleteRecursively()
+    folder.deleteRecursively()
   }
 
   private fun server(handle: (Int, String) -> String) = UnixSocketServer(path, admits = { it }, handle = { pid, line, _ -> handle(pid, line) }).also { servers += it }

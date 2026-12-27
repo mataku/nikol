@@ -3,6 +3,7 @@ package io.github.mataku.nikol.platform.file
 import java.nio.file.Files
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.deleteRecursively
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -25,7 +26,7 @@ class FolderWatcherTest {
       folder.resolve("HEAD").writeText("ref: refs/heads/feature")
       assertTrue(calls.tryAcquire(WAIT_SECONDS, TimeUnit.SECONDS), "a change to HEAD did not wake the watcher")
     }
-    folder.toFile().deleteRecursively()
+    folder.deleteRecursively()
   }
 
   private companion object {
