@@ -2,6 +2,7 @@ package io.github.mataku.nikol.app.vt
 
 import io.github.mataku.nikol.platform.ffi.function
 import io.github.mataku.nikol.platform.ffi.linker
+import io.github.mataku.nikol.app.ffi.ghosttyLibrary
 import io.github.mataku.nikol.app.ffi.nativeFile
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
@@ -18,7 +19,7 @@ import java.lang.foreign.ValueLayout.JAVA_SHORT
 internal object Vt {
   // Not moved to the platform code: the library is libghostty-vt, which nikol ships, not the OS's.
   @Suppress("PlatformApi")
-  private val library = SymbolLookup.libraryLookup(nativeFile("libghostty-vt.1.dylib").toPath(), Arena.global())
+  private val library = SymbolLookup.libraryLookup(nativeFile(ghosttyLibrary).toPath(), Arena.global())
 
   @JvmField val string: MemoryLayout = MemoryLayout.structLayout(ADDRESS, JAVA_LONG)
   @JvmField val scrollViewport: MemoryLayout = MemoryLayout.structLayout(JAVA_INT, MemoryLayout.paddingLayout(4), JAVA_LONG, JAVA_LONG)

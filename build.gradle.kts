@@ -8,7 +8,8 @@ plugins {
 }
 
 // native/ belongs to the repository rather than to the app: scripts/build-native.sh writes it, and both the app and the terminal server's tests load it.
-val nativeNames = listOf("libghostty-vt.1.dylib", "ctty", "libnikol-webview.dylib")
+// Linux, where only the tests run, has no web view.
+val nativeNames = if (System.getProperty("os.name").startsWith("Mac")) listOf("libghostty-vt.1.dylib", "ctty", "libnikol-webview.dylib") else listOf("libghostty-vt.so.1", "ctty")
 val ownNative: File = layout.projectDirectory.dir("native").asFile
 
 fun File.hasNativeFiles() = nativeNames.all { resolve(it).isFile }

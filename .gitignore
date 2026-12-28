@@ -8,5 +8,6 @@ build/
 
 native/vt/
 native/*.dylib
+native/*.so.1
 native/ctty
 native/stamp
