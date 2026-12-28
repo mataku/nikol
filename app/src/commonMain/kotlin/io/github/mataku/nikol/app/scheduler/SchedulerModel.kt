@@ -93,7 +93,7 @@ fun AppState.schedulerModel(path: String, now: Long, calendar: LocalCalendar): S
   return SchedulerModel(
     path = path,
     problems = listOfNotNull(scheduler.readFailure, file.failure, scheduler.saveFailure) + file.problems,
-    canEdit = scheduler.readFailure == null && file.failure == null,
+    canEdit = scheduler.unchangeable == null,
     tasks = rows,
     needsYou = rows.any { row -> row.runs.any { it.live && it.state == "needs you" } },
   )

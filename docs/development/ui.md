@@ -9,20 +9,22 @@ Before building, find the screen below that does the same thing, and build the n
 | Situation | Precedent | Where |
 |---|---|---|
 | Add or edit an item in the Settings window | A sheet over the window: `RoleSheet` and `TemplateSetSheet`, built on `Sheet` | `app/.../ui/RoleRows.kt`, `ui-core/.../ui/core/mac/Sheet.kt` |
-| A form the user fills in while reading the terminals, or longer than a pane holds | A window of its own, one at a time, that asks before it drops what was typed: the project form. Quitting does not ask, as it asks for nothing else in Nikol | `app/.../ui/ProjectFormWindow.kt` |
-| List, add or edit items in a pane of the main window | The form replaces the list inside the pane, with its name in the pane's header row: the Scheduler | `app/.../ui/SchedulerPane.kt` |
+| A form the user fills in while reading the terminals, or longer than a pane holds | A window of its own (`FormWindow`), one at a time for each kind of item, that asks before it drops what was typed: the project form and the Scheduler's task form. Quitting does not ask, as it asks for nothing else in Nikol | `app/.../ui/FormWindow.kt`, `ProjectFormWindow.kt`, `TaskFormWindow.kt` |
+| List, add or edit items in a pane of the main window | The pane keeps the list, and its "+" and each row's Edit… open the item's form in a window of its own, so that the list and the terminals stay in sight while it is written: the Scheduler | `app/.../ui/SchedulerPane.kt`, `app/.../ui/TaskFormWindow.kt` |
 | Rows of labels and controls | `SettingsGroup` around the rows, `GroupDivider` between them; in the Settings window, `Section` and `SettingRow` | `ui-core/.../ui/core/mac/Groups.kt`, `app/.../ui/SettingsRows.kt` |
 | The buttons under a form | `FormButtons` | `ui-core/.../ui/core/mac/FormButtons.kt` |
 | Ask before something that cannot be undone | `Alert`, with `destructive = true` in its `AlertQuestion` when it deletes | `ui-core/.../ui/core/mac/Alerts.kt`; the Scheduler's `deleteTaskQuestion` |
 | Add an item to a list | A "+" beside the list's heading: the sidebar's workspaces, the Scheduler's tasks | `examples/lenses/sidebar/main.js`, `app/.../ui/SchedulerPane.kt` |
 | A pane beside the terminals | The side lenses' header row: `Spacing.grid(7)` high, the name small and semibold in the foreground color at 70%, `CloseCross` at its end when the pane has no tab-bar button to close it or its manifest's `side.closeButton` asks for one, on `theme.chrome` | `PanelView` in `lens/.../ui/LensPanelView.kt` |
 
-A sheet is for the Settings window only. In the main window, a lens's web view in the side panel is a real macOS view drawn above Compose, so it would cover a sheet, and shortcuts such as Cmd+T would still reach the tabs behind it; a form there replaces the pane's content instead.
+A sheet is for the Settings window only. In the main window, a lens's web view in the side panel is a real macOS view drawn above Compose, so it would cover a sheet, and shortcuts such as Cmd+T would still reach the tabs behind it; a form there opens in a window of its own instead.
 
 ## macOS conventions Nikol follows
 
 - **The buttons under a form.** The button that answers the form ends the row, filled with the accent; Cancel sits to its left; buttons that act without answering the form, such as Show in Finder, or that cannot be undone, such as Delete…, start the row, apart from the answers. `FormButtons` lays them out this way, so a form passes them to it rather than placing `MacPushButton`s by hand.
 - **Something that cannot be undone** sits apart from the answers, at the start of the row, and asks with `Alert` before acting. Never confirm by changing a button's label until a second click: macOS never does, and a second click lands by habit before the new label is read.
+- **A form's keys.** In a form's window, Escape or Command-Period cancels the form from any control, and Return in a text field presses the button that answers it; in a field of several lines Return is a line break, so Command-Return answers there, and while the input method composes text both keys are its own. Return answers from text fields alone: a button the keyboard is on takes Return as its own click, but not the repeats of a held key, which would answer the form from Cancel. A form wraps its content in `FormKeys` (`ui-core/.../ui/core/mac/FormKeys.kt`) and gets all of this; the rule itself is `formKey` (`ui-core/.../ui/core/FormKey.kt`).
+- **The focus ring.** The text field with the keyboard has a ring in the theme's outline color, and so has a push button that Tab moved to, but not one that was clicked: macOS rings only the control the keys reached (`focusRing` and `keyboardFocus` in `ui-core/.../ui/core/mac/FocusRing.kt`).
 - **Labels.** Buttons and menu items are in title case ("Show in Finder", "Add Template Set…"). A label ends with an ellipsis when the command asks for more before it acts, such as opening a form or an alert ("Edit…", "Delete…"), and without one when it acts at once ("Save", "Run Now").
 
 ## Spacing and corners

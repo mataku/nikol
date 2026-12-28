@@ -14,7 +14,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.window.application
 import io.github.mataku.nikol.app.git.PanePlaceWatch
@@ -66,6 +65,10 @@ import io.github.mataku.nikol.app.terminal.shellEnvironment
 import io.github.mataku.nikol.app.state.projectFormStart
 import io.github.mataku.nikol.app.ui.AboutWindow
 import io.github.mataku.nikol.app.ui.ProjectFormWindow
+import io.github.mataku.nikol.app.ui.TaskFormWindow
+import io.github.mataku.nikol.app.scheduler.scheduledLine
+import io.github.mataku.nikol.app.scheduler.taskFormProblem
+import io.github.mataku.nikol.app.scheduler.taskFormStart
 import io.github.mataku.nikol.app.sound.platformSounds
 import io.github.mataku.nikol.app.ui.AwtClipboard
 import io.github.mataku.nikol.app.ui.LatencyProbe
@@ -97,6 +100,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
 import javax.swing.SwingUtilities
+import androidx.compose.runtime.getValue
 
 
 /**
@@ -176,6 +180,7 @@ fun launchApp(launch: AppLaunch) {
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val projectFrontRequests = mutableIntStateOf(0)
+  val taskFrontRequests = mutableIntStateOf(0)
   val mainFrontRequests = mutableIntStateOf(0)
   // Set once the lenses exist, which themselves take this function.
   var runAction: (String) -> Unit = {}
@@ -185,6 +190,7 @@ fun launchApp(launch: AppLaunch) {
     if (command is Command.OpenSettings && store.state.value.overlays.showingSettings) settingsFrontRequests.intValue++
     if (command == Command.OpenAbout && store.state.value.overlays.showingAbout) aboutFrontRequests.intValue++
     if (command is Command.OpenProjectForm && store.state.value.overlays.projectForm != null) projectFrontRequests.intValue++
+    if (command is Command.OpenTaskForm && store.state.value.overlays.taskForm != null) taskFrontRequests.intValue++
     store.run(command)
   }
   AppMenuHandlers.install(
@@ -230,7 +236,6 @@ fun launchApp(launch: AppLaunch) {
           // Also when looking threw, or the window would stay empty for good.
           serverLooked.whenComplete { _, _ -> SwingUtilities.invokeLater { run(first) } }
         },
-        shownFolder = store::shownFolder,
         probe = probe,
         alwaysOnTop = launch.throwaway,
         webViewOverlay = webViewOverlay,
@@ -252,6 +257,14 @@ fun launchApp(launch: AppLaunch) {
     CompositionLocalProvider(LocalMenuBar provides otherMenuBar) {
       if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
       state.overlays.projectForm?.let { ProjectFormWindow(it, state.projectFormStart(it), projectFrontRequests.intValue, keys, otherMenuBar, state.theme, run) }
+      state.overlays.taskForm?.let { open ->
+        val scheduler = state.scheduler
+        // Remembered: a bound reference made anew is a new value, which would redraw the form on every change of the state.
+        val problemOf = remember(scheduler.file, scheduler.readFailure) { scheduler::taskFormProblem }
+        val commandLine = remember(state.settings) { state.settings::scheduledLine }
+        val start = remember(open.base, open.folder, scheduler.file) { state.taskFormStart(open) }
+        TaskFormWindow(open, start, problemOf, commandLine, taskFrontRequests.intValue, keys, otherMenuBar, state.theme, run)
+      }
       state.overlays.settingsWindow?.let { page ->
         val sidebarLayout by appLenses.sidebar.layout.collectAsState()
         SettingsWindow(

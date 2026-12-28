@@ -236,6 +236,15 @@ sealed class Command(val name: String) {
   /** Adds a task, or replaces [base] with it. */
   data class SchedulerSave(val base: String?, val form: TaskForm) : Command("scheduler.task.save")
 
+  /** Opens the form of [task], or of a new task without it, in its window. */
+  data class OpenTaskForm(val task: String? = null) : Command("scheduler.form.open")
+
+  /** Closes the task form, dropping what was typed; the form another task waits for opens in its place. */
+  data object CloseTaskForm : Command("scheduler.form.close")
+
+  /** Keeps the task form open, and drops the one that waited for it. */
+  data object KeepTaskForm : Command("scheduler.form.keep")
+
   data class SchedulerToggle(val task: String) : Command("scheduler.task.toggle")
 
   data class SchedulerRemove(val task: String) : Command("scheduler.task.remove")

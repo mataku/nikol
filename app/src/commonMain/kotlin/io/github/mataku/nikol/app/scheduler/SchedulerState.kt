@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.app.scheduler
 
 import io.github.mataku.nikol.app.state.AppState
+import io.github.mataku.nikol.app.state.OpenTaskForm
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.WorkspaceId
 
@@ -49,6 +50,24 @@ interface SchedulerFiles {
     }
   }
 }
+
+/** Why the task file cannot be changed, or null when it can. */
+val SchedulerState.unchangeable: String? get() = readFailure ?: file.failure
+
+/** Why [form] cannot be saved over the task named [base], or as a new one without it. */
+fun SchedulerState.taskFormProblem(base: String?, form: TaskForm): String? = when {
+  unchangeable != null -> unchangeable
+  // Saved all the same, it would be added as a new task, switched on, under a form that says it changes one.
+  base != null && file.tasks.none { it.name == base } -> "$base is no longer a task in $TASK_FILE_NAME"
+  else -> file.problemOf(base, form)
+}
+
+/** What the form opens with: the task's own values, or for a new one the folder that was on screen. */
+fun AppState.taskFormStart(form: OpenTaskForm): TaskForm =
+  scheduler.file.tasks.firstOrNull { it.name == form.base }?.let(TaskForm::of) ?: TaskForm(folder = form.folder.orEmpty())
+
+/** [folder] as a task file names it: under `~` when it is in [home]. */
+fun shortFolder(folder: String, home: String): String = if (home.isNotEmpty() && (folder == home || folder.startsWith("$home/"))) "~" + folder.removePrefix(home) else folder
 
 fun folderOf(folder: String, home: String): String = if (folder == "~" || folder.startsWith("~/")) home + folder.drop(1) else folder
 
