@@ -16,6 +16,7 @@ class NikolRuleSetProvider : RuleSetProvider {
       RuleName("ContinuousAnimation") to ::ContinuousAnimation,
       RuleName("ForbiddenApi") to ::ForbiddenApi,
       RuleName("FormButtonLabel") to ::FormButtonLabel,
+      RuleName("JUnit4Api") to ::JUnit4Api,
       RuleName("LinkFollowingDelete") to ::LinkFollowingDelete,
       RuleName("PlatformApi") to ::PlatformApi,
       RuleName("PlatformPath") to ::PlatformPath,
