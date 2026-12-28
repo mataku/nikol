@@ -3,6 +3,7 @@ package io.github.mataku.nikol.platform.process
 import io.github.mataku.nikol.platform.ffi.function
 import io.github.mataku.nikol.platform.ffi.linker
 import java.lang.foreign.Arena
+import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.foreign.ValueLayout.JAVA_LONG
@@ -31,8 +32,18 @@ internal object MacProcessPlatform : ProcessPlatform {
   // POSIX_SPAWN_SETSID, POSIX_SPAWN_CLOEXEC_DEFAULT (Apple's own), POSIX_SPAWN_SETSIGDEF and POSIX_SPAWN_SETSIGMASK.
   override val spawnFlags = 0x400 or 0x4000 or 0x04 or 0x08
 
+  // posix_spawnattr_t and posix_spawn_file_actions_t are pointers the init calls fill, and sigset_t is a 32-bit word.
+  override val spawnAttributesSize = 8L
+  override val spawnActionsSize = 8L
+  override val signalSetSize = 4L
+
+  // POSIX_SPAWN_CLOEXEC_DEFAULT closes them.
+  override fun closeOthers(actions: MemorySegment, first: Int) = Unit
+
   override val passwdShellOffset = 56L
   override val passwdSize = 72L
+
+  override val fallbackShell = "/bin/zsh"
 
   override fun commandLine(command: String) = listOf("/bin/zsh", "-f", "-c", command)
 

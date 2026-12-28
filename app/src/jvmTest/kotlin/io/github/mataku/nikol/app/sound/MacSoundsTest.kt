@@ -3,6 +3,7 @@ package io.github.mataku.nikol.app.sound
 import io.github.mataku.nikol.settings.core.sound.BUILTIN_SOUNDS
 import io.github.mataku.nikol.settings.core.sound.SoundRef
 import io.github.mataku.nikol.settings.core.sound.Sounds
+import io.github.mataku.nikol.test.support.macOnly
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -21,6 +22,7 @@ class MacSoundsTest {
 
   @Test
   fun listsTheSystemSoundsByName() {
+    macOnly("AppKit finds and plays the sounds that come with macOS")
     assertTrue("Glass" in sounds.choices().system, sounds.choices().system.toString())
   }
 
@@ -40,12 +42,14 @@ class MacSoundsTest {
 
   @Test
   fun findsTheFileOfASystemSound() {
+    macOnly("AppKit finds and plays the sounds that come with macOS")
     assertEquals(Path.of("/System/Library/Sounds/Glass.aiff"), sounds.fileOf(SoundRef.System("Glass")))
     assertNull(sounds.fileOf(SoundRef.System("NoSuchSound")))
   }
 
   @Test
   fun eachBuiltinSoundIsAFileAppKitCanRead() {
+    macOnly("AppKit finds and plays the sounds that come with macOS")
     BUILTIN_SOUNDS.forEach { name ->
       val file = sounds.fileOf(SoundRef.Builtin(name))
       assertTrue(file != null && AppKitSounds.canRead(file), name)
@@ -63,6 +67,7 @@ class MacSoundsTest {
 
   @Test
   fun appKitReadsASystemSoundAndRefusesAFileThatIsNotSound() {
+    macOnly("AppKit finds and plays the sounds that come with macOS")
     assertTrue(AppKitSounds.canRead(Path.of("/System/Library/Sounds/Glass.aiff")))
     val text = userFolder.resolve("fake.mp3").apply { writeText("not a sound") }
     assertFalse(AppKitSounds.canRead(text))
@@ -70,6 +75,7 @@ class MacSoundsTest {
 
   @Test
   fun aFailureOnTheMainQueueDoesNotStopLaterWork() {
+    macOnly("AppKit finds and plays the sounds that come with macOS")
     val ran = CountDownLatch(1)
     AppKitSounds.onMainQueue { error("boom") }
     AppKitSounds.onMainQueue { ran.countDown() }
@@ -78,6 +84,7 @@ class MacSoundsTest {
 
   @Test
   fun aSystemSoundStartsPlayingOnTheMainQueue() {
+    macOnly("AppKit finds and plays the sounds that come with macOS")
     val ran = CountDownLatch(1)
     var started = false
     AppKitSounds.onMainQueue {

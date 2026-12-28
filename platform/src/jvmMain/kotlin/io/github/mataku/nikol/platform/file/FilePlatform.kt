@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.platform.file
 
+import io.github.mataku.nikol.platform.ffi.forThisSystem
+
 /** The `open` flags, which differ by OS. */
 internal interface FilePlatform {
   /** Opens a file only for reading, without following a link, without waiting on a FIFO, and closed in programs nikol starts. */
@@ -9,11 +11,7 @@ internal interface FilePlatform {
   val linkedReadFlags: Int
 
   companion object {
-    val current: FilePlatform by lazy {
-      val os = System.getProperty("os.name").orEmpty()
-      check(os.startsWith("Mac")) { "Nikol has no file support for $os" }
-      MacFilePlatform
-    }
+    val current: FilePlatform by lazy { forThisSystem("file", { MacFilePlatform }, { LinuxFilePlatform }) }
   }
 }
 

@@ -48,6 +48,7 @@ kotlin {
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
+      implementation(project(":test-support"))
     }
   }
 }
@@ -93,19 +94,10 @@ tasks.matching { it.name in setOf("createDistributable", "createReleaseDistribut
   dependsOn(checkNative)
 }
 
-val cliForTests = project(":cli").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol.kexe")
-val terminalServerForTests = project(":terminal:server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-terminal-server.kexe")
-val lensServerForTests = project(":lens:server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-lens-server.kexe")
-
 tasks.named<Test>("jvmTest") {
-  dependsOn(":cli:linkDebugExecutableMacosArm64", ":terminal:server:linkDebugExecutableMacosArm64", ":lens:server:linkDebugExecutableMacosArm64")
-  systemProperty("nikol.cli", cliForTests.get().asFile.absolutePath)
-  systemProperty("nikol.terminalServer", terminalServerForTests.get().asFile.absolutePath)
-  systemProperty("nikol.lensServer", lensServerForTests.get().asFile.absolutePath)
-  // The paths alone reach the inputs through the system properties; without the files, a cached result would stand for a command or a server that has since changed.
-  inputs.file(cliForTests).withPropertyName("cli").withPathSensitivity(PathSensitivity.NONE)
-  inputs.file(terminalServerForTests).withPropertyName("terminalServer").withPathSensitivity(PathSensitivity.NONE)
-  inputs.file(lensServerForTests).withPropertyName("lensServer").withPathSensitivity(PathSensitivity.NONE)
+  usesProgram(":cli", "nikol", "nikol.cli", onLinux = true)
+  usesProgram(":terminal:server", "nikol-terminal-server", "nikol.terminalServer", onLinux = false)
+  usesProgram(":lens:server", "nikol-lens-server", "nikol.lensServer", onLinux = false)
   maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
   // Some tests run the example lenses, which sit in the repository's root.
   workingDir = rootDir

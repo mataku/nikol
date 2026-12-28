@@ -1,9 +1,11 @@
 package io.github.mataku.nikol.app.session
 
+import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.app.process.PtyProcess
 import io.github.mataku.nikol.app.process.makeFifo
 import io.github.mataku.nikol.app.process.releaseFifo
+import io.github.mataku.nikol.test.support.macOnly
 import java.nio.file.Files
 import io.github.mataku.nikol.app.terminal.shellEnvironment
 import io.github.mataku.nikol.app.state.TerminalEvent
@@ -25,6 +27,10 @@ import kotlin.test.fail
 
 // Real shells in real terminals, with no timer looking at the foreground: every change must come from an event.
 class ForegroundWatchTest {
+  init {
+    macOnly(NEEDS_NATIVE_FILES)
+  }
+
   private val id = TerminalId(1)
   private val changes = LinkedBlockingQueue<TerminalEvent.ForegroundChanged>()
   private val looks = AtomicInteger()

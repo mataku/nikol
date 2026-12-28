@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensSlot
+import io.github.mataku.nikol.test.support.macOnly
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,6 +70,7 @@ class LensRuntimeServerTest {
 
   @Test
   fun aLensLoadsAgainWhenItsServerEndsThoughItsFilesDidNotChange() {
+    macOnly(NEEDS_LENS_SERVER)
     lens(lenses.resolve("panel"), LensSlot.RIGHT, "mine")
     val runtime = runtime(LensSlot.RIGHT, servers()).apply { start() }
     val first = runtime.awaitPanel { it.text()?.startsWith("mine ") == true }.text()
@@ -81,6 +83,7 @@ class LensRuntimeServerTest {
   // The server's end may be another lens's doing, so a user's sidebar does not give way to Nikol's own as it does when it fails itself.
   @Test
   fun aUsersSidebarStaysWhenItsServerEnds() {
+    macOnly(NEEDS_LENS_SERVER)
     lens(bundled.resolve("sidebar"), LensSlot.SIDEBAR, "bundled")
     lens(lenses.resolve("sidebar"), LensSlot.SIDEBAR, "mine")
     val runtime = runtime(LensSlot.SIDEBAR, servers()).apply { start() }
@@ -113,6 +116,7 @@ class LensRuntimeServerTest {
 
   @Test
   fun aUsersLensSaysWhenTheServerCouldNotEnterItsSandbox() {
+    macOnly(NEEDS_LENS_SERVER)
     lens(lenses.resolve("panel"), LensSlot.RIGHT, "mine")
     // A process already in a sandbox may not enter another.
     val inASandbox = listOf("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)")

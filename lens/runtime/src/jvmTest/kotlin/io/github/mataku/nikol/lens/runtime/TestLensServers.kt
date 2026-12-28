@@ -1,13 +1,20 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensLimits
+import io.github.mataku.nikol.test.support.macOnly
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 
+internal const val NEEDS_LENS_SERVER = "nikol-lens-server is built for macOS alone"
+
 /** Starts the lens server that `jvmTest` builds, as the app will: with an empty environment, but for malloc's checks. */
 object TestLensServers {
-  val path: String = checkNotNull(System.getProperty("nikol.lensServer")) { "nikol.lensServer is not set" }
+  val path: String
+    get() {
+      macOnly(NEEDS_LENS_SERVER)
+      return checkNotNull(System.getProperty("nikol.lensServer")) { "nikol.lensServer is not set" }
+    }
 
   /** Starts the server, after [wrapper] when given, a command that runs the server as its last arguments. */
   fun process(wrapper: List<String> = emptyList()): Process {
@@ -53,8 +60,12 @@ class TestServerPool : AutoCloseable {
  */
 class SharedServerPool : AutoCloseable {
   private var pool = TestServerPool()
+  private var used = false
 
-  fun engine(host: LensHost, limits: LensLimits): LensEngine = pool.engine(host, limits)
+  fun engine(host: LensHost, limits: LensLimits): LensEngine {
+    used = true
+    return pool.engine(host, limits)
+  }
 
   /** Fails when a server crashed since the last check, and gives the tests after it new servers. */
   fun assertNoCrash() {
@@ -70,6 +81,8 @@ class SharedServerPool : AutoCloseable {
 
   /** Checks once more, for the lenses the last test closed: one more lens takes the thread of a closed one, so its answer comes after that one was dropped. */
   override fun close() {
+    // No lens was made where every test of the class was skipped.
+    if (!used) return pool.close()
     try {
       val last = engine(QuietHost, LensLimits(loadMillis = 10_000))
       val answer = last.load("nikol.register({ render() { return null; } });")

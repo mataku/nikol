@@ -1,11 +1,13 @@
 package io.github.mataku.nikol.app.process
 
+import io.github.mataku.nikol.app.NEEDS_TERMINAL_SERVER
 import io.github.mataku.nikol.app.ffi.nativeFile
 import io.github.mataku.nikol.platform.process.Libc
 import io.github.mataku.nikol.platform.process.ServerLibc
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.TerminalProcess
 import io.github.mataku.nikol.app.terminal.shellEnvironment
+import io.github.mataku.nikol.test.support.macOnly
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.foreign.Arena
@@ -24,8 +26,10 @@ import kotlin.test.assertTrue
 
 internal fun serverFolder(): File = Files.createTempDirectory("nk").toFile()
 
-internal fun startServer(folder: File = serverFolder(), helper: String = nativeFile("ctty").absolutePath): TerminalServerClient =
-  TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), helper, folder.path)
+internal fun startServer(folder: File = serverFolder(), helper: String? = null): TerminalServerClient {
+  macOnly(NEEDS_TERMINAL_SERVER)
+  return TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), helper ?: nativeFile("ctty").absolutePath, folder.path)
+}
 
 /** What the server in [folder] wrote to its log, which a failing test shows: the server has no output of its own to show it in. */
 internal fun serverLog(folder: File): String = File(folder, "log").takeIf { it.isFile }?.readText().orEmpty()

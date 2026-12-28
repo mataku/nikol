@@ -1,11 +1,13 @@
 package io.github.mataku.nikol.app.process
 
+import io.github.mataku.nikol.app.NEEDS_TERMINAL_SERVER
 import io.github.mataku.nikol.app.session.KeptServer
 import io.github.mataku.nikol.app.session.SessionHost
 import io.github.mataku.nikol.app.state.KeptTerminals
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.settings.core.terminal.Theme
+import io.github.mataku.nikol.test.support.macOnly
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -45,6 +47,7 @@ class TerminalServersTest {
 
   @Test
   fun aSnapshotThatCannotBeReadLeavesTheProgramAndStartsAShell() {
+    macOnly(NEEDS_TERMINAL_SERVER)
     var left = false
     var started = false
     val kept = object : KeptServer {
@@ -73,6 +76,7 @@ class TerminalServersTest {
 
   @Test
   fun aTabWhoseTerminalWasNotPreparedStartsAShellWithoutAttaching() {
+    macOnly(NEEDS_TERMINAL_SERVER)
     var attaches = 0
     var started = false
     val kept = object : KeptServer {
@@ -99,6 +103,7 @@ class TerminalServersTest {
 
   @Test
   fun anAttachThatThrowsStartsAShell() {
+    macOnly(NEEDS_TERMINAL_SERVER)
     var started = false
     val kept = object : KeptServer {
       override fun kept() = KeptTerminals.NONE
