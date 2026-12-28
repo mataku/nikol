@@ -16,9 +16,31 @@ kotlin {
       binaryOptions["sourceInfoType"] = "noop"
     }
   }
+  // Built for the tests alone.
+  linuxX64 {
+    compilations.getByName("main").cinterops {
+      create("sandbox") {
+        definitionFile.set(project.file("src/nativeInterop/cinterop/linux.def"))
+      }
+    }
+    compilations.getByName("test").cinterops {
+      create("tries") {
+        definitionFile.set(project.file("src/nativeInterop/cinterop/sandboxTries.def"))
+      }
+    }
+    binaries.executable {
+      baseName = "nikol-lens-server"
+      entryPoint = "io.github.mataku.nikol.lens.server.main"
+      // A stack trace with lines would read the executable, which the sandbox refuses.
+      binaryOptions["sourceInfoType"] = "noop"
+    }
+  }
   sourceSets {
     // Compiled for each target rather than once in nativeMain, which would need the C calls of both systems made common.
     macosArm64Main {
+      kotlin.srcDir("src/posixMain/kotlin")
+    }
+    linuxX64Main {
       kotlin.srcDir("src/posixMain/kotlin")
     }
     commonMain.dependencies {

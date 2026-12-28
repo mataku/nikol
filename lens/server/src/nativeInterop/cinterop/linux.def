@@ -1,0 +1,139 @@
+package = io.github.mataku.nikol.lens.server.sandbox
+compilerOpts = -D_GNU_SOURCE
+headers = errno.h poll.h stddef.h stdint.h stdio.h string.h time.h unistd.h sys/prctl.h sys/syscall.h linux/audit.h linux/filter.h linux/seccomp.h
+---
+
+// The sysroot's headers are older than these.
+#define NIKOL_LANDLOCK_CREATE_RULESET 444
+#define NIKOL_LANDLOCK_RESTRICT_SELF 446
+#define NIKOL_PIDFD_OPEN 434
+#define NIKOL_CLONE3 435
+#define NIKOL_RSEQ 334
+
+// The first version of Landlock that also keeps signals and abstract sockets inside the sandbox.
+#define NIKOL_LANDLOCK_VERSION 6
+
+struct nikol_landlock_ruleset {
+  uint64_t files;
+  uint64_t network;
+  uint64_t scoped;
+};
+
+static inline int nikol_pidfd_open(int pid) {
+  return (int)syscall(NIKOL_PIDFD_OPEN, pid, 0);
+}
+
+// 1 once the process of pidfd ended, or -1.
+static inline int nikol_await_end(int pidfd) {
+  struct pollfd ended = { .fd = pidfd, .events = POLLIN };
+  int count;
+  do count = poll(&ended, 1, -1);
+  while (count < 0 && errno == EINTR);
+  return count;
+}
+
+static inline int nikol_refused(const char *what, char *why, size_t size) {
+  snprintf(why, size, "%s: %s", what, strerror(errno));
+  return -1;
+}
+
+// Every right Landlock knows is handled and no rule gives one back. It holds the calling thread and the threads it starts, so every thread that runs a lens,
+// but not the two the Kotlin runtime starts before main for its garbage collection: those are held by the seccomp filter alone.
+static inline int nikol_enter_landlock(char *why, size_t size) {
+  long version = syscall(NIKOL_LANDLOCK_CREATE_RULESET, NULL, 0, 1);
+  if (version < 0) return nikol_refused("this Linux refuses Landlock", why, size);
+  if (version < NIKOL_LANDLOCK_VERSION) {
+    snprintf(why, size, "this Linux has version %ld of Landlock, and the lens server needs %d", version, NIKOL_LANDLOCK_VERSION);
+    return -1;
+  }
+  struct nikol_landlock_ruleset all = { .files = 0xffff, .network = 0x3, .scoped = 0x3 };
+  int ruleset = (int)syscall(NIKOL_LANDLOCK_CREATE_RULESET, &all, sizeof all, 0);
+  if (ruleset < 0) return nikol_refused("landlock_create_ruleset", why, size);
+  int entered = (int)syscall(NIKOL_LANDLOCK_RESTRICT_SELF, ruleset, 0);
+  if (entered != 0) nikol_refused("landlock_restrict_self", why, size);
+  close(ruleset);
+  return entered;
+}
+
+#define NIKOL_ALLOW(call) \
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (call), 0, 1), \
+  BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+
+// Allows the call only while the low half of its argument, all the kernel reads of these, is value.
+#define NIKOL_ALLOW_WITH(call, argument, value) \
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (call), 0, 4), \
+  BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[argument])), \
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (value), 0, 1), \
+  BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW), \
+  BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
+
+// What glibc passes for a thread, which shares everything with its process: another process has other flags.
+#define NIKOL_THREAD_FLAGS 0x3d0f00
+
+// Only the calls that memory, threads, clocks and the open pipes need are allowed, by every thread of the process.
+static inline int nikol_enter_seccomp(char *why, size_t size) {
+  struct sock_filter filter[] = {
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+    // A 32-bit call has other numbers.
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+    NIKOL_ALLOW(SYS_read),
+    NIKOL_ALLOW(SYS_write),
+    NIKOL_ALLOW(SYS_futex),
+    NIKOL_ALLOW(SYS_clock_gettime),
+    NIKOL_ALLOW(SYS_gettimeofday),
+    NIKOL_ALLOW(SYS_clock_nanosleep),
+    NIKOL_ALLOW(SYS_nanosleep),
+    NIKOL_ALLOW(SYS_sched_yield),
+    NIKOL_ALLOW(SYS_mmap),
+    NIKOL_ALLOW(SYS_munmap),
+    NIKOL_ALLOW(SYS_mremap),
+    NIKOL_ALLOW(SYS_mprotect),
+    NIKOL_ALLOW(SYS_madvise),
+    NIKOL_ALLOW(SYS_brk),
+    NIKOL_ALLOW(SYS_poll),
+    NIKOL_ALLOW(SYS_restart_syscall),
+    NIKOL_ALLOW(SYS_close),
+    NIKOL_ALLOW(SYS_fstat),
+    NIKOL_ALLOW(SYS_getpid),
+    NIKOL_ALLOW(SYS_getppid),
+    NIKOL_ALLOW(SYS_gettid),
+    NIKOL_ALLOW(SYS_set_robust_list),
+    NIKOL_ALLOW(NIKOL_RSEQ),
+    NIKOL_ALLOW(SYS_sched_getaffinity),
+    NIKOL_ALLOW(SYS_getrandom),
+    NIKOL_ALLOW(SYS_rt_sigaction),
+    NIKOL_ALLOW(SYS_rt_sigprocmask),
+    NIKOL_ALLOW(SYS_rt_sigreturn),
+    NIKOL_ALLOW(SYS_sigaltstack),
+    NIKOL_ALLOW(SYS_exit),
+    NIKOL_ALLOW(SYS_exit_group),
+    // The name of a thread.
+    NIKOL_ALLOW_WITH(SYS_prctl, 0, PR_SET_NAME),
+    // How abort ends the process: a signal to itself.
+    NIKOL_ALLOW_WITH(SYS_tgkill, 0, (uint32_t)getpid()),
+    NIKOL_ALLOW_WITH(SYS_clone, 0, NIKOL_THREAD_FLAGS),
+    // Its flags lie in memory, where a filter cannot read them. glibc falls back to clone when the call does not exist.
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, NIKOL_CLONE3, 0, 1),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+  };
+  struct sock_fprog program = { .len = sizeof filter / sizeof filter[0], .filter = filter };
+  // Without the flag, the threads of the Kotlin runtime would stay outside.
+  long entered = syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &program);
+  if (entered == 0) return 0;
+  if (entered > 0) {
+    snprintf(why, size, "a thread could not enter the seccomp filter");
+    return -1;
+  }
+  return nikol_refused("seccomp", why, size);
+}
+
+static inline int nikol_enter_sandbox(char *why, size_t size) {
+  // Read before the sandbox takes the time zone files away; read after, every lens's clock would show UTC.
+  tzset();
+  if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return nikol_refused("no_new_privs", why, size);
+  if (nikol_enter_landlock(why, size) != 0) return -1;
+  return nikol_enter_seccomp(why, size);
+}
