@@ -3,6 +3,7 @@
 package io.github.mataku.nikol.terminal.server
 
 import io.github.mataku.nikol.terminal.server.system.nikol_ignore_sigpipe
+import io.github.mataku.nikol.terminal.server.system.nikol_try_lock
 import io.github.mataku.nikol.terminal.protocol.FOLDER_HELD_EXIT
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -13,10 +14,7 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.addressOf
 import platform.posix.EEXIST
 import platform.posix.F_GETFD
-import platform.posix.LOCK_EX
-import platform.posix.LOCK_NB
 import platform.posix.O_CLOEXEC
-import platform.posix.flock
 import platform.posix.O_CREAT
 import platform.posix.O_NOFOLLOW
 import platform.posix.O_NONBLOCK
@@ -56,7 +54,7 @@ fun main(args: Array<String>) {
     exit(2)
   }
   // Told apart from a lock file that cannot be opened: the app waits for a held folder to be given up, which an unopenable file never is.
-  if (flock(lock, LOCK_EX or LOCK_NB) != 0) exit(FOLDER_HELD_EXIT)
+  if (nikol_try_lock(lock) != 0) exit(FOLDER_HELD_EXIT)
   ServerLog.open(args[1])
   // Programs get every signal back at its default when they start, so ignoring SIGPIPE here does not reach them.
   nikol_ignore_sigpipe()
@@ -66,7 +64,7 @@ fun main(args: Array<String>) {
 
 // Another user's folder, or one others can enter, would let them reach the socket or plant the ended file.
 private fun privateFolder(path: String): Boolean = memScoped {
-  if (mkdir(path, "700".toUShort(8)) != 0 && errno != EEXIST) return false
+  if (mkdir(path, "700".toUInt(8).convert()) != 0 && errno != EEXIST) return false
   val info = alloc<stat>()
   if (lstat(path, info.ptr) != 0) return false
   info.st_mode.toInt() and S_IFMT == S_IFDIR && info.st_uid == getuid() && info.st_mode.toInt() and "077".toInt(8) == 0

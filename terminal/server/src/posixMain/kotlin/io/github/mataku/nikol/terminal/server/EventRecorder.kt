@@ -6,6 +6,7 @@ import io.github.mataku.nikol.terminal.protocol.EventLog
 import io.github.mataku.nikol.terminal.protocol.RecordedEvent
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import platform.posix.CLOCK_MONOTONIC
@@ -77,6 +78,6 @@ private fun RecordedEvent.aged(age: Long): RecordedEvent = when (this) {
 
 fun monotonicMillis(): Long = memScoped {
   val time = alloc<timespec>()
-  clock_gettime(CLOCK_MONOTONIC.toUInt(), time.ptr)
+  clock_gettime(CLOCK_MONOTONIC.convert(), time.ptr)
   time.tv_sec * 1000 + time.tv_nsec / 1_000_000
 }

@@ -38,7 +38,7 @@ internal object MacProcessPlatform : ProcessPlatform {
   override val signalSetSize = 4L
 
   // POSIX_SPAWN_CLOEXEC_DEFAULT closes them.
-  override fun closeOthers(actions: MemorySegment, first: Int) = Unit
+  override fun closeOthers(actions: MemorySegment, made: IntRange) = Unit
 
   override val passwdShellOffset = 56L
   override val passwdSize = 72L

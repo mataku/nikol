@@ -96,7 +96,7 @@ tasks.matching { it.name in setOf("createDistributable", "createReleaseDistribut
 
 tasks.named<Test>("jvmTest") {
   usesProgram(":cli", "nikol", "nikol.cli", onLinux = true)
-  usesProgram(":terminal:server", "nikol-terminal-server", "nikol.terminalServer", onLinux = false)
+  usesProgram(":terminal:server", "nikol-terminal-server", "nikol.terminalServer", onLinux = true)
   usesProgram(":lens:server", "nikol-lens-server", "nikol.lensServer", onLinux = false)
   maxParallelForks = if (providers.environmentVariable("CI").orNull == "true") Runtime.getRuntime().availableProcessors() else 1
   // Some tests run the example lenses, which sit in the repository's root.

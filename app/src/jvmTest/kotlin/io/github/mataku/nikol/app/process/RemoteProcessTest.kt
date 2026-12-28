@@ -1,13 +1,11 @@
 package io.github.mataku.nikol.app.process
 
-import io.github.mataku.nikol.app.NEEDS_TERMINAL_SERVER
 import io.github.mataku.nikol.app.ffi.nativeFile
 import io.github.mataku.nikol.platform.process.Libc
 import io.github.mataku.nikol.platform.process.ServerLibc
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.TerminalProcess
 import io.github.mataku.nikol.app.terminal.shellEnvironment
-import io.github.mataku.nikol.test.support.macOnly
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.foreign.Arena
@@ -15,6 +13,7 @@ import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.io.path.readSymbolicLink
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -27,7 +26,6 @@ import kotlin.test.assertTrue
 internal fun serverFolder(): File = Files.createTempDirectory("nk").toFile()
 
 internal fun startServer(folder: File = serverFolder(), helper: String? = null): TerminalServerClient {
-  macOnly(NEEDS_TERMINAL_SERVER)
   return TerminalServerClient.start(checkNotNull(System.getProperty("nikol.terminalServer")), helper ?: nativeFile("ctty").absolutePath, folder.path)
 }
 
@@ -238,9 +236,15 @@ class TerminalServerTest {
   // Opened with descriptor 3 alone, its first PTY or socket would take 0 to 2, and what it prints would go into a tab.
   @Test
   fun theServerPrintsNowhere() {
-    val lsof = ProcessBuilder("/usr/sbin/lsof", "-a", "-p", checkNotNull(server.serverPid).toString(), "-d", "0,1,2", "-Fn").start()
-    val names = lsof.inputStream.bufferedReader().readLines().filter { it.startsWith("n") }
-    assertEquals(listOf("n/dev/null", "n/dev/null", "n/dev/null"), names)
+    val pid = checkNotNull(server.serverPid)
+    val proc = File("/proc/$pid/fd")
+    val names = if (proc.exists()) {
+      (0..2).map { proc.toPath().resolve("$it").readSymbolicLink().toString() }
+    } else {
+      val lsof = ProcessBuilder("/usr/sbin/lsof", "-a", "-p", pid.toString(), "-d", "0,1,2", "-Fn").start()
+      lsof.inputStream.bufferedReader().readLines().filter { it.startsWith("n") }.map { it.removePrefix("n") }
+    }
+    assertEquals(listOf("/dev/null", "/dev/null", "/dev/null"), names)
   }
 
   @Test

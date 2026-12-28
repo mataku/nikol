@@ -4,7 +4,7 @@ The programs in Nikol's tabs run under `nikol-terminal-server`, a Kotlin/Native 
 
 ## Where things are
 
-- The server: `TerminalServer` serves one app at a time, `PtyTerminal` runs one program, `VtEngine` keeps libghostty-vt's copy of its screen, and `EventRecorder` keeps what happened in it while no app shows it.
+- The server: `TerminalServer` serves one app at a time, `PtyTerminal` runs one program, `VtEngine` keeps libghostty-vt's copy of its screen, and `EventRecorder` keeps what happened in it while no app shows it. They are in `posixMain`; what differs by OS is in `macosArm64Main` and `linuxX64Main` (`docs/development/modules.md`, "cli").
 - The protocol: `ControlMessage` and `ControlCodec` (the control socket), `EventLog` and `EventLogCodec` (the events sent after a snapshot), and `admits` (who may connect).
 - The app: `app.process.TerminalServerClient` (the control socket), `app.process.RemoteProcess` (one terminal), `app.process.TerminalServers` (finds or starts the server, and is the app's `app.session.KeptServer`), and `persist.keptTabs` (which saved tab comes back how).
 
@@ -24,6 +24,8 @@ Anyone who can reach the socket gets every tab's input and output, so the server
 
 - is sandboxed, by its audit token (`sandbox_check_by_audit_token`, looked up at run time; the server refuses everyone when it is missing). A coding agent's sandbox is what keeps it from the other tabs, and a sandboxed agent that could connect would leave it.
 - descends from a program in one of its terminals, which would otherwise get every other tab. The walk follows each process's current parent, so a program that leaves its tab by forking twice, or runs inside tmux, is reparented to launchd and is not caught. That is accepted: such a program is not sandboxed, so it already has the user's own rights (it could read the user's files or start an agent itself), and a sandboxed one is refused by the check above. A check by the peer's executable or code signature would not close it either, since an unsandboxed program can run the app's own executable with code of its own loaded.
+
+On Linux, where only the tests run it, nothing tells a sandboxed peer from another, so the server listens at no socket there and serves only the app that started it (`LaterApps.kt`); its programs end with that app.
 
 A peer that is admitted but closes before it says `Hello`, or does not say it within a second, sooner than an app gives up on a busy server, changes nothing: it frees the slot for the next app and leaves `Keep` and every terminal as they were, so that a stray connection while no app is open can neither end the programs kept after a Quit nor keep the next app from them.
 

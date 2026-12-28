@@ -1,0 +1,58 @@
+package = io.github.mataku.nikol.terminal.server.system
+linkerOpts = -lbsm
+headers = errno.h util.h sys/file.h sys/ioctl.h sys/socket.h sys/un.h sys/stat.h sys/wait.h libproc.h spawn.h signal.h fcntl.h unistd.h pthread.h dlfcn.h stdlib.h string.h bsm/libbsm.h posix.h
+---
+
+static inline int nikol_spawn(const char *helper, char *const argv[], char *const env[], const char *tty, const char *directory, pid_t *pid) {
+  posix_spawn_file_actions_t actions;
+  posix_spawnattr_t attributes;
+  if (posix_spawn_file_actions_init(&actions) != 0) return -1;
+  if (posix_spawnattr_init(&attributes) != 0) {
+    posix_spawn_file_actions_destroy(&actions);
+    return -1;
+  }
+  sigset_t all, none;
+  sigfillset(&all);
+  sigemptyset(&none);
+  int result = posix_spawn_file_actions_addopen(&actions, 0, tty, O_RDWR, 0);
+  if (result == 0) result = posix_spawn_file_actions_adddup2(&actions, 0, 1);
+  if (result == 0) result = posix_spawn_file_actions_adddup2(&actions, 0, 2);
+  if (result == 0 && directory != NULL) result = posix_spawn_file_actions_addchdir_np(&actions, directory);
+  if (result == 0) result = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
+  if (result == 0) result = posix_spawnattr_setsigdefault(&attributes, &all);
+  if (result == 0) result = posix_spawnattr_setsigmask(&attributes, &none);
+  if (result == 0) result = posix_spawn(pid, helper, &actions, &attributes, argv, env);
+  posix_spawn_file_actions_destroy(&actions);
+  posix_spawnattr_destroy(&attributes);
+  return result;
+}
+
+static inline int nikol_proc_name(int pid, char *buffer, unsigned int size) {
+  return proc_name(pid, buffer, size);
+}
+
+typedef int (*nikol_sandbox_check_fn)(audit_token_t, const char *, int, ...);
+
+// The peer's pid, and whether it runs in a sandbox: 1 yes, 0 no, -1 unknown.
+// Read from the audit token the kernel took at connect, so that a pid the peer gave up since cannot stand in for another process.
+static inline int nikol_peer(int fd, int *pid) {
+  audit_token_t token;
+  socklen_t length = sizeof token;
+  if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &length) != 0) return -1;
+  *pid = audit_token_to_pid(token);
+  nikol_sandbox_check_fn check = (nikol_sandbox_check_fn)dlsym(RTLD_DEFAULT, "sandbox_check_by_audit_token");
+  if (check == NULL) return -1;
+  int result = check(token, NULL, 0);
+  if (result < 0) return -1;
+  return result != 0 ? 1 : 0;
+}
+
+static inline int nikol_parent(int pid) {
+  struct proc_bsdinfo info;
+  if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info) return -1;
+  return (int)info.pbi_ppid;
+}
+
+static inline void nikol_random(unsigned char *buffer, size_t size) {
+  arc4random_buf(buffer, size);
+}

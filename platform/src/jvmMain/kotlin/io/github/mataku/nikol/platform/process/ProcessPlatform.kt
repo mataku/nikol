@@ -13,7 +13,7 @@ interface ProcessPlatform {
 
   /**
    * The `posix_spawn` flags that start a program in a session of its own, with signals at their defaults and none blocked.
-   * Together with [closeOthers], they leave none of the app's descriptors open in it, as long as the spawn's file actions set up every descriptor below the first one closed.
+   * Together with [closeOthers], they leave none of the app's descriptors open in it.
    */
   val spawnFlags: Int
 
@@ -22,8 +22,8 @@ interface ProcessPlatform {
   val spawnActionsSize: Long
   val signalSetSize: Long
 
-  /** Added last to a spawn's file [actions]: closes the descriptors from [first] up in the program, where [spawnFlags] cannot say so. */
-  fun closeOthers(actions: MemorySegment, first: Int)
+  /** Added last to a spawn's file [actions]: closes every descriptor but those the actions before it made, [made], in the program, where [spawnFlags] cannot say so. */
+  fun closeOthers(actions: MemorySegment, made: IntRange)
 
   /** Where `pw_shell` sits in `struct passwd`, and the size of the struct. */
   val passwdShellOffset: Long
