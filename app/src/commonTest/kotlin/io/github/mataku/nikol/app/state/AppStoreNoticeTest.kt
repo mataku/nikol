@@ -19,12 +19,13 @@ class AppStoreNoticeTest {
   private val host = FakeHost()
   private val sounds = FakeSounds()
   private val saved = ArrayList<Settings>()
+  private var now = 0L
   private val posted = ArrayList<() -> Unit>()
   private var store = storeWith(Settings())
   private val state get() = store.state.value
 
   private fun storeWith(settings: Settings) =
-    AppStore(host, FakeClipboard(), LoadedSettings(settings, SettingsLoad.OK), { saved += it }, sounds = sounds) { posted += it }
+    AppStore(host, FakeClipboard(), LoadedSettings(settings, SettingsLoad.OK), { saved += it }, sounds = sounds, clock = { now }) { posted += it }
 
   private fun create(): TerminalId {
     store.run(Command.CreateWorkspace())
@@ -69,6 +70,20 @@ class AppStoreNoticeTest {
     report(id, State.BLOCKED)
     assertEquals(listOf(NoticeKind.ERROR, NoticeKind.BLOCKED), state.notices.map { it.kind })
     assertEquals(listOf<SoundRef>(SoundRef.Builtin("error"), SoundRef.Builtin("blocked")), sounds.played)
+  }
+
+  @Test
+  fun aStatusThatKeepsComingBackShowsEachNoticeButPlaysItsSoundOnceInAWhile() {
+    val id = create()
+    repeat(5) {
+      report(id, State.BLOCKED)
+      report(id, State.WORKING)
+    }
+    assertEquals(MAX_NOTICES, state.notices.size)
+    assertEquals(listOf<SoundRef>(SoundRef.Builtin("blocked")), sounds.played)
+    now += SOUND_GAP_MILLIS
+    report(id, State.BLOCKED)
+    assertEquals(2, sounds.played.size)
   }
 
   @Test
