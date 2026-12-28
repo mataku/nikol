@@ -79,7 +79,7 @@ abstract class EngineContractTest {
     newEngine(host, limits).also { engines += it }
 
   @AfterTest
-  fun closeEngines() {
+  open fun closeEngines() {
     engines.forEach { it.close() }
   }
 

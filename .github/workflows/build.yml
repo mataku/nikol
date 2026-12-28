@@ -34,6 +34,14 @@ jobs:
       # compileNativeMainKotlinMetadata is named because no test task runs it, and it alone rejects a C type in the command's nativeMain whose width differs between macOS and Linux.
       # Here rather than in cli-linux: a Linux host lacks the macOS libraries that compilation is checked against.
       - run: ./gradlew jvmTest macosArm64Test :cli:compileNativeMainKotlinMetadata -Pkotlin.native.parallelThreads=0
+      # How long each test took, which the log gives only for a whole task, and what a failed one printed. Not worth failing the job for when the upload fails.
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: '**/build/test-results/**/*.xml'
+          retention-days: 7
       - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
         uses: ./.github/actions/gradle-save
         with:
