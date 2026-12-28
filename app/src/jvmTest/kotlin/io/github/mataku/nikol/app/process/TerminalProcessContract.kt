@@ -4,7 +4,8 @@ import io.github.mataku.nikol.app.terminal.Foreground
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.TerminalProcess
 import io.github.mataku.nikol.app.terminal.shellEnvironment
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.condition.OS
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -255,7 +256,7 @@ abstract class TerminalProcessContract {
 
   /** Every Mac has zsh; on Linux it is a package of its own. */
   private fun needsZsh() {
-    if (!File("/bin/zsh").canExecute()) macOnly("zsh is not installed")
+    assumeTrue(OS.MAC.isCurrentOs || File("/bin/zsh").canExecute(), "zsh is not installed")
   }
 
   // Polled, as the app does: the system tells no one when a terminal's foreground group or a process's directory changes.

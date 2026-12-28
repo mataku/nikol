@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
@@ -39,8 +40,8 @@ class LensServerSandboxTest {
 
   // Asks the kernel what the server's sandbox would answer, without the server trying: a server taken over would try, and this one never does.
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = ASKS_MACOS)
   fun theServerMayNotReachFilesProgramsTheNetworkOrOtherProcesses() {
-    macOnly(ASKS_MACOS)
     val client = TestLensServers.start().also { clients += it }
     val pid = client.pid.toInt()
     val home = System.getProperty("user.home")
@@ -57,8 +58,8 @@ class LensServerSandboxTest {
 
   // Without it, the checks above would also pass if every answer were "denied".
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = ASKS_MACOS)
   fun aProcessOutsideASandboxIsAllowed() {
-    macOnly(ASKS_MACOS)
     val pid = ProcessHandle.current().pid().toInt()
     assertEquals(ALLOWED, Sandbox.check(pid, null))
     assertEquals(ALLOWED, Sandbox.check(pid, "file-read-data", "${System.getProperty("user.home")}/.gitconfig"))

@@ -4,18 +4,16 @@ import io.github.mataku.nikol.app.NEEDS_MENLO
 import io.github.mataku.nikol.app.vt.Frame
 import io.github.mataku.nikol.app.vt.RowData
 import io.github.mataku.nikol.app.vt.StyleFlags
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
+@EnabledOnOs(OS.MAC, disabledReason = NEEDS_MENLO)
 class ScreenRowsTest {
-  init {
-    macOnly(NEEDS_MENLO)
-  }
-
   private val glyphs = Glyphs(28f)
   private val screen = ScreenRows(glyphs)
   private val frame = Frame(cols = 8, rows = 1, cursorX = 0, cursorY = 0, cursorVisible = false, foreground = 0xFFFFFF, background = 0)

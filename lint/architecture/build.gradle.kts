@@ -14,7 +14,6 @@ kotlin {
 }
 
 tasks.withType<Test>().configureEach {
-  useJUnitPlatform()
   // The tests read every module's Kotlin sources, which Gradle does not know of unless told: without this, a change to them would leave the tests up to date.
   // One tree from the repository's root, so that a file's path holds its module and moving a file to another module runs the tests again;
   // build-logic is a build of its own, not among the subprojects, and Konsist reads it too.

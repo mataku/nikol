@@ -1,7 +1,8 @@
 package io.github.mataku.nikol.app.ui
 
 import io.github.mataku.nikol.app.NEEDS_MENLO
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
@@ -47,11 +48,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
+@EnabledOnOs(OS.MAC, disabledReason = NEEDS_MENLO)
 class TerminalViewTest {
-  init {
-    macOnly(NEEDS_MENLO)
-  }
-
   private val theme = Theme.DEFAULT
   private val events = CopyOnWriteArrayList<TerminalEvent>()
   private val sessions = ArrayList<TerminalSession>()
