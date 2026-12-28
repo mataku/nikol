@@ -7,6 +7,10 @@ import { test } from "node:test";
 
 import { load } from "../nikol-node.js";
 
+// The git these tests run reads no settings of whoever runs them: signing commits, for one, fails for the author made up here.
+process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const MAIN = new URL("./main.js", import.meta.url);
 const { shownDirectory, workingTabs, parseStatus, parseCounts, relativeHeaders, diffCall, repositoryFilters, kindName, letterOf, countsOf, MAX_LINES } = (await load(MAIN)).module;
 
