@@ -7,7 +7,7 @@ A macOS terminal app for running shells and coding agents side by side, written 
 | Concern | Choice |
 |---|---|
 | Platform | macOS 26 or later on Apple Silicon only |
-| Language and UI | Kotlin Multiplatform with Compose Desktop; the app runs on the JVM target, and a `macosArm64` target only compiles and tests `commonMain`; a `wasmJs` target draws lenses in the browser for the lens component catalog in `site` |
+| Language and UI | Kotlin Multiplatform with Compose Desktop; the app runs on the JVM target, and a `macosArm64` and a `linuxX64` target only compile and test `commonMain`; a `wasmJs` target draws lenses in the browser for the lens component catalog in `site` |
 | Terminal emulation | libghostty-vt 1.0.x, called through the JDK Foreign Function & Memory API (FFM) |
 | JDK | JetBrains Runtime (JBR) 25 |
 | Config | JSON through kotlinx.serialization, in `$XDG_CONFIG_HOME/nikol/settings.json` (`~/.config/nikol/` without it), saved through links so that a dotfiles link survives; open workspaces stay in `~/Library/Application Support/nikol/workspaces.json` |
@@ -26,7 +26,7 @@ Run `scripts/build-native.sh` once after cloning: it builds the files in `native
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs the JVM tests of every module; it builds the `nikol` command and the lens server first, which some tests start.
 - `./gradlew lintMain` runs detekt on the main code of every module, with Nikol's own rules in `lint/code`, the rules about how declarations are laid out in `lint/architecture`, which Konsist runs as tests, and `checkModules`, which holds each module to the modules it may depend on. None of them builds a module of the app. Before adding or changing a lint rule, read `docs/development/tooling.md`, "Lint". `./gradlew lintTest` runs a few of the rules on the tests' code. `./gradlew check` runs both.
-- `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code. It also runs the tests of the `nikol` command in `cli/`, which `./gradlew :cli:linuxX64Test` runs on Linux, where the command is built for its lints.
+- `./gradlew macosArm64Test` compiles `commonMain` for Kotlin/Native and runs `commonTest` there, which catches JVM APIs in common code. It also runs the tests of the `nikol` command in `cli/`. `./gradlew linuxX64Test` does the same on a Linux host for the modules with that target, all but `terminal:server` and `lens:server`; the command is built there for its lints alone.
 - `./gradlew :lens:runtime:goldenTest` runs the golden tests, which draw each lens component and compare it with its recorded picture; `jvmTest` leaves them out and `./gradlew check` runs them. Recording them again and reading a failure are in `docs/development/tooling.md`.
 - `npm --prefix scripts/lens-check run typecheck` type-checks the example lenses against the lens API's types (`examples/lenses/nikol.d.ts`), and `npm --prefix scripts/lens-check test` runs their own tests in node; run `npm --prefix scripts/lens-check ci` once first. They need node 22.15 or later and no build of Nikol, and CI runs them in a job of their own.
 
