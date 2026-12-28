@@ -114,7 +114,7 @@ class LensRuntimeServerTest {
   @Test
   fun aUsersLensSaysWhenTheServerCouldNotEnterItsSandbox() {
     lens(lenses.resolve("panel"), LensSlot.RIGHT, "mine")
-    val runtime = runtime(LensSlot.RIGHT, servers { TestLensServers.process(IN_A_SANDBOX).also(started::add) }).apply { start() }
+    val runtime = runtime(LensSlot.RIGHT, servers { TestLensServers.process(WITHOUT_A_SANDBOX.first()).also(started::add) }).apply { start() }
     val panel = runtime.awaitPanel { it?.error != null }
     assertNull(panel?.tree)
     assertTrue("could not enter its sandbox" in panel?.error.orEmpty(), panel?.error)

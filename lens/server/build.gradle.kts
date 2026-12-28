@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+
 plugins {
   id("nikol.multiplatform")
 }
@@ -16,7 +18,7 @@ kotlin {
       binaryOptions["sourceInfoType"] = "noop"
     }
   }
-  // Built for the tests alone.
+  // Built for the tests alone, which start the debug build.
   linuxX64 {
     compilations.getByName("main").cinterops {
       create("sandbox") {
@@ -28,7 +30,7 @@ kotlin {
         definitionFile.set(project.file("src/nativeInterop/cinterop/sandboxTries.def"))
       }
     }
-    binaries.executable {
+    binaries.executable(listOf(NativeBuildType.DEBUG)) {
       baseName = "nikol-lens-server"
       entryPoint = "io.github.mataku.nikol.lens.server.main"
       // A stack trace with lines would read the executable, which the sandbox refuses.

@@ -30,6 +30,13 @@ static inline int nikol_starts(const char *program) {
   return child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
+// Whether execve is reached at all: a filter that refuses fork would otherwise hide that it lets execve through.
+static inline int nikol_reaches_exec(void) {
+  char *const none[] = { NULL };
+  execve("/nikol-no-such-program", none, none);
+  return errno == ENOENT;
+}
+
 static inline void *nikol_nothing(void *argument) { return argument; }
 
 static inline int nikol_starts_thread(void) {
@@ -46,6 +53,7 @@ enum nikol_try {
   NIKOL_SIGNALS = 32,
   NIKOL_READS_MEMORY = 64,
   NIKOL_STARTS_THREAD = 128,
+  NIKOL_REACHES_EXEC = 256,
 };
 
 static inline int nikol_try_all(const char *readable, const char *writable, int port, int other) {
@@ -63,8 +71,17 @@ static inline int nikol_try_all(const char *readable, const char *writable, int 
   if (kill(other, 0) == 0) worked |= NIKOL_SIGNALS;
   if (nikol_opens("/proc/self/mem", O_RDWR)) worked |= NIKOL_READS_MEMORY;
   if (nikol_starts_thread()) worked |= NIKOL_STARTS_THREAD;
+  if (nikol_reaches_exec()) worked |= NIKOL_REACHES_EXEC;
   return worked;
 }
+
+// An int the child of a fork can answer in, or NULL.
+static inline int *nikol_shared_int(void) {
+  void *shared = mmap(NULL, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+  return shared == MAP_FAILED ? NULL : shared;
+}
+
+static inline void nikol_free_shared_int(int *shared) { munmap(shared, sizeof(int)); }
 
 // A socket listening on a port of its own of the loopback, whose number is put in port.
 static inline int nikol_listen(int *port) {

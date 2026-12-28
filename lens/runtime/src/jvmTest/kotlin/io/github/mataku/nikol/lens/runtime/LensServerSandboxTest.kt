@@ -66,10 +66,12 @@ class LensServerSandboxTest {
 
   @Test
   fun aServerThatCannotEnterItsSandboxSaysWhyAndIsNotUsed() {
-    val failure = assertFailsWith<LensServerUnavailable> {
-      LensServerClient(TestLensServers.process(IN_A_SANDBOX)).also { clients += it }
+    for (without in WITHOUT_A_SANDBOX) {
+      val failure = assertFailsWith<LensServerUnavailable> {
+        LensServerClient(TestLensServers.process(without)).also { clients += it }
+      }
+      assertTrue("sandbox" in failure.message.orEmpty() && "Operation not permitted" in failure.message.orEmpty(), failure.message)
     }
-    assertTrue("sandbox" in failure.message.orEmpty() && "Operation not permitted" in failure.message.orEmpty(), failure.message)
   }
 
   private object Sandbox {

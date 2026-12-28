@@ -11,30 +11,35 @@ import java.lang.foreign.ValueLayout.JAVA_LONG
 import java.lang.foreign.ValueLayout.JAVA_SHORT
 import java.nio.file.Path
 
+private const val LANDLOCK_CREATE_RULESET = 444
+private const val SECCOMP = 317
+
 /**
- * A command that runs its last arguments where the lens server may not enter its sandbox, which stands in for a system that refuses it.
- * On macOS a process already in a sandbox may not enter another; Linux allows that, so there a seccomp filter refuses the call that makes one.
+ * Commands that run their last arguments where the lens server may not enter its sandbox, which stands in for a system that refuses it.
+ * On macOS a process already in a sandbox may not enter another; Linux allows that, so there a seccomp filter refuses a call the sandbox needs, once for each of its halves.
  */
 @Suppress("PlatformApi") // The tests' own choice by OS, of which nothing reaches the app.
-val IN_A_SANDBOX: List<String> =
+val WITHOUT_A_SANDBOX: List<List<String>> =
   if (System.getProperty("os.name").startsWith("Mac")) {
-    listOf("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)")
+    listOf(listOf("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)"))
   } else {
-    listOf(
-      Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-      "--enable-native-access=ALL-UNNAMED",
-      "-cp",
-      System.getProperty("java.class.path"),
-      WithoutLandlock::class.java.name,
-    )
+    listOf(LANDLOCK_CREATE_RULESET, SECCOMP).map { call ->
+      listOf(
+        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        "--enable-native-access=ALL-UNNAMED",
+        "-cp",
+        System.getProperty("java.class.path"),
+        WithoutACall::class.java.name,
+        call.toString(),
+      )
+    }
   }
 
-/** Becomes the program its arguments name, in the same process, once the kernel refuses it landlock_create_ruleset. */
-object WithoutLandlock {
+/** Becomes the program its arguments after the first name, in the same process, once the kernel refuses it the system call of the number the first one gives. */
+object WithoutACall {
   private const val PR_SET_SECCOMP = 22
   private const val PR_SET_NO_NEW_PRIVS = 38
   private const val SECCOMP_MODE_FILTER = 2L
-  private const val LANDLOCK_CREATE_RULESET = 444
 
   private const val LOAD_WORD = 0x20
   private const val JUMP_IF_EQUAL = 0x15
@@ -60,7 +65,7 @@ object WithoutLandlock {
     // Each instruction is a code (2 bytes), the jumps when true and when false (1 byte each) and a value. The call's number comes first in what the filter reads.
     val instructions = listOf(
       Triple(LOAD_WORD, 0, 0),
-      Triple(JUMP_IF_EQUAL, 1 shl 8, LANDLOCK_CREATE_RULESET),
+      Triple(JUMP_IF_EQUAL, 1 shl 8, args.first().toInt()),
       Triple(RETURN, 0, REFUSE_WITH_EPERM),
       Triple(RETURN, 0, ALLOW),
     )
@@ -75,10 +80,11 @@ object WithoutLandlock {
     program.set(ADDRESS, 8, filter)
     check(prctl.invoke(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, program.address(), 0L, 0L) as Int == 0)
 
-    val argv = arena.allocate(ADDRESS, args.size + 1L)
-    args.forEachIndexed { index, argument -> argv.setAtIndex(ADDRESS, index.toLong(), arena.allocateFrom(argument)) }
-    argv.setAtIndex(ADDRESS, args.size.toLong(), MemorySegment.NULL)
+    val command = args.drop(1)
+    val argv = arena.allocate(ADDRESS, command.size + 1L)
+    command.forEachIndexed { index, argument -> argv.setAtIndex(ADDRESS, index.toLong(), arena.allocateFrom(argument)) }
+    argv.setAtIndex(ADDRESS, command.size.toLong(), MemorySegment.NULL)
     function("execv", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS)).invoke(argv.getAtIndex(ADDRESS, 0), argv) as Int
-    error("${args.first()} did not start")
+    error("${command.first()} did not start")
   }
 }
