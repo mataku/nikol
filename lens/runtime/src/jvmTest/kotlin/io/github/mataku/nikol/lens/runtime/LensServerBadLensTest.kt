@@ -1,7 +1,6 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensLimits
-import io.github.mataku.nikol.test.support.macOnly
 import org.junit.AfterClass
 import kotlin.test.AfterTest
 
@@ -10,10 +9,6 @@ import kotlin.test.AfterTest
  * one the app killed because a call ran past its deadline, as a slow machine can make a heavy case do, is not a crash.
  */
 class LensServerBadLensTest : BadLensContractTest() {
-  init {
-    macOnly(NEEDS_LENS_SERVER)
-  }
-
   override fun newEngine(host: LensHost, limits: LensLimits): LensEngine = pool.engine(host, limits)
 
   // After the lenses are closed, since a server can crash as it drops one.

@@ -100,7 +100,7 @@ tasks.named("check") { dependsOn(goldenTest) }
 
 // The lens server the engine tests start; built in debug, as the terminal server is for the app's tests.
 jvmTest.configure {
-  usesProgram(":lens:server", "nikol-lens-server", "nikol.lensServer", onLinux = false)
+  usesProgram(":lens:server", "nikol-lens-server", "nikol.lensServer")
   // CatalogExamplesTest checks that each example has its pictures, so a run that records them does so first.
   mustRunAfter(goldenTest)
   inputs.dir("src/jvmTest/snapshots").withPropertyName("goldens").withPathSensitivity(PathSensitivity.RELATIVE)
