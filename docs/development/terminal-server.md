@@ -4,7 +4,7 @@ The programs in Nikol's tabs run under `nikol-terminal-server`, a Kotlin/Native 
 
 ## Where things are
 
-- The server: `TerminalServer` serves one app at a time, `PtyTerminal` runs one program, `VtEngine` keeps libghostty-vt's copy of its screen, and `EventRecorder` keeps what happened in it while no app shows it. They are in `posixMain`; what differs by OS is in `macosArm64Main` and `linuxX64Main` (`docs/development/modules.md`, "cli").
+- The server: `TerminalServer` serves one app at a time, `PtyTerminal` runs one program, `VtEngine` keeps libghostty-vt's copy of its screen, and `EventRecorder` keeps what happened in it while no app shows it. They are in `posixMain`; what differs by OS is in `macosArm64Main` and `linuxX64Main`. `posixMain` is compiled for each target rather than once, since it calls C functions of its own (`nativeInterop/cinterop/`), and the Linux target is there for the app's tests alone.
 - The protocol: `ControlMessage` and `ControlCodec` (the control socket), `EventLog` and `EventLogCodec` (the events sent after a snapshot), and `admits` (who may connect).
 - The app: `app.process.TerminalServerClient` (the control socket), `app.process.RemoteProcess` (one terminal), `app.process.TerminalServers` (finds or starts the server, and is the app's `app.session.KeptServer`), and `persist.keptTabs` (which saved tab comes back how).
 

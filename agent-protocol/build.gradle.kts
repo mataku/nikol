@@ -6,7 +6,7 @@ plugins {
 kotlin {
   jvm()
   macosArm64()
-  // For the nikol command's Linux build, which lints a config folder on CI (docs/development/modules.md, "cli").
+  // For the nikol command's Linux build, which lints a config folder on CI (docs/development/tooling.md, "The nikol command on Linux").
   linuxX64()
   sourceSets {
     commonMain.dependencies {
