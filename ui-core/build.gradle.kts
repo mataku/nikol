@@ -27,6 +27,7 @@ kotlin {
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
+      implementation(project(":test-support"))
     }
   }
 }

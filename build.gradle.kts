@@ -64,6 +64,7 @@ val allowedModuleDependencies = mapOf(
   ":terminal" to setOf(),
   ":terminal:protocol" to setOf(),
   ":terminal:server" to setOf(":terminal:protocol"),
+  ":test-support" to setOf(),
   ":site" to setOf(":settings-core", ":ui-core", ":lens:runtime"),
 )
 

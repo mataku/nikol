@@ -77,6 +77,9 @@ val goldenTest = tasks.register<Test>("goldenTest") {
   testClassesDirs = jvmTest.get().testClassesDirs
   classpath = jvmTest.get().classpath
   filter.includeTestsMatching(goldenPackage)
+  // Fonts are drawn differently on another system, so its pictures would neither match nor be ones to record.
+  val mac = providers.systemProperty("os.name").map { it.startsWith("Mac") }
+  onlyIf("the pictures are drawn on macOS") { mac.get() }
   val record = recordGoldens.get()
   val module = projectDir.relativeTo(rootDir).path
   systemProperty("roborazzi.test.record", record)
