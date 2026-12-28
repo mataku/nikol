@@ -4,11 +4,6 @@ plugins {
 
 kotlin {
   jvm()
-  sourceSets {
-    jvmTest.dependencies {
-      implementation(project(":test-support"))
-    }
-  }
 }
 
 tasks.withType<Test>().configureEach {

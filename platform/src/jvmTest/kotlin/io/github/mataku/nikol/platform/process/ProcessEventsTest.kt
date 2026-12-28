@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.platform.process
 
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -28,8 +29,8 @@ class ProcessEventsTest {
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = "Linux tells no process of another's signals")
   fun aParentHearsOfItsChildThroughItsSignals() {
-    macOnly("Linux tells no process of another's signals")
     val parent = ProcessBuilder("sh", "-c", "read line; sleep 0; read line").start()
     val pid = parent.pid().toInt()
     assertTrue(events.watch(pid, setOf(ProcessChange.SIGNAL, ProcessChange.EXIT)))

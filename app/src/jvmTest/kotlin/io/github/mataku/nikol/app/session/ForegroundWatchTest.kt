@@ -4,7 +4,8 @@ import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.app.process.PtyProcess
 import io.github.mataku.nikol.app.process.makeFifo
 import io.github.mataku.nikol.app.process.releaseFifo
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.nio.file.Files
 import io.github.mataku.nikol.app.terminal.shellEnvironment
 import io.github.mataku.nikol.app.state.TerminalEvent
@@ -91,8 +92,8 @@ class ForegroundWatchTest {
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = "Linux tells no process that another replaced its program")
   fun aProgramThatReplacesItselfIsSeenUnderItsNewName() {
-    macOnly("Linux tells no process that another replaced its program")
     start()
     // Not sh: macOS's /bin/sh hands itself to bash or dash, and shows under that name.
     type("perl -e 'select(undef, undef, undef, 0.3); exec \"cat\"'\r")
@@ -103,8 +104,8 @@ class ForegroundWatchTest {
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = "Linux tells no process that a shell started a program, so one that starts later without a key typed is not seen")
   fun aLoopOfShortCommandsIsLookedAtAFewTimesASecondRatherThanForEachCommand() {
-    macOnly("Linux tells no process that a shell started a program, so one that starts later without a key typed is not seen")
     start()
     val before = looks.get()
     val began = System.nanoTime()

@@ -1,17 +1,15 @@
 package io.github.mataku.nikol.app.ui
 
 import io.github.mataku.nikol.app.NEEDS_MENLO
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+@EnabledOnOs(OS.MAC, disabledReason = NEEDS_MENLO)
 class GlyphsTest {
-  init {
-    macOnly(NEEDS_MENLO)
-  }
-
   @Test
   fun glyphsFromAMissingFamilyAreDrawnInMenlo() {
     assertEquals(Glyphs(14f).cellWidth, Glyphs(14f, "No Such Font 4f2a").cellWidth)
