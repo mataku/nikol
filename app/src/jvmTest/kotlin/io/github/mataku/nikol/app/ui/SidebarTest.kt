@@ -19,6 +19,9 @@ import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalInfo
 import io.github.mataku.nikol.app.agent.AgentRecords
 import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.settings.core.Settings
+import io.github.mataku.nikol.settings.core.SidebarLayout
+import io.github.mataku.nikol.settings.core.SidebarSettings
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import org.jetbrains.skia.Bitmap
 import java.io.File
@@ -50,6 +53,7 @@ class SidebarTest {
     workspaces = (1..count).map { Workspace(WorkspaceId(it), listOf(Tab(TabId(it), TerminalId(it))), TabId(it)) },
     activeWorkspace = WorkspaceId(1),
     projects = listOf(Project(ProjectId("a".repeat(32)), "Ruby 4.1", "", "", listOf("~/src"))),
+    settings = Settings(sidebar = SidebarSettings(SidebarLayout.SPLIT)),
   )
 
   private fun render() {
@@ -164,6 +168,7 @@ class SidebarTest {
       },
       workspaces = agents.indices.map { Workspace(WorkspaceId(it + 1), listOf(Tab(TabId(it + 1), TerminalId(it + 1))), TabId(it + 1)) },
       activeWorkspace = WorkspaceId(1),
+      settings = Settings(sidebar = SidebarSettings(SidebarLayout.SPLIT)),
     )
     BundledSidebar(review).use { shown ->
       for ((name, theme) in listOf("sidebar" to Theme.DEFAULT, "sidebar-light" to Theme.LIGHT, "sidebar-dark" to Theme.DARK)) {

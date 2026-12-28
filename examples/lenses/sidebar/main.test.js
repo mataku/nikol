@@ -258,6 +258,13 @@ test("every part the user can click, choose from or drag has a function, in both
   }
 });
 
+test("a layout this lens does not know draws the agents under their workspaces, as Nikol does without a choice", async () => {
+  const { start } = await sidebar();
+  const ids = (layout) => partsOf(start(shown(layout))).filter((part) => part.type === "button").map((part) => part.id);
+  assert.deepEqual(ids("tree"), ids("nested"));
+  assert.notDeepEqual(ids("tree"), ids("split"));
+});
+
 test("the projects' section shows only while a project is open or not done yet", () => {
   const ids = (projects, workspaces = []) => sectionsOf({ workspaces, projects, sidebar: { sections: ["projects", "workspaces"] } }).map((section) => section.id);
   assert.deepEqual(ids([]), ["workspaces"]);

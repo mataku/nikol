@@ -310,7 +310,7 @@ declare namespace Nikol {
   interface State {
     workspaces: Workspace[];
     focused: boolean;
-    sidebar: { layout: "split" | "nested"; sections: ("projects" | "workspaces")[] };
+    sidebar: { layout: "nested" | "split"; sections: ("projects" | "workspaces")[] };
     workspaceOrder: "manual" | "recent";
     projects: Project[];
     keys: Shortcut[];

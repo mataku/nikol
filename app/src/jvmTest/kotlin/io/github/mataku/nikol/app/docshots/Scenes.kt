@@ -5,8 +5,6 @@ import io.github.mataku.nikol.app.delegation.AgentRun
 import io.github.mataku.nikol.app.delegation.RunId
 import io.github.mataku.nikol.app.delegation.RunPhase
 import io.github.mataku.nikol.app.git.PanePlace
-import io.github.mataku.nikol.settings.core.SidebarLayout
-import io.github.mataku.nikol.settings.core.SidebarSettings
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.Axis
 import io.github.mataku.nikol.app.state.Floating
@@ -81,8 +79,7 @@ private fun workspaces(nikolTabs: List<Int> = listOf(1, 2, 3, 4), splits: List<S
 
 private fun scene(state: AppState, panes: Map<Int, Pane>, lenses: Set<String> = setOf(FOOTER), theme: Theme = Theme.NEON): Scene {
   val terminals = panes.mapKeys { TerminalId(it.key) }
-  val settings = state.settings.copy(sidebar = SidebarSettings(SidebarLayout.NESTED))
-  return Scene(state.copy(terminals = terminals.mapValues { it.value.info }, theme = theme, settings = settings), terminals.mapValues { it.value.screen }, lenses)
+  return Scene(state.copy(terminals = terminals.mapValues { it.value.info }, theme = theme), terminals.mapValues { it.value.screen }, lenses)
 }
 
 // The agent beside a shell, so that the focused pane shows the prism line, which a tab of one pane does not.

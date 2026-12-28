@@ -60,15 +60,15 @@ const val DEFAULT_IDLE_WORKERS = 5
 data class SchedulerSettings(val saveHistory: Boolean = false)
 
 @Serializable
-data class SidebarSettings(val layout: SidebarLayout = SidebarLayout.SPLIT)
+data class SidebarSettings(val layout: SidebarLayout = SidebarLayout.NESTED)
 
 @Serializable
 enum class SidebarLayout {
-  @SerialName("split")
-  SPLIT,
-
   @SerialName("nested")
   NESTED,
+
+  @SerialName("split")
+  SPLIT,
 }
 
 /** [MANUAL] is the order the user drags them into, new ones last; [RECENT] puts the one updated last first, by the user typing in it or by an agent in it stopping. */
