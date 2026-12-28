@@ -480,6 +480,14 @@ class LensTreeTest {
   }
 
   @Test
+  fun progressKeepsSharesAboveOneInProportion() {
+    val tree = assertIs<LensTree.Shown>(
+      lensTree("""{"tree":{"type":"progress","segments":[{"color":"fg","share":5},{"color":"dim","share":2},{"color":"fg","share":0.5},{"color":"dim","share":1e999}]}}"""),
+    ).node
+    assertEquals(listOf(5.0, 2.0, 0.5, 1e15), assertIs<LensNode.Progress>(tree).segments.map { it.share })
+  }
+
+  @Test
   fun sharesAndSizesAreKeptInRange() {
     val tree = assertIs<LensTree.Shown>(lensTree("""{"tree":{"type":"column","children":[{"type":"progress","segments":[{"color":"fg","share":-3}]},{"type":"dot","color":"fg","size":900}]}}""")).node
     assertEquals(

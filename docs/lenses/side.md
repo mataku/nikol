@@ -23,7 +23,7 @@ render() {
 }
 ```
 
-To leave the name out, such as in a view of one item whose header starts with a back button, give `showTitle: false`. The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.closeButton`, `ui.spinner` and `ui.switch`; a `ui.terminal`, `ui.webview` or `ui.markdown` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
+To leave the name out, such as in a view of one item whose header starts with a back button, give `showTitle: false`. The parts sit at the right end of the row unless a `ui.fill()` among them takes the width between, as above, where the count stays next to the name. The parts after the fill always keep their width, so a long name is shortened rather than pushing a switch out of the row. The row is one line high, so keep to small parts such as `ui.text`, `ui.icon`, `ui.button`, `ui.closeButton`, `ui.spinner` and `ui.switch`; a `ui.terminal`, `ui.webview`, `ui.markdown` or `ui.diff` there makes the tree invalid. `ui.panel` can only be the root of the tree. A popup or the footer, which have no title row, draws the header as a row above the body.
 
 A side lens with a button has no × of Nikol's in its title row. To close it from the row too, for example after asking whether to keep a draft, put a `ui.closeButton` at the end of the header and hide the side yourself:
 
@@ -56,6 +56,6 @@ event(name, payload) {
 }
 ```
 
-- `side.show` works only while an `onClick` runs, of a part or of a menu's item, or while the lens's `event` handles a `"key"`, so that a side appears only as the answer to something you did; called from `start`, a timer or an `"exec"` event, it is ignored and the log says so. It shows only the lens's own side, never another lens's.
+- `side.show` works only while one of a part's functions runs, such as `onClick` or a menu item's, or while the lens's `event` handles a `"key"`, so that a side appears only as the answer to something you did; called from `start`, a timer or an `"exec"` event, it is ignored and the log says so. It shows only the lens's own side, never another lens's.
 - `props` is a JSON object of at most 16 KB. The side hears `"open"` once it is loaded and shown, after `start` and `"shown"`.
 - `data.read` and `data.write` reach the same folder from both copies, such as for the file the side showed last. Badges (`button.badge`, `dock.badge`) count only from the side.
