@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Reads the test job's Gradle home and saves none, as the package job does: build.yml is the one that writes the caches.
+      # Reads the test job's Gradle home and saves none: build.yml is the one that writes the caches.
       - uses: ./.github/actions/gradle-setup
       - uses: ./.github/actions/native-setup
       # As in build.yml: Kotlin/Native links with more backend threads than the runner has cores unless told otherwise.

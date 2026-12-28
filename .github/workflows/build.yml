@@ -31,9 +31,8 @@ jobs:
       # Kotlin/Native links with 4 backend threads unless told otherwise, more than the runner's 3 cores; 0 uses as many as there are cores.
       # Set here rather than in gradle.properties, where it would let every link of a local parallel build take all of a larger machine's cores.
       # A push to develop runs the tests too: it is the only run that writes the build cache pull requests read, and a test result it does not write is one every pull request runs again.
-      # compileNativeMainKotlinMetadata is named because no test task runs it, and it alone rejects a C type in the command's nativeMain whose width differs between macOS and Linux.
-      # Here rather than in cli-linux: a Linux host lacks the macOS libraries that compilation is checked against.
-      - run: ./gradlew jvmTest macosArm64Test :cli:compileNativeMainKotlinMetadata -Pkotlin.native.parallelThreads=0
+      # The Kotlin/Native tests run in the package job: their links would take the cores from the JVM tests here, which then run one or two classes at once instead of three.
+      - run: ./gradlew jvmTest -Pkotlin.native.parallelThreads=0
       # How long each test took, which the log gives only for a whole task, and what a failed one printed. Not worth failing the job for when the upload fails.
       - if: ${{ !cancelled() }}
         continue-on-error: true
@@ -41,6 +40,47 @@ jobs:
         with:
           name: test-results
           path: '**/build/test-results/**/*.xml'
+          retention-days: 7
+      - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
+        uses: ./.github/actions/gradle-save
+        with:
+          cache-key: ${{ steps.gradle.outputs.cache-key }}
+
+  # Builds the packaged app and runs the Kotlin/Native tests and the golden tests.
+  # A job of its own, so that its links, the release ones of the packaged app among them, do not take the runner's cores from the JVM tests, whose deadlines then pass.
+  # Saves a Gradle home of its own on develop, which holds the Kotlin/Native parts the test job no longer builds, and the Kotlin/Native bundle, since it runs every task that adds to it.
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: gradle
+        uses: ./.github/actions/gradle-setup
+        with:
+          cache: package
+          fallback: test
+      - id: native
+        uses: ./.github/actions/native-setup
+      # compileNativeMainKotlinMetadata is named because no test task runs it, and it alone rejects a C type in the command's nativeMain whose width differs between macOS and Linux.
+      # Here rather than in cli-linux: a Linux host lacks the macOS libraries that compilation is checked against.
+      # One call, so that the tests' compilations run beside the links of the packaged app, and --continue, so that a failure of one does not hide the other's.
+      - run: ./gradlew createDistributable macosArm64Test :cli:compileNativeMainKotlinMetadata --continue -Pkotlin.native.parallelThreads=0
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-native
+          path: '**/build/test-results/**/*.xml'
+          retention-days: 7
+      # Here rather than in a job of their own, which would take a third macOS runner for a few seconds of work, and not with the tests, whose deadlines they would press on.
+      - id: golden
+        if: ${{ !cancelled() }}
+        run: ./gradlew :lens:runtime:goldenTest
+      - if: ${{ !cancelled() && steps.golden.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golden-diffs
+          path: lens/runtime/build/outputs/roborazzi/
           retention-days: 7
       - if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
         uses: ./.github/actions/gradle-save
@@ -54,28 +94,6 @@ jobs:
             ~/.konan
             !~/.konan/dependencies/cache
           key: ${{ steps.native.outputs.konan-key }}
-
-  # Builds the packaged app and runs the golden tests.
-  # A job of its own, so that the release links of the packaged app do not take the runner's cores from the tests, whose deadlines then pass.
-  # Reads the test job's caches and saves none: what it builds beyond them, the release links and the bundle, no cache keeps.
-  package:
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/gradle-setup
-      - uses: ./.github/actions/native-setup
-      - run: ./gradlew createDistributable -Pkotlin.native.parallelThreads=0
-      # Here rather than in a job of their own, which would take a third macOS runner for a few seconds of work, and not with the tests, whose deadlines they would press on.
-      - id: golden
-        if: ${{ !cancelled() }}
-        run: ./gradlew :lens:runtime:goldenTest
-      - if: ${{ !cancelled() && steps.golden.outcome == 'failure' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: golden-diffs
-          path: lens/runtime/build/outputs/roborazzi/
-          retention-days: 7
 
   # The nikol command's Linux build, which CIs download to lint a config folder: its tests run only on Linux, and no other job builds it.
   # It also packs and runs the release archive, which release.yml would otherwise do for the first time on the day of a release.
@@ -129,7 +147,7 @@ jobs:
 
   # Keeps the newest develop entry of each kind and deletes every other cache, whatever its key or ref, so that a cache no prefix here names cannot pile up within the repository's 10 GB.
   prune-caches:
-    needs: [test, lint]
+    needs: [test, lint, package]
     if: ${{ !cancelled() && github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -138,7 +156,7 @@ jobs:
     steps:
       - run: |
           gh cache list --repo "$REPO" --sort created_at --order desc --limit 1000 --json id,key,ref --jq '
-            ["gradle-home-test-", "gradle-home-lint-", "konan-", "libghostty-vt-"] as $prefixes
+            ["gradle-home-test-", "gradle-home-lint-", "gradle-home-package-", "konan-", "libghostty-vt-"] as $prefixes
             | reduce .[] as $c ({seen: {}, drop: []};
                 ([$prefixes[] | select(. as $p | $c.key | startswith($p))][0]) as $p
                 | if $c.ref == "refs/heads/develop" and $p != null and (.seen[$p] | not)

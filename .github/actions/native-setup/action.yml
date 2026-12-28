@@ -1,5 +1,5 @@
 name: Set up the native parts
-description: Restores libghostty-vt and the Kotlin/Native bundle saved on develop and builds the files in native/. Saves nothing; the test job saves under the keys given here.
+description: Restores libghostty-vt and the Kotlin/Native bundle saved on develop and builds the files in native/. Saves nothing; the test job saves libghostty-vt and the package job the bundle, under the keys given here.
 
 outputs:
   vt-key:
