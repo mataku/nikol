@@ -3,8 +3,11 @@ description: Installs the JDK and Gradle and restores the newest Gradle home sav
 
 inputs:
   cache:
-    description: The name of the job's own Gradle home cache. A job that saves none, such as package, reads the test job's.
+    description: The name of the job's own Gradle home cache. A job that saves none, such as memory.yml's, reads the test job's.
     default: test
+  fallback:
+    description: The name of the cache to start from while the job's own is not there yet, as after cleanup-caches; none unless given.
+    default: ''
   restore:
     description: Whether to restore that cache. The release sets it to false, so that what it publishes is built from the tagged commit and what Gradle downloads, not from what an earlier run left.
     default: 'true'
@@ -34,5 +37,7 @@ runs:
           ~/.gradle/caches
           ~/.gradle/wrapper
         key: gradle-home-${{ inputs.cache }}-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-        # Not falling back to the test job's: a cache started from it would keep its Kotlin/Native parts, which this job never uses, in every save.
-        restore-keys: gradle-home-${{ inputs.cache }}-${{ runner.os }}-${{ runner.arch }}-
+        # The lint job names no fallback: a cache started from the test job's would keep its Kotlin/Native parts, which lint never uses, in every save.
+        restore-keys: |
+          gradle-home-${{ inputs.cache }}-${{ runner.os }}-${{ runner.arch }}-
+          ${{ inputs.fallback && format('gradle-home-{0}-{1}-{2}-', inputs.fallback, runner.os, runner.arch) || '' }}
