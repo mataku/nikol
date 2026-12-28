@@ -466,6 +466,7 @@ class KeptTerminalsTest {
 
   @Test
   fun aSecondAppIsRefusedWhileOneIsConnected() {
+    macOnly(NEEDS_LATER_APPS)
     client()
     assertEquals(null, TerminalServerClient.connect(folder.path))
   }
@@ -527,6 +528,7 @@ class KeptTerminalsTest {
 
   @Test
   fun anAppLaunchedRightAfterAQuitGetsAServer() {
+    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (_, recorder) = open(first, "trap '' HUP; echo up; while :; do sleep 0.1; done")
     recorder.awaitText("up")

@@ -13,6 +13,7 @@ import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.io.path.readSymbolicLink
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -235,11 +236,15 @@ class TerminalServerTest {
   // Opened with descriptor 3 alone, its first PTY or socket would take 0 to 2, and what it prints would go into a tab.
   @Test
   fun theServerPrintsNowhere() {
-    // In the first on macOS, in the second on Linux.
-    val command = listOf("/usr/sbin/lsof", "/usr/bin/lsof").first { File(it).exists() }
-    val lsof = ProcessBuilder(command, "-a", "-p", checkNotNull(server.serverPid).toString(), "-d", "0,1,2", "-Fn").start()
-    val names = lsof.inputStream.bufferedReader().readLines().filter { it.startsWith("n") }
-    assertEquals(listOf("n/dev/null", "n/dev/null", "n/dev/null"), names)
+    val pid = checkNotNull(server.serverPid)
+    val proc = File("/proc/$pid/fd")
+    val names = if (proc.exists()) {
+      (0..2).map { proc.toPath().resolve("$it").readSymbolicLink().toString() }
+    } else {
+      val lsof = ProcessBuilder("/usr/sbin/lsof", "-a", "-p", pid.toString(), "-d", "0,1,2", "-Fn").start()
+      lsof.inputStream.bufferedReader().readLines().filter { it.startsWith("n") }.map { it.removePrefix("n") }
+    }
+    assertEquals(listOf("/dev/null", "/dev/null", "/dev/null"), names)
   }
 
   @Test

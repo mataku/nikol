@@ -85,6 +85,12 @@ static inline int nikol_pidfd_open(int pid) {
   return (int)syscall(434, pid, 0);
 }
 
+// Whether the process behind the pidfd has ended.
+static inline int nikol_ended(int pidfd) {
+  struct pollfd waited = { pidfd, POLLIN, 0 };
+  return poll(&waited, 1, 0) > 0;
+}
+
 static inline int nikol_epoll_add(int queue, int fd, unsigned long long data) {
   struct epoll_event event = { .events = EPOLLIN, .data.u64 = data };
   return epoll_ctl(queue, EPOLL_CTL_ADD, fd, &event);
@@ -105,7 +111,10 @@ static inline int nikol_epoll_next(int queue, int millis, unsigned long long *da
 // Waits until terminal can be read: 1 when it can, or has an error to give, 0 when the program behind exit ended with nothing left to read, 2 when it ended and there is more.
 static inline int nikol_await_output(int terminal, int exit) {
   struct pollfd waited[2] = { { terminal, POLLIN, 0 }, { exit, POLLIN, 0 } };
-  while (poll(waited, 2, -1) <= 0) {}
+  while (poll(waited, 2, -1) < 0) {
+    // Any other error is left to the read to meet.
+    if (errno != EINTR) return 1;
+  }
   if (waited[1].revents == 0) return 1;
   // Looked at once more: the program may have written and ended between the looks at the two.
   return poll(waited, 1, 0) > 0 && waited[0].revents != 0 ? 2 : 0;

@@ -372,6 +372,7 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
       waited += WRITER_POLL_MICROS
     }
     // Closing under a blocked writer would block too, and could hit a descriptor number that was already reused, so a stuck writer keeps it.
+    // On Linux a program that leaves a child of its own session on a full terminal can bring that about; it lasts no longer than the server, which only tests run there.
     monitor.locked {
       if (writerEnded && master >= 0) close(master)
       master = -1

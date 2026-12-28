@@ -2,6 +2,7 @@
 
 package io.github.mataku.nikol.terminal.server
 
+import io.github.mataku.nikol.terminal.server.system.nikol_ended
 import io.github.mataku.nikol.terminal.server.system.nikol_epoll_add
 import io.github.mataku.nikol.terminal.server.system.nikol_epoll_next
 import io.github.mataku.nikol.terminal.server.system.nikol_epoll_remove
@@ -52,6 +53,11 @@ internal class ProcessQueue {
   private fun watch(pid: Int): Boolean = monitor.locked {
     val descriptor = nikol_pidfd_open(pid)
     if (descriptor < 0) return@locked false
+    // One that ended but was not waited for yet still opens.
+    if (nikol_ended(descriptor) != 0) {
+      close(descriptor)
+      return@locked false
+    }
     val number = ++lastNumber
     if (nikol_epoll_add(queue, descriptor, number.convert()) != 0) {
       close(descriptor)

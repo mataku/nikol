@@ -6,12 +6,11 @@ val nativeDir = rootProject.extra["nikolNativeDir"] as File
 val slice = nativeDir.resolve("vt/ghostty-vt.xcframework/macos-arm64_x86_64")
 // Compiled only on Linux, where only the tests run it: scripts/build-native.sh builds the library it links there alone.
 val onLinux = System.getProperty("os.name") == "Linux"
-val linuxLibrary = nativeDir.resolve("vt").resolve(
-  rootProject.file("scripts/build-native.sh").readLines().let { lines ->
-    fun value(name: String) = lines.first { it.startsWith("$name=") }.substringAfter("=").trim('"')
-    value("LINUX_SLICE").replace("\$VERSION", value("VERSION"))
-  },
-)
+val linuxLibrary by lazy {
+  val lines = rootProject.file("scripts/build-native.sh").readLines()
+  fun value(name: String) = lines.first { it.startsWith("$name=") }.substringAfter("=").trim('"')
+  nativeDir.resolve("vt").resolve(value("LINUX_SLICE").replace("\$VERSION", value("VERSION")))
+}
 val interop = project.file("src/nativeInterop/cinterop")
 
 kotlin {
