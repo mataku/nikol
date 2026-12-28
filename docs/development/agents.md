@@ -76,6 +76,6 @@ A worker's tab stays out of the tab bar and of next and previous tab while the t
 
 ## The Scheduler
 
-The Scheduler is the one place Nikol starts an agent without a click or a key at that moment: only for a task in the user's task file (`scheduled-tasks.json`, written from its pane or by hand, and possibly copied from another Mac through dotfiles), only at the task's time and only while Nikol is open, in a tab of the Scheduler workspace whose line starts with a space as a worker's does. It adds no permission flags, so a run has the rights the same command typed by the user would have.
+The Scheduler is the one place Nikol starts an agent without a click or a key at that moment: only for a task in the user's task file (`scheduled-tasks.json`, written from the form its pane opens or by hand, and possibly copied from another Mac through dotfiles), only at the task's time and only while Nikol is open, in a tab of the Scheduler workspace whose line starts with a space as a worker's does. It adds no permission flags, so a run has the rights the same command typed by the user would have.
 
 It is also the one place Nikol ends an agent on its own: at a task's next time, the task's last run, once its agent reports done, idle or error, gets SIGTERM, unless its tab is on screen, so that a user talking with it is not cut off.

@@ -6,6 +6,8 @@ import io.github.mataku.nikol.app.scheduler.SCHEDULER_NAME
 import io.github.mataku.nikol.app.scheduler.SCHEDULER_SIDE
 import io.github.mataku.nikol.app.scheduler.SchedulerFiles
 import io.github.mataku.nikol.app.scheduler.TaskForm
+import io.github.mataku.nikol.app.scheduler.taskFormProblem
+import io.github.mataku.nikol.app.scheduler.taskFormStart
 import io.github.mataku.nikol.settings.core.LoadedSettings
 import io.github.mataku.nikol.settings.core.SchedulerSettings
 import io.github.mataku.nikol.settings.core.Settings
@@ -281,5 +283,113 @@ class AppStoreSchedulerTest {
     assertEquals(SCHEDULER_SIDE, state.sideLens)
     store.run(Command.ToggleScheduler)
     assertNull(state.sideLens)
+  }
+
+  @Test
+  fun aNewTasksFormStartsWithTheFolderOnScreenUnderTheHomeFolder() {
+    store.run(Command.CreateWorkspace())
+    store.run(Command.SchedulerFileRead(null))
+    host.probes[state.active!!] = TerminalProbe("/Users/me/src/app", null, null)
+    store.run(Command.OpenTaskForm())
+    assertEquals(TaskForm(folder = "~/src/app"), state.taskFormStart(state.overlays.taskForm!!))
+    assertNull(state.scheduler.taskFormProblem(null, TaskForm(name = "triage", prompt = "p", folder = "~/src/app")))
+  }
+
+  @Test
+  fun aTasksFormStartsWithTheTasksOwnValues() {
+    withTask()
+    store.run(Command.OpenTaskForm("review"))
+    assertEquals(TaskForm(name = "review", prompt = "Review\nthe PRs", folder = "~/src", every = 15), state.taskFormStart(state.overlays.taskForm!!))
+  }
+
+  @Test
+  fun noFormOpensForATaskThatIsNotThereOrAFileThatCannotBeChanged() {
+    withTask()
+    store.run(Command.OpenTaskForm("gone"))
+    assertNull(state.overlays.taskForm)
+    store.run(Command.SchedulerFileRead("{ not json"))
+    store.run(Command.OpenTaskForm())
+    assertNull(state.overlays.taskForm)
+  }
+
+  @Test
+  fun anotherTasksFormWaitsUntilTheOpenOneLetsGo() {
+    withTask()
+    store.run(Command.OpenTaskForm())
+    store.run(Command.OpenTaskForm("review"))
+    assertEquals(OpenTaskForm(null, wanted = WantedTaskForm("review")), state.overlays.taskForm)
+    store.run(Command.KeepTaskForm)
+    assertEquals(OpenTaskForm(null), state.overlays.taskForm)
+    store.run(Command.OpenTaskForm("review"))
+    store.run(Command.CloseTaskForm)
+    assertEquals(OpenTaskForm("review"), state.overlays.taskForm)
+    store.run(Command.OpenTaskForm("review"))
+    assertEquals(OpenTaskForm("review"), state.overlays.taskForm)
+    store.run(Command.CloseTaskForm)
+    assertNull(state.overlays.taskForm)
+  }
+
+  @Test
+  fun aSavedFormCloses() {
+    withTask()
+    store.run(Command.OpenTaskForm("review"))
+    store.run(Command.SchedulerSave("review", TaskForm(name = "review", prompt = "Review all", folder = "~/src", every = 15)))
+    assertNull(state.overlays.taskForm)
+    assertEquals("Review all", state.scheduler.file.tasks.single().prompt)
+  }
+
+  // Closed, the form would take what was typed with it while nothing was written.
+  @Test
+  fun aFormStaysOpenAndSaysWhyWhenTheFileCanNoLongerBeChanged() {
+    withTask()
+    store.run(Command.OpenTaskForm())
+    store.run(Command.SchedulerFileRead("{ not json"))
+    val form = TaskForm(name = "triage", prompt = "p", folder = "~")
+    assertEquals("scheduled-tasks.json is not valid JSON", state.scheduler.taskFormProblem(null, form))
+    store.run(Command.SchedulerSave(null, form))
+    assertEquals(OpenTaskForm(null), state.overlays.taskForm)
+    assertEquals(1, files.saved.size)
+  }
+
+  // Added again, it would run at its next time as a task switched on, though the user took it out of the file.
+  @Test
+  fun aTaskTakenOutOfTheFileUnderItsOpenFormIsNotAddedAgain() {
+    withTask()
+    store.run(Command.OpenTaskForm("review"))
+    store.run(Command.SchedulerFileRead("{ \"tasks\": [] }"))
+    val form = TaskForm(name = "review", prompt = "Review all", folder = "~/src")
+    assertEquals("review is no longer a task in scheduled-tasks.json", state.scheduler.taskFormProblem("review", form))
+    store.run(Command.SchedulerSave("review", form))
+    assertEquals(emptyList(), state.scheduler.file.tasks)
+    assertEquals(OpenTaskForm("review"), state.overlays.taskForm)
+    assertEquals(1, files.saved.size)
+  }
+
+  @Test
+  fun aFormSaysWhatItsTaskLacks() {
+    withTask()
+    assertEquals("name is already used", state.scheduler.taskFormProblem(null, TaskForm(name = "review", prompt = "p", folder = "~")))
+    assertNull(state.scheduler.taskFormProblem("review", TaskForm(name = "review", prompt = "p", folder = "~")))
+  }
+
+  @Test
+  fun deletingTheTaskOfTheOpenFormClosesIt() {
+    withTask()
+    store.run(Command.OpenTaskForm("review"))
+    store.run(Command.SchedulerRemove("review"))
+    assertNull(state.overlays.taskForm)
+    assertEquals(emptyList(), state.scheduler.file.tasks)
+  }
+
+  // The pane lists why a save failed, but the form's window stays in use with the pane closed.
+  @Test
+  fun aSaveThatFailedIsSaidInANoticeWhileThePaneIsClosed() {
+    withTask()
+    store.run(Command.SchedulerSaveFailed("Could not save scheduled-tasks.json: disk full"))
+    assertEquals(listOf(SCHEDULER_NAME to "Could not save scheduled-tasks.json: disk full"), state.lensNotices.map { it.lens to it.text })
+    store.run(Command.ToggleScheduler)
+    store.run(Command.SchedulerSaveFailed("Could not save scheduled-tasks.json: disk full"))
+    assertEquals(1, state.lensNotices.size)
+    assertEquals("Could not save scheduled-tasks.json: disk full", state.scheduler.saveFailure)
   }
 }

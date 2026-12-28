@@ -15,6 +15,9 @@ import io.github.mataku.nikol.app.scheduler.fireDecision
 import io.github.mataku.nikol.app.scheduler.folderOf
 import io.github.mataku.nikol.app.scheduler.liveRun
 import io.github.mataku.nikol.app.scheduler.runsToClose
+import io.github.mataku.nikol.app.scheduler.shortFolder
+import io.github.mataku.nikol.app.scheduler.taskFormProblem
+import io.github.mataku.nikol.app.scheduler.unchangeable
 import io.github.mataku.nikol.app.scheduler.withoutSchedulerWorkspace
 import io.github.mataku.nikol.app.delegation.scheduledAgent
 import io.github.mataku.nikol.app.delegation.startScript
@@ -286,10 +289,24 @@ class AppStore(
       is Command.SetSaveWorkerHistory -> changeSettings { it.copy(workers = it.workers.copy(saveHistory = command.on)) }
       is Command.SetSaveSchedulerHistory -> changeSettings { it.copy(scheduler = it.scheduler.copy(saveHistory = command.on)) }
       is Command.SchedulerFileRead -> readTasks(command.text, command.failure)
-      is Command.SchedulerSave -> saveTasks { it.withTask(command.base, command.form) }
+      is Command.OpenTaskForm -> changeTaskForm { open ->
+        when {
+          open == null -> taskForm(command.task)
+          open.base == command.task -> open
+          else -> open.copy(wanted = WantedTaskForm(command.task))
+        }
+      }
+      is Command.CloseTaskForm -> closeTaskForm(state.value.overlays.taskForm?.base)
+      is Command.KeepTaskForm -> changeTaskForm { it?.copy(wanted = null) }
+      // Checked here as well as in the form, since the file can be read again between the two. The form goes only with a save that is taken: closed after one that is refused, it would drop what was typed with nothing kept.
+      is Command.SchedulerSave -> if (state.value.scheduler.taskFormProblem(command.base, command.form) == null && saveTasks { it.withTask(command.base, command.form) }) closeTaskForm(command.base)
       is Command.SchedulerToggle -> saveTasks { file -> file.tasks.firstOrNull { it.name == command.task }?.let { file.withEnabled(it.name, !it.enabled) } ?: file }
       is Command.SchedulerRemove -> removeTask(command.task)
-      is Command.SchedulerSaveFailed -> changeScheduler { it.copy(saveFailure = command.message) }
+      is Command.SchedulerSaveFailed -> {
+        changeScheduler { it.copy(saveFailure = command.message) }
+        // The pane lists it; without the pane it would go unseen, as a task's form is saved from a window of its own.
+        if (state.value.sideLens != SCHEDULER_SIDE) handle(Command.ShowLensNotice(SCHEDULER_NAME, command.message))
+      }
       is Command.SchedulerFire -> command.names.forEach { fireTask(it, byHand = false) }
       is Command.SchedulerRunNow -> fireTask(command.task, byHand = true)
       is Command.ToggleScheduler -> mutableState.update { it.copy(sideLens = togglePopup(it.sideLens, SCHEDULER_SIDE)) }
@@ -989,18 +1006,31 @@ class AppStore(
   }
 
   // Not written while the file could not be read or is not a task list: the write would replace what the user has there with the tasks Nikol knows.
-  private fun saveTasks(transform: (TaskFile) -> TaskFile) {
+  private fun saveTasks(transform: (TaskFile) -> TaskFile): Boolean {
     val before = state.value.scheduler
-    if (before.readFailure != null || before.file.failure != null) return
+    if (before.unchangeable != null) return false
     val next = transform(before.file)
-    if (next == before.file) return
+    if (next == before.file) return true
     changeScheduler { it.copy(file = next, saveFailure = null) }
     val text = next.text()
     savedTaskTexts.addLast(text)
     // Bounded for saves that failed, whose text is never read back.
     if (savedTaskTexts.size > MAX_UNREAD_SAVES) savedTaskTexts.removeFirst()
     schedulerFiles.save(text)
+    return true
   }
+
+  // Not for a file that cannot be changed or a task that is gone: the form could save nothing, or would add the task again under a name the user never typed.
+  private fun taskForm(base: String?): OpenTaskForm? {
+    val scheduler = state.value.scheduler
+    if (scheduler.unchangeable != null || (base != null && scheduler.file.tasks.none { it.name == base })) return null
+    return OpenTaskForm(base, folder = if (base == null) shownFolder()?.let { shortFolder(it, schedulerFiles.home) } else null)
+  }
+
+  /** Closes the form of [base] when that is the one open; the form another task waits for opens in its place. */
+  private fun closeTaskForm(base: String?) = changeTaskForm { open -> if (open == null || open.base != base) open else open.wanted?.let { taskForm(it.base) } }
+
+  private fun changeTaskForm(change: (OpenTaskForm?) -> OpenTaskForm?) = mutableState.update { it.withOverlays { it.copy(taskForm = change(it.taskForm)) } }
 
   // A read of what Nikol saved itself is skipped, also of a save that a later one has replaced: taken, it would bring back the tasks as they were before the later save.
   private fun readTasks(text: String?, failure: String?) {
@@ -1017,6 +1047,7 @@ class AppStore(
   private fun removeTask(name: String) {
     saveTasks { it.withoutTask(name) }
     if (state.value.scheduler.file.tasks.any { it.name == name }) return
+    closeTaskForm(name)
     val terminals = state.value.scheduler.runs.filter { it.task == name }.mapTo(HashSet()) { it.terminal }
     closeTerminalTabs(terminals)
     changeScheduler { it.copy(fired = it.fired - name) }

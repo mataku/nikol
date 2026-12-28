@@ -192,6 +192,8 @@ data class Overlays(
   val showingAbout: Boolean = false,
   /** The window with a project's form, or null while it is closed. */
   val projectForm: OpenProjectForm? = null,
+  /** The window with a scheduled task's form, or null while it is closed. */
+  val taskForm: OpenTaskForm? = null,
   val find: FindBar? = null,
   /** The ids of the lenses' text fields, such as the sidebar's for a workspace name, that took the keyboard and have not let go of it. */
   // A set rather than one flag: the field that takes the keyboard says so before the one that loses it lets go.
@@ -216,6 +218,14 @@ data class Overlays(
 data class OpenProjectForm(val id: ProjectId?, val problem: String? = null, val folder: String? = null, val wanted: WantedProjectForm? = null)
 
 data class WantedProjectForm(val id: ProjectId?)
+
+/**
+ * The form for the scheduled task named [base], or for a new one without it. [folder] is the one of the tab that was on screen, which a new task starts with.
+ * [wanted] is another task's form the user asked for meanwhile, which waits until the window says that nothing typed is lost.
+ */
+data class OpenTaskForm(val base: String?, val folder: String? = null, val wanted: WantedTaskForm? = null)
+
+data class WantedTaskForm(val base: String?)
 
 fun AppState.withOverlays(change: (Overlays) -> Overlays): AppState = copy(overlays = change(overlays))
 

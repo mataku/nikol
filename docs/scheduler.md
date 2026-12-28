@@ -1,6 +1,6 @@
 # Scheduler
 
-The Scheduler starts Claude Code or Codex with a prompt you wrote, in a folder you chose, at the times you set: every 15, 30 or 60 minutes on the clock, or at a quarter-hour time on chosen days of the week. The Scheduler button at the right end of the tab bar opens its pane beside the terminal, where + adds a task, Edit… changes or deletes one, its switch turns it on and off, and Run Now runs it at once.
+The Scheduler starts Claude Code or Codex with a prompt you wrote, in a folder you chose, at the times you set: every 15, 30 or 60 minutes on the clock, or at a quarter-hour time on chosen days of the week. The Scheduler button at the right end of the tab bar opens its pane beside the terminal, where + adds a task and Edit… changes or deletes one, each in a window of its own, a task's switch turns it on and off, and Run Now runs it at once.
 
 ## Runs
 

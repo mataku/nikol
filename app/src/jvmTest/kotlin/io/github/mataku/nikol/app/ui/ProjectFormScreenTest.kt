@@ -60,6 +60,25 @@ class ProjectFormScreenTest {
   }
 
   @Test
+  fun returnInTheTitleCreatesTheProjectAndInTheInstructionsItIsALineBreak() {
+    show {
+      onNodeWithTag("project-instructions").performTextInput("One gem")
+      onNodeWithTag("project-instructions").performKeyInput { pressKey(Key.Enter) }
+      waitForIdle()
+      assertEquals(emptyList(), commands)
+      onNodeWithTag("project-title").performTextInput("Ruby 4.1")
+      onNodeWithTag("project-title").performKeyInput { pressKey(Key.Enter) }
+    }
+    assertEquals(listOf<Command>(Command.CreateProject(ProjectForm("Ruby 4.1", "", "One gem\n", "~/src/app"))), commands)
+  }
+
+  @Test
+  fun escapeClosesTheForm() {
+    show { onNodeWithTag("project-title").performKeyInput { pressKey(Key.Escape) } }
+    assertEquals(listOf<Command>(Command.CloseProjectForm), commands)
+  }
+
+  @Test
   fun whatIsMissingIsSaidAndNothingRuns() {
     show {
       onNodeWithTag("project-save").performClick()

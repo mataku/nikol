@@ -4,7 +4,6 @@ import io.github.mataku.nikol.app.scheduler.SCHEDULER_SIDE
 import io.github.mataku.nikol.app.scheduler.TASK_FILE_NAME
 import io.github.mataku.nikol.app.scheduler.needsYou
 import io.github.mataku.nikol.app.scheduler.schedulerModel
-import io.github.mataku.nikol.app.scheduler.scheduledLine
 import io.github.mataku.nikol.app.scheduler.systemCalendar
 import io.github.mataku.nikol.app.settings.defaultConfigDirectory
 import io.github.mataku.nikol.app.ui.SchedulerPane
@@ -28,12 +27,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +87,6 @@ import io.github.mataku.nikol.app.lens.headerTargets
 import io.github.mataku.nikol.app.lens.SCHEDULER_HEADER_ID
 import io.github.mataku.nikol.app.lens.shownHeaderButtons
 import io.github.mataku.nikol.app.ui.Glyphs
-import io.github.mataku.nikol.lens.core.LensButton
 import io.github.mataku.nikol.app.ui.HeaderButton
 import io.github.mataku.nikol.app.ui.LatencyProbe
 import io.github.mataku.nikol.app.ui.LocalAgentIcons
@@ -144,6 +140,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import io.github.mataku.nikol.lens.core.LensButton
 
 private const val SPLIT_BORDER_ALPHA = 0.12f
 private val FIND_INSET = PaddingValues(Spacing.s)
@@ -158,7 +157,6 @@ class AppWindowHost(
   val terminals: (TerminalId) -> TerminalSession?,
   val agentIconFiles: suspend () -> Map<String, String>,
   val onFirstSize: (GridSize) -> Unit,
-  val shownFolder: () -> String? = { null },
   val probe: LatencyProbe? = null,
   val alwaysOnTop: Boolean = false,
   val webViewOverlay: WebViewOverlay = WebViewOverlay.of(null),
@@ -276,7 +274,7 @@ fun AppContent(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, len
               PaneArea(paneArea, theme, keys, host, run, glyphs, Modifier.fillMaxWidth().weight(1f))
               footerPanel?.let { panel -> CompositionLocalProvider(LocalLensInput provides lenses.footer.inputWithoutReorder) { FooterView(panel, theme, lenses.footer::click) } }
             }
-            if (state.sideLens == SCHEDULER_SIDE) Scheduler(state, theme, run, host.shownFolder, paneDrag.sideWidth, closable = SCHEDULER_HEADER_ID !in shownButtons)
+            if (state.sideLens == SCHEDULER_SIDE) Scheduler(state, theme, run, paneDrag.sideWidth, closable = SCHEDULER_HEADER_ID !in shownButtons)
             sideLenses.firstOrNull { it.id == state.sideLens }?.let { side -> SideLens(side, lenses, theme, glyphs, keys, run, chrome.webView, paneDrag.sideWidth, closable = side.closeButton || side.id !in shownButtons) }
           }
         }
@@ -573,17 +571,11 @@ private const val SCHEDULER_WIDTH = 440
 // Takes the whole state, as AppContent does, since the model is built here.
 @Suppress("ComposableParameterType")
 @Composable
-private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, shownFolder: () -> String?, width: () -> Int, closable: Boolean) {
+private fun Scheduler(state: AppState, theme: Theme, run: (Command) -> Unit, width: () -> Int, closable: Boolean) {
   val home = remember { System.getProperty("user.home") }
   val model = remember(state.scheduler, state.terminals, state.workspaces) { state.schedulerModel(shortPath(TASK_PATH, home), System.currentTimeMillis(), systemCalendar) }
-  val folder = remember(shownFolder) { { shownFolder()?.let { shortPath(it, home) }.orEmpty() } }
-  val file = state.scheduler.file
-  val settings = state.settings
-  // Remembered: a bound reference made anew is a new value, which would redraw the pane on every change of the state.
-  val problemOf = remember(file) { file::problemOf }
-  val commandLine = remember(settings) { settings::scheduledLine }
   val close = remember(run) { { run(Command.ToggleScheduler) } }
-  SchedulerPane(model, theme, run, problemOf, commandLine, folder, Modifier.widthDp(width).fillMaxHeight(), onClose = if (closable) close else null)
+  SchedulerPane(model, theme, run, Modifier.widthDp(width).fillMaxHeight(), onClose = if (closable) close else null)
 }
 
 private val TASK_PATH: String = defaultConfigDirectory().resolve(TASK_FILE_NAME).toString()
