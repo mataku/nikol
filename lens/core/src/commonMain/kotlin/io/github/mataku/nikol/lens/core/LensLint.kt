@@ -18,6 +18,7 @@ enum class FileState { REGULAR, MISSING, NOT_A_FILE, OUTSIDE }
 data class FileInfo(val state: FileState, val size: Long = 0)
 
 /** What the lint reads; every path is absolute. */
+// A check asks these files alone, never the OS it runs on: a folder checked on Linux is used on macOS (docs/development/tooling.md, "The nikol command on Linux").
 interface LensLintFiles {
   /** The names of the entries of [folder] that are folders, links to folders included; null when [folder] is not a folder. */
   fun folders(folder: String): List<String>?

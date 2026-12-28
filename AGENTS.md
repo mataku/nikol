@@ -15,7 +15,7 @@ A macOS terminal app for running shells and coding agents side by side, written 
 
 State and logic live in `commonMain`; code that needs the JVM, such as FFM and AWT, lives in `jvmMain`. Logic that does not need the JVM goes to `commonMain` from the start, so that the state stays reusable if the app moves to Kotlin/Native; the `macosArm64` target fails on a JVM API there.
 
-The code is split into Gradle modules: among them, rules the `nikol` command shares with the app in `agent-protocol`, `lens:core` and `settings-core`, the app's calls into the OS in `platform`, the lens feature in `lens:runtime`, which cannot reach the app, and the components the UI shares in `ui-core`. Before adding a module, moving code between modules or changing `platform/` or the Kotlin/Native code of `cli/` (`nativeMain`, `macosArm64Main`, `linuxX64Main`), read `docs/development/modules.md`, which says what each module holds.
+The code is split into Gradle modules, listed with what each holds in `settings.gradle.kts`; dependencies point from the app down. Before adding a module, moving code between modules or changing `platform/`, or when it is not clear which module new code goes in, read `docs/development/modules.md`, which says how to decide where code goes.
 
 libghostty-vt provides parsing, screen state, scrollback, selection, search, key and mouse encoding, and render data. Drawing, fonts, IME, the PTY, and windows are ours to build.
 
@@ -32,7 +32,7 @@ Run `scripts/build-native.sh` once after cloning: it builds the files in `native
 
 Files made from others, such as the copies in the `nikol-lens` skill, a lens component's pictures and the icons, are checked by tests; the pictures in `docs/images/` and what `SKILL.md` says in its own words are not, see `docs/development/tooling.md`.
 
-Before changing a lens component (`composeMain` of `ui-core` or `lens:runtime`), `docs/lenses/`, `examples/lenses/`, `plugins/nikol/skills/nikol-lens/`, `packaging/`, `build-logic/`, `scripts/memory/` or `site/`, read `docs/development/tooling.md`: how these tools work, the convention plugins, the memory watch and `make install`.
+Before changing a lens component (`composeMain` of `ui-core` or `lens:runtime`), `docs/lenses/`, `examples/lenses/`, `plugins/nikol/skills/nikol-lens/`, `packaging/`, `build-logic/`, `scripts/memory/`, `site/` or the Kotlin/Native code of `cli/` (`nativeMain`, `macosArm64Main`, `linuxX64Main`), read `docs/development/tooling.md`: how these tools work, the convention plugins, the memory watch and `make install`.
 
 ## Boundaries
 

@@ -27,6 +27,7 @@ import kotlinx.serialization.serializer
 data class SettingsProblem(val path: String, val message: String)
 
 /** What the settings lint reads; every path is absolute, and links are followed, as nikol follows a dotfiles link. */
+// A check asks these files alone, never the OS it runs on: a folder checked on Linux is used on macOS (docs/development/tooling.md, "The nikol command on Linux").
 interface SettingsLintFiles {
   /** Null when [path] is not a regular file. */
   fun size(path: String): Long?
