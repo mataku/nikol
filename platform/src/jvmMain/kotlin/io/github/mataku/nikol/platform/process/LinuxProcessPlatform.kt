@@ -51,6 +51,8 @@ internal object LinuxProcessPlatform : ProcessPlatform {
 
   override val fallbackShell = "/bin/sh"
 
+  override fun outputWait(terminal: Int, pid: Int): OutputWait? = openPidfd(pid).takeIf { it >= 0 }?.let { LinuxOutputWait(terminal, it) }
+
   // Without -i, sh reads no startup file.
   override fun commandLine(command: String) = listOf("/bin/sh", "-c", command)
 

@@ -6,10 +6,6 @@ import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
-import java.lang.foreign.ValueLayout.JAVA_LONG
-
-// The same number on every processor. Called by it, since glibc has a function for it only from 2.36 on.
-private const val SYS_PIDFD_OPEN = 434L
 
 private const val EPOLL_CLOEXEC = 0x80000
 private const val EPOLL_CTL_ADD = 1
@@ -29,7 +25,6 @@ private const val BATCH = 16
  */
 internal class LinuxProcessEvents : ProcessEvents {
   private val libc = linker.defaultLookup()
-  private val syscall = libc.function("syscall", JAVA_LONG, JAVA_LONG, JAVA_INT, JAVA_INT, variadicFrom = 1)
   private val epollCreate = libc.function("epoll_create1", JAVA_INT, JAVA_INT)
   private val epollControl = libc.function("epoll_ctl", JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS)
   private val epollWait = libc.function("epoll_wait", JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT)
@@ -44,7 +39,7 @@ internal class LinuxProcessEvents : ProcessEvents {
 
   override fun watch(pid: Int, changes: Set<ProcessChange>): Boolean = synchronized(watches) {
     // Opened anew also for an id watched already, which may belong to another process by now.
-    val descriptor = (syscall.invoke(SYS_PIDFD_OPEN, pid, 0) as Long).toInt()
+    val descriptor = openPidfd(pid)
     if (descriptor < 0) return false
     val number = ++lastNumber
     val added = Arena.ofConfined().use { arena ->
