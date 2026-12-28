@@ -48,6 +48,8 @@ import io.github.mataku.nikol.ui.core.mac.AlertQuestion
 import io.github.mataku.nikol.ui.core.mac.AppMenuBar
 import io.github.mataku.nikol.ui.core.mac.LocalMacColors
 import io.github.mataku.nikol.ui.core.mac.LocalMenuBar
+import io.github.mataku.nikol.ui.core.mac.LocalTextFinds
+import io.github.mataku.nikol.ui.core.mac.TextFinds
 import io.github.mataku.nikol.ui.core.mac.MenuBarContent
 import io.github.mataku.nikol.ui.core.mac.SettingsGroup
 import io.github.mataku.nikol.ui.core.opaque
@@ -63,12 +65,15 @@ val DISCARD_FORM = AlertQuestion("Discard what you typed?", "It has not been sav
 @Composable
 fun FormWindow(title: String, size: DpSize, frontRequests: Int, keys: KeyMap, menuBar: MenuBarContent<Command>, theme: Theme, content: @Composable (closeRequests: Int, Modifier) -> Unit) {
   var closeRequests by remember { mutableIntStateOf(0) }
-  // The same menus as every window, but what acts on the tab on screen must not reach it from here: Close closes this window, as its key does.
+  val finds = remember { TextFinds() }
+  // The same menus as every window, but what acts on the tab on screen must not reach it from here: Close closes this window, as its key does,
+  // and Find searches the long field that has the keyboard.
   val menus = remember(menuBar) {
     menuBar.copy(
       onAction = { command ->
         when {
           closesTab(command) -> closeRequests++
+          finds.take(command) -> Unit
           !actsOnTerminalText(command) -> menuBar.onAction(command)
         }
       },
@@ -80,7 +85,12 @@ fun FormWindow(title: String, size: DpSize, frontRequests: Int, keys: KeyMap, me
     state = rememberWindowState(size = size),
     // Cmd+W is a menu item that closes a tab of the main window; in this window it closes the window, as in any app.
     onPreviewKeyEvent = { event ->
-      (event.chord()?.let(keys::command)?.let(::closesTab) == true).also { if (it) closeRequests++ }
+      val command = event.chord()?.let(keys::command)
+      when {
+        command == null -> false
+        closesTab(command) -> true.also { closeRequests++ }
+        else -> finds.take(command)
+      }
     },
   ) {
     CompositionLocalProvider(LocalMenuBar provides menus) { AppMenuBar() }
@@ -88,12 +98,26 @@ fun FormWindow(title: String, size: DpSize, frontRequests: Int, keys: KeyMap, me
     WindowAppearance(window, theme)
     LaunchedEffect(frontRequests) { window.toFront() }
     Column(Modifier.fillMaxSize().hiddenUntilOpened(window).background(Color(opaque(theme.background))).padding(top = inset)) {
-      content(closeRequests, Modifier.fillMaxWidth().weight(1f))
+      CompositionLocalProvider(LocalTextFinds provides finds) { content(closeRequests, Modifier.fillMaxWidth().weight(1f)) }
     }
   }
 }
 
 private fun closesTab(command: Command): Boolean = command is Command.CloseTab || command is Command.CloseTabGroup
+
+/**
+ * Whether [command] is one of the terminal's Find commands, which a form's window hands to its long field instead: Find opens the field's bar,
+ * and Find Next and Find Previous go down and up its matches. True also while no such field has the keyboard, so that the command never reaches the terminal from here.
+ */
+internal fun TextFinds.take(command: Command): Boolean {
+  when (command) {
+    Command.OpenFind -> open()
+    Command.FindNext -> step(forward = true)
+    Command.FindPrevious -> step(forward = false)
+    else -> return false
+  }
+  return true
+}
 
 private val LABEL_WIDTH = 88.dp
 
