@@ -18,11 +18,11 @@ A feature that uses the app's state or its UI components cannot be split off bef
 
 Dependencies point from the app down. A module does not depend on the app, and feature modules such as `lens:runtime` do not depend on each other; they build on the common modules (`-core`, `-protocol`, `platform`). `checkModules` fails on a dependency that `allowedModuleDependencies` does not list, but not on a wrong one added to the list, so check a new entry against this rule.
 
-The code that ties a module to the app lives in the app, as `app/lens` does for lenses. The module declares the interfaces and composition locals it needs, and the app hands them in.
+The code that ties a module to the app lives in the app, as `app/lens` does for lenses. The module declares the interfaces and composition locals it needs, and the app hands them in. That is for a few ties, not a way around the limit above on what can be split off.
 
 ## Where code goes
 
-- **It calls the OS, and the call differs by OS:** `platform`, behind an interface chosen at run time. What Nikol decides to do with the call stays with its caller. The Kotlin/Native programs call the OS through cinterop instead, since `platform` runs on the JVM.
+- **It calls the OS, and the call differs by OS:** `platform`, behind an interface chosen at run time. What Nikol decides to do with the call stays with its caller. The Kotlin/Native programs call the OS through cinterop instead, since `platform` runs on the JVM. A call that belongs to a component or a window, such as AppKit's menus, stays beside it in `ui/core/mac` or the app's `ui/mac`, since `platform` knows no UI toolkit.
 - **The app and the `nikol` command both need it:** the `-core` or `-protocol` module of its area, never a copy in each.
 - **It is a component that knows nothing of the app:** `ui-core`. It takes the values it shows and reports what happened through callbacks. When it needs the app's state, keys or commands, it stays in the app.
 - **It belongs to one feature that has a module:** that module, from its rules to its views.

@@ -15,7 +15,7 @@ A macOS terminal app for running shells and coding agents side by side, written 
 
 State and logic live in `commonMain`; code that needs the JVM, such as FFM and AWT, lives in `jvmMain`. Logic that does not need the JVM goes to `commonMain` from the start, so that the state stays reusable if the app moves to Kotlin/Native; the `macosArm64` target fails on a JVM API there.
 
-The code is split into Gradle modules, listed with what each holds in `settings.gradle.kts`; dependencies point from the app down. Before adding a module, moving code between modules or changing `platform/`, read `docs/development/modules.md`, which says how to decide where code goes.
+The code is split into Gradle modules, listed with what each holds in `settings.gradle.kts`; dependencies point from the app down. Before adding a module, moving code between modules or changing `platform/`, or when it is not clear which module new code goes in, read `docs/development/modules.md`, which says how to decide where code goes.
 
 libghostty-vt provides parsing, screen state, scrollback, selection, search, key and mouse encoding, and render data. Drawing, fonts, IME, the PTY, and windows are ours to build.
 
