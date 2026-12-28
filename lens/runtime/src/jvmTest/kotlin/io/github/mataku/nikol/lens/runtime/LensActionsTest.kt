@@ -5,8 +5,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.concurrent.atomic.AtomicInteger
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -26,6 +28,7 @@ class LensActionsTest {
   private val logged = mutableListOf<String>()
   private val ended = mutableListOf<String>()
   private val changes = Changes()
+  private val listings = AtomicInteger()
   private val stateFlow = MutableStateFlow(LensState(emptyList(), focused = true))
   private var made: LensActions? = null
 
@@ -40,7 +43,10 @@ class LensActionsTest {
     engines = engines,
     secondMillis = secondMillis,
   ).also {
-    it.afterListing = changes::changed
+    it.afterListing = {
+      listings.incrementAndGet()
+      changes.changed()
+    }
     it.afterRun = { id -> record(ended, id) }
     made = it
     it.start()
@@ -106,10 +112,17 @@ class LensActionsTest {
   fun anActionAddedLaterIsListedWithoutBeingRun() {
     folder.createDirectories()
     val actions = actions()
-    actions.awaitListed { it.isEmpty() }
-    write("late.js", """nikol.run("clipboard.write", { text: "ran at listing" }); nikol.action({ run() {} });""")
+    // The first listing itself, not an empty list, which is there before it.
+    changes.await { listings.get() > 0 }
+    assertEquals(emptyList(), actions.listed.value)
+    // Written again until it is listed: a write right after the listing can land before macOS reports changes in the folder, and nothing says when it does.
+    val deadline = System.nanoTime() + 10_000_000_000
+    do {
+      write("late.js", """nikol.run("clipboard.write", { text: "ran at listing" }); nikol.action({ run() {} });""")
+      val listed = runBlocking { withTimeoutOrNull(1_000) { actions.listed.first { it.isNotEmpty() } } }
+    } while (listed == null && System.nanoTime() < deadline)
 
-    assertEquals(listOf(ListedAction("late", "late")), actions.awaitListed { it.isNotEmpty() })
+    assertEquals(listOf(ListedAction("late", "late")), actions.listed.value)
     assertEquals(emptyList(), read(commands))
   }
 
