@@ -172,7 +172,7 @@ class AppWindowHost(
 // Takes the whole state as the window's root: it builds the models the composables under it take, which is where AppState stops.
 @Suppress("ComposableParameterType")
 @Composable
-fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, lenses: AppLenses, host: AppWindowHost, run: (Command) -> Unit) {
+fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupLenses: List<ListedLens>, lenses: AppLenses, host: AppWindowHost, frontRequests: Int, run: (Command) -> Unit) {
   val theme = state.theme
   val windowState = rememberRestoredWindowState(host.savedWindow, host.windowSize)
   ReportWindowPlace(windowState, host.onWindowMoved)
@@ -183,6 +183,8 @@ fun ApplicationScope.AppWindow(state: AppState, keys: KeyMap, popupLenses: List<
     alwaysOnTop = host.alwaysOnTop,
   ) {
     AppMenuBar()
+    // Not for the first value, which would take the focus from another app at launch.
+    LaunchedEffect(frontRequests) { if (frontRequests > 0) window.toFront() }
     val installed = remember { installTitleBar(window) }
     val webViewsCovered = state.overlays.coverWebViews()
     // Kept while the cover does not change, so that a new lambda does not recompose the panels on every change of the state.

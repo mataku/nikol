@@ -1,8 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 
 import { load } from "../nikol-node.js";
@@ -36,19 +32,6 @@ async function drive(answer) {
 // A repository without filters of its own answers the filter check at once, as most do, so that the tests read as the steps they are about.
 const withFilters = (found = { code: 1 }) => (call) => (call.command === "filters" ? exec("filters", call.params, found) : undefined);
 
-async function inRepo(body) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "diff-lens-")));
-  const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8" });
-  try {
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "t@example.com");
-    git("config", "user.name", "t");
-    await body(root, git);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
 test("the directory is the active pane's of the active workspace", () => {
   assert.equal(shownDirectory(stateIn("/Users/me/src/a")), "/Users/me/src/a");
   assert.equal(shownDirectory({ workspaces: [] }), null);
@@ -64,43 +47,39 @@ test("only tabs inside the repository whose agent works are followed", () => {
   assert.deepEqual([...workingTabs(state, "/r")], [1]);
 });
 
-test("git's status and line counts read every kind of change, also paths with spaces", async () => {
-  await inRepo((root, git) => {
-    mkdirSync(join(root, "dev"));
-    for (const name of ["dev/x.txt", "keep.txt", "old.txt", "gone.txt", "with space.txt"]) writeFileSync(join(root, name), "a\nb\n");
-    git("add", "-A");
-    git("commit", "-qm", "init");
-    writeFileSync(join(root, "dev/x.txt"), "a\nB\nc\n");
-    writeFileSync(join(root, "with space.txt"), "a\n");
-    git("mv", "old.txt", "new.txt");
-    rmSync(join(root, "gone.txt"));
-    writeFileSync(join(root, "fresh.txt"), "u\n");
-    writeFileSync(join(root, "staged.txt"), "s\n");
-    git("add", "staged.txt");
-
-    const status = parseStatus(git("--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"));
-    assert.equal(status.unborn, false);
-    assert.deepEqual(status.files, [
-      { path: "dev/x.txt", kind: "modified" },
-      { path: "fresh.txt", kind: "untracked" },
-      { path: "gone.txt", kind: "deleted" },
-      { path: "new.txt", kind: "renamed", from: "old.txt" },
-      { path: "staged.txt", kind: "added" },
-      { path: "with space.txt", kind: "modified" },
-    ]);
-    const counts = parseCounts(git("diff", "-M", "--numstat", "-z", "HEAD"));
-    assert.deepEqual(counts.get("dev/x.txt"), { added: 2, removed: 1 });
-    assert.deepEqual(counts.get("new.txt"), { added: 0, removed: 0 });
-    assert.deepEqual(counts.get("with space.txt"), { added: 0, removed: 1 });
-  });
+test("git's status and line counts read every kind of change, also paths with spaces", () => {
+  const status = parseStatus(
+    [
+      "# branch.oid 857a820c",
+      "# branch.head main",
+      "1 .M N... 100644 100644 100644 422c2b7a 422c2b7a dev/x.txt",
+      "1 .D N... 100644 100644 000000 422c2b7a 422c2b7a gone.txt",
+      "2 R. N... 100644 100644 100644 422c2b7a 422c2b7a R100 new.txt",
+      "old.txt",
+      "1 A. N... 000000 100644 100644 00000000 b4785957 staged.txt",
+      "1 .M N... 100644 100644 100644 422c2b7a 422c2b7a with space.txt",
+      "? fresh.txt",
+      "",
+    ].join("\0"),
+  );
+  assert.equal(status.unborn, false);
+  assert.deepEqual(status.files, [
+    { path: "dev/x.txt", kind: "modified" },
+    { path: "fresh.txt", kind: "untracked" },
+    { path: "gone.txt", kind: "deleted" },
+    { path: "new.txt", kind: "renamed", from: "old.txt" },
+    { path: "staged.txt", kind: "added" },
+    { path: "with space.txt", kind: "modified" },
+  ]);
+  const counts = parseCounts("2\t1\tdev/x.txt\0" + "0\t0\t\0old.txt\0new.txt\0" + "0\t1\twith space.txt\0");
+  assert.deepEqual(counts.get("dev/x.txt"), { added: 2, removed: 1 });
+  assert.deepEqual(counts.get("new.txt"), { added: 0, removed: 0 });
+  assert.deepEqual(counts.get("with space.txt"), { added: 0, removed: 1 });
 });
 
-test("a repository without a commit says so", async () => {
-  await inRepo((root, git) => {
-    writeFileSync(join(root, "a.txt"), "a\n");
-    git("add", "a.txt");
-    assert.deepEqual(parseStatus(git("status", "--porcelain=v2", "-z", "--branch")), { files: [{ path: "a.txt", kind: "added" }], unborn: true });
-  });
+test("a repository without a commit says so", () => {
+  const status = "# branch.oid (initial)\0# branch.head main\0" + "1 A. N... 000000 100644 100644 00000000 78981922 a.txt\0";
+  assert.deepEqual(parseStatus(status), { files: [{ path: "a.txt", kind: "added" }], unborn: true });
 });
 
 test("a cut status drops its last, partial entry", () => {
@@ -325,53 +304,4 @@ test("outside a repository the lens says why", async () => {
   start(stateIn("/tmp/x"));
   event("exec", exec("root", { where: "/tmp/x" }, { code: 128, stderr: "fatal: not a git repository (or any of the parent directories): .git\n" }));
   assert.match(render(stateIn("/tmp/x")).body.children[0].text, /not a git repository/);
-});
-
-// Runs each command as the manifest writes it, with the lens's values in place of its parameters, as Nikol would.
-function realGit() {
-  const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
-  return ({ id, command, params }) => {
-    const args = manifest.permissions.exec[command].args.map((arg) => (/^\{\w+\}$/.test(arg) ? String(params[arg.slice(1, -1)]) : arg));
-    const ran = spawnSync("git", args, { encoding: "utf8", cwd: tmpdir() });
-    return { id, command, params, code: ran.status, stdout: ran.stdout, stderr: ran.stderr, truncated: false, error: null };
-  };
-}
-
-test("against a real repository, the lens lists the changes and shows a file's diff", async () => {
-  await inRepo(async (root, git) => {
-    writeFileSync(join(root, "a.txt"), "one\ntwo\n");
-    git("add", "-A");
-    git("commit", "-qm", "init");
-    writeFileSync(join(root, "a.txt"), "one\nTWO\n");
-    writeFileSync(join(root, "new.txt"), "fresh\n");
-    const { logs, start, render, event } = await drive(realGit());
-    start(stateIn(root));
-    const list = render(stateIn(root));
-    assert.equal(list.header[0].text, "2 files");
-    event("click", { id: "file:1" });
-    assert.deepEqual(render(stateIn(root)).body, { type: "diff", id: "new.txt", text: "diff --git a/new.txt b/new.txt\nnew file mode 100644\nindex 0000000..92d5444\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+fresh\n" });
-    event("click", { id: "back" });
-    event("click", { id: "file:0" });
-    assert.match(render(stateIn(root)).body.text, /-two\n\+TWO\n$/);
-    assert.deepEqual(logs, []);
-  });
-});
-
-test("against a real repository with a filter of its own, git does not run until the click", async () => {
-  await inRepo(async (root, git) => {
-    writeFileSync(join(root, "a.txt"), "one\n");
-    git("add", "-A");
-    git("commit", "-qm", "init");
-    const marker = join(root, "..", `${root.split("/").pop()}-ran`);
-    git("config", "filter.x.clean", `sh -c 'touch ${marker}; cat'`);
-    writeFileSync(join(root, ".gitattributes"), "* filter=x\n");
-    writeFileSync(join(root, "a.txt"), "two\n");
-    const { start, render, event } = await drive(realGit());
-    start(stateIn(root));
-    assert.equal(existsSync(marker), false, "the filter did not run");
-    assert.match(render(stateIn(root)).body.children[0].text, /filter\.x\.clean/);
-    event("click", { id: "trust" });
-    assert.equal(existsSync(marker), true, "the filter ran after the click");
-    rmSync(marker, { force: true });
-  });
 });

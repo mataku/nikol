@@ -7,6 +7,8 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
+import io.github.mataku.nikol.app.project.Project
+import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.Tab
@@ -47,6 +49,7 @@ class SidebarTest {
     terminals = (1..count).associate { TerminalId(it) to TerminalInfo(if (it == 1) "~/src" else "") },
     workspaces = (1..count).map { Workspace(WorkspaceId(it), listOf(Tab(TabId(it), TerminalId(it))), TabId(it)) },
     activeWorkspace = WorkspaceId(1),
+    projects = listOf(Project(ProjectId("a".repeat(32)), "Ruby 4.1", "", "", listOf("~/src"))),
   )
 
   private fun render() {
@@ -188,6 +191,14 @@ class SidebarTest {
     click(Offset(155f, 21f), PointerButton.Primary)
     click(Offset(181f, 21f), PointerButton.Primary)
     assertEquals(listOf(Command.TogglePopup("projects"), Command.OpenProjectForm()), commands)
+  }
+
+  @Test
+  fun withoutAProjectTheWorkspacesTakeItsPlace() {
+    state = workspaces(2).copy(projects = emptyList())
+    render()
+    click(Offset(181f, 21f), PointerButton.Primary)
+    assertEquals(listOf<Command>(Command.CreateWorkspace()), commands)
   }
 
   @Test
