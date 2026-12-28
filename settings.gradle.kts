@@ -39,7 +39,6 @@ include(":settings-core")
 include(":ui-core")
 // The site GitHub Pages serves, with the lens component catalog; not part of the app.
 include(":site")
-include(":test-support")
 // The `nikol` command (Kotlin/Native).
 include(":cli")
 // Nikol's detekt rules, about what the code of a file does.

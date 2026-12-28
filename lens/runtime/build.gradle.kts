@@ -33,7 +33,6 @@ kotlin {
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
       implementation(libs.roborazzi.compose.desktop)
-      implementation(project(":test-support"))
     }
   }
 }

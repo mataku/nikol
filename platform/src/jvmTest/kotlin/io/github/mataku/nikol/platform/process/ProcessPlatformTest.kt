@@ -9,7 +9,8 @@ import java.nio.file.Files
 import kotlin.io.path.deleteRecursively
 import kotlin.math.abs
 import kotlin.test.AfterTest
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -109,8 +110,8 @@ class ProcessPlatformTest {
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = "the tests of a Linux container may run as root, which can read any process")
   fun aProcessOfAnotherUserHasNoDirectory() {
-    macOnly("the tests of a Linux container may run as root, which can read any process")
     assertNull(platform.directory(1))
   }
 }

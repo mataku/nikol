@@ -6,7 +6,8 @@ import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.app.vt.GridPoint
 import io.github.mataku.nikol.app.vt.TerminalEngine
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Surface
 import java.io.File
@@ -15,11 +16,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@EnabledOnOs(OS.MAC, disabledReason = NEEDS_MENLO)
 class TerminalPainterTest {
-  init {
-    macOnly(NEEDS_MENLO)
-  }
-
   private val theme = Theme.DEFAULT
   private val glyphs = Glyphs(28f)
   private val size = GridSize(40, 10)

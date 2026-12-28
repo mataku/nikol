@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.ui.core
 
-import io.github.mataku.nikol.test.support.macOnly
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,8 +14,8 @@ class FontsTest {
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = MAC_FONTS)
   fun anInstalledFamilyIsUsed() {
-    macOnly(MAC_FONTS)
     assertEquals("Courier New", resolvedFamily("Courier New"))
   }
 
@@ -34,16 +35,16 @@ class FontsTest {
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = MAC_FONTS)
   fun theInterfaceUsesTheBundledFontByDefaultAndForAMissingFamily() {
-    macOnly(MAC_FONTS)
     assertEquals(null, resolvedInterfaceFamily(null))
     assertEquals(null, resolvedInterfaceFamily("No Such Font 4f2a"))
     assertEquals("Helvetica", resolvedInterfaceFamily("helvetica"))
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = MAC_FONTS)
   fun theInterfaceFontListHoldsProportionalFamiliesToo() {
-    macOnly(MAC_FONTS)
     val families = installedFamilies()
     assertTrue("Helvetica" in families)
     assertTrue("Menlo" in families)
@@ -51,8 +52,8 @@ class FontsTest {
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = MAC_FONTS)
   fun theFontListHoldsOnlyMonospacedFamilies() {
-    macOnly(MAC_FONTS)
     val families = monospaceFamilies()
     assertTrue("Menlo" in families)
     assertTrue("Courier New" in families)
@@ -62,8 +63,8 @@ class FontsTest {
   }
 
   @Test
+  @EnabledOnOs(OS.MAC, disabledReason = "fontconfig also lists a weight such as JetBrains Mono Light as a family, and gives JetBrains Mono for it")
   fun everyListedFamilyIsDrawnAsItself() {
-    macOnly("fontconfig also lists a weight such as JetBrains Mono Light as a family, and gives JetBrains Mono for it")
     val mismatched = monospaceFamilies().filter { resolvedFamily(it) != it }
     assertEquals(emptyList(), mismatched)
   }

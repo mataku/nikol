@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensLimits
-import org.junit.AfterClass
+import org.junit.jupiter.api.AfterAll
 import kotlin.test.AfterTest
 
 class LensServerEngineTest : EngineContractTest() {
@@ -21,7 +21,7 @@ class LensServerEngineTest : EngineContractTest() {
   companion object {
     private val pool = SharedServerPool()
 
-    @AfterClass
+    @AfterAll
     @JvmStatic
     fun closeServers() = pool.close()
   }
