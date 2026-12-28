@@ -83,7 +83,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
   fun run(first: Int) {
     // Taken before anything listens: an app that connected in between would be let in beside the first one, under the same connection number.
     monitor.locked { control = first }
-    val listener = if (TAKES_LATER_APPS) nikol_listen(socketPath) else -1
+    val listener = nikol_listen(socketPath)
     if (listener >= 0) {
       // Set first: an app the accept thread admits may say Keep at once.
       monitor.locked { listening = true }
@@ -91,7 +91,7 @@ class TerminalServer(private val helper: String, private val folder: String, pri
         monitor.locked { listening = false }
         close(listener)
       }
-    } else if (TAKES_LATER_APPS) {
+    } else {
       ServerLog.write("cannot listen at $socketPath, so programs end when the app leaves")
     }
     if (!foregrounds.start()) startThread { watchForegrounds() }

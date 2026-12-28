@@ -44,6 +44,11 @@ kotlin {
           includeDirs(interop)
         }
       }
+      compilations.getByName("test").cinterops {
+        create("tries") {
+          definitionFile.set(interop.resolve("peerTries.def"))
+        }
+      }
       binaries.all {
         // libghostty-vt opens shared memory, which the old glibc it is linked against keeps in a library of its own.
         linkerOpts("-lrt")
