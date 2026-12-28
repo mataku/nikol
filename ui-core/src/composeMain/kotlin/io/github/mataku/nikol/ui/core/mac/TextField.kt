@@ -14,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -41,7 +44,8 @@ fun MacTextField(value: String, onValueChange: (String) -> Unit, tag: String, mo
   LaunchedEffect(field) {
     snapshotFlow { field.text.toString() }.drop(1).collect { change(it) }
   }
-  Box(modifier.then(if (outlined) Modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs) else Modifier)) {
+  var focused by remember { mutableStateOf(false) }
+  Box(modifier.focusRing(focused, colors, if (outlined) 0.dp else Spacing.s, if (outlined) 0.dp else Spacing.xs).then(if (outlined) Modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs) else Modifier)) {
     if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
     BasicTextField(
       field,
@@ -49,7 +53,7 @@ fun MacTextField(value: String, onValueChange: (String) -> Unit, tag: String, mo
       lineLimits = TextFieldLineLimits.SingleLine,
       textStyle = text,
       cursorBrush = SolidColor(colors.text),
-      modifier = Modifier.fillMaxWidth().testTag(tag),
+      modifier = Modifier.fillMaxWidth().testTag(tag).onFocusChanged { focused = it.isFocused }.formField(LocalFormAnswers.current, field, severalLines = false),
     )
   }
 }
@@ -68,14 +72,15 @@ fun MacTextArea(value: String, onValueChange: (String) -> Unit, tag: String, mod
   LaunchedEffect(field) {
     snapshotFlow { field.text.toString() }.drop(1).collect { change(it) }
   }
-  Box(modifier.then(if (outlined) Modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs) else Modifier)) {
+  var focused by remember { mutableStateOf(false) }
+  Box(modifier.focusRing(focused, colors, if (outlined) 0.dp else Spacing.s).then(if (outlined) Modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs) else Modifier)) {
     if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
     BasicTextField(
       field,
       lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines),
       textStyle = text,
       cursorBrush = SolidColor(colors.text),
-      modifier = Modifier.fillMaxWidth().testTag(tag),
+      modifier = Modifier.fillMaxWidth().testTag(tag).onFocusChanged { focused = it.isFocused }.formField(LocalFormAnswers.current, field, severalLines = true),
     )
   }
 }

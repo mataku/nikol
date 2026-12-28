@@ -48,9 +48,12 @@ internal fun PushButton(text: String, onClick: () -> Unit, prominent: Boolean, m
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
   val fill = if (prominent) colors.accentButtonFill(pressed) else colors.buttonFill(pressed)
+  val focus = remember { KeyboardFocus() }
   Box(
     modifier = modifier
       .height(24.dp)
+      .keyboardFocus(focus)
+      .focusRing(focus.shown, colors, 1.dp)
       .buttonSurface(colors, fill)
       .macClickable(interactionSource, role = Role.Button, onClick = onClick)
       .padding(horizontal = Spacing.m),
