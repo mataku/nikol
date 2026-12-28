@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private const val FOLDER = "/tmp"
 private const val DEADLINE_MILLIS = 5000
 private const val ADMITTED = 0
 private const val SANDBOXED = 1
@@ -35,7 +36,8 @@ private const val UNKNOWN = -1
 
 /** Which peers the server takes for sandboxed, from the marks a sandbox leaves in `/proc`. */
 class PeerTest {
-  private val path = "/tmp/nikol-peer-${getpid()}"
+  private val name = "nikol-peer-${getpid()}"
+  private val path = "$FOLDER/$name"
   private val listener = nikol_listen(path)
 
   @AfterTest
@@ -45,7 +47,9 @@ class PeerTest {
   }
 
   private fun answerFor(mark: nikol_mark): Int = memScoped {
-    val peer = nikol_start_peer(path, mark)
+    val peer = nikol_start_peer(FOLDER, name, mark)
+    // Below, -1 would name every process there is.
+    assertTrue(peer > 0, "cannot fork")
     try {
       val waiting = alloc<pollfd>()
       waiting.fd = listener
@@ -83,10 +87,11 @@ class PeerTest {
   }
 
   @Test
-  fun aPeerUnderAFilterTheServerIsNotUnderIsSandboxed() {
-    // Only root enters one without no_new_privs, which the tests above cover.
-    if (getuid() != 0u) return
-    assertEquals(SANDBOXED, answerFor(nikol_mark.NIKOL_FILTER))
+  fun aPeerRootConfinedWithoutNoNewPrivsIsSandboxed() {
+    if (getuid() != 0u) return println("skipped: only root can leave these marks without no_new_privs")
+    for (mark in listOf(nikol_mark.NIKOL_FILTER, nikol_mark.NIKOL_MOUNT_NAMESPACE, nikol_mark.NIKOL_FEWER_CAPABILITIES, nikol_mark.NIKOL_ANOTHER_ROOT)) {
+      assertEquals(SANDBOXED, answerFor(mark), "$mark")
+    }
   }
 
   @Test
@@ -94,7 +99,7 @@ class PeerTest {
     assertEquals(SANDBOXED, answerFor(nikol_mark.NIKOL_USER_NAMESPACE))
   }
 
-  // Its number could be another process's by now.
+  // Nothing is left in /proc to read. That its number was not given to another process meanwhile is not tried here.
   @Test
   fun aPeerThatEndedIsUnknown() {
     assertEquals(UNKNOWN, answerFor(nikol_mark.NIKOL_ENDED))
