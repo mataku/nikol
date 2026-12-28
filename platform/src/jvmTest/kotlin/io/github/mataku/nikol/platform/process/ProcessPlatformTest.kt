@@ -74,7 +74,7 @@ class ProcessPlatformTest {
       checkOk(Libc.actionsAddOpen.invoke(actions, 0, arena.allocateFrom("/dev/null"), Libc.O_RDWR, 0.toShort()) as Int, "addopen")
       checkOk(Libc.actionsAddDup2.invoke(actions, 0, 1) as Int, "adddup2")
       checkOk(Libc.actionsAddDup2.invoke(actions, 0, 2) as Int, "adddup2")
-      platform.closeOthers(actions, 3)
+      platform.closeOthers(actions, 0..2)
       checkOk(Libc.attrSetFlags.invoke(attributes, platform.spawnFlags.toShort()) as Int, "setflags")
       checkOk(Libc.attrSetSigdefault.invoke(attributes, arena.allocate(platform.signalSetSize, 8).fill(-1)) as Int, "setsigdefault")
       checkOk(Libc.attrSetSigmask.invoke(attributes, arena.allocate(platform.signalSetSize, 8)) as Int, "setsigmask")

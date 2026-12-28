@@ -29,6 +29,7 @@ private const val DELETED = " (deleted)"
 internal object LinuxProcessPlatform : ProcessPlatform {
   private val libc = linker.defaultLookup()
   private val clockGettime = libc.function("clock_gettime", JAVA_INT, JAVA_INT, ADDRESS)
+  private val actionsAddClose = libc.function("posix_spawn_file_actions_addclose", JAVA_INT, ADDRESS, JAVA_INT)
   private val actionsAddClosefrom = libc.function("posix_spawn_file_actions_addclosefrom_np", JAVA_INT, ADDRESS, JAVA_INT)
 
   // Taken once: a process is known by its id and its start time, so the time must read the same on each call, which it would not with the clocks read again.
@@ -44,7 +45,11 @@ internal object LinuxProcessPlatform : ProcessPlatform {
   override val spawnActionsSize = 80L
   override val signalSetSize = 128L
 
-  override fun closeOthers(actions: MemorySegment, first: Int) = checkOk(actionsAddClosefrom.invoke(actions, first) as Int, "addclosefrom")
+  override fun closeOthers(actions: MemorySegment, made: IntRange) {
+    // One that is closed already is no error to the spawn.
+    for (descriptor in 0 until made.first) checkOk(actionsAddClose.invoke(actions, descriptor) as Int, "addclose")
+    checkOk(actionsAddClosefrom.invoke(actions, made.last + 1) as Int, "addclosefrom")
+  }
 
   override val passwdShellOffset = 40L
   override val passwdSize = 48L

@@ -296,7 +296,7 @@ class TerminalServerClient private constructor(private val control: Int, val ser
       attributesReady.getOrThrow()
       try {
         checkOk(Libc.actionsAddDup2.invoke(actions, serverSide, CONTROL_FD) as Int, "adddup2")
-        platform.closeOthers(actions, CONTROL_FD + 1)
+        platform.closeOthers(actions, CONTROL_FD..CONTROL_FD)
         checkOk(Libc.attrSetFlags.invoke(attributes, platform.spawnFlags.toShort()) as Int, "setflags")
         checkOk(Libc.attrSetSigdefault.invoke(attributes, arena.allocate(platform.signalSetSize, 8).fill(-1)) as Int, "setsigdefault")
         checkOk(Libc.attrSetSigmask.invoke(attributes, arena.allocate(platform.signalSetSize, 8)) as Int, "setsigmask")
