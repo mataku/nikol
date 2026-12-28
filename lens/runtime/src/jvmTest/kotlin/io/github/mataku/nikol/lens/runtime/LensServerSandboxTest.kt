@@ -7,6 +7,9 @@ import java.lang.foreign.Linker
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout
 import java.lang.invoke.MethodHandle
+import java.nio.file.Path
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.readLines
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,10 +18,6 @@ import kotlin.test.assertTrue
 
 /** The lens server is in a sandbox that takes files, programs, the network and other processes away from it, and says why when it cannot enter one. */
 class LensServerSandboxTest {
-  init {
-    macOnly("it asks macOS what the sandbox it gives the server allows")
-  }
-
   private val clients = mutableListOf<LensServerClient>()
 
   @AfterTest
@@ -26,9 +25,22 @@ class LensServerSandboxTest {
     clients.forEach { it.close() }
   }
 
+  @Suppress("PlatformApi") // The test's own choice by OS, of which nothing reaches the app.
+  @Test
+  fun theRunningServerIsInItsSandbox() {
+    val client = TestLensServers.start().also { clients += it }
+    if (System.getProperty("os.name").startsWith("Mac")) return assertEquals(DENIED, Sandbox.check(client.pid.toInt(), null))
+    // Under no_new_privs and a seccomp filter, each of its threads.
+    val states = Path.of("/proc/${client.pid}/task").listDirectoryEntries().map { thread ->
+      thread.resolve("status").readLines().filter { it.startsWith("NoNewPrivs:") || it.startsWith("Seccomp:") }.map { it.substringAfter(":").trim() }
+    }
+    assertEquals(setOf(listOf("1", "2")), states.toSet())
+  }
+
   // Asks the kernel what the server's sandbox would answer, without the server trying: a server taken over would try, and this one never does.
   @Test
   fun theServerMayNotReachFilesProgramsTheNetworkOrOtherProcesses() {
+    macOnly(ASKS_MACOS)
     val client = TestLensServers.start().also { clients += it }
     val pid = client.pid.toInt()
     val home = System.getProperty("user.home")
@@ -46,18 +58,20 @@ class LensServerSandboxTest {
   // Without it, the checks above would also pass if every answer were "denied".
   @Test
   fun aProcessOutsideASandboxIsAllowed() {
+    macOnly(ASKS_MACOS)
     val pid = ProcessHandle.current().pid().toInt()
     assertEquals(ALLOWED, Sandbox.check(pid, null))
     assertEquals(ALLOWED, Sandbox.check(pid, "file-read-data", "${System.getProperty("user.home")}/.gitconfig"))
   }
 
-  // A process already in a sandbox may not enter another, which stands in for a macOS that refuses the call.
   @Test
   fun aServerThatCannotEnterItsSandboxSaysWhyAndIsNotUsed() {
-    val failure = assertFailsWith<LensServerUnavailable> {
-      LensServerClient(TestLensServers.process(listOf("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)"))).also { clients += it }
+    for (without in WITHOUT_A_SANDBOX) {
+      val failure = assertFailsWith<LensServerUnavailable> {
+        LensServerClient(TestLensServers.process(without)).also { clients += it }
+      }
+      assertTrue("sandbox" in failure.message.orEmpty() && "Operation not permitted" in failure.message.orEmpty(), failure.message)
     }
-    assertTrue("sandbox" in failure.message.orEmpty() && "Operation not permitted" in failure.message.orEmpty(), failure.message)
   }
 
   private object Sandbox {
@@ -85,6 +99,8 @@ class LensServerSandboxTest {
   }
 
   private companion object {
+    const val ASKS_MACOS = "it asks macOS what the sandbox allows; SandboxTest of lens:server tries it on Linux"
+
     const val DENIED = 1
     const val ALLOWED = 0
     const val FILTER_NONE = 0

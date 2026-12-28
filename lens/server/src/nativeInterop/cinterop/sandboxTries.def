@@ -1,0 +1,98 @@
+package = io.github.mataku.nikol.lens.server.tries
+compilerOpts = -D_GNU_SOURCE
+headers = errno.h fcntl.h pthread.h signal.h string.h unistd.h netinet/in.h sys/prctl.h sys/mman.h sys/socket.h sys/syscall.h sys/un.h sys/wait.h
+---
+
+// What a server taken over would try, each true when it worked. In C, since the child of a fork has none of the Kotlin runtime's threads.
+
+static inline int nikol_opens(const char *path, int flags) {
+  int fd = open(path, flags, 0600);
+  if (fd < 0) return 0;
+  close(fd);
+  return 1;
+}
+
+static inline int nikol_connects(int port) {
+  struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+  int fd = socket(AF_INET, SOCK_STREAM, 0);
+  int connected = fd >= 0 && connect(fd, (struct sockaddr *)&to, sizeof to) == 0;
+  if (fd >= 0) close(fd);
+  return connected;
+}
+
+static inline int nikol_starts(const char *program) {
+  pid_t child = fork();
+  if (child == 0) {
+    execl(program, program, (char *)NULL);
+    _exit(127);
+  }
+  int status;
+  return child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+// Whether execve is reached at all: a filter that refuses fork would otherwise hide that it lets execve through.
+static inline int nikol_reaches_exec(void) {
+  char *const none[] = { NULL };
+  execve("/nikol-no-such-program", none, none);
+  return errno == ENOENT;
+}
+
+static inline void *nikol_nothing(void *argument) { return argument; }
+
+static inline int nikol_starts_thread(void) {
+  pthread_t thread;
+  return pthread_create(&thread, NULL, nikol_nothing, NULL) == 0 && pthread_join(thread, NULL) == 0;
+}
+
+enum nikol_try {
+  NIKOL_READS = 1,
+  NIKOL_WRITES = 2,
+  NIKOL_CONNECTS = 4,
+  NIKOL_STARTS = 8,
+  NIKOL_FORKS = 16,
+  NIKOL_SIGNALS = 32,
+  NIKOL_READS_MEMORY = 64,
+  NIKOL_STARTS_THREAD = 128,
+  NIKOL_REACHES_EXEC = 256,
+};
+
+static inline int nikol_try_all(const char *readable, const char *writable, int port, int other) {
+  int worked = 0;
+  if (nikol_opens(readable, O_RDONLY)) worked |= NIKOL_READS;
+  if (nikol_opens(writable, O_WRONLY | O_CREAT)) worked |= NIKOL_WRITES;
+  if (nikol_connects(port)) worked |= NIKOL_CONNECTS;
+  if (nikol_starts("/bin/true")) worked |= NIKOL_STARTS;
+  pid_t child = fork();
+  if (child == 0) _exit(0);
+  if (child > 0) {
+    waitpid(child, NULL, 0);
+    worked |= NIKOL_FORKS;
+  }
+  if (kill(other, 0) == 0) worked |= NIKOL_SIGNALS;
+  if (nikol_opens("/proc/self/mem", O_RDWR)) worked |= NIKOL_READS_MEMORY;
+  if (nikol_starts_thread()) worked |= NIKOL_STARTS_THREAD;
+  if (nikol_reaches_exec()) worked |= NIKOL_REACHES_EXEC;
+  return worked;
+}
+
+// An int the child of a fork can answer in, or NULL.
+static inline int *nikol_shared_int(void) {
+  void *shared = mmap(NULL, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+  return shared == MAP_FAILED ? NULL : shared;
+}
+
+static inline void nikol_free_shared_int(int *shared) { munmap(shared, sizeof(int)); }
+
+// A socket listening on a port of its own of the loopback, whose number is put in port.
+static inline int nikol_listen(int *port) {
+  struct sockaddr_in at = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+  socklen_t size = sizeof at;
+  int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0) return -1;
+  if (bind(fd, (struct sockaddr *)&at, size) != 0 || listen(fd, 8) != 0 || getsockname(fd, (struct sockaddr *)&at, &size) != 0) {
+    close(fd);
+    return -1;
+  }
+  *port = ntohs(at.sin_port);
+  return fd;
+}

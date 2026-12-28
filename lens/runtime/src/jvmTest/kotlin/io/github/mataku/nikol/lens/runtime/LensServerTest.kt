@@ -85,7 +85,8 @@ class LensServerTest {
 
   private fun rssKb(pid: Long): Long = ProcessBuilder("ps", "-o", "rss=", "-p", pid.toString()).start().inputStream.bufferedReader().readText().trim().toLong()
 
-  private fun threads(pid: Long): Int = ProcessBuilder("ps", "-M", "-p", pid.toString()).start().inputStream.bufferedReader().readLines().size - 1
+  // ps -M lists the threads on macOS alone.
+  private fun threads(pid: Long): Int = File("/proc/$pid/task").list()?.size ?: ProcessBuilder("ps", "-M", "-p", pid.toString()).start().inputStream.bufferedReader().readLines().size - 1
 
   @Test
   fun aServerThatEndsFailsEveryLensAsEnded() {
@@ -299,6 +300,7 @@ class LensServerTest {
     }
     cycle(50)
     val threadsBefore = threads(client.pid)
+    assertTrue(threadsBefore > 1, "the main thread and at least the lens's")
     val rssBefore = rssKb(client.pid)
     cycle(200)
     val threadsAfter = threads(client.pid)

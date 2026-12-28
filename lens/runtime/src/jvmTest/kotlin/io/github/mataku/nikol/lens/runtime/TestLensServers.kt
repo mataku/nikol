@@ -1,20 +1,14 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensLimits
-import io.github.mataku.nikol.test.support.macOnly
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 
-internal const val NEEDS_LENS_SERVER = "nikol-lens-server is built for macOS alone"
-
 /** Starts the lens server that `jvmTest` builds, as the app will: with an empty environment, but for malloc's checks. */
 object TestLensServers {
   val path: String
-    get() {
-      macOnly(NEEDS_LENS_SERVER)
-      return checkNotNull(System.getProperty("nikol.lensServer")) { "nikol.lensServer is not set" }
-    }
+    get() = checkNotNull(System.getProperty("nikol.lensServer")) { "nikol.lensServer is not set" }
 
   /** Starts the server, after [wrapper] when given, a command that runs the server as its last arguments. */
   fun process(wrapper: List<String> = emptyList()): Process {

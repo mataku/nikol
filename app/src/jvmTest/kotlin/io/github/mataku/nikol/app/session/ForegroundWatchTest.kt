@@ -104,6 +104,7 @@ class ForegroundWatchTest {
 
   @Test
   fun aLoopOfShortCommandsIsLookedAtAFewTimesASecondRatherThanForEachCommand() {
+    macOnly("Linux tells no process that a shell started a program, so one that starts later without a key typed is not seen")
     start()
     val before = looks.get()
     val began = System.nanoTime()

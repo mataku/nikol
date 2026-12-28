@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.lens.runtime
 
-import io.github.mataku.nikol.test.support.macOnly
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -355,7 +354,6 @@ class LensActionsTest {
   // As the app runs them: in a lens server, one for each run, which goes with the run.
   @Test
   fun anActionRunsInALensServerOfItsOwnThatEndsWithIt() {
-    macOnly(NEEDS_LENS_SERVER)
     val started = java.util.concurrent.CopyOnWriteArrayList<Process>()
     val servers = LensServers(start = { TestLensServers.process().also(started::add) }, log = { record(logged, it) })
     try {
