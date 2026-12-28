@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.concurrent.atomic.AtomicInteger
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -26,6 +27,7 @@ class LensActionsTest {
   private val logged = mutableListOf<String>()
   private val ended = mutableListOf<String>()
   private val changes = Changes()
+  private val listings = AtomicInteger()
   private val stateFlow = MutableStateFlow(LensState(emptyList(), focused = true))
   private var made: LensActions? = null
 
@@ -40,7 +42,10 @@ class LensActionsTest {
     engines = engines,
     secondMillis = secondMillis,
   ).also {
-    it.afterListing = changes::changed
+    it.afterListing = {
+      listings.incrementAndGet()
+      changes.changed()
+    }
     it.afterRun = { id -> record(ended, id) }
     made = it
     it.start()
@@ -106,7 +111,9 @@ class LensActionsTest {
   fun anActionAddedLaterIsListedWithoutBeingRun() {
     folder.createDirectories()
     val actions = actions()
-    actions.awaitListed { it.isEmpty() }
+    // The first listing itself, not an empty list, which is there before it: a file written while the folder's watch still starts may be reported by nothing.
+    changes.await { listings.get() > 0 }
+    assertEquals(emptyList(), actions.listed.value)
     write("late.js", """nikol.run("clipboard.write", { text: "ran at listing" }); nikol.action({ run() {} });""")
 
     assertEquals(listOf(ListedAction("late", "late")), actions.awaitListed { it.isNotEmpty() })
