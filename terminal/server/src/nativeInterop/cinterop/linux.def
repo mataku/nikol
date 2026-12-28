@@ -1,7 +1,7 @@
 package = io.github.mataku.nikol.terminal.server.system
 compilerOpts = -D_GNU_SOURCE
 linkerOpts = -lutil -ldl
-headers = errno.h pty.h poll.h sys/epoll.h sys/eventfd.h sys/file.h sys/ioctl.h sys/socket.h sys/syscall.h sys/un.h sys/stat.h sys/wait.h spawn.h signal.h fcntl.h unistd.h pthread.h dlfcn.h stdio.h stdlib.h string.h posix.h
+headers = dirent.h errno.h pty.h poll.h sys/epoll.h sys/eventfd.h sys/file.h sys/ioctl.h sys/socket.h sys/syscall.h sys/un.h sys/stat.h sys/wait.h spawn.h signal.h fcntl.h unistd.h pthread.h dlfcn.h stdio.h stdlib.h string.h posix.h
 ---
 
 // The sysroot's glibc is older than these; the flag and the two calls are looked up in, or passed to, the one the server runs with.
@@ -68,11 +68,110 @@ static inline int nikol_parent(int pid) {
   return end != NULL && sscanf(end, ") %*c %d", &parent) == 1 ? parent : -1;
 }
 
-// Whether the peer runs in a sandbox cannot be told, so none may stand in for the app, should the server ever listen here (LaterApps.kt).
+// The sysroot's headers are older than this.
+#define NIKOL_SO_PEERPIDFD 77
+#define NIKOL_PIDFD_SEND_SIGNAL 424
+
+// The number after name in a /proc status file, or -1.
+static inline int nikol_status_number(const char *status, const char *name) {
+  const char *line = strstr(status, name);
+  int number;
+  return line != NULL && sscanf(line + strlen(name), "%d", &number) == 1 ? number : -1;
+}
+
+// Whether the line of a /proc status file that starts with name is the same in both.
+static inline int nikol_same_line(const char *own, const char *theirs, const char *name) {
+  const char *a = strstr(own, name), *b = strstr(theirs, name);
+  if (a == NULL || b == NULL) return 0;
+  size_t length = strcspn(a + 1, "\n") + 1;
+  return strncmp(a, b, length + 1) == 0;
+}
+
+// Whether a thread bears a mark a sandbox leaves: 1 yes, 0 no, -1 unknown, -2 when it ended. own is the server's own status.
+static inline int nikol_thread_sandboxed(int pid, const char *thread, const char *own) {
+  char file[64], status[4096];
+  snprintf(file, sizeof file, "task/%s/status", thread);
+  if (nikol_read_proc(pid, file, status, sizeof status) <= 0) return errno == ENOENT || errno == ESRCH ? -2 : -1;
+  // From the line break on: the name, which the program chooses, is on the first line, with its own line breaks escaped.
+  int privileges = nikol_status_number(status, "\nNoNewPrivs:");
+  int filters = nikol_status_number(own, "\nSeccomp_filters:");
+  int count = nikol_status_number(status, "\nSeccomp_filters:");
+  if (privileges < 0 || filters < 0 || count < 0) return -1;
+  return privileges != 0 || count > filters || !nikol_same_line(own, status, "\nCapEff:") || !nikol_same_line(own, status, "\nCapBnd:");
+}
+
+// Whether name, a link in /proc/<pid>, leads where the server's own does: 1 yes, 0 no, -1 unknown.
+static inline int nikol_same_link(int pid, const char *name) {
+  char path[64], own[1024], theirs[1024];
+  snprintf(path, sizeof path, "/proc/self/%s", name);
+  ssize_t length = readlink(path, own, sizeof own);
+  snprintf(path, sizeof path, "/proc/%d/%s", pid, name);
+  ssize_t other = readlink(path, theirs, sizeof theirs);
+  // One that fills the buffer may have been cut.
+  if (length <= 0 || other <= 0 || length == sizeof own || other == sizeof theirs) return -1;
+  return length == other && memcmp(own, theirs, length) == 0;
+}
+
+// The profile AppArmor or SELinux holds the process to, its length, 0 when the system has neither, or -1.
+static inline int nikol_profile(int pid, char *buffer, size_t size) {
+  int length = nikol_read_proc(pid, "attr/current", buffer, size);
+  return length < 0 && errno == EINVAL ? 0 : length;
+}
+
+// Whether a thread of the process bears a mark a sandbox leaves: 1 yes, 0 no, -1 unknown, -2 when one ended meanwhile.
+static inline int nikol_threads_sandboxed(int pid, const char *own) {
+  char path[64];
+  snprintf(path, sizeof path, "/proc/%d/task", pid);
+  DIR *threads = opendir(path);
+  if (threads == NULL) return -1;
+  int seen = 0, sandboxed = 0;
+  struct dirent *thread;
+  while (sandboxed == 0 && (thread = readdir(threads)) != NULL) {
+    if (thread->d_name[0] == '.') continue;
+    seen++;
+    sandboxed = nikol_thread_sandboxed(pid, thread->d_name, own);
+  }
+  closedir(threads);
+  return sandboxed == 0 && seen == 0 ? -1 : sandboxed;
+}
+
+// Whether the process bears a mark a sandbox leaves: 1 yes, 0 no, -1 unknown.
+// The links and the profile are those of its first thread: to put only another thread elsewhere takes root's rights, and a program started from that one shows its own.
+static inline int nikol_process_sandboxed(int pid) {
+  static const char *const links[] = { "ns/user", "ns/mnt", "ns/pid", "ns/net", "ns/ipc", "ns/uts", "ns/cgroup", "root" };
+  for (size_t i = 0; i < sizeof links / sizeof links[0]; i++) {
+    int same = nikol_same_link(pid, links[i]);
+    if (same != 1) return same == 0 ? 1 : -1;
+  }
+  char own[4096], theirs[4096];
+  int length = nikol_profile(getpid(), own, sizeof own), other = nikol_profile(pid, theirs, sizeof theirs);
+  if (length < 0 || other < 0) return -1;
+  if (length != other || memcmp(own, theirs, length) != 0) return 1;
+
+  if (nikol_read_proc(getpid(), "status", own, sizeof own) <= 0) return -1;
+  // Looked at again when a thread ended meanwhile, since the listing can then step over another. A program that starts and ends threads without a pause stays unknown.
+  int sandboxed = -2;
+  for (int look = 0; look < 10 && sandboxed == -2; look++) sandboxed = nikol_threads_sandboxed(pid, own);
+  return sandboxed == -2 ? -1 : sandboxed;
+}
+
+// The peer's pid, and whether it runs in a sandbox: 1 yes, 0 no, -1 unknown.
+// Linux has no call that says so, so this looks for the marks: without root's rights, a process enters Landlock or a seccomp filter only under no_new_privs, which it cannot take back.
+// It misses a program of root's that entered Landlock without it, or as many filters as the server is under.
 static inline int nikol_peer(int fd, int *pid) {
-  (void)fd;
   *pid = 0;
-  return -1;
+  struct ucred peer;
+  socklen_t length = sizeof peer;
+  if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) != 0 || peer.pid <= 0) return -1;
+  int pidfd;
+  length = sizeof pidfd;
+  if (getsockopt(fd, SOL_SOCKET, NIKOL_SO_PEERPIDFD, &pidfd, &length) != 0) return -1;
+  *pid = peer.pid;
+  int sandboxed = nikol_process_sandboxed(peer.pid);
+  // Asked last: while the process that connected is there, its number was no other's during the reads above.
+  if (syscall(NIKOL_PIDFD_SEND_SIGNAL, pidfd, 0, NULL, 0) != 0) sandboxed = -1;
+  close(pidfd);
+  return sandboxed;
 }
 
 static inline void nikol_random(unsigned char *buffer, size_t size) {

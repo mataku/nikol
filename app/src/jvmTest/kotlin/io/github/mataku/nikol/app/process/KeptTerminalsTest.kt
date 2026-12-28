@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.app.process
 
-import io.github.mataku.nikol.app.NEEDS_LATER_APPS
 import io.github.mataku.nikol.platform.process.Libc
 import io.github.mataku.nikol.platform.process.ServerLibc
 import io.github.mataku.nikol.app.session.KeptServer
@@ -23,7 +22,6 @@ import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.app.terminal.shellEnvironment
 import io.github.mataku.nikol.app.vt.TerminalEngine
 import io.github.mataku.nikol.app.vt.Vt
-import io.github.mataku.nikol.test.support.macOnly
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.foreign.Arena
@@ -162,7 +160,6 @@ class KeptTerminalsTest {
 
   @Test
   fun aKeptProgramRunsOnAndTakesInputAfterTheAppComesBack() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (process, recorder) = open(first, "echo before; read line; echo got \$line; sleep 30")
     recorder.awaitText("before")
@@ -184,7 +181,6 @@ class KeptTerminalsTest {
   // The server keeps its copy of a handed socket until the app says it has it, so an app that goes first must not leave the server writing the terminal's snapshot to it for ever.
   @Test
   fun anAppThatLeavesBeforeItsSocketArrivesDoesNotHoldTheTerminal() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val live = openWithLongSnapshot(first)
     leave(first)
@@ -195,7 +191,6 @@ class KeptTerminalsTest {
   // The server takes the next app before it has let go of every terminal of the last one, and must not take the next app's terminals from it then.
   @Test
   fun anAppKeepsItsTerminalsWhileTheServerStillLetsGoOfTheLastAppsOnes() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     // The server lets go of the terminals in the order they were opened: it waits at the first, and letting go of the last tells that it is past the one between.
     val held = openWithLongSnapshot(first)
@@ -311,7 +306,6 @@ class KeptTerminalsTest {
   // A Received for the first id would let go of the copy kept for the second before the app has it.
   @Test
   fun theServerRefusesATerminalAttachedTwiceOnOneConnection() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (process, recorder) = open(first, "echo started; sleep 30")
     recorder.awaitText("started")
@@ -337,7 +331,6 @@ class KeptTerminalsTest {
   // Bytes lost or sent twice where the snapshot meets the output would break the run of numbers on the screen.
   @Test
   fun theSnapshotMeetsTheOutputWithoutAGapOrAnOverlap() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val stop = File(marks, "stop")
     // Counts until told to stop rather than to a fixed number: a small one can be reached before the app is back, and a large one takes a slow machine longer than the test waits.
@@ -363,7 +356,6 @@ class KeptTerminalsTest {
 
   @Test
   fun aTerminalThatEndedWhileTheAppWasAwayIsReportedOnce() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (stays, staysRecorder) = open(first, "echo up; sleep 30")
     val go = File(marks, "go")
@@ -382,7 +374,6 @@ class KeptTerminalsTest {
 
   @Test
   fun theServerEndsAfterItsLastKeptTerminalAndLeavesItsExitBehind() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val go = File(marks, "go")
     val (process, recorder) = open(first, "echo up; ${waitFor(go)}; exit 4")
@@ -397,7 +388,6 @@ class KeptTerminalsTest {
   // Keep is reset once an app leaves, so a peer that then connects and goes without a word must not be taken for an app that kept nothing.
   @Test
   fun aPeerThatLeavesWithoutHelloEndsNoKeptProgram() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (process, recorder) = open(first, "echo up; sleep 30")
     recorder.awaitText("up")
@@ -412,7 +402,6 @@ class KeptTerminalsTest {
 
   @Test
   fun aPeerThatNeverSaysHelloIsLetGoAndKeepsNothingFromTheNextApp() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (process, recorder) = open(first, "echo up; sleep 60")
     recorder.awaitText("up")
@@ -466,7 +455,6 @@ class KeptTerminalsTest {
 
   @Test
   fun aSecondAppIsRefusedWhileOneIsConnected() {
-    macOnly(NEEDS_LATER_APPS)
     client()
     assertEquals(null, TerminalServerClient.connect(folder.path))
   }
@@ -483,7 +471,6 @@ class KeptTerminalsTest {
   // A program in a tab must not get every other tab's input.
   @Test
   fun aProgramInATerminalCannotConnect() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val go = File(marks, "go")
     val probed = File(marks, "probed").also { makeFifo(it.toPath()) }
@@ -499,12 +486,14 @@ class KeptTerminalsTest {
     assertContains(screen, "refused")
   }
 
+  @Suppress("PlatformApi") // The test's own choice by OS, of which nothing reaches the app.
   @Test
   fun aSandboxedProcessCannotConnect() {
-    macOnly(NEEDS_LATER_APPS)
+    // On Linux a process cannot enter a sandbox without no_new_privs, unless it is root's, and it is what the server goes by.
+    val inASandbox = if (System.getProperty("os.name").startsWith("Mac")) listOf("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)") else listOf("setpriv", "--no-new-privs")
     val first = client()
     leaveOpen(first)
-    val sandboxed = ProcessBuilder(listOf("/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)") + probe(0.5)).start()
+    val sandboxed = ProcessBuilder(inASandbox + probe(0.5)).start()
     assertEquals("refused", sandboxed.inputStream.bufferedReader().readText().trim())
     val plain = ProcessBuilder(probe(0.5)).start()
     assertEquals("admitted", plain.inputStream.bufferedReader().readText().trim())
@@ -513,7 +502,6 @@ class KeptTerminalsTest {
   // A second server would take the socket's name, and the first, with its programs, could never be reached again.
   @Test
   fun aSecondServerInTheSameFolderLeavesTheFirstReachableWithoutTheAppWaitingForIt() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (process, recorder) = open(first, "echo up; sleep 30")
     recorder.awaitText("up")
@@ -528,7 +516,6 @@ class KeptTerminalsTest {
 
   @Test
   fun anAppLaunchedRightAfterAQuitGetsAServer() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (_, recorder) = open(first, "trap '' HUP; echo up; while :; do sleep 0.1; done")
     recorder.awaitText("up")
@@ -539,7 +526,6 @@ class KeptTerminalsTest {
 
   @Test
   fun aBusyServerIsNotMistakenForNone() {
-    macOnly(NEEDS_LATER_APPS)
     client()
     assertEquals(TerminalServerClient.Found.Busy, TerminalServerClient.find(folder.path))
   }
@@ -561,7 +547,6 @@ class KeptTerminalsTest {
 
   @Test
   fun reportsWhileTheAppIsAwayComeBackInOrderWithoutTheShellsOwn() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     // The status is printed by a child that is in front, as an agent's would be; the shell's own report is not taken.
     val report = "printf '\\033]7501;state=working:app=fake\\007'"
@@ -592,7 +577,6 @@ class KeptTerminalsTest {
 
   @Test
   fun aProgramThatStartsAndEndsWhileTheAppIsAwayIsRecordedByTheServerItself() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val go = File(marks, "go")
     val done = File(marks, "done").also { makeFifo(it.toPath()) }
@@ -612,7 +596,6 @@ class KeptTerminalsTest {
 
   @Test
   fun aTabConnectsAgainWithItsScreenTitleAndPastEvents() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val title = "printf '\\033]2;kept title\\007'"
     val (process, recorder) = open(first, "$title; echo on screen; sleep 30")
@@ -644,7 +627,6 @@ class KeptTerminalsTest {
 
   @Test
   fun aDiscardedTerminalEnds() {
-    macOnly(NEEDS_LATER_APPS)
     val first = client()
     val (process, recorder) = open(first, "echo up; sleep 30")
     recorder.awaitText("up")
