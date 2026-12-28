@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.ui
 
-import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
+import io.github.mataku.nikol.app.NEEDS_MENLO
 import io.github.mataku.nikol.test.support.macOnly
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.withTimeout
@@ -49,7 +49,7 @@ import kotlin.test.fail
 
 class TerminalViewTest {
   init {
-    macOnly(NEEDS_NATIVE_FILES)
+    macOnly(NEEDS_MENLO)
   }
 
   private val theme = Theme.DEFAULT

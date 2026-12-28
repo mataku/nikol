@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.app.process
 
-import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.app.terminal.Foreground
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.TerminalProcess
@@ -119,6 +118,19 @@ abstract class TerminalProcessContract {
   }
 
   @Test
+  fun exitIsReportedWhileABackgroundChildGoesOnWriting() {
+    val (_, recorder) = run("trap '' HUP; (while echo more; do :; done) & exit 0")
+    assertTrue(recorder.awaitExit(3))
+  }
+
+  @Test
+  fun allAProgramPrintsBeforeItEndsIsDelivered() {
+    val (_, recorder) = run("seq 20000; printf last")
+    assertTrue(recorder.awaitExit())
+    assertTrue(recorder.text.endsWith("20000\r\nlast"), recorder.text.takeLast(40))
+  }
+
+  @Test
   fun closeEndsAProgramThatIgnoresHangup() {
     val (process, recorder) = run("trap '' HUP; echo ready; while :; do sleep 0.1; done")
     recorder.awaitText("ready")
@@ -159,6 +171,7 @@ abstract class TerminalProcessContract {
 
   @Test
   fun foregroundProcessFollowsTheProgramTheShellStartsAndTellsItFromTheShell() {
+    needsZsh()
     val process = newProcess(listOf("/bin/zsh", "-f", "-i"), shellEnvironment(System.getenv(), "/bin/zsh"))
     started += process
     val recorder = Recorder()
@@ -176,6 +189,7 @@ abstract class TerminalProcessContract {
   // The interactive zsh ends with a builtin: zsh execs a last command such as `sleep`, so the terminal stays with that ended group, and the script's `read` then stops it with SIGTTIN, which brings the shell back as Ctrl+Z would.
   @Test
   fun commandsAProgramRunsNeverPutTheShellInFront() {
+    needsZsh()
     val folder = Files.createTempDirectory("nikol-agent").toFile()
     try {
       val agent = File(folder, "agent.sh")
@@ -239,6 +253,11 @@ abstract class TerminalProcessContract {
     assertNull(process.foreground()?.name)
   }
 
+  /** Every Mac has zsh; on Linux it is a package of its own. */
+  private fun needsZsh() {
+    if (!File("/bin/zsh").canExecute()) macOnly("zsh is not installed")
+  }
+
   // Polled, as the app does: the system tells no one when a terminal's foreground group or a process's directory changes.
   private fun awaitForeground(process: TerminalProcess, expected: String) {
     val deadline = System.nanoTime() + 5_000_000_000
@@ -248,6 +267,7 @@ abstract class TerminalProcessContract {
 
   @Test
   fun directoryFollowsTheShell() {
+    needsZsh()
     val home = Files.createTempDirectory("nikol-pty").toFile().canonicalFile
     val inner = File(home, "inner").apply { mkdir() }
     try {
@@ -296,7 +316,6 @@ abstract class TerminalProcessContract {
 
 class PtyProcessTest : TerminalProcessContract() {
   override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess {
-    macOnly(NEEDS_NATIVE_FILES)
     return PtyProcess(argv, environment, directory, fallbackDirectory, killAfterMillis = 200)
   }
 
@@ -331,13 +350,11 @@ class PtyProcessTest : TerminalProcessContract() {
 
 class DeferredProcessTest : TerminalProcessContract() {
   override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess {
-    macOnly(NEEDS_NATIVE_FILES)
     return DeferredProcess { PtyProcess(argv, environment, directory, fallbackDirectory, killAfterMillis = 200) }
   }
 
   @Test
   fun startReturnsWhileTheProcessIsStillBeingChosenAndWhatCameMeanwhileReachesIt() {
-    macOnly(NEEDS_NATIVE_FILES)
     val chosen = CountDownLatch(1)
     val process = DeferredProcess {
       chosen.await()

@@ -45,6 +45,9 @@ internal object MacProcessPlatform : ProcessPlatform {
 
   override val fallbackShell = "/bin/zsh"
 
+  // The terminal is taken from every process once the one that leads its session ends.
+  override fun outputWait(terminal: Int, pid: Int): OutputWait? = null
+
   override fun commandLine(command: String) = listOf("/bin/zsh", "-f", "-c", command)
 
   override val idleCommandLine = listOf("/bin/sleep", "2147483647")

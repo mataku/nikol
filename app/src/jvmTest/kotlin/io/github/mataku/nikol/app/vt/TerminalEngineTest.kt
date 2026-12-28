@@ -1,13 +1,11 @@
 package io.github.mataku.nikol.app.vt
 
-import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.app.input.LinkTarget
 import io.github.mataku.nikol.app.input.Links
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.PasteResult
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.settings.core.terminal.Theme
-import io.github.mataku.nikol.test.support.macOnly
 import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -18,10 +16,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TerminalEngineTest {
-  init {
-    macOnly(NEEDS_NATIVE_FILES)
-  }
-
   private class Recorder : TerminalEngine.Events {
     val replies = StringBuilder()
     val statuses = ArrayList<ProgramStatus>()

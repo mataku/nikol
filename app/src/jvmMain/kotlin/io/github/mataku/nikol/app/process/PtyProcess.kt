@@ -180,11 +180,13 @@ class PtyProcess(
   private fun readLoop(listener: TerminalProcess.Listener) = Arena.ofConfined().use { arena ->
     val native = arena.allocate(READ_BUFFER.toLong())
     val buffer = ByteArray(READ_BUFFER)
-    while (true) {
-      val count = Libc.read.invoke(master, native, READ_BUFFER.toLong()) as Long
-      if (count <= 0) break
-      MemorySegment.copy(native, JAVA_BYTE, 0, buffer, 0, count.toInt())
-      listener.onOutput(buffer, count.toInt())
+    platform.outputWait(master, pid).use { wait ->
+      while (wait == null || wait.await()) {
+        val count = Libc.read.invoke(master, native, READ_BUFFER.toLong()) as Long
+        if (count <= 0) break
+        MemorySegment.copy(native, JAVA_BYTE, 0, buffer, 0, count.toInt())
+        listener.onOutput(buffer, count.toInt())
+      }
     }
   }
 
@@ -228,6 +230,7 @@ class PtyProcess(
   }
 
   // Closing under a blocked writer would block too, and could hit a descriptor number that was already reused.
+  // On Linux it can stay blocked, and the master open, until a program left behind lets go of the terminal; left so, as only tests run there.
   private fun release(writerEnded: Boolean) = synchronized(lock) {
     if (writerEnded) Libc.close.invoke(master) as Int
     master = -1

@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.app.session
 
-import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.app.process.PtyProcess
 import io.github.mataku.nikol.app.process.makeFifo
@@ -27,10 +26,6 @@ import kotlin.test.fail
 
 // Real shells in real terminals, with no timer looking at the foreground: every change must come from an event.
 class ForegroundWatchTest {
-  init {
-    macOnly(NEEDS_NATIVE_FILES)
-  }
-
   private val id = TerminalId(1)
   private val changes = LinkedBlockingQueue<TerminalEvent.ForegroundChanged>()
   private val looks = AtomicInteger()
@@ -97,6 +92,7 @@ class ForegroundWatchTest {
 
   @Test
   fun aProgramThatReplacesItselfIsSeenUnderItsNewName() {
+    macOnly("Linux tells no process that another replaced its program")
     start()
     // Not sh: macOS's /bin/sh hands itself to bash or dash, and shows under that name.
     type("perl -e 'select(undef, undef, undef, 0.3); exec \"cat\"'\r")

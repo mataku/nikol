@@ -32,6 +32,12 @@ interface ProcessPlatform {
   /** The shell of an account that names none. */
   val fallbackShell: String
 
+  /**
+   * What to wait on before each read of [terminal], the app's end of the terminal that [pid], a child not waited for yet, runs in.
+   * Null where the read itself returns once the program ends, even while a program it left behind holds the terminal.
+   */
+  fun outputWait(terminal: Int, pid: Int): OutputWait?
+
   /** Runs [command] in a shell that reads none of the user's startup files. */
   fun commandLine(command: String): List<String>
 

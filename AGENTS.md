@@ -21,7 +21,7 @@ libghostty-vt provides parsing, screen state, scrollback, selection, search, key
 
 ## Commands
 
-Run `scripts/build-native.sh` once after cloning: it builds the files in `native/` that the app and the tests load, and needs the Xcode command line tools. A git worktree uses the main checkout's (`docs/development/tooling.md`, "Native files").
+Run `scripts/build-native.sh` once after cloning: it builds the files in `native/` that the app and the tests load, and needs the Xcode command line tools, or on x86-64 Linux, where the tests alone run, a C compiler, `curl`, `shasum` and `xz`. A git worktree uses the main checkout's (`docs/development/tooling.md`, "Native files").
 
 - `./gradlew run` starts the app.
 - `./gradlew jvmTest` runs the JVM tests of every module; it builds the `nikol` command and the lens server first, which some tests start.

@@ -37,7 +37,7 @@ Konsist is pinned in `gradle/libs.versions.toml`; it runs in the test JVM only a
 
 ## Native files
 
-`scripts/build-native.sh` downloads the pinned libghostty-vt release, checks its SHA-256, and builds the files in `native/` that the app and the tests load. It needs the Xcode command line tools. A git worktree without its own `native/` uses the main checkout's when those were built from the libghostty-vt version and the `native/ctty.c` the worktree has (`native/stamp`), so a worktree needs no run of its own; the tests, `./gradlew run` and the packaged app all use them.
+`scripts/build-native.sh` downloads the pinned libghostty-vt release, checks its SHA-256, and builds the files in `native/` that the app and the tests load. It needs the Xcode command line tools. On x86-64 Linux, for which no release has a library, it builds libghostty-vt from the pinned source with the pinned Zig, which takes a few minutes and is done once per version, against an old glibc that Kotlin/Native can link, and leaves out the web view library; it needs a C compiler, `curl`, `shasum` and `xz` there. A git worktree without its own `native/` uses the main checkout's when those were built from the libghostty-vt version and the `native/ctty.c` the worktree has (`native/stamp`), so a worktree needs no run of its own; the tests, `./gradlew run` and the packaged app all use them.
 
 ## Tests and lint
 
