@@ -65,7 +65,7 @@ val MODULES_WITH_VIEWS = setOf("app", "ui-core", "lens/runtime")
 const val PLATFORM_MODULE = "platform"
 
 // A composable given all of AppState runs again on every change of it, several times a second while agents work (AGENTS.md).
-// Also collections that change in place: config/compose-stability.conf declares collections stable, so Compose would treat a changed one as the same value and skip.
+// Also collections that change in place: build-logic/compose-stability.conf declares collections stable, so Compose would treat a changed one as the same value and skip.
 private const val READ_ONLY = "pass a read-only copy; Compose takes a collection as unchanged while it is the same instance."
 
 val COMPOSABLE_PARAMETER_TYPES = mapOf(
