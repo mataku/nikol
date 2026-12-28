@@ -120,6 +120,7 @@ class AppStore(
   private var nextLensNotice = 1
   private var appliedTheme: Theme? = null
   private val savedTaskTexts = ArrayDeque<String>()
+  private val soundLimit = SoundLimit()
 
   // Before the first workspace opens there is nothing to save, and saving then would write an empty layout over the one about to be restored.
   @Volatile
@@ -737,7 +738,9 @@ class AppStore(
     val shown = terminalNotices(state.value, terminal, found, nextNotice) ?: return
     nextNotice += shown.notices.size
     mutableState.update { it.copy(notices = (it.notices + shown.notices).takeLast(MAX_NOTICES)) }
-    shown.sound?.let { state.value.settings.notices[it].sound }?.let(sounds::play)
+    val kind = shown.sound ?: return
+    val sound = state.value.settings.notices[kind].sound ?: return
+    if (soundLimit.plays(terminal, kind, clock())) sounds.play(sound)
   }
 
 
@@ -938,6 +941,7 @@ class AppStore(
     if (id in state.value.scheduler.terminals) changeScheduler { scheduler -> scheduler.copy(runs = scheduler.runs.filter { it.terminal != id }) }
     quitIfEmpty()
     host.release(id)
+    soundLimit.forget(id)
     workers.forEach { run(Command.CloseTerminal(it.terminal)) }
   }
 
