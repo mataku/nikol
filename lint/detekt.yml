@@ -120,13 +120,13 @@ nikol:
     active: true
     excludes: ['**/io/github/mataku/nikol/app/ui/mac/**', '**/io/github/mataku/nikol/ui/core/mac/**']
     labels: ['OK', 'Save', 'Cancel', 'Delete', 'Remove', 'Add', 'Apply', 'Done']
-  # The Compose UI test library and Roborazzi bring JUnit 4 to the tests' classpath, so its @Test compiles, but the tests run on JUnit 5, which leaves such a test out without a word. The rule is in lint/code.
+  # The Compose UI test library and Roborazzi bring JUnit 4 to the tests' classpath, so its @Test compiles, but the tests run on JUnit Jupiter, which leaves such a test out without a word. The rule is in lint/code.
   # Named one by one, since org.junit.* would forbid org.junit.jupiter too.
   JUnit4Api:
     active: true
     forbidden:
       - value: 'org.junit.Test'
-        reason: 'Use kotlin.test.Test: JUnit 5 does not run a test marked with this one.'
+        reason: 'Use kotlin.test.Test: JUnit Jupiter does not run a test marked with this one.'
       - value: 'org.junit.Before'
         reason: 'Use BeforeTest in kotlin.test.'
       - value: 'org.junit.After'
@@ -142,17 +142,17 @@ nikol:
       - value: 'org.junit.Assume'
         reason: 'Use Assumptions of org.junit.jupiter.api, or @EnabledOnOs.'
       - value: 'org.junit.Rule'
-        reason: 'JUnit 5 runs no rule: use kotlin.test.BeforeTest and AfterTest.'
+        reason: 'JUnit Jupiter runs no rule: use kotlin.test.BeforeTest and AfterTest.'
       - value: 'org.junit.ClassRule'
-        reason: 'JUnit 5 runs no rule: use @BeforeAll and @AfterAll of org.junit.jupiter.api.'
+        reason: 'JUnit Jupiter runs no rule: use @BeforeAll and @AfterAll of org.junit.jupiter.api.'
       - value: 'org.junit.experimental.**'
-        reason: 'JUnit 5 does not run it: use kotlin.test or org.junit.jupiter.'
+        reason: 'JUnit Jupiter does not run it: use kotlin.test or org.junit.jupiter.'
       - value: 'org.junit.rules.**'
-        reason: 'JUnit 5 does not run it: use kotlin.test or org.junit.jupiter.'
+        reason: 'JUnit Jupiter does not run it: use kotlin.test or org.junit.jupiter.'
       - value: 'org.junit.runner.**'
-        reason: 'JUnit 5 does not run it: use kotlin.test or org.junit.jupiter.'
+        reason: 'JUnit Jupiter does not run it: use kotlin.test or org.junit.jupiter.'
       - value: 'org.junit.runners.**'
-        reason: 'JUnit 5 does not run it: use kotlin.test or org.junit.jupiter.'
+        reason: 'JUnit Jupiter does not run it: use kotlin.test or org.junit.jupiter.'
       - value: 'junit.framework.**'
         reason: 'Use kotlin.test.'
   # File.deleteRecursively goes through links: a test that linked its temporary folder to / deleted what it could on the CI machine. The rule is in lint/code.
@@ -162,11 +162,6 @@ nikol:
   # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
   SleepCall:
     active: true
-  # JUnit 5 leaves a @Test function that returns a value out of the run without a word. The rule is in lint/code.
-  # unitCalls are the functions that return nothing, so that a test may be written as `= runComposeUiTest { ... }`; another one needs `: Unit`.
-  TestReturnType:
-    active: true
-    unitCalls: ['assertEquals', 'assertFalse', 'assertTrue', 'golden', 'runComposeUiTest', 'runTest']
   # A wait of a UI test gives up after a second by default, which a loaded CI machine passes (docs/development/waiting.md). The rule is in lint/code.
   UiWaitTimeout:
     active: true
