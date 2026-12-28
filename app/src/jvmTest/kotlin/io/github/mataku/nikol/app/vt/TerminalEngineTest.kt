@@ -69,7 +69,7 @@ class TerminalEngineTest {
   }.trimEnd()
 
   @Test
-  fun cellLayoutMatchesTheLoadedLibrary() = CellLayout.verify()
+  fun cellLayoutMatchesTheLoadedLibrary(): Unit = CellLayout.verify()
 
   @Test
   fun synchronizedOutputIsTrackedAndReportedAsSupported() {
@@ -157,7 +157,7 @@ class TerminalEngineTest {
   }
 
   @Test
-  fun structLayoutsMatchTheLoadedLibrary() = Layouts.verify()
+  fun structLayoutsMatchTheLoadedLibrary(): Unit = Layouts.verify()
 
   private fun feedLines(count: Int) = feed((1..count).joinToString("\r\n") { "line$it" })
 

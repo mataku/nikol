@@ -63,7 +63,7 @@ class RoleListTest {
   }
 
   @Test
-  fun choosingASetWhileTheCopyRunsNeitherReopensTheSheetNorChangesWhatIsCopied() = runBlocking {
+  fun choosingASetWhileTheCopyRunsNeitherReopensTheSheetNorChangesWhatIsCopied(): Unit = runBlocking {
     val editor = SlowCopy()
     val roles = withContext(ui) { RoleList(editor, scope, Dispatchers.IO) }
     withContext(ui) { roles.openTemplateSet() }
