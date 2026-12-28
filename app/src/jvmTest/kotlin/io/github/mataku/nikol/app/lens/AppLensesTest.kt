@@ -83,8 +83,9 @@ class AppLensesTest {
         withTimeout(20_000) {
           lenses.actions.listed.first { it.isNotEmpty() }
           lenses.actions.run("ask")
-          // The second question: the first was answered with nothing by the close.
-          val second = state.first { it.overlays.actionQuestion != null }.overlays.actionQuestion!!
+          // The second question: the first was answered with nothing by the close. Waited for by its command, since the state shows the first one too, until its close a moment later.
+          commands.first { list -> list.count { it is Command.ShowActionQuestion } == 2 }
+          val second = state.value.overlays.actionQuestion!!
           val asked = lenses.actions.question.first { it?.number == second }!!
           assertEquals("second", ((asked.tree as LensNode.Column).children.single() as LensNode.TextField).placeholder)
           lenses.actions.input(second, "key", JsonObject(mapOf("key" to JsonPrimitive("enter"))))
