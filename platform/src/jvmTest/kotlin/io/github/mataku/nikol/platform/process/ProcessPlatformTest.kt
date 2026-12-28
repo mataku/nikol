@@ -64,7 +64,7 @@ class ProcessPlatformTest {
 
   // In a session of its own, with nothing but its standard descriptors: PtyProcess and TerminalServerClient start programs this way.
   @Test
-  fun aSpawnedProgramGetsNoneOfOurDescriptors() = Arena.ofConfined().use { arena ->
+  fun aSpawnedProgramGetsNoneOfOurDescriptors(): Unit = Arena.ofConfined().use { arena ->
     val held = Libc.open.invoke(arena.allocateFrom("/dev/null"), 0) as Int
     val output = File(directory, "out")
     val actions = arena.allocate(platform.spawnActionsSize, 8)

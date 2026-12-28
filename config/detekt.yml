@@ -127,6 +127,11 @@ nikol:
   # A poll that must stay takes @Suppress("SleepCall") with the event that is missing and why the interval is what it is.
   SleepCall:
     active: true
+  # JUnit 5 leaves a @Test function that returns a value out of the run without a word. The rule is in lint/code.
+  # unitCalls are the functions that return nothing, so that a test may be written as `= runComposeUiTest { ... }`; another one needs `: Unit`.
+  TestReturnType:
+    active: true
+    unitCalls: ['assertEquals', 'assertFalse', 'assertTrue', 'golden', 'runComposeUiTest', 'runTest']
   # A wait of a UI test gives up after a second by default, which a loaded CI machine passes (docs/development/waiting.md). The rule is in lint/code.
   UiWaitTimeout:
     active: true

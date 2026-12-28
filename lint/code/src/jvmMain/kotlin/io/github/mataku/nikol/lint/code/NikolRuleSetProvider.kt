@@ -21,6 +21,7 @@ class NikolRuleSetProvider : RuleSetProvider {
       RuleName("PlatformPath") to ::PlatformPath,
       RuleName("SleepCall") to ::SleepCall,
       RuleName("SpacingLiteral") to ::SpacingLiteral,
+      RuleName("TestReturnType") to ::TestReturnType,
       RuleName("UiWaitTimeout") to ::UiWaitTimeout,
     ),
   )
