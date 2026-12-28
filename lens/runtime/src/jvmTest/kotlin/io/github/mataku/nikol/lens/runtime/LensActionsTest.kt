@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.concurrent.atomic.AtomicInteger
@@ -111,12 +112,17 @@ class LensActionsTest {
   fun anActionAddedLaterIsListedWithoutBeingRun() {
     folder.createDirectories()
     val actions = actions()
-    // The first listing itself, not an empty list, which is there before it: a file written while the folder's watch still starts may be reported by nothing.
+    // The first listing itself, not an empty list, which is there before it.
     changes.await { listings.get() > 0 }
     assertEquals(emptyList(), actions.listed.value)
-    write("late.js", """nikol.run("clipboard.write", { text: "ran at listing" }); nikol.action({ run() {} });""")
+    // Written again until it is listed: a write right after the listing can land before macOS reports changes in the folder, and nothing says when it does.
+    val deadline = System.nanoTime() + 10_000_000_000
+    do {
+      write("late.js", """nikol.run("clipboard.write", { text: "ran at listing" }); nikol.action({ run() {} });""")
+      val listed = runBlocking { withTimeoutOrNull(1_000) { actions.listed.first { it.isNotEmpty() } } }
+    } while (listed == null && System.nanoTime() < deadline)
 
-    assertEquals(listOf(ListedAction("late", "late")), actions.awaitListed { it.isNotEmpty() })
+    assertEquals(listOf(ListedAction("late", "late")), actions.listed.value)
     assertEquals(emptyList(), read(commands))
   }
 
