@@ -264,7 +264,7 @@ fun launchApp(launch: AppLaunch) {
 }
 
 private fun sidebarOverride(layout: LensLayout?): SidebarOverride? = layout?.let {
-  SidebarOverride(if (it.layout == "nested") SidebarLayout.NESTED else SidebarLayout.SPLIT, it.lensName)
+  SidebarOverride(if (it.layout == "split") SidebarLayout.SPLIT else SidebarLayout.NESTED, it.lensName)
 }
 
 // A file that exists but cannot be read counts as unreadable rather than missing, so that it is never overwritten with the defaults.

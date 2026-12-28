@@ -184,9 +184,9 @@ class AppLensStateTest {
   // A sidebar lens's manifest may ask for its layout, which then wins over the settings.
   @Test
   fun theSidebarLayoutIsTheSettingsUnlessTheSidebarLensAsksForAnother() {
-    assertEquals("split", lensState(state).sidebar.layout)
-    assertEquals("nested", lensState(state.copy(settings = Settings(sidebar = SidebarSettings(SidebarLayout.NESTED)))).sidebar.layout)
-    assertEquals("nested", lensState(state, sidebarLayout = "nested").sidebar.layout)
+    assertEquals("nested", lensState(state).sidebar.layout)
+    assertEquals("split", lensState(state.copy(settings = Settings(sidebar = SidebarSettings(SidebarLayout.SPLIT)))).sidebar.layout)
+    assertEquals("split", lensState(state, sidebarLayout = "split").sidebar.layout)
   }
 
   @Test

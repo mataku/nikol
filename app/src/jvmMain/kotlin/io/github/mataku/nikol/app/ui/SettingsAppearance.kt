@@ -121,14 +121,14 @@ private fun workspaceOrderLabel(order: WorkspaceOrder): String = when (order) {
 }
 
 const val SIDEBAR_LAYOUT_NOTE =
-  "Agents in a list of their own below the workspaces, or under the workspace they run in. A sidebar lens that sets its layout in its manifest overrides this."
+  "Agents under the workspace they run in, or in a list of their own below the workspaces. A sidebar lens that sets its layout in its manifest overrides this."
 
 /** The layout the running sidebar lens's manifest sets in place of the settings', and the lens's name. */
 data class SidebarOverride(val layout: SidebarLayout, val lensName: String)
 
 private fun sidebarLayoutLabel(layout: SidebarLayout): String = when (layout) {
-  SidebarLayout.SPLIT -> "Workspaces and agents apart"
   SidebarLayout.NESTED -> "Agents under workspaces"
+  SidebarLayout.SPLIT -> "Workspaces and agents apart"
 }
 
 @Composable

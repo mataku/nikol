@@ -1327,8 +1327,8 @@ class AppStoreTest {
   @Test
   fun theSidebarLayoutIsSaved() {
     val store = storeWith(LoadedSettings(Settings(), SettingsLoad.OK))
-    store.run(Command.SetSidebarLayout(SidebarLayout.NESTED))
-    assertEquals(Settings(sidebar = SidebarSettings(SidebarLayout.NESTED)), store.state.value.settings)
+    store.run(Command.SetSidebarLayout(SidebarLayout.SPLIT))
+    assertEquals(Settings(sidebar = SidebarSettings(SidebarLayout.SPLIT)), store.state.value.settings)
     assertEquals(store.state.value.settings, saved.last())
   }
 

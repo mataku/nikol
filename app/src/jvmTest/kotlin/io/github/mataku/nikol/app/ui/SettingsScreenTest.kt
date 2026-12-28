@@ -102,11 +102,11 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun choosingAgentsUnderWorkspacesSetsTheSidebarLayout() = runComposeUiTest {
+  fun choosingWorkspacesAndAgentsApartSetsTheSidebarLayout() = runComposeUiTest {
     setContent(screen(Settings(), pane = SettingsPage.APPEARANCE))
-    onNodeWithTag("sidebar-layout").performScrollTo().assertTextEquals("Workspaces and agents apart").performClick()
-    onNodeWithTag("sidebar-layout-item-Agents under workspaces").performClick()
-    assertEquals(listOf<Command>(Command.SetSidebarLayout(SidebarLayout.NESTED)), commands)
+    onNodeWithTag("sidebar-layout").performScrollTo().assertTextEquals("Agents under workspaces").performClick()
+    onNodeWithTag("sidebar-layout-item-Workspaces and agents apart").performClick()
+    assertEquals(listOf<Command>(Command.SetSidebarLayout(SidebarLayout.SPLIT)), commands)
   }
 
   @Test

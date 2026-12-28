@@ -44,11 +44,11 @@ class SettingsCodecTest {
   }
 
   @Test
-  fun theSidebarIsSplitUnlessSetToNested() {
-    assertEquals(SidebarLayout.SPLIT, SettingsCodec.load("{}").settings.sidebar.layout)
-    val nested = Settings(sidebar = SidebarSettings(SidebarLayout.NESTED))
-    assertTrue("\"layout\": \"nested\"" in SettingsCodec.encode(nested))
-    assertEquals(LoadedSettings(nested, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(nested)))
+  fun theSidebarIsNestedUnlessSetToSplit() {
+    assertEquals(SidebarLayout.NESTED, SettingsCodec.load("{}").settings.sidebar.layout)
+    val split = Settings(sidebar = SidebarSettings(SidebarLayout.SPLIT))
+    assertTrue("\"layout\": \"split\"" in SettingsCodec.encode(split))
+    assertEquals(LoadedSettings(split, SettingsLoad.OK), SettingsCodec.load(SettingsCodec.encode(split)))
   }
 
   @Test
@@ -60,9 +60,10 @@ class SettingsCodecTest {
   }
 
   @Test
-  fun anUnknownSidebarLayoutOpensTheSplitSidebar() {
+  fun anUnknownSidebarLayoutOpensTheNestedSidebar() {
     val loaded = SettingsCodec.load("""{"fontSize":16,"sidebar":{"layout":"tree"}}""")
     assertEquals(LoadedSettings(Settings(fontSize = 16), SettingsLoad.PARTIAL), loaded)
+    assertEquals(SidebarLayout.NESTED, loaded.settings.sidebar.layout)
   }
 
   @Test

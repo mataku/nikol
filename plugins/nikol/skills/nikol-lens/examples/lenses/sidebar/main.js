@@ -319,6 +319,6 @@ const idOf = (key) => Number(key.split(":")[1]);
 nikol.register({
   render(state) {
     const agents = agentLines(state);
-    return state.sidebar.layout === "nested" ? nestedView(state, agents) : splitView(state, agents);
+    return state.sidebar.layout === "split" ? splitView(state, agents) : nestedView(state, agents);
   },
 });

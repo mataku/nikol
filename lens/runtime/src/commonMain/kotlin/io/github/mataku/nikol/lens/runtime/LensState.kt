@@ -76,9 +76,9 @@ data class LensKey(
   @EncodeDefault(EncodeDefault.Mode.NEVER) val id: String? = null,
 )
 
-/** [layout] is `split` or `nested`: the settings' layout, or the one the running sidebar lens's manifest asks for. [sections] are its parts, from the top. */
+/** [layout] is `nested` or `split`: the settings' layout, or the one the running sidebar lens's manifest asks for. [sections] are its parts, from the top. */
 @Serializable
-data class LensSidebar(val layout: String = "split", val sections: List<String> = listOf("projects", "workspaces"))
+data class LensSidebar(val layout: String = "nested", val sections: List<String> = listOf("projects", "workspaces"))
 
 /**
  * Something a header button can open: [id] is what `ui.headerButton` names it by, and [kind] is `popup`, `side`, `panel` or `scheduler`.
