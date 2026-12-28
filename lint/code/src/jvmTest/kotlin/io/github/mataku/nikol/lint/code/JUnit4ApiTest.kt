@@ -29,7 +29,7 @@ class JUnit4ApiTest {
   }
 
   @Test
-  fun `takes kotlin test and JUnit 5`() {
+  fun `takes kotlin test and JUnit Jupiter`() {
     val code = """
       import kotlin.test.Test
       import org.junit.jupiter.api.condition.EnabledOnOs
