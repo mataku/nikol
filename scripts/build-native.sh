@@ -11,25 +11,29 @@ NATIVE="$(cd "$(dirname "$0")/.." && pwd)/native"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-if [ ! -f "$NATIVE/vt/$SLICE/libghostty-vt.a" ]; then
-  echo "Downloading $URL"
-  curl -fsSL -o "$WORK/$ZIP" "$URL"
-  echo "$SHA256  $WORK/$ZIP" | shasum -a 256 -c -
-  mkdir "$WORK/vt"
-  unzip -q "$WORK/$ZIP" -d "$WORK/vt"
-  mkdir -p "$NATIVE"
-  rm -rf "$NATIVE/vt"
-  mv "$WORK/vt" "$NATIVE/vt"
-fi
+build_macos() {
+  if [ ! -f "$NATIVE/vt/$SLICE/libghostty-vt.a" ]; then
+    echo "Downloading $URL"
+    curl -fsSL -o "$WORK/$ZIP" "$URL"
+    echo "$SHA256  $WORK/$ZIP" | shasum -a 256 -c -
+    mkdir "$WORK/vt"
+    unzip -q "$WORK/$ZIP" -d "$WORK/vt"
+    mkdir -p "$NATIVE"
+    rm -rf "$NATIVE/vt"
+    mv "$WORK/vt" "$NATIVE/vt"
+  fi
 
-clang -dynamiclib -arch arm64 \
-  -Wl,-force_load,"$NATIVE/vt/$SLICE/libghostty-vt.a" \
-  -install_name @rpath/libghostty-vt.1.dylib \
-  -o "$NATIVE/libghostty-vt.1.dylib"
-clang -O2 -arch arm64 -o "$NATIVE/ctty" "$NATIVE/ctty.c"
-clang -dynamiclib -O2 -arch arm64 -fobjc-arc -mmacosx-version-min=26.0 \
-  -framework AppKit -framework WebKit \
-  -install_name @rpath/libnikol-webview.dylib \
-  -o "$NATIVE/libnikol-webview.dylib" "$NATIVE/webview.m"
+  clang -dynamiclib -arch arm64 \
+    -Wl,-force_load,"$NATIVE/vt/$SLICE/libghostty-vt.a" \
+    -install_name @rpath/libghostty-vt.1.dylib \
+    -o "$NATIVE/libghostty-vt.1.dylib"
+  clang -O2 -arch arm64 -o "$NATIVE/ctty" "$NATIVE/ctty.c"
+  clang -dynamiclib -O2 -arch arm64 -fobjc-arc -mmacosx-version-min=26.0 \
+    -framework AppKit -framework WebKit \
+    -install_name @rpath/libnikol-webview.dylib \
+    -o "$NATIVE/libnikol-webview.dylib" "$NATIVE/webview.m"
+}
+
+build_macos
 echo "$VERSION $(shasum -a 256 "$NATIVE/ctty.c" | cut -d " " -f 1) $(shasum -a 256 "$NATIVE/webview.m" | cut -d " " -f 1)" > "$NATIVE/stamp"
-echo "Built $NATIVE/libghostty-vt.1.dylib, $NATIVE/ctty and $NATIVE/libnikol-webview.dylib"
+echo "Built the files in $NATIVE"
