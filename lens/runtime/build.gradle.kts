@@ -2,9 +2,9 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
 plugins {
   id("nikol.multiplatform")
+  id("nikol.compose")
   alias(libs.plugins.kotlinSerialization)
   alias(libs.plugins.composeMultiplatform)
-  alias(libs.plugins.composeCompiler)
 }
 
 kotlin {
@@ -39,11 +39,6 @@ kotlin {
 
 composeCompiler {
   targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm, KotlinPlatformType.wasm))
-  stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
-  if (providers.gradleProperty("composeReports").isPresent) {
-    reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
-    metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
-  }
 }
 
 // Some tests check the lens guide, the examples and the agent skill against each other, all in the repository's root.

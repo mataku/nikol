@@ -4,8 +4,8 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
 plugins {
   id("nikol.multiplatform")
+  id("nikol.compose")
   alias(libs.plugins.composeMultiplatform)
-  alias(libs.plugins.composeCompiler)
   alias(libs.plugins.licensee)
 }
 
@@ -40,7 +40,6 @@ licensee {
 
 composeCompiler {
   targetKotlinPlatforms.set(setOf(KotlinPlatformType.wasm))
-  stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
 }
 
 // What the catalog ships besides the libraries licensee finds, in two lists.

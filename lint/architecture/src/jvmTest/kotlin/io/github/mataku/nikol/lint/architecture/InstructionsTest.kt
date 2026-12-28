@@ -96,7 +96,7 @@ class InstructionsTest {
 
   @Test
   fun `every excludes of detekt's config matches a file`() {
-    val patterns = files.filter { it.startsWith("config/detekt") && it.endsWith(".yml") }
+    val patterns = files.filter { it.startsWith("lint/detekt") && it.endsWith(".yml") }
       .flatMap { Regex("""'(\*\*/[^']+)'""").findAll(root.resolve(it).readText()).map { match -> match.groupValues[1] } }.distinct()
     assertTrue(patterns.isNotEmpty())
     val unmatched = patterns.filter { pattern -> files.none { glob(pattern).matches("/$it") } }

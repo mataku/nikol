@@ -23,7 +23,7 @@ tasks.withType<Test>().configureEach {
     .withPathSensitivity(PathSensitivity.RELATIVE)
   // InstructionsTest reads these, and which files the repository has: a file renamed anywhere can leave a path behind in them.
   val instructions = listOf(
-    "AGENTS.md", "docs/development/*.md", "config/detekt*.yml", "build-logic/src/main/kotlin/*.gradle.kts",
+    "AGENTS.md", "docs/development/*.md", "lint/detekt*.yml", "build-logic/src/main/kotlin/*.gradle.kts",
     "gradle/libs.versions.toml", "scripts/build-native.sh", "app/src/jvmMain/resources/acknowledgements/native.json",
   )
   inputs.files(rootProject.fileTree(rootDir) { include(instructions) })

@@ -3,7 +3,7 @@ plugins {
 }
 
 detekt {
-  config.setFrom(rootProject.layout.projectDirectory.file("config/detekt.yml"))
+  config.setFrom(rootProject.layout.projectDirectory.file("lint/detekt.yml"))
   buildUponDefaultConfig = false
 }
 
@@ -28,11 +28,11 @@ fun detektTasks(kind: String) = provider {
 // One baseline for all of a module's main code: an entry names a file and a declaration, not a source set, so that moving a file from jvmMain to commonMain leaves it as it is.
 // detekt's baseline tasks write one file per source set; copy what they find into this one.
 val mainBaseline = layout.projectDirectory.file("config/detekt-baseline-main.xml")
-val sharedConfig = rootProject.layout.projectDirectory.file("config/detekt.yml")
-val testConfig = rootProject.layout.projectDirectory.file("config/detekt-test.yml")
+val sharedConfig = rootProject.layout.projectDirectory.file("lint/detekt.yml")
+val testConfig = rootProject.layout.projectDirectory.file("lint/detekt-test.yml")
 tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
   if (name.endsWith("MainSourceSet") && mainBaseline.asFile.exists()) baseline.set(mainBaseline)
-  // The tests' code gets only the rules config/detekt-test.yml leaves on, such as SleepCall: the rest are about the app's code.
+  // The tests' code gets only the rules lint/detekt-test.yml leaves on, such as SleepCall: the rest are about the app's code.
   if (name.endsWith("TestSourceSet")) config.setFrom(sharedConfig, testConfig)
 }
 // The baseline tasks get the same configs as the tasks whose findings they record, so that a baseline holds what that task reports.

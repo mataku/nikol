@@ -7,8 +7,8 @@ import java.nio.file.Path
 
 plugins {
   id("nikol.multiplatform")
+  id("nikol.compose")
   alias(libs.plugins.composeMultiplatform)
-  alias(libs.plugins.composeCompiler)
   alias(libs.plugins.kotlinSerialization)
   alias(libs.plugins.licensee)
 }
@@ -59,11 +59,6 @@ licensee {
 // Adding the Compose runtime to commonMain instead would let Compose state leak into code that must stay toolkit free.
 composeCompiler {
   targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm))
-  stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
-  if (providers.gradleProperty("composeReports").isPresent) {
-    reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
-    metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
-  }
 }
 
 @Suppress("UNCHECKED_CAST")

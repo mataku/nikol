@@ -2,8 +2,8 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
 plugins {
   id("nikol.multiplatform")
+  id("nikol.compose")
   alias(libs.plugins.composeMultiplatform)
-  alias(libs.plugins.composeCompiler)
 }
 
 kotlin {
@@ -33,11 +33,6 @@ kotlin {
 
 composeCompiler {
   targetKotlinPlatforms.set(setOf(KotlinPlatformType.jvm, KotlinPlatformType.wasm))
-  stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
-  if (providers.gradleProperty("composeReports").isPresent) {
-    reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
-    metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
-  }
 }
 
 tasks.withType<Test>().configureEach {
