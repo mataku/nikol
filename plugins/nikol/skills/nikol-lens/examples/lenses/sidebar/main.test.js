@@ -257,3 +257,11 @@ test("every part the user can click, choose from or drag has a function, in both
     assert.deepEqual(logs, []);
   }
 });
+
+test("the projects' section shows only while a project is open or not done yet", () => {
+  const ids = (projects, workspaces = []) => sectionsOf({ workspaces, projects, sidebar: { sections: ["projects", "workspaces"] } }).map((section) => section.id);
+  assert.deepEqual(ids([]), ["workspaces"]);
+  assert.deepEqual(ids([{ id: "a", done: true }]), ["workspaces"]);
+  assert.deepEqual(ids([{ id: "a", done: true }, { id: "b", done: false }]), ["projects", "workspaces"]);
+  assert.deepEqual(ids([{ id: "a", done: true }], [{ id: 1, name: "Ruby 4.1", project: "a", tabs: [] }]), ["projects", "workspaces"]);
+});

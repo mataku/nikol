@@ -89,7 +89,7 @@ fun main(args: Array<String>) {
     val popupLenses by lenses.popups.popupLenses.collectAsState()
     val keys = remember(popupLenses) { keyMap(Settings().keys, popupLenses.map { PopupLens(it.id, it.name) }) }
     val host = remember { AppWindowHost(terminals = sessions::get, agentIconFiles = { emptyMap() }, onFirstSize = {}, windowSize = DOC_SHOTS_WINDOW_SIZE) }
-    AppWindow(scene.state, keys, popupLenses, lenses, host) {}
+    AppWindow(scene.state, keys, popupLenses, lenses, host, frontRequests = 0) {}
     LaunchedEffect(Unit) { announceReady(lenses, scene) }
   }
 }

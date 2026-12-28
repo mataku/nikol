@@ -8,6 +8,7 @@ import io.github.mataku.nikol.ui.core.mac.MenuBarContent
 import io.github.mataku.nikol.ui.core.mac.LocalMenuBar
 import io.github.mataku.nikol.app.state.namedWorkspaces
 import io.github.mataku.nikol.app.chrome.appMenuBar
+import io.github.mataku.nikol.app.chrome.chosenInAnotherWindow
 import io.github.mataku.nikol.app.ui.keyShortcutOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -175,6 +176,7 @@ fun launchApp(launch: AppLaunch) {
   val settingsFrontRequests = mutableIntStateOf(0)
   val aboutFrontRequests = mutableIntStateOf(0)
   val projectFrontRequests = mutableIntStateOf(0)
+  val mainFrontRequests = mutableIntStateOf(0)
   // Set once the lenses exist, which themselves take this function.
   var runAction: (String) -> Unit = {}
   val actionPresses = ActionPresses(MonotonicClock::millis)
@@ -239,10 +241,17 @@ fun launchApp(launch: AppLaunch) {
     val menuNames = remember(state) { state.namedWorkspaces().map { it.second } }
     val projectMenu = remember(state.projects, state.currentWorkspace?.project) { ProjectMenu(state.projects.filter { !it.done }.map { it.id to it.title }, state.currentWorkspace?.project?.id) }
     val menuBar = remember(keys, menuNames, projectMenu) { MenuBarContent(appMenuBar(keys, menuNames, projectMenu), run, ::keyShortcutOf) }
-    CompositionLocalProvider(LocalMenuBar provides menuBar) {
-      AppWindow(state, keys, popupLenses, appLenses, windowHost, run)
+    // A popup shows in the main window, so choosing it in another one brings the main window to the front.
+    val otherMenuBar = remember(menuBar) {
+      menuBar.copy(onAction = { command ->
+        if (command is Command.TogglePopup) mainFrontRequests.intValue++
+        chosenInAnotherWindow(command, store.state.value.overlays.popupLens)?.let(run)
+      })
+    }
+    CompositionLocalProvider(LocalMenuBar provides menuBar) { AppWindow(state, keys, popupLenses, appLenses, windowHost, mainFrontRequests.intValue, run) }
+    CompositionLocalProvider(LocalMenuBar provides otherMenuBar) {
       if (state.overlays.showingAbout) AboutWindow(aboutFrontRequests.intValue, state.theme, run)
-      state.overlays.projectForm?.let { ProjectFormWindow(it, state.projectFormStart(it), projectFrontRequests.intValue, keys, menuBar, state.theme, run) }
+      state.overlays.projectForm?.let { ProjectFormWindow(it, state.projectFormStart(it), projectFrontRequests.intValue, keys, otherMenuBar, state.theme, run) }
       state.overlays.settingsWindow?.let { page ->
         val sidebarLayout by appLenses.sidebar.layout.collectAsState()
         SettingsWindow(

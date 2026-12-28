@@ -16,6 +16,9 @@ private val MINIMIZE_KEY = KeyChord("m", cmd = true)
 /** Whether a menu item acts on the terminal on screen, which it must not do from another window that has text of its own: Paste would type into an agent there. */
 fun actsOnTerminalText(command: Command): Boolean = command is Command.Copy || command is Command.Paste || command is Command.OpenFind || command is Command.FindNext || command is Command.FindPrevious
 
+/** What an item chosen in a window other than the main one runs, or null when what it opens, [popupLens], already shows in the main window: behind the other window, closing it would look like nothing happened. */
+fun chosenInAnotherWindow(command: Command, popupLens: String?): Command? = command.takeUnless { it is Command.TogglePopup && it.id == popupLens }
+
 /** The projects the menu opens, by id and title, and the one on screen, which it edits. */
 data class ProjectMenu(val projects: List<Pair<ProjectId, String>> = emptyList(), val current: ProjectId? = null)
 
@@ -37,6 +40,8 @@ fun appMenuBar(keys: KeyMap, workspaceNames: List<String>, projects: ProjectMenu
         "Project",
         listOf(MenuEntry.Item("New…", Command.OpenProjectForm(), null)) +
           listOfNotNull(projects.current?.let { MenuEntry.Item("Edit Current…", Command.OpenProjectForm(it), null) }) +
+          // The done projects are only in this list, and the sidebar, whose heading opens it too, shows no section of projects once all are done.
+          MenuEntry.Item("Show All", Command.TogglePopup("projects"), null) +
           (if (projects.projects.isEmpty()) emptyList() else listOf(separator)) +
           projects.projects.map { (id, title) -> MenuEntry.Item(title, Command.OpenProject(id), null) },
       ),

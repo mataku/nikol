@@ -68,7 +68,7 @@ class AppMenusTest {
   fun theProjectMenuListsProjectsAndEditsTheOneOnScreen() {
     val ruby = ProjectId("a".repeat(32))
     val projects = ProjectMenu(listOf(ruby to "Ruby 4.1"), null)
-    assertEquals(listOf("New…", "Ruby 4.1"), menu(appMenuBar(KeyMap.DEFAULT, emptyList(), projects), "Project").entries.filterIsInstance<MenuEntry.Item<Command>>().map { it.title })
+    assertEquals(listOf("New…", "Show All", "Ruby 4.1"), menu(appMenuBar(KeyMap.DEFAULT, emptyList(), projects), "Project").entries.filterIsInstance<MenuEntry.Item<Command>>().map { it.title })
     val model = appMenuBar(KeyMap.DEFAULT, emptyList(), projects.copy(current = ruby))
     assertEquals(Command.OpenProject(ruby), item(model, "Project", "Ruby 4.1").action)
     assertEquals(Command.OpenProjectForm(ruby), item(model, "Project", "Edit Current…").action)
@@ -100,5 +100,14 @@ class AppMenusTest {
     val names = appMenuBar(KeyMap.DEFAULT, listOf("a")).menus.filter { it.title != "Project" }.flatMap { it.entries }.filterIsInstance<MenuEntry.Item<Command>>().map { it.action.name }
     assertTrue(names.isNotEmpty())
     assertTrue(names.all { it in io.github.mataku.nikol.settings.core.input.KEY_COMMANDS }, "$names")
+  }
+
+  @Test
+  fun fromAnotherWindowShowAllNeverClosesTheListOfProjects() {
+    val showAll = item(appMenuBar(KeyMap.DEFAULT, emptyList()), "Project", "Show All").action
+    assertEquals(showAll, chosenInAnotherWindow(showAll, popupLens = null))
+    assertEquals(showAll, chosenInAnotherWindow(showAll, popupLens = "containers"))
+    assertNull(chosenInAnotherWindow(showAll, popupLens = "projects"))
+    assertEquals(Command.CreateTab(), chosenInAnotherWindow(Command.CreateTab(), popupLens = "projects"))
   }
 }

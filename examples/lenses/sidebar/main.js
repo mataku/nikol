@@ -153,10 +153,12 @@ function headingOf(state, section) {
   ]);
 }
 
-/** The sections from the top, each with its workspaces: a project's shows the project's title, so it is one row and not a project with a workspace under it. */
+/** The sections from the top, each with its workspaces, that of the projects only while one is open or not done yet: a project's shows the project's title, so it is one row and not a project with a workspace under it. */
 export function sectionsOf(state) {
   const inProjects = (workspace) => (workspace.project ?? null) !== null;
-  return (state.sidebar?.sections ?? ["projects", "workspaces"]).map((id) => ({ id, workspaces: (state.workspaces || []).filter((workspace) => inProjects(workspace) === (id === "projects")) }));
+  return (state.sidebar?.sections ?? ["projects", "workspaces"])
+    .map((id) => ({ id, workspaces: (state.workspaces || []).filter((workspace) => inProjects(workspace) === (id === "projects")) }))
+    .filter((section) => section.id !== "projects" || section.workspaces.length > 0 || (state.projects ?? []).some((project) => !project.done));
 }
 
 /** What a right click on a workspace offers; a project's title is changed in its form. */
@@ -215,7 +217,7 @@ function sectionsView(state, rowsOf, bottom) {
   const sections = sectionsOf(state);
   const asOne = sections.some((section) => section.id === "projects" && section.workspaces.length > 0);
   const views = sections.map((section) => {
-    const options = { id: `section:${section.id}`, reorder: "sections", onReorder: moved };
+    const options = { id: `section:${section.id}`, reorder: sections.length > 1 ? "sections" : undefined, onReorder: moved };
     const heading = headingOf(state, section.id);
     const rows = section.workspaces.map((workspace) => reorderable(state, section.id, workspace, rowsOf(workspace)));
     if (asOne) return nikol.ui.column([heading, nikol.ui.spacer(4), nikol.ui.column(rows, { paddingX: 4 })], options);
