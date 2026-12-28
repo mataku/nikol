@@ -1,11 +1,9 @@
 package io.github.mataku.nikol.app.control
 
-import io.github.mataku.nikol.app.NEEDS_AGENT_COMMANDS
 import io.github.mataku.nikol.app.process.readFifo
 import io.github.mataku.nikol.app.process.makeFifo
 import io.github.mataku.nikol.app.process.releaseFifo
 import io.github.mataku.nikol.agent.protocol.Methods
-import io.github.mataku.nikol.test.support.macOnly
 import kotlin.concurrent.thread
 import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.app.process.PtyProcess
@@ -36,10 +34,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class AgentRunEndToEndTest {
-  init {
-    macOnly(NEEDS_AGENT_COMMANDS)
-  }
-
   private val home = Files.createTempDirectory(Path.of("/tmp"), "nikol")
   private val support = home.resolve("Library/Application Support/nikol")
   private val work = Files.createDirectories(home.resolve("work"))
