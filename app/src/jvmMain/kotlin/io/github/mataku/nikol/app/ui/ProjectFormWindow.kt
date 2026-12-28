@@ -2,11 +2,10 @@ package io.github.mataku.nikol.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -99,7 +98,7 @@ private fun ProjectFields(open: OpenProjectForm, initial: ProjectForm, closeRequ
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
   FormKeys(onSubmit = save, onCancel = close, modifier = modifier) {
     Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-      Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+      FormFields(Modifier.weight(1f).fillMaxWidth()) {
         SettingsGroup(outlined = false) {
           FormLine("Title") { MacTextField(form.title, { change(form.copy(title = it)) }, "project-title", Modifier.weight(1f).focusRequester(title), placeholder = "Ruby 4.1", outlined = false) }
           GroupDivider()
@@ -108,8 +107,8 @@ private fun ProjectFields(open: OpenProjectForm, initial: ProjectForm, closeRequ
         FormArea("Repositories", "One folder per line. The orchestrator runs in the first.") {
           MacTextArea(form.repositories, { change(form.copy(repositories = it)) }, "project-repositories", Modifier.fillMaxWidth(), placeholder = "~/src/app", minLines = 2, maxLines = 6, outlined = false)
         }
-        FormArea("Instructions", "How its orchestrator should work, in every conversation.") {
-          MacTextArea(form.instructions, { change(form.copy(instructions = it)) }, "project-instructions", Modifier.fillMaxWidth(), placeholder = "Optional", minLines = 10, maxLines = 40, outlined = false)
+        FormArea("Instructions", "How its orchestrator should work, in every conversation.", fills = true) {
+          MacTextArea(form.instructions, { change(form.copy(instructions = it)) }, "project-instructions", Modifier.fillMaxSize(), placeholder = "Optional", outlined = false, fills = true)
         }
         BasicText(if (id == null) "Create opens the project in a workspace of its own and starts its orchestrator." else "Its orchestrator reads the changes the next time the project opens.", style = note)
       }

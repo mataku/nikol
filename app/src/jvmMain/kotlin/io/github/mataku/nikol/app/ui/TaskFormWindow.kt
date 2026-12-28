@@ -3,11 +3,10 @@ package io.github.mataku.nikol.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +71,7 @@ fun TaskFormWindow(
   theme: Theme,
   onCommand: (Command) -> Unit,
 ) {
-  FormWindow(if (open.base == null) "New Task" else "Edit Task", DpSize(560.dp, 600.dp), frontRequests, keys, menuBar, theme) { closeRequests, modifier ->
+  FormWindow(if (open.base == null) "New Task" else "Edit Task", DpSize(560.dp, 680.dp), frontRequests, keys, menuBar, theme) { closeRequests, modifier ->
     TaskFormScreen(open, initial, closeRequests, theme, problemOf, commandLine, onCommand, modifier)
   }
 }
@@ -133,7 +132,7 @@ private fun TaskFields(open: OpenTaskForm, initial: TaskForm, closeRequests: Int
   val note = TextStyle(color = colors.mutedText, fontSize = 12.sp)
   FormKeys(onSubmit = save, onCancel = close, modifier = modifier) {
     Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
-      Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+      FormFields(Modifier.weight(1f).fillMaxWidth()) {
         SettingsGroup(outlined = false) {
           FormLine("Name") {
             // A task keeps its name: its runs' folder and tabs go by it. In the text's own color, since the muted one is a placeholder's.
@@ -145,15 +144,14 @@ private fun TaskFields(open: OpenTaskForm, initial: TaskForm, closeRequests: Int
           GroupDivider()
           FormLine("Folder") { MacTextField(form.folder, { change(form.copy(folder = it)) }, "scheduler-folder", Modifier.weight(1f), placeholder = "~/src", outlined = false) }
         }
-        FormArea("Prompt", null) {
+        FormArea("Prompt", null, fills = true) {
           MacTextArea(
             form.prompt,
             { change(form.copy(prompt = it)) },
             "scheduler-prompt",
-            Modifier.fillMaxWidth().then(if (base != null) Modifier.focusRequester(first) else Modifier),
-            minLines = 8,
-            maxLines = 30,
+            Modifier.fillMaxSize().then(if (base != null) Modifier.focusRequester(first) else Modifier),
             outlined = false,
+            fills = true,
           )
         }
         SettingsGroup(outlined = false) { ScheduleLines(form, change) }

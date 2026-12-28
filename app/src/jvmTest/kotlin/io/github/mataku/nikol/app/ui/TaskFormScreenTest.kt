@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -44,6 +46,7 @@ import io.github.mataku.nikol.ui.core.mac.Alerts
 import io.github.mataku.nikol.ui.core.mac.LocalAlerts
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class TaskFormScreenTest {
@@ -59,6 +62,7 @@ class TaskFormScreenTest {
   private var initial by mutableStateOf(TaskForm(folder = "~/work"))
   private var problem: String? = null
   private var closeRequests by mutableIntStateOf(0)
+  private var windowHeight by mutableStateOf(600.dp)
 
   private fun show(actions: ComposeUiTest.() -> Unit) = runComposeUiTest {
     setContent {
@@ -229,6 +233,40 @@ class TaskFormScreenTest {
     }
     assertEquals(listOf(DISCARD_FORM), asked)
     assertEquals(listOf(Command.CloseTaskForm, Command.KeepTaskForm), commands)
+  }
+
+  // The node's own size: its bounds are cut to the part the scrolling form shows.
+  private fun ComposeUiTest.promptHeight() = with(density) { onNodeWithTag("scheduler-prompt").fetchSemanticsNode().size.height.toDp() }
+
+  private fun sized(actions: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    setContent { TaskFormScreen(open, initial, 0, Theme.DEFAULT, { _, _ -> null }, { it }, {}, Modifier.width(560.dp).height(windowHeight)) }
+    actions()
+  }
+
+  @Test
+  fun thePromptTakesTheHeightTheWindowGains() = sized {
+    val before = promptHeight()
+    windowHeight = 760.dp
+    waitForIdle()
+    assertEquals(before + 160.dp, promptHeight())
+  }
+
+  // A long prompt scrolls in its field, so that the schedule under it stays where it is.
+  @Test
+  fun aLongPromptScrollsInItsFieldRatherThanGrowingIt() = sized {
+    val before = promptHeight()
+    val schedule = onNodeWithTag("scheduler-kind").getBoundsInRoot().top
+    onNodeWithTag("scheduler-prompt").performTextInput((1..80).joinToString("\n") { "line $it" })
+    waitForIdle()
+    assertEquals(before, promptHeight())
+    assertEquals(schedule, onNodeWithTag("scheduler-kind").getBoundsInRoot().top)
+  }
+
+  @Test
+  fun inAWindowTooLowThePromptKeepsAFewLinesAndTheFormScrolls() = sized {
+    windowHeight = 300.dp
+    waitForIdle()
+    assertTrue(promptHeight() >= 100.dp, "the prompt is ${promptHeight()} high")
   }
 
   @Test
