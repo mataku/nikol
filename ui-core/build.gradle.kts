@@ -8,8 +8,9 @@ plugins {
 
 kotlin {
   jvm()
-  // Only compiles commonMain: with a JVM target alone, JVM APIs used in commonMain would still build.
+  // Only compile commonMain and run commonTest: with a JVM target alone, JVM APIs used in commonMain would still build. linuxX64 is for a Linux host, which cannot run macosArm64's tests.
   macosArm64()
+  linuxX64()
   browserWasm()
   composeMain()
   sourceSets {
