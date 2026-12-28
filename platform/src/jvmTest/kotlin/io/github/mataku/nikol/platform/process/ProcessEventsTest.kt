@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class MacProcessEventsTest {
+class ProcessEventsTest {
   private val events = ProcessPlatform.current.processEvents()!!
 
   private fun nextEvents() = CompletableFuture.supplyAsync { events.next() }

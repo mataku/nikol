@@ -132,8 +132,8 @@ class PtyProcess(
     check(error == 0) { "openpty failed: error $error" }
     val masterFd = fds.get(JAVA_INT, 0)
     val slaveFd = fds.get(JAVA_INT, 4)
-    val actions = arena.allocate(8, 8)
-    val attributes = arena.allocate(8, 8)
+    val actions = arena.allocate(platform.spawnActionsSize, 8)
+    val attributes = arena.allocate(platform.spawnAttributesSize, 8)
     var actionsReady = false
     var attributesReady = false
     try {
@@ -146,9 +146,10 @@ class PtyProcess(
       checkOk(Libc.actionsAddDup2.invoke(actions, 0, 1) as Int, "adddup2")
       checkOk(Libc.actionsAddDup2.invoke(actions, 0, 2) as Int, "adddup2")
       if (directory != null) checkOk(Libc.actionsAddChdir.invoke(actions, arena.allocateFrom(directory)) as Int, "addchdir")
+      platform.closeOthers(actions, 3)
       checkOk(Libc.attrSetFlags.invoke(attributes, platform.spawnFlags.toShort()) as Int, "setflags")
-      checkOk(Libc.attrSetSigdefault.invoke(attributes, arena.allocateFrom(JAVA_INT, -1)) as Int, "setsigdefault")
-      checkOk(Libc.attrSetSigmask.invoke(attributes, arena.allocateFrom(JAVA_INT, 0)) as Int, "setsigmask")
+      checkOk(Libc.attrSetSigdefault.invoke(attributes, arena.allocate(platform.signalSetSize, 8).fill(-1)) as Int, "setsigdefault")
+      checkOk(Libc.attrSetSigmask.invoke(attributes, arena.allocate(platform.signalSetSize, 8)) as Int, "setsigmask")
       val pidOut = arena.allocate(JAVA_INT)
       // posix_spawn cannot make the slave the controlling terminal on macOS, so the ctty helper does it before exec.
       checkOk(

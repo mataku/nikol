@@ -288,17 +288,18 @@ class TerminalServerClient private constructor(private val control: Int, val ser
 
     private fun spawn(server: String, helper: String, folder: String, serverSide: Int): Int = Arena.ofConfined().use { arena ->
       val platform = ProcessPlatform.current
-      val actions = arena.allocate(8, 8)
-      val attributes = arena.allocate(8, 8)
+      val actions = arena.allocate(platform.spawnActionsSize, 8)
+      val attributes = arena.allocate(platform.spawnAttributesSize, 8)
       checkOk(Libc.actionsInit.invoke(actions) as Int, "file_actions_init")
       val attributesReady = runCatching { checkOk(Libc.attrInit.invoke(attributes) as Int, "spawnattr_init") }
       if (attributesReady.isFailure) Libc.actionsDestroy.invoke(actions) as Int
       attributesReady.getOrThrow()
       try {
         checkOk(Libc.actionsAddDup2.invoke(actions, serverSide, CONTROL_FD) as Int, "adddup2")
+        platform.closeOthers(actions, CONTROL_FD + 1)
         checkOk(Libc.attrSetFlags.invoke(attributes, platform.spawnFlags.toShort()) as Int, "setflags")
-        checkOk(Libc.attrSetSigdefault.invoke(attributes, arena.allocateFrom(JAVA_INT, -1)) as Int, "setsigdefault")
-        checkOk(Libc.attrSetSigmask.invoke(attributes, arena.allocateFrom(JAVA_INT, 0)) as Int, "setsigmask")
+        checkOk(Libc.attrSetSigdefault.invoke(attributes, arena.allocate(platform.signalSetSize, 8).fill(-1)) as Int, "setsigdefault")
+        checkOk(Libc.attrSetSigmask.invoke(attributes, arena.allocate(platform.signalSetSize, 8)) as Int, "setsigmask")
         val pidOut = arena.allocate(JAVA_INT)
         val argv = arena.allocate(ADDRESS, 4)
         argv.setAtIndex(ADDRESS, 0, arena.allocateFrom(server))

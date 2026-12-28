@@ -10,9 +10,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class MacProcessPlatformTest {
+class ProcessPlatformTest {
   private val directory = Files.createTempDirectory("nikol-proc").toFile().canonicalFile
   private var child: Process? = null
+  private val platform = ProcessPlatform.current
 
   @AfterTest
   fun cleanUp() {
@@ -25,7 +26,7 @@ class MacProcessPlatformTest {
   @Test
   fun readsTheWorkingDirectoryOfAChild() {
     val process = startSleep()
-    assertEquals(directory.path, MacProcessPlatform.directory(process.pid().toInt()))
+    assertEquals(directory.path, platform.directory(process.pid().toInt()))
   }
 
   @Test
@@ -33,21 +34,21 @@ class MacProcessPlatformTest {
     val inner = File(directory, "inner").apply { mkdir() }
     val process = ProcessBuilder("/bin/sh", "-c", "cd inner && echo ready && sleep 30").directory(directory).start().also { child = it }
     process.inputStream.bufferedReader().readLine()
-    assertEquals(inner.path, MacProcessPlatform.directory(process.pid().toInt()))
+    assertEquals(inner.path, platform.directory(process.pid().toInt()))
   }
 
   @Test
   fun readsTheStartTimeOfAChild() {
     val before = System.currentTimeMillis()
     val process = startSleep()
-    val started = MacProcessPlatform.startMillis(process.pid().toInt())!!
+    val started = platform.startMillis(process.pid().toInt())!!
     assertTrue(abs(started - before) < 2000, "started at $started, expected near $before")
   }
 
   @Test
   fun readsTheParentOfAChild() {
     val process = startSleep()
-    assertEquals(ProcessHandle.current().pid().toInt(), MacProcessPlatform.parent(process.pid().toInt()))
+    assertEquals(ProcessHandle.current().pid().toInt(), platform.parent(process.pid().toInt()))
   }
 
   @Test
@@ -55,13 +56,13 @@ class MacProcessPlatformTest {
     val process = startSleep()
     val pid = process.pid().toInt()
     process.destroyForcibly().waitFor()
-    assertNull(MacProcessPlatform.directory(pid))
-    assertNull(MacProcessPlatform.startMillis(pid))
-    assertNull(MacProcessPlatform.parent(pid))
+    assertNull(platform.directory(pid))
+    assertNull(platform.startMillis(pid))
+    assertNull(platform.parent(pid))
   }
 
   @Test
   fun aProcessOfAnotherUserHasNoDirectory() {
-    assertNull(MacProcessPlatform.directory(1))
+    assertNull(platform.directory(1))
   }
 }
