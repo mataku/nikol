@@ -33,6 +33,7 @@ kotlin {
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
       implementation(libs.roborazzi.compose.desktop)
+      implementation(project(":test-support"))
     }
   }
 }
@@ -98,11 +99,8 @@ val goldenTest = tasks.register<Test>("goldenTest") {
 tasks.named("check") { dependsOn(goldenTest) }
 
 // The lens server the engine tests start; built in debug, as the terminal server is for the app's tests.
-val lensServer = project(":lens:server").layout.buildDirectory.file("bin/macosArm64/debugExecutable/nikol-lens-server.kexe")
 jvmTest.configure {
-  dependsOn(":lens:server:linkDebugExecutableMacosArm64")
-  systemProperty("nikol.lensServer", lensServer.get().asFile.absolutePath)
-  inputs.file(lensServer).withPropertyName("lensServer").withPathSensitivity(PathSensitivity.NONE)
+  usesProgram(":lens:server", "nikol-lens-server", "nikol.lensServer", onLinux = false)
   // CatalogExamplesTest checks that each example has its pictures, so a run that records them does so first.
   mustRunAfter(goldenTest)
   inputs.dir("src/jvmTest/snapshots").withPropertyName("goldens").withPathSensitivity(PathSensitivity.RELATIVE)

@@ -1,13 +1,19 @@
 package io.github.mataku.nikol.app.vt
 
+import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.ProgramStatus
 import io.github.mataku.nikol.settings.core.terminal.Theme
+import io.github.mataku.nikol.test.support.macOnly
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class SnapshotTest {
+  init {
+    macOnly(NEEDS_NATIVE_FILES)
+  }
+
   private class Replies : TerminalEngine.Events {
     val text = StringBuilder()
 

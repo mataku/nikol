@@ -1,9 +1,11 @@
 package io.github.mataku.nikol.app.process
 
+import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.app.terminal.Foreground
 import io.github.mataku.nikol.app.terminal.GridSize
 import io.github.mataku.nikol.app.terminal.TerminalProcess
 import io.github.mataku.nikol.app.terminal.shellEnvironment
+import io.github.mataku.nikol.test.support.macOnly
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -293,8 +295,10 @@ abstract class TerminalProcessContract {
 }
 
 class PtyProcessTest : TerminalProcessContract() {
-  override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess =
-    PtyProcess(argv, environment, directory, fallbackDirectory, killAfterMillis = 200)
+  override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess {
+    macOnly(NEEDS_NATIVE_FILES)
+    return PtyProcess(argv, environment, directory, fallbackDirectory, killAfterMillis = 200)
+  }
 
   @Test
   fun aReplyReachesTheProgram() {
@@ -326,11 +330,14 @@ class PtyProcessTest : TerminalProcessContract() {
 }
 
 class DeferredProcessTest : TerminalProcessContract() {
-  override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess =
-    DeferredProcess { PtyProcess(argv, environment, directory, fallbackDirectory, killAfterMillis = 200) }
+  override fun newProcess(argv: List<String>, environment: Map<String, String>, directory: String?, fallbackDirectory: String?): TerminalProcess {
+    macOnly(NEEDS_NATIVE_FILES)
+    return DeferredProcess { PtyProcess(argv, environment, directory, fallbackDirectory, killAfterMillis = 200) }
+  }
 
   @Test
   fun startReturnsWhileTheProcessIsStillBeingChosenAndWhatCameMeanwhileReachesIt() {
+    macOnly(NEEDS_NATIVE_FILES)
     val chosen = CountDownLatch(1)
     val process = DeferredProcess {
       chosen.await()

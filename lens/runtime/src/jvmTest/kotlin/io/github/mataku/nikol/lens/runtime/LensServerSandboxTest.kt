@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.lens.runtime
 
+import io.github.mataku.nikol.test.support.macOnly
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
@@ -14,6 +15,10 @@ import kotlin.test.assertTrue
 
 /** The lens server is in a sandbox that takes files, programs, the network and other processes away from it, and says why when it cannot enter one. */
 class LensServerSandboxTest {
+  init {
+    macOnly("it asks macOS what the sandbox it gives the server allows")
+  }
+
   private val clients = mutableListOf<LensServerClient>()
 
   @AfterTest

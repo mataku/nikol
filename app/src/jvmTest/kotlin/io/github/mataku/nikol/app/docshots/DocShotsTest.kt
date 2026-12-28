@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.app.docshots
 
+import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
+import io.github.mataku.nikol.test.support.macOnly
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
@@ -82,6 +84,7 @@ class DocShotsTest {
 
   @Test
   fun anAgentScreenLeavesTheCursorInItsInputLine() {
+    macOnly(NEEDS_NATIVE_FILES)
     for ((draw, input) in listOf(claudeCodeScreen("task", working = true) to "> ", codexScreen("task") to "› ", orchestratorScreen("task") to "> ")) {
       val session = TerminalSession(ScriptedProcess("agent", "/", draw), GridSize(80, 30), Theme.DEFAULT) {}.also { sessions += it }
       session.start()
@@ -121,6 +124,7 @@ class DocShotsTest {
 
   @Test
   fun aScriptedProgramDrawsItsScreenAgainForANewSize() {
+    macOnly(NEEDS_NATIVE_FILES)
     val process = ScriptedProcess("fish", "/", { size -> "${size.cols} columns" })
     val session = TerminalSession(process, GridSize(40, 10), Theme.DEFAULT) {}.also { sessions += it }
     session.start()

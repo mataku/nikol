@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensLimits
+import io.github.mataku.nikol.test.support.macOnly
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
@@ -55,6 +56,7 @@ class LensServersTest {
 
   @Test
   fun lensesRunInOneServer() {
+    macOnly(NEEDS_LENS_SERVER)
     val a = engine()
     val b = engine()
     assertIs<LensServerEngine>(a)
@@ -67,6 +69,7 @@ class LensServersTest {
 
   @Test
   fun aLensHearsThatItsServerEndedAndTheNextLensGetsANewServer() {
+    macOnly(NEEDS_LENS_SERVER)
     val ended = CountDownLatch(1)
     assertDraws(engine(onServerEnded = { ended.countDown() }))
     endServer(0)
@@ -77,6 +80,7 @@ class LensServersTest {
 
   @Test
   fun afterThreeEndsInAMinuteNikolsOwnLensesRunInTheAppAndTheUsersStop() {
+    macOnly(NEEDS_LENS_SERVER)
     repeat(3) { round ->
       val ended = CountDownLatch(1)
       assertDraws(engine(onServerEnded = { ended.countDown() }))
@@ -92,6 +96,7 @@ class LensServersTest {
 
   @Test
   fun endsFurtherApartThanAMinuteStartTheServerAgain() {
+    macOnly(NEEDS_LENS_SERVER)
     repeat(4) { round ->
       val ended = CountDownLatch(1)
       assertDraws(engine(onServerEnded = { ended.countDown() }))
@@ -106,6 +111,7 @@ class LensServersTest {
   // A server killed because one lens's call did not come back stopped that lens; it does not say the server is broken, so it is not counted.
   @Test
   fun serversEndedForALensDoNotCountTowardGivingUp() {
+    macOnly(NEEDS_LENS_SERVER)
     // As many as give up a server that ended by itself; the third is counted, if it is, when the engine after the loop asks for a server.
     repeat(3) { round ->
       val slow = engine()
@@ -122,6 +128,7 @@ class LensServersTest {
   // Each run of an action has a name of its own, so a server kept by name after its engine went would be one more for every run.
   @Test
   fun aServerForOneRunIsForgottenWithItsEngineAndALenssOwnIsKept() {
+    macOnly(NEEDS_LENS_SERVER)
     val run = engine(ownServer = ONE_RUN_SERVER + "new-branch\u00001")
     val lens = engine(ownServer = "containers")
     assertDraws(run)
@@ -163,6 +170,7 @@ class LensServersTest {
 
   @Test
   fun aLensWithPermissionsRunsInAServerOfItsOwn() {
+    macOnly(NEEDS_LENS_SERVER)
     val shared = listOf(engine(), engine())
     val markdown = engine(ownServer = "markdown")
     val containers = engine(ownServer = "containers")
@@ -173,6 +181,7 @@ class LensServersTest {
   // A side lens and its popup are two copies of one lens with the same permissions, which gain nothing from being kept apart.
   @Test
   fun copiesOfOneLensShareItsServer() {
+    macOnly(NEEDS_LENS_SERVER)
     assertDraws(engine(ownServer = "markdown"))
     assertDraws(engine(ownServer = "markdown"))
     assertEquals(1, started.size)
@@ -181,6 +190,7 @@ class LensServersTest {
   // A popup lens with permissions starts a server each time it opens; closing it must not leave one running, nor count as a server that ended.
   @Test
   fun aLensesOwnServerEndsWithItsLastEngineWithoutCountingAsAnEnd() {
+    macOnly(NEEDS_LENS_SERVER)
     repeat(4) { round ->
       val first = engine(ownServer = "containers")
       val second = engine(ownServer = "containers")
@@ -195,6 +205,7 @@ class LensServersTest {
 
   @Test
   fun aLensThatEndsItsOwnServerStopsAloneWhileTheOthersRunOn() {
+    macOnly(NEEDS_LENS_SERVER)
     val shared = engine()
     assertDraws(shared)
     repeat(3) { round ->
@@ -214,6 +225,7 @@ class LensServersTest {
   // A lens's own server starts each time a popup opens, and a start that fails once, such as a hello late on a busy machine, must not take the lens away for the rest of the launch.
   @Test
   fun aLensesOwnServerThatFailsToStartIsTriedAgainUntilItFailsThreeTimesInAMinute() {
+    macOnly(NEEDS_LENS_SERVER)
     var tries = 0
     val flaky = LensServers(start = { if (tries++ % 2 == 0) throw IOException("busy") else TestLensServers.process().also(started::add) }, log = {}, nanos = { now })
     try {
@@ -233,6 +245,7 @@ class LensServersTest {
   // A shared server taken over can name any lens number; the lens of another server, which holds the permissions, must not hear it.
   @Test
   fun aServerReachesOnlyTheLensesInIt() {
+    macOnly(NEEDS_LENS_SERVER)
     val fake = FakeServer()
     val calls = CopyOnWriteArrayList<String>()
     fun host(name: String) = object : LensHost by host {

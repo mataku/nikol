@@ -1,8 +1,10 @@
 package io.github.mataku.nikol.app.lens
 
+import io.github.mataku.nikol.app.NEEDS_LENS_SERVER
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.Floating
 import io.github.mataku.nikol.lens.runtime.LensNode
+import io.github.mataku.nikol.test.support.macOnly
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -48,6 +50,7 @@ class AppLensesTest {
   // The first question is shown and closed in one step, as a key typed ahead does: followed change by change, that close was never seen, and the action waited for good.
   @Test
   fun anActionsQuestionShowsAndClosingItAnswersWithNothingEvenWhenClosedAtOnce() {
+    macOnly(NEEDS_LENS_SERVER)
     val folders = LensFolders(root.resolve("lenses").createDirectories(), root.resolve("bundled"), root.resolve("data"))
     folders.actions.createDirectories().resolve("ask.js").writeText(
       """

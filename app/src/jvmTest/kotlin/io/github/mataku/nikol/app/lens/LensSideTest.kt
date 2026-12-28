@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.app.lens
 
+import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.lens.core.LensButton
 import io.github.mataku.nikol.lens.runtime.LensData
 import io.github.mataku.nikol.lens.runtime.LensFiles
@@ -12,6 +13,7 @@ import io.github.mataku.nikol.lens.runtime.SharedLensState
 import io.github.mataku.nikol.lens.runtime.SideLensView
 import io.github.mataku.nikol.lens.runtime.SideLenses
 import io.github.mataku.nikol.app.process.Bell
+import io.github.mataku.nikol.test.support.macOnly
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -284,6 +286,7 @@ class LensSideTest {
 
   @Test
   fun aSideLensGetsTheTtyOfItsTerminalAndLosesItWithTheTree() {
+    macOnly(NEEDS_NATIVE_FILES)
     lens(
       "simulators",
       """{ "slot": "side", "side": { "background": true }, "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""",

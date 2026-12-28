@@ -1,10 +1,15 @@
 package io.github.mataku.nikol.lens.runtime
 
 import io.github.mataku.nikol.lens.core.LensLimits
+import io.github.mataku.nikol.test.support.macOnly
 import org.junit.AfterClass
 import kotlin.test.AfterTest
 
 class LensServerEngineTest : EngineContractTest() {
+  init {
+    macOnly(NEEDS_LENS_SERVER)
+  }
+
   override fun newEngine(host: LensHost, limits: LensLimits): LensEngine = pool.engine(host, limits)
 
   override fun LensEngine.memoryBytes(): Long = (this as LensServerEngine).memoryBytes()
