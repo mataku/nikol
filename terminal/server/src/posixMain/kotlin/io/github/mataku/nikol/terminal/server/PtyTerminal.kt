@@ -305,15 +305,20 @@ class PtyTerminal(private val helper: String, private val events: TerminalEvents
   // Read on while no app is attached, so that the program never blocks on a full PTY and the server's copy stays current.
   private fun outputLoop() {
     val buffer = ByteArray(READ_BUFFER)
-    while (true) {
-      val count = buffer.usePinned { read(master, it.addressOf(0), READ_BUFFER.convert()) }
-      if (count < 0 && errno == EINTR) continue
-      if (count <= 0) break
-      output.locked {
-        val app = link
-        if (app != null && !writeAll(app.socket, buffer, count.toInt())) dropLink()
-        engine?.feed(buffer, count.toInt())
+    val program = ProgramOutput(master, pid)
+    try {
+      while (true) {
+        val count = program.read(buffer)
+        if (count < 0 && errno == EINTR) continue
+        if (count <= 0) break
+        output.locked {
+          val app = link
+          if (app != null && !writeAll(app.socket, buffer, count.toInt())) dropLink()
+          engine?.feed(buffer, count.toInt())
+        }
       }
+    } finally {
+      program.close()
     }
   }
 
