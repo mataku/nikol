@@ -594,7 +594,7 @@ private class Reader(private val svg: (String) -> String?, private val slot: Len
 
   private fun progress(fields: JsonObject) = LensNode.Progress(
     (fields["segments"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { segment ->
-      LensNode.Segment(segment.string("color") ?: "fg", ((segment["share"] as? JsonPrimitive)?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0))
+      LensNode.Segment(segment.string("color") ?: "fg", ((segment["share"] as? JsonPrimitive)?.doubleOrNull?.takeIf { !it.isNaN() } ?: 0.0).coerceIn(SEGMENT_SHARES))
     },
     fields.optionalInt("gap", MAX_PROGRESS_GAP),
   )
@@ -742,6 +742,9 @@ private fun oneLine(text: String, longest: Int): String =
 private const val ITEM_MAX_LINES = 2
 
 private const val MAX_PROGRESS_GAP = 16
+
+// A share is read against the others of its bar, so it may be a count or a size in bytes; bounded so that their sum stays finite.
+private val SEGMENT_SHARES = 0.0..1e15
 
 private const val ITEM_PADDING = 4
 

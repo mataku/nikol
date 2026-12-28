@@ -117,7 +117,7 @@ declare namespace Nikol {
   interface ButtonOptions {
     selected?: boolean;
     tooltip?: string;
-    /** Opens on a right click, in a panel or side lens. */
+    /** Opens on a right click, in a panel, side or sidebar lens. */
     menu?: MenuItem[];
     joinAbove?: boolean;
     joinBelow?: boolean;
@@ -265,7 +265,8 @@ declare namespace Nikol {
   interface Tab {
     id: number;
     name: string;
-    directory: string | null;
+    /** As last reported in the tab, by its shell or any program there; empty until then. */
+    directory: string;
     active: boolean;
     session: string | null;
     agents: Agent[];
@@ -297,7 +298,7 @@ declare namespace Nikol {
     command: string;
     description: string;
     key: string | null;
-    /** For `lens.popup.toggle`, the lens's folder name. */
+    /** For `lens.popup.toggle`, the lens's folder name; for `action.run`, the action's name. */
     id?: string;
   }
   interface HeaderItem {
@@ -454,7 +455,7 @@ declare namespace Nikol {
     popup: { close(): void };
     side: { show(props?: unknown): void; hide(): void };
 
-    /** For an action, not a lens. See docs/actions.md. */
+    /** For an action, not a lens. See https://github.com/mataku/nikol/blob/develop/docs/actions.md. */
     action(definition: { run(): unknown; timeout?: number }): void;
     /** In an action: asks for a text; `null` when the user gave up. In a lens it rejects. */
     input(options?: { value?: string | null; placeholder?: string | null }): Promise<string | null>;
