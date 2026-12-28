@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.platform.control
 
+import io.github.mataku.nikol.platform.ffi.forThisSystem
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.nio.file.Path
@@ -31,10 +32,6 @@ interface SocketPlatform {
   fun socketPath(home: Path): Path
 
   companion object {
-    val current: SocketPlatform by lazy {
-      val os = System.getProperty("os.name").orEmpty()
-      check(os.startsWith("Mac")) { "Nikol has no socket support for $os" }
-      MacSocketPlatform
-    }
+    val current: SocketPlatform by lazy { forThisSystem("socket", { MacSocketPlatform }, { LinuxSocketPlatform }) }
   }
 }

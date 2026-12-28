@@ -1,5 +1,6 @@
 package io.github.mataku.nikol.platform.process
 
+import io.github.mataku.nikol.platform.ffi.forThisSystem
 import java.lang.foreign.MemorySegment
 
 /**
@@ -12,7 +13,7 @@ interface ProcessPlatform {
 
   /**
    * The `posix_spawn` flags that start a program in a session of its own, with signals at their defaults and none blocked.
-   * Together with [closeOthers], they leave none of the app's descriptors open in it.
+   * Together with [closeOthers], they leave none of the app's descriptors open in it, as long as the spawn's file actions set up every descriptor below the first one closed.
    */
   val spawnFlags: Int
 
@@ -48,14 +49,10 @@ interface ProcessPlatform {
   /** The id of the process's parent, or null when it is gone. */
   fun parent(pid: Int): Int?
 
-  /** A source of exits, execs and signals of other processes, or null where the system has none and callers look on a timer. */
+  /** A source of exits, and where the system tells them of execs and signals, of other processes, or null where the system has none and callers look on a timer. */
   fun processEvents(): ProcessEvents?
 
   companion object {
-    val current: ProcessPlatform by lazy {
-      val os = System.getProperty("os.name").orEmpty()
-      check(os.startsWith("Mac")) { "Nikol has no process support for $os" }
-      MacProcessPlatform
-    }
+    val current: ProcessPlatform by lazy { forThisSystem("process", { MacProcessPlatform }, { LinuxProcessPlatform }) }
   }
 }

@@ -1,5 +1,7 @@
 package io.github.mataku.nikol.platform.process
 
+import io.github.mataku.nikol.platform.ffi.forThisSystem
+
 /** The values and struct layouts of the socket calls in [ServerLibc] that differ by OS. */
 internal interface ServerSocketPlatform {
   val solSocket: Int
@@ -23,11 +25,7 @@ internal interface ServerSocketPlatform {
   val controlAlignment: Int
 
   companion object {
-    val current: ServerSocketPlatform by lazy {
-      val os = System.getProperty("os.name").orEmpty()
-      check(os.startsWith("Mac")) { "Nikol has no terminal server support for $os" }
-      MacServerSocketPlatform
-    }
+    val current: ServerSocketPlatform by lazy { forThisSystem("terminal server", { MacServerSocketPlatform }, { LinuxServerSocketPlatform }) }
   }
 }
 
