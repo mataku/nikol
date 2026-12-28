@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -82,7 +83,19 @@ fun MacTextArea(value: String, onValueChange: (String) -> Unit, tag: String, mod
   }
   var focused by remember { mutableStateOf(false) }
   val scroll = rememberScrollState()
-  Box(modifier.focusRing(focused, colors, if (outlined) 0.dp else Spacing.s).then(if (fills) Modifier.scrollMark(scroll, colors.mutedText.copy(alpha = 0.6f)) else Modifier).then(if (outlined) Modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs) else Modifier)) {
+  // Only a field that fills its place is searched: one as high as its lines shows all it holds, up to a few lines.
+  val search = rememberTextAreaSearch(field, scroll, colors, enabled = fills)
+  Box(
+    modifier
+      // The ring stays while the keyboard is in the field's find bar, which is part of the field.
+      .onFocusChanged {
+        focused = it.hasFocus
+        search?.focusChanged(it.hasFocus)
+      }
+      .focusRing(focused, colors, if (outlined) 0.dp else Spacing.s)
+      .then(if (fills) Modifier.scrollMark(scroll, colors.mutedText.copy(alpha = 0.6f)) else Modifier)
+      .then(if (outlined) Modifier.border(0.5.dp, colors.outline, ControlShape).padding(horizontal = Spacing.s, vertical = Spacing.xs) else Modifier),
+  ) {
     if (empty) BasicText(placeholder, style = text.copy(color = colors.mutedText))
     BasicTextField(
       field,
@@ -90,8 +103,13 @@ fun MacTextArea(value: String, onValueChange: (String) -> Unit, tag: String, mod
       textStyle = text,
       cursorBrush = SolidColor(colors.text),
       scrollState = scroll,
-      modifier = (if (fills) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).testTag(tag).onFocusChanged { focused = it.isFocused }.formField(LocalFormAnswers.current, field, severalLines = true),
+      onTextLayout = search?.onTextLayout?.let { set -> { set(it) } },
+      modifier = (if (fills) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+        .testTag(tag)
+        .then(search?.fieldModifier ?: Modifier)
+        .formField(LocalFormAnswers.current, field, severalLines = true),
     )
+    search?.Bar(tag, Modifier.align(Alignment.TopEnd))
   }
 }
 

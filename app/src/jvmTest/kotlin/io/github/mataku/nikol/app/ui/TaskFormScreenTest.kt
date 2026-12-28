@@ -1,6 +1,7 @@
 package io.github.mataku.nikol.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,8 +45,11 @@ import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.ui.core.mac.AlertQuestion
 import io.github.mataku.nikol.ui.core.mac.Alerts
 import io.github.mataku.nikol.ui.core.mac.LocalAlerts
+import io.github.mataku.nikol.ui.core.mac.LocalTextFinds
+import io.github.mataku.nikol.ui.core.mac.TextFinds
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -269,6 +273,33 @@ class TaskFormScreenTest {
     assertTrue(promptHeight() >= 100.dp, "the prompt is ${promptHeight()} high")
   }
 
+  // As the form's window does with the Find commands of the menu and of their keys.
+  @Test
+  fun theWindowsFindCommandsSearchThePromptAndNothingElse() {
+    val finds = TextFinds()
+    edit()
+    runComposeUiTest {
+      setContent {
+        CompositionLocalProvider(LocalTextFinds provides finds) { TaskFormScreen(open, initial, 0, Theme.DEFAULT, { _, _ -> null }, { it }, { commands += it }) }
+      }
+      waitForIdle()
+      runOnIdle {
+        assertTrue(finds.take(Command.OpenFind))
+        assertFalse(finds.take(Command.Copy))
+      }
+      waitForIdle()
+      onNodeWithTag("scheduler-prompt-find-field").assertIsFocused().performTextInput("the")
+      waitForIdle()
+      onNodeWithTag("scheduler-prompt-find-count").assertTextContains("1 / 1")
+      runOnIdle { assertTrue(finds.take(Command.FindNext) && finds.take(Command.FindPrevious)) }
+      onNodeWithTag("scheduler-folder").performClick()
+      runOnIdle { assertTrue(finds.take(Command.OpenFind)) }
+      waitForIdle()
+      onNodeWithTag("scheduler-folder").assertIsFocused()
+    }
+    assertEquals(emptyList(), commands)
+  }
+
   @Test
   fun drawsTheFormsBesideTheProjectsForReview() {
     val directory = System.getProperty("nikol.shots") ?: return
@@ -286,6 +317,28 @@ class TaskFormScreenTest {
       } finally {
         shot.close()
       }
+    }
+  }
+
+  @Test
+  fun drawsTheFindBarOverThePromptForReview() {
+    val directory = System.getProperty("nikol.shots") ?: return
+    val finds = TextFinds()
+    val long = review.copy(prompt = (1..40).joinToString("\n") { "Review the pull requests of repository $it." })
+    val shot = ImageComposeScene(560, 640, Density(1f)) {
+      CompositionLocalProvider(LocalTextFinds provides finds) {
+        Box(Modifier.fillMaxSize().background(Color(opaque(Theme.DEFAULT.background)))) {
+          TaskFormScreen(OpenTaskForm("review"), long, 0, Theme.DEFAULT, { _, _ -> null }, { "$it -- <prompt>" }, {}, Modifier.fillMaxSize())
+        }
+      }
+    }
+    try {
+      shot.render(0)
+      finds.open()
+      shot.render(16_000_000)
+      Files.write(Path.of(directory, "task-form-find.png"), shot.render(32_000_000).encodeToData()!!.bytes)
+    } finally {
+      shot.close()
     }
   }
 }
