@@ -41,7 +41,7 @@ Konsist is pinned in `gradle/libs.versions.toml`; it runs in the test JVM only a
 
 ## Tests and lint
 
-`./gradlew jvmTest` covers every module with a JVM target, among them `agent-protocol`, `lens:core`, `settings-core`, `platform`, `ui-core` and `lens:runtime`; it builds the `nikol` command first, since one test runs it inside a terminal, and the lens server, which the lens tests start. A test task that runs, rather than being taken from the build cache, logs how many tests it ran and for how long; read that line, not the times in CI's log, where Gradle prints a running task's name before the task has ended.
+`./gradlew jvmTest` covers every module with a JVM target, among them `agent-protocol`, `lens:core`, `settings-core`, `platform`, `ui-core` and `lens:runtime`; it builds the `nikol` command first, since one test runs it inside a terminal, and the lens server, which the lens tests start. A test task that runs, rather than being taken from the build cache, logs how many tests it ran and for how long; read that line, not the times in CI's log, where Gradle prints a running task's name before the task has ended. CI keeps the results of its `test` job, with the time of each test, as the `test-results` artifact for 7 days; a task taken from the build cache brings the times of the run that wrote it.
 
 Give a test no more load than what it proves needs, since CI runs the test classes of `app` and `lens:runtime` in as many processes as its runner has cores, and a heavy test makes the ones beside it miss their deadlines. An input that must cross a limit goes a little past it, with the limit's constant named beside the number; terminals, servers and programs run side by side are as many as the case needs, not a round number.
 

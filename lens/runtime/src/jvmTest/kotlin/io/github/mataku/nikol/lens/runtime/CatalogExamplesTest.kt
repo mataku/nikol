@@ -24,18 +24,6 @@ class CatalogExamplesTest {
 
   private val ids: List<String> = runnable.map { it.getValue("id").jsonPrimitive.content }
 
-  private object QuietHost : LensHost {
-    override fun readTextFile(path: String): String? = null
-
-    override fun listFolder(path: String): String? = null
-
-    override fun watchFolder(path: String) = Unit
-
-    override fun timerAfter(millis: Long, id: String) = Unit
-
-    override fun run(name: String, argsJson: String) = Unit
-  }
-
   private val engines = mutableListOf<QuickJsEngine>()
 
   @AfterTest
