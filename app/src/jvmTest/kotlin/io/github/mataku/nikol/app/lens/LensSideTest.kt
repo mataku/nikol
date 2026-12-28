@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.app.lens
 
-import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.lens.core.LensButton
 import io.github.mataku.nikol.lens.runtime.LensData
 import io.github.mataku.nikol.lens.runtime.LensFiles
@@ -13,7 +12,6 @@ import io.github.mataku.nikol.lens.runtime.SharedLensState
 import io.github.mataku.nikol.lens.runtime.SideLensView
 import io.github.mataku.nikol.lens.runtime.SideLenses
 import io.github.mataku.nikol.app.process.Bell
-import io.github.mataku.nikol.test.support.macOnly
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -286,7 +284,6 @@ class LensSideTest {
 
   @Test
   fun aSideLensGetsTheTtyOfItsTerminalAndLosesItWithTheTree() {
-    macOnly(NEEDS_NATIVE_FILES)
     lens(
       "simulators",
       """{ "slot": "side", "side": { "background": true }, "permissions": { "exec": { "sh": { "program": "sh", "args": "*" } } } }""",
@@ -304,7 +301,7 @@ class LensSideTest {
     )
     val side = sideLenses()
     val first = { views: List<SideLensView> -> ((views.singleOrNull()?.panel?.tree as? LensNode.Column)?.children?.first() as? LensNode.Text)?.text }
-    val tty = first(awaitValue(side.views) { first(it)?.startsWith("/dev/tty") == true })!!
+    val tty = first(awaitValue(side.views) { first(it)?.let { path -> path.startsWith("/dev/tty") || path.startsWith("/dev/pts/") } == true })!!
     val session = terminals.session("simulators", "screen")!!
     assertTrue(java.io.File(tty).exists())
     side.click("simulators", "x")

@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.app.session
 
-import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
 import io.github.mataku.nikol.app.process.Bell
 import io.github.mataku.nikol.app.process.PtyProcess
 import io.github.mataku.nikol.app.state.TerminalEvent
@@ -18,7 +17,6 @@ import io.github.mataku.nikol.app.vt.KeyInput
 import io.github.mataku.nikol.app.vt.MouseAction
 import io.github.mataku.nikol.app.vt.MouseButton
 import io.github.mataku.nikol.app.vt.RowData
-import io.github.mataku.nikol.test.support.macOnly
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
@@ -34,10 +32,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class TerminalSessionTest {
-  init {
-    macOnly(NEEDS_NATIVE_FILES)
-  }
-
   private val events = CopyOnWriteArrayList<TerminalEvent>()
   private val sessions = ArrayList<TerminalSession>()
 

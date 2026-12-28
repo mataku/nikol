@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.control
 
-import io.github.mataku.nikol.app.NEEDS_NATIVE_FILES
+import io.github.mataku.nikol.app.NEEDS_AGENT_COMMANDS
 import io.github.mataku.nikol.app.process.readFifo
 import io.github.mataku.nikol.app.process.makeFifo
 import io.github.mataku.nikol.app.process.releaseFifo
@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
 
 class AgentRunEndToEndTest {
   init {
-    macOnly(NEEDS_NATIVE_FILES)
+    macOnly(NEEDS_AGENT_COMMANDS)
   }
 
   private val home = Files.createTempDirectory(Path.of("/tmp"), "nikol")
