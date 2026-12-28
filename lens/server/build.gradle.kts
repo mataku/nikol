@@ -6,7 +6,7 @@ kotlin {
   macosArm64 {
     compilations.getByName("main").cinterops {
       create("sandbox") {
-        definitionFile.set(project.file("src/nativeInterop/cinterop/sandbox.def"))
+        definitionFile.set(project.file("src/nativeInterop/cinterop/macos.def"))
       }
     }
     binaries.executable {
@@ -17,6 +17,10 @@ kotlin {
     }
   }
   sourceSets {
+    // Compiled for each target rather than once in nativeMain, which would need the C calls of both systems made common.
+    macosArm64Main {
+      kotlin.srcDir("src/posixMain/kotlin")
+    }
     commonMain.dependencies {
       implementation(project(":lens:core"))
       implementation(project(":lens:protocol"))
