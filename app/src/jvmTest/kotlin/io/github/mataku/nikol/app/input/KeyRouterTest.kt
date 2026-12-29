@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.app.input
 
 import io.github.mataku.nikol.app.state.Command
-import io.github.mataku.nikol.app.vt.GhosttyKey
-import io.github.mataku.nikol.app.vt.KeyInput
+import io.github.mataku.nikol.terminal.runtime.engine.GhosttyKey
+import io.github.mataku.nikol.terminal.runtime.engine.KeyInput
 import java.awt.Canvas
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent

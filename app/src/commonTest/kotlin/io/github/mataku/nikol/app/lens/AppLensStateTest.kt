@@ -27,7 +27,7 @@ import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.Axis
 import io.github.mataku.nikol.app.state.Split
 import io.github.mataku.nikol.app.state.SplitNode
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.Tab
 import io.github.mataku.nikol.app.state.TabId

@@ -1,11 +1,11 @@
 package io.github.mataku.nikol.app.ui
 
 import io.github.mataku.nikol.app.NEEDS_MENLO
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import io.github.mataku.nikol.settings.core.terminal.Theme
-import io.github.mataku.nikol.app.vt.GridPoint
-import io.github.mataku.nikol.app.vt.TerminalEngine
+import io.github.mataku.nikol.terminal.runtime.engine.GridPoint
+import io.github.mataku.nikol.terminal.runtime.engine.TerminalEngine
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.jetbrains.skia.Bitmap

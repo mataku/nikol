@@ -3,7 +3,7 @@ package io.github.mataku.nikol.app.state
 import io.github.mataku.nikol.app.agent.AgentRecords
 import io.github.mataku.nikol.app.delegation.isWorker
 import io.github.mataku.nikol.app.delegation.workspaceOfTerminal
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 import io.github.mataku.nikol.settings.core.WorkspaceOrder
 
 /** The workspaces in the order the user sees them, which the sidebar, the menu and the keys all follow: by section, projects and the rest, and in each by the setting. [AppState.workspaces] stays in the manual order. */

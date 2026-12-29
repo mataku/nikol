@@ -19,6 +19,14 @@ import io.github.mataku.nikol.settings.core.sound.SoundChoices
 import io.github.mataku.nikol.settings.core.sound.SoundRef
 import io.github.mataku.nikol.settings.core.terminal.ResolvedTheme
 import io.github.mataku.nikol.settings.core.terminal.Theme
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.engine.Found
+import io.github.mataku.nikol.terminal.runtime.engine.GridPoint
+import io.github.mataku.nikol.terminal.runtime.engine.KeyInput
+import io.github.mataku.nikol.terminal.runtime.engine.LinkTarget
+import io.github.mataku.nikol.terminal.runtime.engine.Scrollbar
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,7 +40,7 @@ class ChromeStabilityTest {
     listOf(TabBarModel::class, HeaderButton::class, HeaderBar::class, FindBarModel::class, SplitModel::class, PaneHeaderModel::class, PaneAreaModel::class, ShownWorkerModel::class).forEach { assertEquals(0, stability(it), "${it.simpleName} is not stable") }
   }
 
-  // Classes from lens:core and settings-core carry no stability of their own, so one compiled here that holds them shows what compose-stability.conf makes of them.
+  // Classes from lens:core, settings-core and terminal:runtime carry no stability of their own, so one compiled here that holds them shows what compose-stability.conf makes of them.
   data class FromOtherModules(
     val theme: Theme,
     val resolved: ResolvedTheme,
@@ -47,6 +55,14 @@ class ChromeStabilityTest {
     val type: InterfaceType,
     val agent: AgentDefinition,
     val button: LensButton,
+    val size: GridSize,
+    val status: ProgramStatus,
+    val found: Found,
+    val point: GridPoint,
+    val key: KeyInput,
+    val link: LinkTarget,
+    val scrollbar: Scrollbar,
+    val foreground: Foreground,
   )
 
   @Test

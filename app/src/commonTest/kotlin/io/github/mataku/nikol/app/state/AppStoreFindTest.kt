@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.state
 
 import io.github.mataku.nikol.app.delegation.RunId
-import io.github.mataku.nikol.app.vt.FindCount
+import io.github.mataku.nikol.terminal.runtime.engine.FindCount
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

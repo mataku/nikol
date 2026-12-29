@@ -10,8 +10,8 @@ import io.github.mataku.nikol.app.state.TerminalProbe
 import io.github.mataku.nikol.app.state.Workspace
 import io.github.mataku.nikol.app.state.WorkspaceId
 import io.github.mataku.nikol.app.state.savedTitle
-import io.github.mataku.nikol.app.terminal.Foreground
-import io.github.mataku.nikol.app.terminal.isThisMachine
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
+import io.github.mataku.nikol.terminal.runtime.isThisMachine
 
 // OSC 7 comes last because any program's output can carry one, and opening a shell in a directory chosen that way can run code from it (git's core.fsmonitor, direnv).
 fun tabDirectory(info: TerminalInfo, probe: TerminalProbe?, hostName: String): String? = tabDirectoryFrom(info, probe?.directory, hostName)

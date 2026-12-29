@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.chrome
 
 import io.github.mataku.nikol.app.state.AppState
-import io.github.mataku.nikol.app.vt.FindCount
+import io.github.mataku.nikol.terminal.runtime.engine.FindCount
 
 /** What the find bar shows; [overWorker] is true when it searches the worker shown over its caller's tab. */
 data class FindBarModel(val query: String, val label: String, val focusRequest: Int, val overWorker: Boolean)

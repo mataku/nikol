@@ -3,7 +3,7 @@ package io.github.mataku.nikol.app.notice
 import io.github.mataku.nikol.app.agent.AgentRecords
 import io.github.mataku.nikol.settings.core.NoticeSettings
 import io.github.mataku.nikol.settings.core.notice.NoticeKind
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 
 data class FoundNotice(val kind: NoticeKind, val id: String)
 

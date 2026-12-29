@@ -2,8 +2,8 @@ package io.github.mataku.nikol.app.delegation
 
 import io.github.mataku.nikol.app.state.TabId
 import io.github.mataku.nikol.app.state.TerminalId
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

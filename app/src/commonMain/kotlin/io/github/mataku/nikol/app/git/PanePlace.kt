@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.git
 
-import io.github.mataku.nikol.app.terminal.directoryName
+import io.github.mataku.nikol.app.text.directoryName
 
 /** What a pane's header names: the repository, or the folder outside one, and the branch checked out there. */
 data class PanePlace(val name: String, val branch: String?)

@@ -1,9 +1,9 @@
 package io.github.mataku.nikol.app.ui
 
 import io.github.mataku.nikol.app.NEEDS_MENLO
-import io.github.mataku.nikol.app.vt.Frame
-import io.github.mataku.nikol.app.vt.RowData
-import io.github.mataku.nikol.app.vt.StyleFlags
+import io.github.mataku.nikol.terminal.runtime.engine.Frame
+import io.github.mataku.nikol.terminal.runtime.engine.RowData
+import io.github.mataku.nikol.terminal.runtime.engine.StyleFlags
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import kotlin.test.AfterTest

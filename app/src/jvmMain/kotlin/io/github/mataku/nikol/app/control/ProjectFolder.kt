@@ -2,7 +2,7 @@ package io.github.mataku.nikol.app.control
 
 import io.github.mataku.nikol.app.delegation.ORCHESTRATOR_ROLE
 import io.github.mataku.nikol.app.delegation.PROJECT_ROLE
-import io.github.mataku.nikol.app.process.TerminalServers
+import io.github.mataku.nikol.app.persist.AppCopy
 import io.github.mataku.nikol.app.project.Project
 import io.github.mataku.nikol.app.project.ProjectCodec
 import io.github.mataku.nikol.app.project.ProjectId
@@ -28,7 +28,7 @@ private const val MAX_PROJECTS = 500
 internal const val MAX_PROJECT_BYTES = 512 * 1024
 
 // A copy other than the installed app keeps its own, as it does its workspaces: trying out a change must not rewrite the projects in use.
-fun defaultProjectsFolder(): Path = nikolSupportFolder().resolve(TerminalServers.copyTag()?.let { "projects-$it" } ?: "projects")
+fun defaultProjectsFolder(): Path = nikolSupportFolder().resolve(AppCopy.tag()?.let { "projects-$it" } ?: "projects")
 
 /** Projects in [path], a folder each: `project.json` and `launch/`, which only Nikol writes, and `state/`, which the project's orchestrator writes. */
 class ProjectFolder(private val roles: RoleFiles, val path: Path, private val home: String = System.getProperty("user.home")) : ProjectFiles {

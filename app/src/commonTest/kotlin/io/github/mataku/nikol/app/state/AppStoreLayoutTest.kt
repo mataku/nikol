@@ -10,9 +10,9 @@ import io.github.mataku.nikol.app.persist.SavedWorkspace
 import io.github.mataku.nikol.settings.core.LoadedSettings
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SettingsLoad
-import io.github.mataku.nikol.app.terminal.Foreground
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

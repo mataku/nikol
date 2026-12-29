@@ -6,7 +6,7 @@ import io.github.mataku.nikol.settings.core.notice.NoticeKind
 import io.github.mataku.nikol.settings.core.NoticeSetting
 import io.github.mataku.nikol.settings.core.NoticeSettings
 import io.github.mataku.nikol.settings.core.Settings
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

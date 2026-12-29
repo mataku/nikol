@@ -31,7 +31,7 @@ The code that ties a module to the app lives in the app, as `app/lens` does for 
 Some places are decisions rather than what these rules give:
 
 - `visibleText` is in `lens:core` although it is not about lenses, since that is the lowest module that everything showing untrusted text reaches. It moves when Nikol has a common module below it.
-- Bindings of the libraries Nikol ships, such as libghostty-vt and the web view, are in the app rather than `platform`, since they are not the OS.
+- Bindings of the libraries Nikol ships, such as libghostty-vt and the web view, are beside the code that uses them rather than in `platform`, since they are not the OS.
 - The names of the commands a shortcut runs are in `settings-core`, for `nikol settings lint`; the commands themselves are in the app.
 
 ### platform
@@ -51,7 +51,7 @@ Code there knows neither the UI toolkit nor Nikol's own rules, so that every mod
 What the build and lint report by themselves is left out.
 
 - **Targets.** Give a module with a `commonMain` the `macosArm64` and `linuxX64` targets too, even when only the JVM uses it: without them, a JVM API in `commonMain` builds.
-- **Visibility.** Make public only what another module uses. Test hooks stay `internal`, and their tests move with the module; a test that needs both the module and the app stays in the app.
+- **Visibility.** Make public only what another module uses. Test hooks stay `internal`, and their tests move with the module; a test that needs both the module and the app stays in the app. What the tests of both need is in the module's test fixtures (`jvmTestFixtures`), not copied and not in a module of its own.
 - **Compose stability.** A type from a module without the Compose compiler is unstable, without a warning, unless `build-logic/compose-stability.conf` names it. Name it, and compare `./gradlew compileKotlinJvm -PcomposeReports --rerun` before and after the move.
 - **Tests.** The app's test settings do not reach the module: set what its tests need in its own build file, such as the working directory. A test that needs macOS itself takes JUnit's `@EnabledOnOs(OS.MAC)` with the reason in `disabledReason`, which skips it elsewhere; on macOS it always runs, so that a missing file or program fails.
 - **Packaging.** After `./gradlew createDistributable`, check that the module's resources are in the app, and that `app/build/reports/licensee/jvm/artifacts.json` lists the libraries it brought, since the About window shows them.

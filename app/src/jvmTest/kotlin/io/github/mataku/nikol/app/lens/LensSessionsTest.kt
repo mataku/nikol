@@ -6,8 +6,8 @@ import io.github.mataku.nikol.app.persist.AgentSession
 import io.github.mataku.nikol.app.persist.AgentSessions
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalInfo
-import io.github.mataku.nikol.app.terminal.Foreground
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

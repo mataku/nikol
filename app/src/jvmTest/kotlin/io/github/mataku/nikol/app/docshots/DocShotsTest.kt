@@ -7,9 +7,9 @@ import kotlinx.coroutines.withTimeout
 import io.github.mataku.nikol.app.session.TerminalSession
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.leaves
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 import io.github.mataku.nikol.settings.core.terminal.Theme
-import io.github.mataku.nikol.app.vt.RowData
+import io.github.mataku.nikol.terminal.runtime.engine.RowData
 import java.nio.file.Files
 import kotlin.io.path.Path
 import kotlin.io.path.readText

@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.app.agent
 
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
-import io.github.mataku.nikol.app.terminal.titleTopic
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
+import io.github.mataku.nikol.app.text.titleTopic
 import io.github.mataku.nikol.lens.core.visibleText
 
 // Declaration order is the sort order of the sidebar, most urgent first.

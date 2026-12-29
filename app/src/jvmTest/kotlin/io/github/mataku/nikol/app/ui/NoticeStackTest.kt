@@ -14,7 +14,7 @@ import io.github.mataku.nikol.app.state.LensNotice
 import io.github.mataku.nikol.app.state.Notice
 import io.github.mataku.nikol.app.state.NoticeId
 import io.github.mataku.nikol.app.state.TabId
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import kotlin.test.Test
 import kotlin.test.assertEquals

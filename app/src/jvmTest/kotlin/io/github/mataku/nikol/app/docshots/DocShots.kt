@@ -18,7 +18,7 @@ import io.github.mataku.nikol.app.lens.LensFolders
 import io.github.mataku.nikol.app.persist.AgentSessions
 import io.github.mataku.nikol.app.session.TerminalSession
 import io.github.mataku.nikol.settings.core.Settings
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

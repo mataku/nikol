@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.state
 
 import io.github.mataku.nikol.settings.core.notice.NoticeKind
-import io.github.mataku.nikol.app.terminal.ProgramStatus.Kind
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.Kind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

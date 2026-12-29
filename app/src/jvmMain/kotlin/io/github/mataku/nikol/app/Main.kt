@@ -33,11 +33,11 @@ import io.github.mataku.nikol.app.persist.loadLayout
 import io.github.mataku.nikol.app.persist.WindowFile
 import io.github.mataku.nikol.app.persist.defaultWindowPath
 import io.github.mataku.nikol.app.persist.loadWindow
-import io.github.mataku.nikol.app.process.DeferredProcess
-import io.github.mataku.nikol.app.process.PtyProcess
-import io.github.mataku.nikol.app.process.RemoteProcess
-import io.github.mataku.nikol.app.process.TerminalServers
-import io.github.mataku.nikol.app.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.runtime.process.DeferredProcess
+import io.github.mataku.nikol.terminal.runtime.process.PtyProcess
+import io.github.mataku.nikol.terminal.runtime.server.RemoteProcess
+import io.github.mataku.nikol.app.session.TerminalServers
+import io.github.mataku.nikol.terminal.runtime.process.TerminalProcess
 import io.github.mataku.nikol.platform.process.localHostName
 import io.github.mataku.nikol.app.session.FileAgentSessions
 import io.github.mataku.nikol.app.session.ForegroundWatch
@@ -61,7 +61,7 @@ import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.LayoutSaver
 import io.github.mataku.nikol.settings.core.terminal.Theme
-import io.github.mataku.nikol.app.terminal.shellEnvironment
+import io.github.mataku.nikol.terminal.runtime.process.shellEnvironment
 import io.github.mataku.nikol.app.state.projectFormStart
 import io.github.mataku.nikol.app.ui.AboutWindow
 import io.github.mataku.nikol.app.ui.ProjectFormWindow

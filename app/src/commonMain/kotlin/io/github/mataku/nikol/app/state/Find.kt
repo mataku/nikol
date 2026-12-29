@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.state
 
-import io.github.mataku.nikol.app.vt.FindCount
+import io.github.mataku.nikol.terminal.runtime.engine.FindCount
 
 /** The find bar over [terminal]; [focusRequest] goes up each time the bar is asked to take focus again. */
 data class FindBar(val terminal: TerminalId, val query: String = "", val count: FindCount = FindCount.NONE, val focusRequest: Int = 0)

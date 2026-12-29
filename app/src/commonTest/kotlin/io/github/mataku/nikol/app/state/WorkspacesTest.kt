@@ -3,7 +3,7 @@ package io.github.mataku.nikol.app.state
 import io.github.mataku.nikol.settings.core.notice.NoticeKind
 import io.github.mataku.nikol.app.delegation.AgentRun
 import io.github.mataku.nikol.app.delegation.RunId
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

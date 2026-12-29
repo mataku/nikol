@@ -2,14 +2,14 @@ package io.github.mataku.nikol.app.view
 
 import io.github.mataku.nikol.app.input.KeyMap
 import io.github.mataku.nikol.app.input.KeyRouter
-import io.github.mataku.nikol.app.input.LinkTarget
+import io.github.mataku.nikol.terminal.runtime.engine.LinkTarget
 import io.github.mataku.nikol.app.input.PointerRouter
 import io.github.mataku.nikol.app.state.Command
-import io.github.mataku.nikol.app.vt.Frame
-import io.github.mataku.nikol.app.vt.KeyAction
-import io.github.mataku.nikol.app.vt.KeyMods
-import io.github.mataku.nikol.app.vt.MouseButton
-import io.github.mataku.nikol.app.vt.RowData
+import io.github.mataku.nikol.terminal.runtime.engine.Frame
+import io.github.mataku.nikol.terminal.runtime.engine.KeyAction
+import io.github.mataku.nikol.terminal.runtime.engine.KeyMods
+import io.github.mataku.nikol.terminal.runtime.engine.MouseButton
+import io.github.mataku.nikol.terminal.runtime.engine.RowData
 import io.github.mataku.nikol.app.webview.WebViewPlatform
 import kotlinx.coroutines.channels.ReceiveChannel
 

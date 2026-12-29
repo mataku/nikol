@@ -1,9 +1,9 @@
 package io.github.mataku.nikol.app.lens
 
 import io.github.mataku.nikol.lens.runtime.TerminalHost
-import io.github.mataku.nikol.app.process.PtyProcess
+import io.github.mataku.nikol.terminal.runtime.process.PtyProcess
 import io.github.mataku.nikol.app.session.TerminalSession
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 import io.github.mataku.nikol.platform.process.ProcessPlatform
 import io.github.mataku.nikol.settings.core.terminal.Theme
 

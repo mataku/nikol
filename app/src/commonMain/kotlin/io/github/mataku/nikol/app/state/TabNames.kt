@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.app.state
 
-import io.github.mataku.nikol.app.terminal.directoryName
-import io.github.mataku.nikol.app.terminal.singleLine
-import io.github.mataku.nikol.app.terminal.titleTopic
+import io.github.mataku.nikol.app.text.directoryName
+import io.github.mataku.nikol.app.text.singleLine
+import io.github.mataku.nikol.app.text.titleTopic
 
 private const val PROCESS_NAME_LIMIT = 100
 

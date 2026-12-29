@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.app.docshots
 
-import io.github.mataku.nikol.app.terminal.Foreground
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.process.TerminalProcess
 import java.util.concurrent.Executors
 
 /**

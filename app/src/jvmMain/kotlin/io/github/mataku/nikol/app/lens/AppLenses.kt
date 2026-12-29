@@ -15,11 +15,10 @@ import io.github.mataku.nikol.lens.runtime.SharedLensState
 import io.github.mataku.nikol.lens.runtime.SideLenses
 import io.github.mataku.nikol.lens.runtime.defaultBundledLensesPath
 import io.github.mataku.nikol.lens.runtime.defaultLensDataPath
-import io.github.mataku.nikol.app.process.LensServerProcess
 import io.github.mataku.nikol.lens.runtime.installBundledLenses
 import io.github.mataku.nikol.app.input.keyMap
 import io.github.mataku.nikol.app.persist.AgentSessions
-import io.github.mataku.nikol.app.process.loginPath
+import io.github.mataku.nikol.platform.process.loginPath
 import io.github.mataku.nikol.platform.process.loginShell
 import io.github.mataku.nikol.app.settings.defaultConfigDirectory
 import io.github.mataku.nikol.app.state.ACTION_LABEL
@@ -27,7 +26,7 @@ import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.waitingDockCount
-import io.github.mataku.nikol.app.terminal.Foreground
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel

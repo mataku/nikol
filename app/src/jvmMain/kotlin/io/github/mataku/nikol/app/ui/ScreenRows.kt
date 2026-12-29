@@ -1,9 +1,9 @@
 package io.github.mataku.nikol.app.ui
 
 import io.github.mataku.nikol.ui.core.opaque
-import io.github.mataku.nikol.app.vt.Frame
-import io.github.mataku.nikol.app.vt.RowData
-import io.github.mataku.nikol.app.vt.StyleFlags
+import io.github.mataku.nikol.terminal.runtime.engine.Frame
+import io.github.mataku.nikol.terminal.runtime.engine.RowData
+import io.github.mataku.nikol.terminal.runtime.engine.StyleFlags
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Font

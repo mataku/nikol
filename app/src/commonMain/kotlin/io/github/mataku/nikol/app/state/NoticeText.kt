@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.state
 
 import io.github.mataku.nikol.settings.core.notice.NoticeKind
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 
 // Made of Nikol's own words only, with the program's message kept to its own line: a program could otherwise write a line that names another workspace.
 val Notice.line: String

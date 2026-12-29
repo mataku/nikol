@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.view
 
-import io.github.mataku.nikol.app.vt.Scrollbar
+import io.github.mataku.nikol.terminal.runtime.engine.Scrollbar
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

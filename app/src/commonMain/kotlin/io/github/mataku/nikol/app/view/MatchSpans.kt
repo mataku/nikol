@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.view
 
-import io.github.mataku.nikol.app.vt.FoundRange
+import io.github.mataku.nikol.terminal.runtime.engine.FoundRange
 
 /** Cells [from] up to [to], not included, of a viewport [row]. */
 data class RowSpan(val row: Int, val from: Int, val to: Int)

@@ -13,8 +13,8 @@ import io.github.mataku.nikol.settings.core.SchedulerSettings
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SettingsLoad
 import io.github.mataku.nikol.settings.core.WorkspaceOrder
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals

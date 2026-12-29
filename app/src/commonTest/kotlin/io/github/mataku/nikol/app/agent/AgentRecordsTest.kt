@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.app.agent
 
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.terminal.ProgramStatus.Kind
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.Kind
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

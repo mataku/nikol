@@ -34,9 +34,9 @@ import io.github.mataku.nikol.app.state.FakeHost
 import io.github.mataku.nikol.app.state.TerminalEvent
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalProbe
-import io.github.mataku.nikol.app.terminal.Foreground
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch

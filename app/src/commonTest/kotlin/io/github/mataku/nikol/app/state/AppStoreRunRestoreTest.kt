@@ -12,7 +12,7 @@ import io.github.mataku.nikol.settings.core.LoadedSettings
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SettingsLoad
 import io.github.mataku.nikol.settings.core.WorkerSettings
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

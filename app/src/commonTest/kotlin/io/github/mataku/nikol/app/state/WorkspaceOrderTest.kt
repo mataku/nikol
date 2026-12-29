@@ -7,8 +7,8 @@ import kotlin.test.Test
 import io.github.mataku.nikol.app.agent.AgentRecords
 import io.github.mataku.nikol.app.delegation.AgentRun
 import io.github.mataku.nikol.app.delegation.RunId
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
