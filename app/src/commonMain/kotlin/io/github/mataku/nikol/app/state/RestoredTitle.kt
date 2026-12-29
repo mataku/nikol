@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.state
 
 import io.github.mataku.nikol.app.agent.AgentRow
-import io.github.mataku.nikol.app.terminal.directoryName
+import io.github.mataku.nikol.app.text.directoryName
 
 /** The name an agent had before the restart, shown for [app] until that agent names itself again; [firstName] is the first name it gave after the restart. */
 data class RestoredTitle(val title: String, val app: String, val firstName: String? = null)

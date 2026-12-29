@@ -47,8 +47,8 @@ import io.github.mataku.nikol.ui.core.Spacing
 import io.github.mataku.nikol.ui.core.mac.LocalAlerts
 import io.github.mataku.nikol.ui.core.mac.openLink
 import io.github.mataku.nikol.ui.core.opaque
-import io.github.mataku.nikol.app.vt.KeyMods
-import io.github.mataku.nikol.app.vt.MouseButton
+import io.github.mataku.nikol.terminal.runtime.engine.KeyMods
+import io.github.mataku.nikol.terminal.runtime.engine.MouseButton
 import io.github.mataku.nikol.app.view.CellMetrics
 import io.github.mataku.nikol.app.view.ScrollbarMetrics
 import io.github.mataku.nikol.app.view.TerminalViewState

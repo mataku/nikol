@@ -17,8 +17,8 @@ import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalInfo
 import io.github.mataku.nikol.app.state.Workspace
 import io.github.mataku.nikol.app.state.WorkspaceId
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import io.github.mataku.nikol.settings.core.terminal.Theme
 
 /** One picture: the state the window shows, the screen of each terminal in it, and the example lenses turned on. */

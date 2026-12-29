@@ -27,7 +27,7 @@ dependencyResolutionManagement {
 
 // What each module holds, in a line; where code goes is decided in docs/development/modules.md.
 
-// The window, the UI, the state and its commands, terminals and agents, and what ties the modules below together.
+// The window, the UI, the state and its commands, sessions and agents, and what ties the modules below together.
 include(":app")
 // The shapes of the `nikol agent` socket, shared by the app and the command.
 include(":agent-protocol")
@@ -53,6 +53,8 @@ include(":lens:runtime")
 include(":lens:protocol")
 // `nikol-lens-server` (Kotlin/Native), which runs lenses' JavaScript outside the app.
 include(":lens:server")
+// A terminal without its view: libghostty-vt's engine, the process behind it, and the client of the terminal server.
+include(":terminal:runtime")
 // What the app and the terminal server speak.
 include(":terminal:protocol")
 // `nikol-terminal-server` (Kotlin/Native), which owns every tab's PTY.

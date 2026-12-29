@@ -11,7 +11,7 @@ Lenses without `permissions` share one server, and each lens with them runs in a
 - The server: `main` (in `Main.kt`) reads frames and routes them by lens, `LensRouter` keeps which worker runs which lens, and `LensWorker` runs one lens at a time in QuickJS on a thread of its own.
 - The protocol: `LensFrames.kt` (the frame: length, kind, lens, body) and `LensMessages.kt` (the JSON bodies and the dispatch body).
 - The app: `lens.runtime.LensServerClient` (the process, a reader and a writer thread, and a queue per lens) and `lens.runtime.LensServerEngine` (a `LensEngine` for one lens). `lens.runtime.HostCalls` reads and checks a lens's host function arguments for both engines, so that a lens is checked the same way wherever it runs.
-- Starting it: `lens.runtime.LensServers` (the shared server and each lens's own, started again after they end, and what runs when one cannot be used), passed to every `LensRuntime` as its `LensEngines`, and `app.process.LensServerProcess` in the app (finds the executable and starts it).
+- Starting it: `lens.runtime.LensServers` (the shared server and each lens's own, started again after they end, and what runs when one cannot be used), passed to every `LensRuntime` as its `LensEngines`, and `app.lens.LensServerProcess` in the app (finds the executable and starts it).
 
 ## Frames
 

@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.chrome
 
-import io.github.mataku.nikol.app.terminal.titleTopic
+import io.github.mataku.nikol.app.text.titleTopic
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.app.state.AppState
 

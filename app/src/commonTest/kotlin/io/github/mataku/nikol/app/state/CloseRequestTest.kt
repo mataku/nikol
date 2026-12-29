@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.state
 
 import io.github.mataku.nikol.app.agent.AgentRecords
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

@@ -2,7 +2,7 @@ package io.github.mataku.nikol.app.webview
 
 import io.github.mataku.nikol.platform.ffi.function
 import io.github.mataku.nikol.platform.ffi.linker
-import io.github.mataku.nikol.app.ffi.nativeFile
+import io.github.mataku.nikol.platform.file.nativeFile
 import io.github.mataku.nikol.lens.runtime.ColorScheme
 import java.awt.Window
 import java.awt.event.KeyEvent

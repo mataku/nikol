@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.view
 
-import io.github.mataku.nikol.app.vt.Scrollbar
+import io.github.mataku.nikol.terminal.runtime.engine.Scrollbar
 import kotlin.math.roundToLong
 
 /** Sizes in pixels: the strip at the right edge that takes the pointer, the thumb's width, the gap between the thumb and the right edge, the space kept above and below the track, and the shortest thumb. */

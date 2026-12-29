@@ -25,13 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
-import io.github.mataku.nikol.app.process.PtyProcess
+import io.github.mataku.nikol.terminal.runtime.process.PtyProcess
 import io.github.mataku.nikol.app.session.TerminalSession
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.app.state.TerminalEvent
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 import io.github.mataku.nikol.settings.core.terminal.Theme
-import io.github.mataku.nikol.app.terminal.shellEnvironment
+import io.github.mataku.nikol.terminal.runtime.process.shellEnvironment
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType

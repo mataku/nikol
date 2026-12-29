@@ -41,7 +41,7 @@ class ArchitectureTest {
     val paths = production.files.map { it.path.replace('\\', '/') }
     assertEquals(emptyList(), KNOWN_FILES.filter { known -> paths.none { it.endsWith("/$known") } })
     val sourceSets = Konsist.scopeFromProject().files.map { it.sourceSetName }.toSet()
-    assertEquals(emptySet(), sourceSets.filter { "test" in it.lowercase() && !it.endsWith("Test") && it != "test" }.toSet())
+    assertEquals(emptySet(), sourceSets.filter { "test" in it.lowercase() && !it.endsWith("Test") && it != "test" && !it.endsWith("TestFixtures") }.toSet())
   }
 
   // A module's packages start with its path, so that a package tells which module holds the code (docs/development/modules.md, Names).

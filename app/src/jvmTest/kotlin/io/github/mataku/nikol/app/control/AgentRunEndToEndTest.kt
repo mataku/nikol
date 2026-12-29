@@ -1,12 +1,12 @@
 package io.github.mataku.nikol.app.control
 
-import io.github.mataku.nikol.app.process.readFifo
-import io.github.mataku.nikol.app.process.makeFifo
-import io.github.mataku.nikol.app.process.releaseFifo
+import io.github.mataku.nikol.terminal.runtime.process.readFifo
+import io.github.mataku.nikol.terminal.runtime.process.makeFifo
+import io.github.mataku.nikol.terminal.runtime.process.releaseFifo
 import io.github.mataku.nikol.agent.protocol.Methods
 import kotlin.concurrent.thread
 import io.github.mataku.nikol.platform.process.ProcessPlatform
-import io.github.mataku.nikol.app.process.PtyProcess
+import io.github.mataku.nikol.terminal.runtime.process.PtyProcess
 import io.github.mataku.nikol.settings.core.delegation.AgentDefinition
 import io.github.mataku.nikol.app.delegation.MonotonicClock
 import io.github.mataku.nikol.app.session.ForegroundWatch
@@ -20,7 +20,7 @@ import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.FakeClipboard
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.settings.core.terminal.Theme
-import io.github.mataku.nikol.app.terminal.shellEnvironment
+import io.github.mataku.nikol.terminal.runtime.process.shellEnvironment
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.Executors

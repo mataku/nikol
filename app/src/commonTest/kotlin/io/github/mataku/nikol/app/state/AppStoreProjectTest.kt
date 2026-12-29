@@ -12,7 +12,7 @@ import io.github.mataku.nikol.app.persist.SavedWorkspace
 import io.github.mataku.nikol.app.project.Project
 import io.github.mataku.nikol.app.project.ProjectForm
 import io.github.mataku.nikol.app.project.ProjectId
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals

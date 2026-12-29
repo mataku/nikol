@@ -4,7 +4,7 @@ import io.github.mataku.nikol.app.project.Project
 import io.github.mataku.nikol.app.project.ProjectId
 import io.github.mataku.nikol.app.scheduler.SchedulerState
 
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 
 import io.github.mataku.nikol.app.chrome.SIDEBAR_DEFAULT_WIDTH
 import io.github.mataku.nikol.app.git.PanePlace

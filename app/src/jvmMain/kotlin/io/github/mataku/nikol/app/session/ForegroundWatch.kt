@@ -4,7 +4,7 @@ import io.github.mataku.nikol.platform.process.ProcessChange
 import io.github.mataku.nikol.platform.process.ProcessEvent
 import io.github.mataku.nikol.platform.process.ProcessEvents
 import io.github.mataku.nikol.app.state.TerminalId
-import io.github.mataku.nikol.app.terminal.Foreground
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
 import io.github.mataku.nikol.terminal.protocol.FOREGROUND_FALLBACK_MILLIS
 import io.github.mataku.nikol.terminal.protocol.FOREGROUND_SETTLE_MILLIS
 import io.github.mataku.nikol.terminal.protocol.lookTimes

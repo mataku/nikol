@@ -3,8 +3,8 @@ package io.github.mataku.nikol.app.state
 import io.github.mataku.nikol.app.agent.AgentMark
 import io.github.mataku.nikol.app.delegation.RunId
 import io.github.mataku.nikol.app.delegation.RunPhase
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

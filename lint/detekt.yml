@@ -80,8 +80,6 @@ nikol:
     active: true
     excludes: &platform
       - '**/io/github/mataku/nikol/app/control/CliLink.kt'
-      - '**/io/github/mataku/nikol/app/ffi/**'
-      - '**/io/github/mataku/nikol/app/process/**'
       - '**/io/github/mataku/nikol/app/sound/**'
       - '**/io/github/mataku/nikol/app/ui/mac/**'
       - '**/io/github/mataku/nikol/ui/core/mac/**'

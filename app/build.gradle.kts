@@ -34,6 +34,7 @@ kotlin {
       implementation(project(":lens:runtime"))
       implementation(project(":settings-core"))
       implementation(project(":terminal:protocol"))
+      implementation(project(":terminal:runtime"))
       implementation(project(":ui-core"))
     }
     jvmMain.configure { resources.srcDir(artifactLicenses) }
@@ -48,6 +49,7 @@ kotlin {
     }
     jvmTest.dependencies {
       implementation(libs.compose.ui.test)
+      implementation(project.dependencies.testFixtures(project(":terminal:runtime")))
     }
   }
 }

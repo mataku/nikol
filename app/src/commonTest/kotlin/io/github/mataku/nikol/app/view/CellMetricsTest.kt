@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.view
 
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

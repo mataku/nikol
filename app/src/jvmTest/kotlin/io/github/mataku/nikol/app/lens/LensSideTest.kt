@@ -11,7 +11,7 @@ import io.github.mataku.nikol.lens.runtime.LensState
 import io.github.mataku.nikol.lens.runtime.SharedLensState
 import io.github.mataku.nikol.lens.runtime.SideLensView
 import io.github.mataku.nikol.lens.runtime.SideLenses
-import io.github.mataku.nikol.app.process.Bell
+import io.github.mataku.nikol.terminal.runtime.process.Bell
 import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first

@@ -48,7 +48,7 @@ import platform.posix.unlink
 import platform.posix.usleep
 
 private const val READ_BUFFER = 65536
-// Shorter than the 2 s an app waits for a busy server (TerminalServers.BUSY_RETRIES), so that the slot a silent peer held is free before the app gives up; the app says Hello as soon as it connects.
+// Shorter than the 2 s an app waits for a busy server (ServerLookup.BUSY_RETRIES), so that the slot a silent peer held is free before the app gives up; the app says Hello as soon as it connects.
 private val HELLO_TIMEOUT = 1.seconds
 private const val PROC_NAME_BUFFER = 64
 private const val SHUTDOWN_WAIT_MICROS = 3_000_000u

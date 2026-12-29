@@ -1,18 +1,18 @@
 package io.github.mataku.nikol.app.session
 
 import io.github.mataku.nikol.platform.process.ProcessPlatform
-import io.github.mataku.nikol.app.process.PtyProcess
-import io.github.mataku.nikol.app.process.makeFifo
-import io.github.mataku.nikol.app.process.releaseFifo
+import io.github.mataku.nikol.terminal.runtime.process.PtyProcess
+import io.github.mataku.nikol.terminal.runtime.process.makeFifo
+import io.github.mataku.nikol.terminal.runtime.process.releaseFifo
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import java.nio.file.Files
-import io.github.mataku.nikol.app.terminal.shellEnvironment
+import io.github.mataku.nikol.terminal.runtime.process.shellEnvironment
 import io.github.mataku.nikol.app.state.TerminalEvent
 import io.github.mataku.nikol.app.state.TerminalId
-import io.github.mataku.nikol.app.terminal.Foreground
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.process.TerminalProcess
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.terminal.protocol.FOREGROUND_MIN_GAP_MILLIS
 import io.github.mataku.nikol.terminal.protocol.FOREGROUND_SETTLE_MILLIS

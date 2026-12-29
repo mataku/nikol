@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.docshots
 
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 
 private const val ESC = "\u001b["
 private const val RESET = "${ESC}0m"

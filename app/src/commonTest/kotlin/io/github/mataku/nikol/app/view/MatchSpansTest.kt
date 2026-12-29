@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.view
 
-import io.github.mataku.nikol.app.vt.FoundRange
-import io.github.mataku.nikol.app.vt.GridCell
+import io.github.mataku.nikol.terminal.runtime.engine.FoundRange
+import io.github.mataku.nikol.terminal.runtime.engine.GridCell
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

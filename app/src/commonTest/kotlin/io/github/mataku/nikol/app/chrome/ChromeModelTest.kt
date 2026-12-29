@@ -12,7 +12,7 @@ import io.github.mataku.nikol.app.state.TerminalInfo
 import io.github.mataku.nikol.app.state.Workspace
 import io.github.mataku.nikol.app.state.WorkspaceId
 import io.github.mataku.nikol.app.state.withOverlays
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

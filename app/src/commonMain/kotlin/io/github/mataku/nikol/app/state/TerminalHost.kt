@@ -1,12 +1,12 @@
 package io.github.mataku.nikol.app.state
 
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.PasteResult
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.PasteResult
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import io.github.mataku.nikol.app.persist.SavedLayout
-import io.github.mataku.nikol.app.terminal.Foreground
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
 import io.github.mataku.nikol.settings.core.terminal.Theme
-import io.github.mataku.nikol.app.vt.FindCount
+import io.github.mataku.nikol.terminal.runtime.engine.FindCount
 
 interface TerminalHost {
   /** [events] may be called from any thread. */

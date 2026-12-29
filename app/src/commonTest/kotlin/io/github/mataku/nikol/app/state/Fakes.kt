@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.app.state
 
 import io.github.mataku.nikol.app.persist.SavedLayout
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.PasteResult
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.PasteResult
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.settings.core.sound.SoundChoices
 import io.github.mataku.nikol.settings.core.sound.SoundRef

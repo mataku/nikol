@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.project
 
-import io.github.mataku.nikol.app.terminal.singleLine
+import io.github.mataku.nikol.app.text.singleLine
 import io.github.mataku.nikol.lens.core.visibleText
 import kotlin.jvm.JvmInline
 import kotlin.random.Random

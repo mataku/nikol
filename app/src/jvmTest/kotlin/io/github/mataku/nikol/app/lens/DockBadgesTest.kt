@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.lens
 
-import io.github.mataku.nikol.app.process.Bell
+import io.github.mataku.nikol.terminal.runtime.process.Bell
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay

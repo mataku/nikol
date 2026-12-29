@@ -75,7 +75,7 @@ import io.github.mataku.nikol.app.state.SplitNode
 import io.github.mataku.nikol.app.state.TabId
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.closeAsk
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.app.ui.AppName
 import io.github.mataku.nikol.app.ui.CloseConfirmation

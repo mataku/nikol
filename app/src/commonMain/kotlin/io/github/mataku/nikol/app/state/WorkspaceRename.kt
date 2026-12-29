@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.state
 
-import io.github.mataku.nikol.app.terminal.singleLine
+import io.github.mataku.nikol.app.text.singleLine
 
 const val WORKSPACE_NAME_LIMIT = 100
 

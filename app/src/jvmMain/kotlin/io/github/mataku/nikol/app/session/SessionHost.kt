@@ -6,9 +6,9 @@ import io.github.mataku.nikol.app.state.TerminalEvent
 import io.github.mataku.nikol.app.state.TerminalHost
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalProbe
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.PasteResult
-import io.github.mataku.nikol.app.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.PasteResult
+import io.github.mataku.nikol.terminal.runtime.process.TerminalProcess
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import java.io.File
 import java.util.concurrent.CompletableFuture

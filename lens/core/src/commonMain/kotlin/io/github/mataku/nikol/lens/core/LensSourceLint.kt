@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.lens.core
 
-import io.github.mataku.nikol.lens.core.visibleText
 
 /** The most files of one lens the lint reads for the programs it runs; a lens split into more is rare, and the rest are left unread. */
 private const val MAX_LINTED_MODULES = 64

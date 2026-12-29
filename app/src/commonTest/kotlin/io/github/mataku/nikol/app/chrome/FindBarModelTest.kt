@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.chrome
 
-import io.github.mataku.nikol.app.vt.FindCount
+import io.github.mataku.nikol.terminal.runtime.engine.FindCount
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

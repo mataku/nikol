@@ -29,7 +29,7 @@ import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalInfo
 import io.github.mataku.nikol.app.state.Workspace
 import io.github.mataku.nikol.app.state.WorkspaceId
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.ui.core.InterfaceText
 import io.github.mataku.nikol.ui.core.LocalInterfaceText

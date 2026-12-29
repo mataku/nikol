@@ -48,7 +48,7 @@ extra["nikolNativeNames"] = nativeNames
 // The modules each module's main code may depend on, as docs/development/modules.md explains: dependencies point from the app down, and feature modules such as lens:runtime build on the core modules, not on each other.
 // A module missing here, or a dependency not listed for it, fails checkModules, which lintMain runs; a test's dependencies are not checked.
 val allowedModuleDependencies = mapOf(
-  ":app" to setOf(":agent-protocol", ":lens:core", ":settings-core", ":terminal:protocol", ":platform", ":ui-core", ":lens:runtime"),
+  ":app" to setOf(":agent-protocol", ":lens:core", ":settings-core", ":terminal:protocol", ":terminal:runtime", ":platform", ":ui-core", ":lens:runtime"),
   ":ui-core" to setOf(":settings-core", ":platform"),
   ":agent-protocol" to setOf(),
   ":settings-core" to setOf(),
@@ -64,6 +64,7 @@ val allowedModuleDependencies = mapOf(
   ":lens:server" to setOf(":lens:core", ":lens:protocol"),
   ":terminal" to setOf(),
   ":terminal:protocol" to setOf(),
+  ":terminal:runtime" to setOf(":settings-core", ":terminal:protocol", ":platform"),
   ":terminal:server" to setOf(":terminal:protocol"),
   ":site" to setOf(":settings-core", ":ui-core", ":lens:runtime"),
 )
@@ -73,7 +74,8 @@ gradle.projectsEvaluated {
   subprojects.forEach { module ->
     moduleDependencies[module.path] = module.configurations
       .filter { !it.name.contains("Test") && (it.name.endsWith("Api") || it.name.endsWith("Implementation") || it.name.endsWith("CompileOnly") || it.name == "api" || it.name == "implementation" || it.name == "compileOnly") }
-      .flatMap { configuration -> configuration.dependencies.withType<ProjectDependency>().map { it.path } }
+      // A capability asked for is the module's test fixtures, which must not ship: named apart from the module, so that allowing the module does not allow them.
+      .flatMap { configuration -> configuration.dependencies.withType<ProjectDependency>().map { if (it.capabilitySelectors.isEmpty()) it.path else "the test fixtures of ${it.path}" } }
       .toSet()
   }
 }

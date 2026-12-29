@@ -6,7 +6,7 @@ import io.github.mataku.nikol.app.persist.SavedRun
 import io.github.mataku.nikol.settings.core.delegation.AgentDefinition
 import io.github.mataku.nikol.settings.core.delegation.WorkerPermission
 import io.github.mataku.nikol.app.state.TerminalInfo
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

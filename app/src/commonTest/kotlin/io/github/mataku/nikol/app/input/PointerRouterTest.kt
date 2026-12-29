@@ -1,10 +1,10 @@
 package io.github.mataku.nikol.app.input
 
-import io.github.mataku.nikol.app.vt.Autoscroll
-import io.github.mataku.nikol.app.vt.GridPoint
-import io.github.mataku.nikol.app.vt.KeyMods
-import io.github.mataku.nikol.app.vt.MouseAction
-import io.github.mataku.nikol.app.vt.MouseButton
+import io.github.mataku.nikol.terminal.runtime.engine.Autoscroll
+import io.github.mataku.nikol.terminal.runtime.engine.GridPoint
+import io.github.mataku.nikol.terminal.runtime.engine.KeyMods
+import io.github.mataku.nikol.terminal.runtime.engine.MouseAction
+import io.github.mataku.nikol.terminal.runtime.engine.MouseButton
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

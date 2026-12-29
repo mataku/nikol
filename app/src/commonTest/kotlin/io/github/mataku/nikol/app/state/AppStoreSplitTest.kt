@@ -8,8 +8,8 @@ import io.github.mataku.nikol.app.persist.SavedWorkspace
 import io.github.mataku.nikol.app.delegation.RunId
 import io.github.mataku.nikol.app.state.SplitNode.Branch
 import io.github.mataku.nikol.app.state.SplitNode.Leaf
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

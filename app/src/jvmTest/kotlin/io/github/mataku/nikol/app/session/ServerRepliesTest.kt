@@ -1,21 +1,22 @@
 package io.github.mataku.nikol.app.session
 
-import io.github.mataku.nikol.app.process.AwaitedOutput
-import io.github.mataku.nikol.app.process.makeFifo
-import io.github.mataku.nikol.app.process.releaseFifo
+import io.github.mataku.nikol.terminal.runtime.process.AwaitedOutput
+import io.github.mataku.nikol.terminal.runtime.process.makeFifo
+import io.github.mataku.nikol.terminal.runtime.process.releaseFifo
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CompletableFuture
-import io.github.mataku.nikol.app.ffi.nativeFile
-import io.github.mataku.nikol.app.process.PtyProcess
-import io.github.mataku.nikol.app.process.RemoteProcess
-import io.github.mataku.nikol.app.process.TerminalServerClient
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.PasteResult
-import io.github.mataku.nikol.app.terminal.TerminalProcess
+import io.github.mataku.nikol.platform.file.nativeFile
+import io.github.mataku.nikol.terminal.runtime.process.PtyProcess
+import io.github.mataku.nikol.terminal.runtime.server.RemoteProcess
+import io.github.mataku.nikol.terminal.runtime.server.TerminalServerClient
+import io.github.mataku.nikol.terminal.runtime.server.startServer
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.PasteResult
+import io.github.mataku.nikol.terminal.runtime.process.TerminalProcess
 import io.github.mataku.nikol.settings.core.terminal.Theme
-import io.github.mataku.nikol.app.terminal.shellEnvironment
+import io.github.mataku.nikol.terminal.runtime.process.shellEnvironment
 import kotlin.io.path.deleteRecursively
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -24,7 +25,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class ServerRepliesTest {
-  private val server = io.github.mataku.nikol.app.process.startServer()
+  private val server = startServer()
   private val sessions = ArrayList<TerminalSession>()
   private val folder = Files.createTempDirectory("nikol-replies")
   private val holds = AtomicInteger()

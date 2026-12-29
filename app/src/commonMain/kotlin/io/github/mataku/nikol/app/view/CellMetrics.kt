@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.view
 
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.vt.GridPoint
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.engine.GridPoint
 import kotlin.math.floor
 
 data class CellRect(val x: Float, val y: Float, val width: Float, val height: Float)

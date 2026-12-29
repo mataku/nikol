@@ -1,6 +1,5 @@
 package io.github.mataku.nikol.lens.core
 
-import io.github.mataku.nikol.lens.core.visibleText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject

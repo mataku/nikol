@@ -1,8 +1,8 @@
 package io.github.mataku.nikol.app.session
 
 import io.github.mataku.nikol.app.state.KeptTerminals
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.TerminalProcess
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.process.TerminalProcess
 import io.github.mataku.nikol.settings.core.terminal.Theme
 import io.github.mataku.nikol.app.state.PastEvent
 

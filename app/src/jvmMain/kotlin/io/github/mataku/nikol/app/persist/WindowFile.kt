@@ -2,7 +2,6 @@ package io.github.mataku.nikol.app.persist
 
 import io.github.mataku.nikol.platform.file.nikolSupportFolder
 import io.github.mataku.nikol.platform.file.readAtMost
-import io.github.mataku.nikol.app.process.TerminalServers
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -21,7 +20,7 @@ private val OWNER_ONLY = PosixFilePermissions.fromString("rw-------")
 
 // Apart from workspaces.json, which Restore workspaces turns off by deleting it: the window's place is kept either way.
 fun defaultWindowPath(): Path =
-  nikolSupportFolder().resolve(TerminalServers.copyTag()?.let { "window-$it.json" } ?: "window.json")
+  nikolSupportFolder().resolve(AppCopy.tag()?.let { "window-$it.json" } ?: "window.json")
 
 // Read through readAtMost, so that a named pipe or a link to a device in its place cannot hold startup.
 fun loadWindow(path: Path): SavedWindow? = try {

@@ -18,7 +18,7 @@ import io.github.mataku.nikol.app.state.WorkspaceId
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalInfo
 import io.github.mataku.nikol.app.agent.AgentRecords
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.settings.core.SidebarLayout
 import io.github.mataku.nikol.settings.core.SidebarSettings

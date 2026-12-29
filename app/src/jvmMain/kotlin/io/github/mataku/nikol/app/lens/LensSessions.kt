@@ -6,7 +6,7 @@ import io.github.mataku.nikol.app.persist.tabAgent
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalInfo
 import io.github.mataku.nikol.app.state.runningAgent
-import io.github.mataku.nikol.app.terminal.Foreground
+import io.github.mataku.nikol.terminal.runtime.process.Foreground
 
 /**
  * Session ids of the agents in terminals, for the lenses' state. Called on the lenses' thread, since a lookup reads the agents' files.

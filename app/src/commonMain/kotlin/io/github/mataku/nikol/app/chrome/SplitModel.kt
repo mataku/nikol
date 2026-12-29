@@ -8,7 +8,7 @@ import io.github.mataku.nikol.app.state.TerminalInfo
 import io.github.mataku.nikol.app.state.leaves
 import io.github.mataku.nikol.app.state.runningAgent
 import io.github.mataku.nikol.app.state.splitOf
-import io.github.mataku.nikol.app.terminal.singleLine
+import io.github.mataku.nikol.app.text.singleLine
 
 /** The panes of the tab on screen: a tab of one pane is a single leaf. */
 data class SplitModel(val root: SplitNode, val focused: TabId, val terminals: Map<TabId, TerminalId>, val headers: Map<TabId, PaneHeaderModel> = emptyMap())

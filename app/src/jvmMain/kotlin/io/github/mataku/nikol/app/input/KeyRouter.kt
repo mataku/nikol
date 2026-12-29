@@ -1,7 +1,7 @@
 package io.github.mataku.nikol.app.input
 
 import io.github.mataku.nikol.app.state.Command
-import io.github.mataku.nikol.app.vt.KeyInput
+import io.github.mataku.nikol.terminal.runtime.engine.KeyInput
 import java.awt.event.KeyEvent
 
 /** [fromPage] tells a key a web page handed over for nikol's shortcuts, which must never reach the terminal as input. */

@@ -37,7 +37,7 @@ import io.github.mataku.nikol.app.state.TabId
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalInfo
 import io.github.mataku.nikol.app.state.WorkspaceId
-import io.github.mataku.nikol.app.terminal.singleLine
+import io.github.mataku.nikol.app.text.singleLine
 import io.github.mataku.nikol.lens.core.visibleText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull

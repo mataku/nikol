@@ -2,7 +2,7 @@ package io.github.mataku.nikol.app.scheduler
 
 import io.github.mataku.nikol.app.state.TerminalId
 import io.github.mataku.nikol.app.state.TerminalInfo
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 
 const val KEEP_RUNS = 5
 

@@ -4,7 +4,7 @@ import io.github.mataku.nikol.app.chrome.sidebarWidth
 import io.github.mataku.nikol.app.delegation.isSavedRoleName
 import io.github.mataku.nikol.app.project.isProjectId
 import io.github.mataku.nikol.app.state.workspaceNameInput
-import io.github.mataku.nikol.app.terminal.singleLine
+import io.github.mataku.nikol.app.text.singleLine
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

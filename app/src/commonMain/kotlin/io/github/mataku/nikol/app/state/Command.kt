@@ -14,9 +14,9 @@ import io.github.mataku.nikol.app.delegation.RunId
 import io.github.mataku.nikol.settings.core.SidebarLayout
 import io.github.mataku.nikol.settings.core.WorkspaceOrder
 import io.github.mataku.nikol.settings.core.sound.SoundRef
-import io.github.mataku.nikol.app.terminal.GridSize
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.vt.FindCount
+import io.github.mataku.nikol.terminal.runtime.GridSize
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.engine.FindCount
 
 sealed class Command(val name: String) {
   /** Without [byUser], as from a lens's timer, the workspace goes last in the recent order, which only the user's own actions change. */

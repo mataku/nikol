@@ -33,11 +33,11 @@ val testConfig = rootProject.layout.projectDirectory.file("lint/detekt-test.yml"
 tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
   if (name.endsWith("MainSourceSet") && mainBaseline.asFile.exists()) baseline.set(mainBaseline)
   // The tests' code gets only the rules lint/detekt-test.yml leaves on, such as SleepCall: the rest are about the app's code.
-  if (name.endsWith("TestSourceSet")) config.setFrom(sharedConfig, testConfig)
+  if (name.endsWith("TestSourceSet") || name.endsWith("TestFixturesSourceSet")) config.setFrom(sharedConfig, testConfig)
 }
 // The baseline tasks get the same configs as the tasks whose findings they record, so that a baseline holds what that task reports.
 tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
-  if (name.endsWith("TestSourceSet")) config.setFrom(sharedConfig, testConfig)
+  if (name.endsWith("TestSourceSet") || name.endsWith("TestFixturesSourceSet")) config.setFrom(sharedConfig, testConfig)
 }
 
 val lintMain = tasks.register("lintMain") {
@@ -51,6 +51,8 @@ val lintTest = tasks.register("lintTest") {
   group = "verification"
   description = "Runs detekt on the tests' code with the rules about tests."
   dependsOn(detektTasks("Test"))
+  // What a module's tests share with the tests of the modules above it.
+  if (pluginManager.hasPlugin("java-test-fixtures")) dependsOn(detektTasks("TestFixtures"))
 }
 
 tasks.named("check") { dependsOn(lintMain, lintTest) }

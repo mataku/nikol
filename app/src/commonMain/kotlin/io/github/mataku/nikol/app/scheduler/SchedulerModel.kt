@@ -5,7 +5,7 @@ import io.github.mataku.nikol.settings.core.Settings
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.TabId
 import io.github.mataku.nikol.app.state.TerminalInfo
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 
 private val DAY_LABELS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private val WEEKDAYS = (1..5).toSet()

@@ -5,8 +5,8 @@ import io.github.mataku.nikol.ui.core.opaque
 import io.github.mataku.nikol.app.view.RowSpan
 import io.github.mataku.nikol.app.view.ThumbRect
 import io.github.mataku.nikol.app.view.matchSpans
-import io.github.mataku.nikol.app.vt.Frame
-import io.github.mataku.nikol.app.vt.ImageLayer
+import io.github.mataku.nikol.terminal.runtime.engine.Frame
+import io.github.mataku.nikol.terminal.runtime.engine.ImageLayer
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode

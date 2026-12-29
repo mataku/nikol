@@ -1,6 +1,6 @@
 package io.github.mataku.nikol.app.state
 
-import io.github.mataku.nikol.app.terminal.GridSize
+import io.github.mataku.nikol.terminal.runtime.GridSize
 
 /** [HORIZONTAL] puts the two sides left and right of each other, [VERTICAL] one above the other. */
 enum class Axis { HORIZONTAL, VERTICAL }

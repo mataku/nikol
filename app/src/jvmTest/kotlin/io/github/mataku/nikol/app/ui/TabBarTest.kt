@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.orchestratorSummary
 import io.github.mataku.nikol.app.state.withOverlays
-import io.github.mataku.nikol.app.terminal.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import io.github.mataku.nikol.app.state.Command
 import io.github.mataku.nikol.app.state.Tab
 import io.github.mataku.nikol.app.state.TabId

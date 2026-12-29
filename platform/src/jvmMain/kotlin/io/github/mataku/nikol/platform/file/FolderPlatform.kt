@@ -7,6 +7,12 @@ import kotlin.io.path.Path
 
 fun nikolSupportFolder(): Path = Path(System.getProperty("user.home"), "Library", "Application Support", "nikol")
 
+/**
+ * Whether [path], which must be canonical, lies in the app the user installed, rather than in another build of it.
+ * Case ignored: the app was installed as nikol.app before it became Nikol.app, and a copy left under the old name must keep the same workspaces and kept programs.
+ */
+fun isInInstalledApp(path: String): Boolean = path.startsWith("/Applications/Nikol.app/", ignoreCase = true)
+
 fun nikolLogFolder(): Path = Path(System.getProperty("user.home"), "Library", "Logs", "nikol")
 
 /**

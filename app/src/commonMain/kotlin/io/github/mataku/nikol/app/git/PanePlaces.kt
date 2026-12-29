@@ -2,7 +2,7 @@ package io.github.mataku.nikol.app.git
 
 import io.github.mataku.nikol.app.state.AppState
 import io.github.mataku.nikol.app.state.TerminalId
-import io.github.mataku.nikol.app.terminal.isThisMachine
+import io.github.mataku.nikol.terminal.runtime.isThisMachine
 
 /**
  * The directory each terminal last reported, kept only when it came from this Mac and is a whole path:

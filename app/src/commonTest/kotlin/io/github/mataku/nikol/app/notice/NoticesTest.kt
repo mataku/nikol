@@ -4,8 +4,8 @@ import io.github.mataku.nikol.app.agent.AgentRecords
 import io.github.mataku.nikol.settings.core.NoticeSetting
 import io.github.mataku.nikol.settings.core.NoticeSettings
 import io.github.mataku.nikol.settings.core.notice.NoticeKind
-import io.github.mataku.nikol.app.terminal.ProgramStatus
-import io.github.mataku.nikol.app.terminal.ProgramStatus.State
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus.State
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
