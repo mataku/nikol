@@ -22,6 +22,9 @@
       // The build resolves plugins from Maven Central, so the registry Renovate reads from settings.gradle.kts yields no result.
       matchManagers: ['gradle'],
       matchDepTypes: ['plugin'],
+      // The portal redirects licensee's marker to Maven Central, which answers 429.
+      // The shared gradle.json5 preset points it at Google's mirror; this rule applies later and would undo that.
+      matchPackageNames: ['!app.cash.licensee:app.cash.licensee.gradle.plugin'],
       registryUrls: ['https://plugins.gradle.org/m2/'],
     },
     {
