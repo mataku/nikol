@@ -23,6 +23,8 @@ import io.github.mataku.nikol.agent.protocol.RunSummary
 import io.github.mataku.nikol.agent.protocol.SendParams
 import io.github.mataku.nikol.agent.protocol.StartParams
 import io.github.mataku.nikol.agent.protocol.StartResult
+import io.github.mataku.nikol.agent.protocol.RunStop
+import io.github.mataku.nikol.agent.protocol.StopReason
 import io.github.mataku.nikol.agent.protocol.WaitOutcome
 import io.github.mataku.nikol.agent.protocol.WaitParams
 import io.github.mataku.nikol.agent.protocol.WaitResult
@@ -247,6 +249,30 @@ class RunTest {
   }
 
   @Test
+  fun waitSaysThatAWorkerWasInterruptedOrStoppedWithAnError() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.ATTENTION, run = 7, stops = listOf(RunStop(7, StopReason.INTERRUPTED)))) }
+    assertEquals(4, run("agent", "wait", "7"))
+    assertTrue("interrupted in its tab" in err.single(), err.single())
+    err.clear()
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.NO_RESULT, run = 7, stops = listOf(RunStop(7, StopReason.ERROR, "rate limit")))) }
+    assertEquals(5, run("agent", "wait", "7"))
+    assertTrue("stopped with an error" in err.first(), err.first())
+    assertEquals("nikol: the worker's error: rate limit", err.last())
+    assertTrue(out.isEmpty())
+  }
+
+  @Test
+  fun aTimedOutWaitDoesNotCallAnInterruptedRunWorking() {
+    platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT, stops = listOf(RunStop(7, StopReason.INTERRUPTED)))) }
+    assertEquals(3, run("agent", "wait", "7"))
+    assertTrue("run 7 is still stopped" in err.single(), err.single())
+    err.clear()
+    assertEquals(3, run("agent", "wait", "7", "8"))
+    assertEquals("nikol: run 8 is still working; run nikol agent wait 8 again", err.first())
+    assertEquals(2, err.size)
+  }
+
+  @Test
   fun anEndedRunStillPrintsAResultItLeft() {
     platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.ENDED, "Partial.")) }
     assertEquals(6, run("agent", "wait", "7"))
@@ -257,7 +283,7 @@ class RunTest {
   fun waitPrintsJsonWhenAsked() {
     platform.reply = { Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.RESULT, "ok", run = 7, elapsed = listOf(RunElapsed(7, 750)))) }
     assertEquals(0, run("agent", "wait", "7", "--json"))
-    assertEquals(listOf("""{"outcome":"RESULT","result":"ok","run":7,"elapsed":[{"run":7,"seconds":750}]}"""), out)
+    assertEquals(listOf("""{"outcome":"RESULT","result":"ok","run":7,"elapsed":[{"run":7,"seconds":750}],"stops":[]}"""), out)
   }
 
   @Test

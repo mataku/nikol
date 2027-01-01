@@ -18,6 +18,7 @@ const val SILENT_START_MILLIS = 20_000L
 const val RESULT_SETTLE_MILLIS = 10_000L
 const val QUIET_RESULT_SETTLE_MILLIS = 2_000L
 const val DONE_WITHOUT_RESULT_MILLIS = 2_000L
+const val INTERRUPTED_SETTLE_MILLIS = 2_000L
 
 // The phase moves on events as the store sees them: reading AgentRecords later would miss states, since seen() and prompt starts rewrite records.
 data class AgentRun(
@@ -35,6 +36,12 @@ data class AgentRun(
   val lastReport: Long? = null,
   val lastReportAt: Long? = null,
   val record: String? = null,
+  /** The agent's last report was working or blocked. Unlike [lastState] it outlives a send: Codex reports a state only when it changes, so a busy worker sent more says nothing until it stops. */
+  val busy: Boolean = false,
+  /** The worker went idle in the middle of its instruction, as an agent does when the user stops it in its tab. */
+  val interrupted: Boolean = false,
+  /** What the agent said of the error it stopped with, as one visible line. */
+  val error: String? = null,
   val instructions: Int = 1,
   // Null never matches a caller's workspace, so a run made without one answers nobody.
   val workspace: WorkspaceId? = null,
@@ -69,7 +76,19 @@ data class AgentRun(
   // Pinned to the first record it reports, the program itself (an empty id) for Claude Code and Codex: counting a subagent's done would end the run while the agent still works.
   fun reported(status: ProgramStatus, order: Long, now: Long): AgentRun {
     if (status.state == State.CLEAR || (record != null && status.id != record) || (record == null && '/' in status.id)) return this
-    return copy(phase = RunPhase.WORKING, lastState = status.state, lastReport = order, lastReportAt = now, record = status.id)
+    // An agent may say idle again, such as on another Esc: a new report would be told to the caller as a new stop, and would hide that the run is done.
+    if (status.state == State.IDLE && (lastState == State.IDLE || reportedEnd)) return this
+    return copy(
+      phase = RunPhase.WORKING,
+      lastState = status.state,
+      lastReport = order,
+      lastReportAt = now,
+      record = status.id,
+      // Codex also reports idle when it starts, before it takes its prompt.
+      interrupted = status.state == State.IDLE && busy,
+      busy = status.state == State.WORKING || status.state == State.BLOCKED,
+      error = if (status.state == State.ERROR) singleLine(status.message.take(MAX_ERROR_LENGTH * 4), MAX_ERROR_LENGTH) else null,
+    )
   }
 
   // The same question asked again keeps its number, so that the caller is told about it once, and keeps an answer the worker has not taken yet.
@@ -95,6 +114,8 @@ data class AgentRun(
     lastState = null,
     lastReport = null,
     lastReportAt = null,
+    interrupted = false,
+    error = null,
     instructions = instructions + 1,
     restored = false,
     question = null,
@@ -122,6 +143,7 @@ fun AgentRun.elapsedMillis(now: Long): Long? {
 val AgentRun.reportedEnd: Boolean get() = lastState == State.DONE || lastState == State.ERROR
 
 const val MAX_TASK_LENGTH = 200
+const val MAX_ERROR_LENGTH = 500
 
 // A prompt may be 960 KiB of one line or of empty lines, and a send's is read on the store's thread.
 private const val TASK_SCAN_CHARS = 4096
@@ -175,6 +197,7 @@ fun runOutcome(run: AgentRun, alive: Boolean, resultSince: Long?, now: Long): Ru
     run.lastState == State.BLOCKED -> RunOutcome.Attention("blocked:${run.lastReport}")
     resultSince != null -> if (finished || now - resultSince >= RESULT_SETTLE_MILLIS) RunOutcome.Result else null
     finished && now - run.lastReportAt!! >= DONE_WITHOUT_RESULT_MILLIS -> RunOutcome.NoResult
+    run.interrupted && now - run.lastReportAt!! >= INTERRUPTED_SETTLE_MILLIS -> RunOutcome.Attention("interrupted:${run.lastReport}")
     else -> null
   }
 }

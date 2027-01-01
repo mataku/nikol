@@ -73,6 +73,67 @@ class AgentRunTest {
   }
 
   @Test
+  fun aWorkerInterruptedInItsTabAsksForAttentionOnceItStaysIdle() {
+    for (before in listOf(State.WORKING, State.BLOCKED)) {
+      val stopped = working.reported(status(before), order = 6, now = 4_000).reported(status(State.IDLE), order = 7, now = 5_000)
+      assertNull(stopped.outcome(now = 5_000 + INTERRUPTED_SETTLE_MILLIS - 1))
+      assertEquals(RunOutcome.Attention("interrupted:7"), stopped.outcome(now = 5_000 + INTERRUPTED_SETTLE_MILLIS), "$before")
+    }
+  }
+
+  @Test
+  fun anInterruptedWorkerThatSaysIdleAgainIsToldOnce() {
+    val stopped = working.reported(status(State.IDLE), order = 6, now = 4_000)
+    assertEquals(stopped, stopped.reported(status(State.IDLE), order = 7, now = 9_000))
+  }
+
+  @Test
+  fun anInterruptedWorkerThatGoesOnIsWaitedFor() {
+    val stopped = working.reported(status(State.IDLE), order = 6, now = 4_000)
+    assertNull(stopped.reported(status(State.WORKING), order = 7, now = 5_000).outcome(now = 600_000))
+    assertNull(stopped.sent(now = 5_000).outcome(now = 600_000))
+  }
+
+  @Test
+  fun idleBeforeTheWorkIsNotAnInterruption() {
+    val ready = started.foreground(isShell = false, now = 2_000).reported(status(State.IDLE), order = 5, now = 3_000)
+    assertNull(ready.outcome(now = 600_000))
+    val done = working.reported(status(State.DONE), order = 6, now = 4_000)
+    assertNull(done.sent(now = 5_000).reported(status(State.IDLE), order = 7, now = 6_000).outcome(now = 600_000))
+  }
+
+  @Test
+  fun aWorkerSentMoreWhileItWorksCanStillBeInterrupted() {
+    val stopped = working.sent(now = 4_000).reported(status(State.IDLE), order = 6, now = 5_000)
+    assertEquals(RunOutcome.Attention("interrupted:6"), stopped.outcome(now = 5_000 + INTERRUPTED_SETTLE_MILLIS))
+  }
+
+  @Test
+  fun anInterruptedWorkerThatHadWrittenItsReportReturnsIt() {
+    val stopped = working.reported(status(State.IDLE), order = 6, now = 5_000)
+    assertEquals(RunOutcome.Result, stopped.outcome(now = 4_000 + RESULT_SETTLE_MILLIS, resultSince = 4_000))
+  }
+
+  @Test
+  fun idleAfterTheEndKeepsTheEnd() {
+    for (end in listOf(State.DONE, State.ERROR)) {
+      val ended = working.reported(status(end), order = 6, now = 4_000)
+      assertEquals(ended, ended.reported(status(State.IDLE), order = 7, now = 5_000))
+    }
+  }
+
+  @Test
+  fun anErrorKeepsWhatTheAgentSaidOfItAsOneLineUntilItGoesOn() {
+    val said = status(State.ERROR).copy(message = "API error\n\u202Erate limit")
+    val failed = working.reported(said, order = 6, now = 4_000)
+    assertEquals("API error rate limit", failed.error)
+    assertEquals(MAX_ERROR_LENGTH, working.reported(said.copy(message = "x".repeat(100_000)), order = 6, now = 4_000).error?.length)
+    assertNull(working.reported(status(State.ERROR), order = 6, now = 4_000).error)
+    assertNull(failed.reported(status(State.WORKING), order = 7, now = 5_000).error)
+    assertNull(failed.sent(now = 5_000).error)
+  }
+
+  @Test
   fun theResultCountsOnceDoneIsReported() {
     val done = working.reported(status(State.DONE), order = 7, now = 5_000)
     assertEquals(RunOutcome.Result, done.outcome(now = 5_000, resultSince = 4_000))

@@ -19,6 +19,8 @@ import io.github.mataku.nikol.agent.protocol.RolesResult
 import io.github.mataku.nikol.agent.protocol.SendParams
 import io.github.mataku.nikol.agent.protocol.StartParams
 import io.github.mataku.nikol.agent.protocol.StartResult
+import io.github.mataku.nikol.agent.protocol.RunStop
+import io.github.mataku.nikol.agent.protocol.StopReason
 import io.github.mataku.nikol.agent.protocol.WaitOutcome
 import io.github.mataku.nikol.agent.protocol.WaitParams
 import io.github.mataku.nikol.agent.protocol.WaitResult
@@ -546,6 +548,29 @@ class AgentRunServiceTest {
     Files.createSymbolicLink(folder(run).resolve("result.md"), secret)
     report(terminal, State.DONE)
     assertEquals(WaitResult(WaitOutcome.NO_RESULT, null, run), waitFor(run).copy(elapsed = emptyList()))
+  }
+
+  @Test
+  fun waitTellsAWorkerThatStoppedWithAnErrorFromOneThatForgotItsReport() {
+    val run = started().run
+    agentInForeground(worker(run))
+    event(worker(run), TerminalEvent.StatusReported(ProgramStatus(State.ERROR, ProgramStatus.Kind.NONE, null, "", "codex", "", "rate limit")))
+    val result = waitFor(run)
+    assertEquals(WaitOutcome.NO_RESULT, result.outcome)
+    assertEquals(listOf(RunStop(run, StopReason.ERROR, "rate limit")), result.stops)
+  }
+
+  @Test
+  fun waitTellsThatAWorkerWasInterruptedOnce() {
+    val run = started().run
+    agentInForeground(worker(run))
+    report(worker(run), State.WORKING)
+    report(worker(run), State.IDLE)
+    val result = waitFor(run)
+    assertEquals(WaitOutcome.ATTENTION, result.outcome)
+    val stops = listOf(RunStop(run, StopReason.INTERRUPTED))
+    assertEquals(stops, result.stops)
+    assertEquals(WaitResult(WaitOutcome.TIMEOUT, stops = stops), waitForAll(listOf(run), seconds = 1))
   }
 
   @Test

@@ -23,9 +23,11 @@ import io.github.mataku.nikol.agent.protocol.MAX_WAIT_RUNS
 import io.github.mataku.nikol.agent.protocol.guideWith
 import io.github.mataku.nikol.agent.protocol.Response
 import io.github.mataku.nikol.agent.protocol.RolesResult
+import io.github.mataku.nikol.agent.protocol.RunStop
 import io.github.mataku.nikol.agent.protocol.SendParams
 import io.github.mataku.nikol.agent.protocol.StartParams
 import io.github.mataku.nikol.agent.protocol.StartResult
+import io.github.mataku.nikol.agent.protocol.StopReason
 import io.github.mataku.nikol.agent.protocol.WaitOutcome
 import io.github.mataku.nikol.agent.protocol.WaitParams
 import io.github.mataku.nikol.agent.protocol.WaitResult
@@ -209,15 +211,35 @@ private class Cli(private val platform: CliPlatform, private val out: (String) -
     val elapsed = result.elapsed.associate { it.run to duration(it.seconds) }
     if (runs.size > 1 && result.outcome != WaitOutcome.TIMEOUT) err("nikol: run $run")
     result.result?.let(out)
+    tellOutcome(result, run, runs, elapsed)
+    return result.outcome.exitCode
+  }
+
+  private fun tellOutcome(result: WaitResult, run: Int, runs: List<Int>, elapsed: Map<Int, String>) {
     when (result.outcome) {
       WaitOutcome.RESULT -> elapsed[run]?.let { err("nikol: run $run finished in $it") }
-      WaitOutcome.TIMEOUT -> err("nikol: ${stillWorking(runs, elapsed)}; run nikol agent wait ${runs.joinToString(" ")} again")
-      WaitOutcome.ATTENTION -> err("nikol: run $run is waiting for an answer in its tab; ask the user to look at it, then wait again")
-      WaitOutcome.NO_RESULT -> err("nikol: run $run finished without writing its result; ask it to with nikol agent send $run")
+      WaitOutcome.TIMEOUT -> tellTimeout(runs, result.stops.map { it.run }, elapsed)
+      WaitOutcome.ATTENTION -> err(
+        if (result.stops.any { it.reason == StopReason.INTERRUPTED }) "nikol: run $run was interrupted in its tab, most likely by the user; ask them how it should go on, then use nikol agent send $run or wait again"
+        else "nikol: run $run is waiting for an answer in its tab; ask the user to look at it, then wait again",
+      )
+      WaitOutcome.NO_RESULT -> tellNoResult(run, result.stops.firstOrNull { it.reason == StopReason.ERROR })
       WaitOutcome.ENDED -> err("nikol: the agent of run $run has exited or its tab was closed")
       WaitOutcome.QUESTION -> err("nikol: run $run asks a question; answer it with nikol agent answer $run, then wait again")
     }
-    return result.outcome.exitCode
+  }
+
+  private fun tellTimeout(runs: List<Int>, interrupted: List<Int>, elapsed: Map<Int, String>) {
+    val working = runs - interrupted.toSet()
+    if (working.isNotEmpty()) err("nikol: ${stillWorking(working, elapsed)}; run nikol agent wait ${working.joinToString(" ")} again")
+    interrupted.forEach { err("nikol: run $it is still stopped in its tab, where it was interrupted; ask the user how it should go on rather than waiting for it") }
+  }
+
+  private fun tellNoResult(run: Int, error: RunStop?) {
+    if (error == null) return err("nikol: run $run finished without writing its result; ask it to with nikol agent send $run")
+    err("nikol: run $run stopped with an error and wrote no result; see to the cause before nikol agent send $run")
+    // On a line of its own, so that the worker's text cannot pass for Nikol's.
+    error.message?.let { err("nikol: the worker's error: $it") }
   }
 
   private fun stillWorking(runs: List<Int>, elapsed: Map<Int, String>): String {

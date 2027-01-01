@@ -69,9 +69,19 @@ enum class WaitOutcome(val exitCode: Int) {
 @Serializable
 data class RunElapsed(val run: Int, val seconds: Int)
 
-/** [elapsed] holds, for each run waited for whose time is known, how long it has worked on the instruction it has. */
 @Serializable
-data class WaitResult(val outcome: WaitOutcome, val result: String? = null, val run: Int? = null, val elapsed: List<RunElapsed> = emptyList())
+enum class StopReason { INTERRUPTED, ERROR }
+
+/** Why a worker stopped before its report; [message] is the agent's own text. */
+@Serializable
+data class RunStop(val run: Int, val reason: StopReason, val message: String? = null)
+
+/**
+ * [elapsed] holds, for each run waited for whose time is known, how long it has worked on the instruction it has. [stops] holds the run
+ * the outcome is about when it stopped before its report, or, on a timeout, each run that is still interrupted.
+ */
+@Serializable
+data class WaitResult(val outcome: WaitOutcome, val result: String? = null, val run: Int? = null, val elapsed: List<RunElapsed> = emptyList(), val stops: List<RunStop> = emptyList())
 
 @Serializable
 data class AskParams(val text: String, val timeoutSeconds: Int)

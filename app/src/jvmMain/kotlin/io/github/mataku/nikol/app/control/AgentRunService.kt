@@ -18,10 +18,12 @@ import io.github.mataku.nikol.agent.protocol.Request
 import io.github.mataku.nikol.agent.protocol.RoleSummary
 import io.github.mataku.nikol.agent.protocol.RolesResult
 import io.github.mataku.nikol.agent.protocol.RunElapsed
+import io.github.mataku.nikol.agent.protocol.RunStop
 import io.github.mataku.nikol.agent.protocol.RunSummary
 import io.github.mataku.nikol.agent.protocol.SendParams
 import io.github.mataku.nikol.agent.protocol.StartParams
 import io.github.mataku.nikol.agent.protocol.StartResult
+import io.github.mataku.nikol.agent.protocol.StopReason
 import io.github.mataku.nikol.agent.protocol.WaitOutcome
 import io.github.mataku.nikol.agent.protocol.WaitParams
 import io.github.mataku.nikol.agent.protocol.WaitResult
@@ -69,6 +71,7 @@ import io.github.mataku.nikol.app.state.hasTab
 import io.github.mataku.nikol.app.state.TerminalProbe
 import io.github.mataku.nikol.lens.core.visibleText
 import io.github.mataku.nikol.platform.file.readUntrusted
+import io.github.mataku.nikol.terminal.runtime.ProgramStatus
 import java.io.IOException
 import java.io.UncheckedIOException
 import java.nio.file.Files
@@ -267,9 +270,6 @@ class AgentRunService(
       val state = state()
       ids.firstOrNull { it !in state.runs }?.let { return unknownRun(it) }
       val now = clock()
-      // A timed-out wait says its times are of runs still working, so a run that reported its end is left out of them.
-      fun elapsed(working: Boolean = false) = ids.map { state.runs.getValue(it) }.filterNot { working && it.reportedEnd }
-        .mapNotNull { run -> run.elapsedSeconds(now)?.let { RunElapsed(run.id.value, it) } }
       if (peerGone()) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT))
       val chosen = chooseOutcome(ids.map { id -> entry(state.runs.getValue(id), state, now) })
       if (chosen?.outcome != null) {
@@ -281,12 +281,27 @@ class AgentRunService(
           is RunOutcome.Question -> run.question?.text
           else -> null
         }
-        return Codec.success(WaitResult.serializer(), WaitResult(chosen.outcome.wire, text, run.id.value, elapsed()))
+        return Codec.success(WaitResult.serializer(), WaitResult(chosen.outcome.wire, text, run.id.value, elapsedOf(ids.map(state.runs::getValue), now), listOfNotNull(run.stop(chosen.outcome))))
       }
-      if (now >= until) return Codec.success(WaitResult.serializer(), WaitResult(WaitOutcome.TIMEOUT, elapsed = elapsed(working = true)))
+      if (now >= until) return Codec.success(WaitResult.serializer(), timedOut(ids.map(state.runs::getValue), now))
       // Polls AppState, which reports its changes through a StateFlow: existing work to replace with a wait on that flow.
       @Suppress("SleepCall") Thread.sleep(pollMillis)
     }
+  }
+
+  private fun elapsedOf(runs: List<AgentRun>, now: Long): List<RunElapsed> = runs.mapNotNull { run -> run.elapsedSeconds(now)?.let { RunElapsed(run.id.value, it) } }
+
+  // The times of a timed-out wait are of runs still working, so a run that reported its end or was interrupted is left out of them.
+  private fun timedOut(runs: List<AgentRun>, now: Long): WaitResult = WaitResult(
+    WaitOutcome.TIMEOUT,
+    elapsed = elapsedOf(runs.filterNot { it.reportedEnd || it.interrupted }, now),
+    stops = runs.filter { it.interrupted }.map { RunStop(it.id.value, StopReason.INTERRUPTED) },
+  )
+
+  private fun AgentRun.stop(outcome: RunOutcome): RunStop? = when {
+    outcome is RunOutcome.Attention && interrupted -> RunStop(id.value, StopReason.INTERRUPTED)
+    outcome == RunOutcome.NoResult && lastState == ProgramStatus.State.ERROR -> RunStop(id.value, StopReason.ERROR, error)
+    else -> null
   }
 
   private fun entry(run: AgentRun, state: AppState, now: Long): WaitEntry {
